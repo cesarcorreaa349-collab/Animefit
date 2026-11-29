@@ -1034,20 +1034,76 @@ function saveLastQuoteIndex(charId: string, index: number): void {
   }
 }
 
+/**
+ * Centralized extensible map of character/phrase audio clips discovered in the repo
+ * or registered explicitly under public/assets/audio or src/assets/audio.
+ * If no binary clip exists for a character/phrase, combatAudio.ts falls back
+ * gracefully to tuned Spanish speechSynthesis without console errors.
+ */
+const DISCOVERED_REPO_AUDIO_MODULES: Record<string, string> = (() => {
+  try {
+    const globbed = import.meta.glob(
+      '../assets/audio/**/*.{mp3,wav,ogg,m4a,aac}',
+      { eager: true, import: 'default' }
+    );
+    return (globbed || {}) as Record<string, string>;
+  } catch {
+    return {};
+  }
+})();
+
+export const CHARACTER_AUDIO_CLIP_MAP: Record<string, string> = (() => {
+  const map: Record<string, string> = {};
+  for (const [path, url] of Object.entries(DISCOVERED_REPO_AUDIO_MODULES)) {
+    if (typeof url !== 'string' || !url) continue;
+    const baseName = path
+      .split('/')
+      .pop()
+      ?.replace(/\.[^.]+$/, '')
+      .toLowerCase();
+    if (!baseName) continue;
+    map[baseName] = url;
+    if (baseName.endsWith('_victory')) {
+      map[baseName.replace(/_victory$/, '')] = url;
+    }
+  }
+  return map;
+})();
+
+export function resolveCharacterVictoryAudioClip(
+  charId: string,
+  quoteIndex = 0
+): string | undefined {
+  const normalized = (charId || '').trim().toLowerCase();
+  if (!normalized) return undefined;
+  return (
+    CHARACTER_AUDIO_CLIP_MAP[`${normalized}_${quoteIndex + 1}`] ||
+    CHARACTER_AUDIO_CLIP_MAP[`${normalized}_victory`] ||
+    CHARACTER_AUDIO_CLIP_MAP[normalized] ||
+    CHARACTER_VICTORY_CATALOG[normalized]?.voice.audioClipUrl
+  );
+}
+
 export function getVictoryCatalogForCharacter(
   charId: string,
   anime = '',
   gender: 'M' | 'F' = 'M'
 ): CharacterVictoryVoice {
   const custom = CHARACTER_VICTORY_CATALOG[charId];
+  const resolvedClip = resolveCharacterVictoryAudioClip(charId, 0);
   if (custom && custom.quotes.length > 0) {
-    return custom;
+    return {
+      quotes: custom.quotes,
+      voice: resolvedClip
+        ? { ...custom.voice, audioClipUrl: resolvedClip }
+        : custom.voice,
+    };
   }
   const animeQuotes = ANIME_FALLBACK_QUOTES[anime] || DEFAULT_FALLBACK_QUOTES;
   const defaultVoice: VictoryVoiceProfile =
     gender === 'F'
-      ? { pitch: 1.18, rate: 1.02, tone: 'feminine' }
-      : { pitch: 0.94, rate: 1.0, tone: 'heroic' };
+      ? { pitch: 1.18, rate: 1.02, tone: 'feminine', ...(resolvedClip ? { audioClipUrl: resolvedClip } : {}) }
+      : { pitch: 0.94, rate: 1.0, tone: 'heroic', ...(resolvedClip ? { audioClipUrl: resolvedClip } : {}) };
   return {
     quotes: animeQuotes,
     voice: defaultVoice,
@@ -1066,7 +1122,12 @@ export function pickRotatingVictoryQuote(
     .filter((q) => q.length > 0 && !entry.quotes.includes(q));
   const quotes = [...entry.quotes, ...cleanedExtras];
   if (quotes.length === 1) {
-    return { quote: quotes[0], voice: entry.voice, index: 0 };
+    const clip = resolveCharacterVictoryAudioClip(charId, 0) || entry.voice.audioClipUrl;
+    return {
+      quote: quotes[0],
+      voice: clip ? { ...entry.voice, audioClipUrl: clip } : entry.voice,
+      index: 0,
+    };
   }
   const lastMap = readLastQuoteMap();
   const prevIdx = typeof lastMap[charId] === 'number' ? lastMap[charId] : -1;
@@ -1078,9 +1139,10 @@ export function pickRotatingVictoryQuote(
       ? candidates[Math.floor(Math.random() * candidates.length)]
       : 0;
   saveLastQuoteIndex(charId, nextIdx);
+  const clip = resolveCharacterVictoryAudioClip(charId, nextIdx) || entry.voice.audioClipUrl;
   return {
     quote: quotes[nextIdx],
-    voice: entry.voice,
+    voice: clip ? { ...entry.voice, audioClipUrl: clip } : entry.voice,
     index: nextIdx,
   };
 }

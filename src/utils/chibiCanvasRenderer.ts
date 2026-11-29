@@ -67,6 +67,63 @@ export function preloadRoomTowerVisuals(): void {
   }
 }
 
+export function preloadWaveSprites(
+  entries: Array<{ profile: ChibiVisualProfile; isBoss: boolean }>
+): void {
+  for (const item of entries) {
+    const candidates = getCharacterSpriteCandidates(
+      item.profile.charId,
+      item.profile,
+      item.isBoss
+    );
+    getSpriteImage(`char:${item.profile.charId}:${item.isBoss ? 'B' : 'H'}`, candidates);
+  }
+}
+
+export function drawFullViewportArenaBackdrop(
+  ctx: CanvasRenderingContext2D,
+  vpW: number,
+  vpH: number,
+  biome: ArenaBiomeTheme
+): void {
+  const backdropKey = biome.backdropKey || 'konoha';
+  const arenaAsset = getArenaAssetPath(backdropKey);
+  const bgImg = getSpriteImage(`arena:${arenaAsset.src}`, [arenaAsset.src]);
+
+  if (bgImg && !arenaAsset.isTexturedFloor) {
+    ctx.fillStyle = biome.wallSide;
+    ctx.fillRect(0, 0, vpW, vpH);
+    const imgRatio = bgImg.naturalWidth / Math.max(1, bgImg.naturalHeight);
+    const canvasRatio = vpW / Math.max(1, vpH);
+    let drawW = vpW;
+    let drawH = vpH;
+    let dx = 0;
+    let dy = 0;
+    if (imgRatio > canvasRatio) {
+      drawH = vpH;
+      drawW = vpH * imgRatio;
+      dx = (vpW - drawW) / 2;
+    } else {
+      drawW = vpW;
+      drawH = vpW / imgRatio;
+      dy = (vpH - drawH) / 2;
+    }
+    ctx.drawImage(bgImg, dx, dy, drawW, drawH);
+  } else {
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, vpH);
+    skyGrad.addColorStop(0, '#0F172A');
+    skyGrad.addColorStop(0.5, biome.wallSide);
+    skyGrad.addColorStop(1, '#07090F');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, vpW, vpH);
+  }
+
+  if (biome.tintOverlay) {
+    ctx.fillStyle = biome.tintOverlay;
+    ctx.fillRect(0, 0, vpW, vpH);
+  }
+}
+
 function drawRoundedRectPath(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -171,7 +228,8 @@ export function drawAnimeArenaEnvironment(
   biome: ArenaBiomeTheme,
   obstacles: ArenaObstacle[],
   animTime: number,
-  portalOpen: boolean
+  portalOpen: boolean,
+  transparentOuterBackdrop = false
 ): void {
   const innerX = wallPad;
   const innerY = wallPad + 22;
@@ -184,31 +242,31 @@ export function drawAnimeArenaEnvironment(
 
   // 1. Base Backdrop & Playable Arena Courtyard
   if (!arenaAsset.isTexturedFloor && bgImg) {
-    // Straight-on 2.5D illustrated arena PNG scaled cleanly across full viewport
-    ctx.fillStyle = biome.wallSide;
-    ctx.fillRect(0, 0, width, height);
-
-    const imgRatio = bgImg.naturalWidth / Math.max(1, bgImg.naturalHeight);
-    const canvasRatio = width / Math.max(1, height);
-    let drawW = width;
-    let drawH = height;
-    let dx = 0;
-    let dy = 0;
-    if (imgRatio > canvasRatio) {
-      drawH = height;
-      drawW = height * imgRatio;
-      dx = (width - drawW) / 2;
-    } else {
-      drawW = width;
-      drawH = width / imgRatio;
-      dy = (height - drawH) / 2;
-    }
-    ctx.drawImage(bgImg, dx, dy, drawW, drawH);
-
-    // Subtle tier tint shift across 10-wave tiers
-    if (biome.tintOverlay) {
-      ctx.fillStyle = biome.tintOverlay;
+    if (!transparentOuterBackdrop) {
+      ctx.fillStyle = biome.wallSide;
       ctx.fillRect(0, 0, width, height);
+
+      const imgRatio = bgImg.naturalWidth / Math.max(1, bgImg.naturalHeight);
+      const canvasRatio = width / Math.max(1, height);
+      let drawW = width;
+      let drawH = height;
+      let dx = 0;
+      let dy = 0;
+      if (imgRatio > canvasRatio) {
+        drawH = height;
+        drawW = height * imgRatio;
+        dx = (width - drawW) / 2;
+      } else {
+        drawW = width;
+        drawH = width / imgRatio;
+        dy = (height - drawH) / 2;
+      }
+      ctx.drawImage(bgImg, dx, dy, drawW, drawH);
+
+      if (biome.tintOverlay) {
+        ctx.fillStyle = biome.tintOverlay;
+        ctx.fillRect(0, 0, width, height);
+      }
     }
 
     // Crisp playable boundary shadow trim so player always sees exact wall collision lines
@@ -222,12 +280,14 @@ export function drawAnimeArenaEnvironment(
     ctx.restore();
   } else {
     // Textured Floor + Extruded 2.5D Perimeter Stone Walls
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
-    skyGrad.addColorStop(0, '#0F172A');
-    skyGrad.addColorStop(0.5, biome.wallSide);
-    skyGrad.addColorStop(1, '#07090F');
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, width, height);
+    if (!transparentOuterBackdrop) {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+      skyGrad.addColorStop(0, '#0F172A');
+      skyGrad.addColorStop(0.5, biome.wallSide);
+      skyGrad.addColorStop(1, '#07090F');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, width, height);
+    }
 
     // Playable Floor (using extracted PNG texture with safe inner crop to prevent corner bleed)
     ctx.save();
@@ -484,7 +544,7 @@ export function drawChibiFighter(
   } = opts;
 
   const s = (radius / 17) * (profile.bulky ? 1.12 : 1.0);
-  const spriteSize = isBoss ? radius * 3.15 : radius * 2.85;
+  const spriteSize = isBoss ? radius * 3.4 : radius * 3.08;
   const bob = isMoving
     ? Math.abs(Math.sin(walkPhase * 1.45)) * -3.5 * s
     : Math.sin(animTime * profile.bobSpeed) * profile.bobAmp * s;

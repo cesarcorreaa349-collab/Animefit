@@ -2430,21 +2430,28 @@ export function buildChibiSvgSpriteUrl(
   profile: ChibiVisualProfile,
   isBoss: boolean
 ): string {
-  const key = `${profile.charId}:${profile.hairStyle}:${profile.hairColor}:${profile.primaryColor}:${profile.headgear}:${profile.backGear}:${profile.handItem}:${isBoss ? 'B' : 'H'}`;
+  const key = `v3:${profile.charId}:${profile.hairStyle}:${profile.hairColor}:${profile.primaryColor}:${profile.secondaryColor}:${profile.headgear}:${profile.backGear}:${profile.handItem}:${profile.facialMark}:${profile.eyeColor}:${isBoss ? 'B' : 'H'}`;
   const existing = SVG_SPRITE_CACHE.get(key);
   if (existing) return existing;
 
-  const pHi = shadeHexColor(profile.primaryColor, 36);
-  const pLo = shadeHexColor(profile.primaryColor, -42);
-  const sHi = shadeHexColor(profile.secondaryColor, 28);
-  const hHi = shadeHexColor(profile.hairColor, 38);
-  const hLo = shadeHexColor(profile.hairColor, -42);
-  const skinHi = shadeHexColor(profile.skinColor, 20);
-  const skinLo = shadeHexColor(profile.skinColor, -28);
+  const pHi = shadeHexColor(profile.primaryColor, 46);
+  const pLo = shadeHexColor(profile.primaryColor, -54);
+  const sHi = shadeHexColor(profile.secondaryColor, 34);
+  const sLo = shadeHexColor(profile.secondaryColor, -40);
+  const hHi = shadeHexColor(profile.hairColor, 54);
+  const hLo = shadeHexColor(profile.hairColor, -52);
+  const skinHi = shadeHexColor(profile.skinColor, 26);
+  const skinLo = shadeHexColor(profile.skinColor, -34);
+  const aura = profile.auraColor || '#38BDF8';
+  const bodyW = profile.bulky ? 50 : 44;
+  const bodyX = 64 - bodyW / 2;
 
   const backSvg = (() => {
     if (profile.backGear === 'wings_cell') {
-      return `<path d="M50 82 L18 66 L26 112 L52 104 Z" fill="#15803D" stroke="#052E16" stroke-width="2.5"/><path d="M78 82 L110 66 L102 112 L76 104 Z" fill="#15803D" stroke="#052E16" stroke-width="2.5"/>`;
+      return `
+        <path d="M49 81 L15 62 L24 114 L52 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
+        <path d="M79 81 L113 62 L104 114 L76 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
+      `;
     }
     if (
       profile.backGear === 'wings_crimson' ||
@@ -2456,52 +2463,114 @@ export function buildChibiSvgSpriteUrl(
           ? '#F472B6'
           : profile.backGear === 'wings_crimson'
           ? '#EF4444'
-          : '#312E81';
-      return `<path d="M48 80 Q14 58 20 104 Q36 106 50 96 Z" fill="${wc}" stroke="#0F172A" stroke-width="2.2"/><path d="M80 80 Q114 58 108 104 Q92 106 78 96 Z" fill="${wc}" stroke="#0F172A" stroke-width="2.2"/>`;
+          : '#4338CA';
+      const wcLo = shadeHexColor(wc, -55);
+      return `
+        <path d="M48 80 Q12 54 18 106 Q36 108 50 96 Z" fill="${wc}"/>
+        <path d="M48 80 Q18 68 20 105 Q38 106 50 96 Z" fill="${wcLo}" opacity="0.48"/>
+        <path d="M80 80 Q116 54 110 106 Q92 108 78 96 Z" fill="${wc}"/>
+        <path d="M80 80 Q110 68 108 105 Q90 106 78 96 Z" fill="${wcLo}" opacity="0.48"/>
+      `;
     }
     if (profile.backGear === 'orbs_truth') {
-      return `<circle cx="24" cy="48" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="34" cy="24" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="64" cy="14" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="94" cy="24" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="104" cy="48" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/>`;
+      return [
+        [21, 52],
+        [33, 24],
+        [64, 13],
+        [95, 24],
+        [107, 52],
+      ]
+        .map(
+          ([ox, oy]) =>
+            `<circle cx="${ox}" cy="${oy}" r="6.8" fill="url(#orbG)"/><circle cx="${ox - 2}" cy="${oy - 2}" r="2.1" fill="#E9D5FF" opacity="0.72"/>`
+        )
+        .join('');
     }
     if (profile.backGear === 'nika_cloud') {
-      return `<path d="M26 78 Q16 56 38 50 Q52 38 64 46 Q76 38 90 50 Q112 56 102 78" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round" opacity="0.92"/>`;
+      return `
+        <path d="M25 80 Q13 55 37 48 Q51 35 64 45 Q77 35 91 48 Q115 55 103 80" fill="none" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" opacity="0.88"/>
+        <path d="M26 78 Q16 57 38 50 Q52 38 64 46 Q76 38 90 50 Q112 57 102 78" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.96"/>
+      `;
     }
     if (profile.backGear === 'cape') {
-      return `<path d="M40 76 L26 116 L102 116 L88 76 Z" fill="${pLo}" stroke="#0F172A" stroke-width="2.5"/>`;
+      return `
+        <path d="M40 75 L24 117 Q64 122 104 117 L88 75 Z" fill="url(#capeG)"/>
+        <path d="M43 76 L32 114 L52 116 L54 78 Z" fill="#000000" opacity="0.22"/>
+      `;
     }
     if (profile.backGear === 'katana_3' || profile.backGear === 'dual_swords' || profile.backGear === 'sword') {
-      return `<line x1="30" y1="54" x2="98" y2="112" stroke="#CBD5E1" stroke-width="4.5" stroke-linecap="round"/><line x1="98" y1="54" x2="30" y2="112" stroke="#94A3B8" stroke-width="4" stroke-linecap="round"/>`;
+      return `
+        <line x1="27" y1="54" x2="98" y2="112" stroke="#CBD5E1" stroke-width="5" stroke-linecap="round"/>
+        <line x1="27" y1="54" x2="98" y2="112" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>
+        <line x1="101" y1="54" x2="30" y2="112" stroke="#94A3B8" stroke-width="4.5" stroke-linecap="round"/>
+      `;
     }
     if (profile.backGear === 'scroll') {
-      return `<rect x="34" y="72" width="60" height="14" rx="7" fill="#DC2626" stroke="#1E293B" stroke-width="2"/>`;
+      return `
+        <rect x="33" y="72" width="62" height="15" rx="7.5" fill="url(#scrollG)"/>
+        <rect x="38" y="72" width="6" height="15" rx="3" fill="#FDE047"/>
+        <rect x="84" y="72" width="6" height="15" rx="3" fill="#FDE047"/>
+      `;
     }
     return '';
   })();
 
   const outfitSvg = `
     <g>
-      <path d="M44 102 L40 120 Q46 123 54 120 L56 106 Z" fill="${pLo}" stroke="#0F172A" stroke-width="2.5"/>
-      <path d="M84 102 L88 120 Q82 123 74 120 L72 106 Z" fill="${pLo}" stroke="#0F172A" stroke-width="2.5"/>
-      <rect x="40" y="73" width="48" height="36" rx="14" fill="url(#bodyG)" stroke="#0F172A" stroke-width="2.6"/>
-      <path d="M48 75 L64 91 L80 75" fill="none" stroke="${sHi}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-      <rect x="41" y="92" width="46" height="7" rx="3" fill="${profile.trimColor}" stroke="#0F172A" stroke-width="1.6"/>
-      <circle cx="34" cy="88" r="8" fill="url(#skinG)" stroke="#0F172A" stroke-width="2.3"/>
-      <circle cx="94" cy="88" r="8" fill="url(#skinG)" stroke="#0F172A" stroke-width="2.3"/>
+      <!-- Sculpted 3D Boots / Legs -->
+      <ellipse cx="48" cy="119" rx="9" ry="5.5" fill="${pLo}"/>
+      <ellipse cx="80" cy="119" rx="9" ry="5.5" fill="${pLo}"/>
+      <path d="M44 102 L41 118 Q48 122 55 118 L57 104 Z" fill="url(#limbG)"/>
+      <path d="M84 102 L87 118 Q80 122 73 118 L71 104 Z" fill="url(#limbG)"/>
+
+      <!-- Rounded 3D Chibi Torso -->
+      <rect x="${bodyX}" y="73" width="${bodyW}" height="35" rx="15" fill="url(#bodyG)"/>
+      <ellipse cx="64" cy="79" rx="${bodyW * 0.36}" ry="5" fill="#FFFFFF" opacity="0.16"/>
+
+      <!-- Collar / Trim with Depth -->
+      <path d="M48 74 L64 90 L80 74" fill="none" stroke="${sLo}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+      <path d="M48 74 L64 89 L80 74" fill="none" stroke="${sHi}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="${bodyX + 1}" y="91" width="${bodyW - 2}" height="7.5" rx="3.7" fill="url(#trimG)"/>
+      <ellipse cx="64" cy="93.5" rx="6" ry="2.2" fill="#FFFFFF" opacity="0.35"/>
+
+      <!-- Chin Ambient Occlusion Shadow -->
+      <ellipse cx="64" cy="75.5" rx="16" ry="5.5" fill="#020617" opacity="0.36"/>
+
+      <!-- Volumetric Left & Right Arms / Hands -->
+      <circle cx="${bodyX - 5}" cy="87" r="8.2" fill="url(#skinG)"/>
+      <circle cx="${bodyX + bodyW + 5}" cy="87" r="8.2" fill="url(#skinG)"/>
+      <ellipse cx="${bodyX - 7}" cy="84" rx="3" ry="2" fill="#FFFFFF" opacity="0.28"/>
+      <ellipse cx="${bodyX + bodyW + 3}" cy="84" rx="3" ry="2" fill="#FFFFFF" opacity="0.28"/>
     </g>
   `;
 
   const handSvg = (() => {
     if (profile.handItem === 'katana' || profile.handItem === 'dual_katana' || profile.handItem === 'great_sword') {
-      const bladeW = profile.handItem === 'great_sword' ? 7 : 4.5;
-      return `<path d="M94 86 L118 46" stroke="#E2E8F0" stroke-width="${bladeW}" stroke-linecap="round"/><path d="M94 86 L118 46" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="89" y="84" width="11" height="4" rx="2" fill="#FACC15" transform="rotate(-30 94 86)"/>`;
+      const bladeW = profile.handItem === 'great_sword' ? 7.5 : 4.8;
+      return `
+        <path d="M93 86 L118 44" stroke="#94A3B8" stroke-width="${bladeW}" stroke-linecap="round"/>
+        <path d="M93 86 L118 44" stroke="#F8FAFC" stroke-width="${bladeW * 0.48}" stroke-linecap="round"/>
+        <rect x="88" y="83" width="12" height="4.5" rx="2.2" fill="#FACC15" transform="rotate(-30 94 86)"/>
+      `;
     }
     if (profile.handItem === 'aura_fist') {
-      return `<circle cx="96" cy="88" r="11" fill="${profile.auraColor}" opacity="0.55"/><circle cx="96" cy="88" r="6" fill="#FFFFFF" opacity="0.8"/>`;
+      return `
+        <circle cx="96" cy="87" r="12.5" fill="${aura}" opacity="0.45"/>
+        <circle cx="96" cy="87" r="6.8" fill="#FFFFFF" opacity="0.85"/>
+      `;
     }
     if (profile.handItem === 'kunai' || profile.handItem === 'scythe') {
-      return `<path d="M95 86 L114 60" stroke="#94A3B8" stroke-width="3.5" stroke-linecap="round"/><polygon points="116,54 108,65 119,67" fill="#E2E8F0"/>`;
+      return `
+        <path d="M94 86 L114 58" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
+        <polygon points="117,52 108,64 120,66" fill="#F1F5F9"/>
+      `;
     }
     if (profile.handItem === 'staff') {
-      return `<line x1="98" y1="36" x2="94" y2="116" stroke="#78350F" stroke-width="4.5" stroke-linecap="round"/><circle cx="98" cy="36" r="5" fill="#FACC15"/>`;
+      return `
+        <line x1="98" y1="34" x2="94" y2="117" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>
+        <line x1="97" y1="34" x2="93" y2="117" stroke="#D97706" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+        <circle cx="98" cy="34" r="5.6" fill="#FDE047"/>
+      `;
     }
     return '';
   })();
@@ -2509,79 +2578,188 @@ export function buildChibiSvgSpriteUrl(
   const hairSvg = (() => {
     switch (profile.hairStyle) {
       case 'bald':
-        return `<ellipse cx="55" cy="33" rx="9" ry="4" fill="#FFFFFF" opacity="0.38"/>`;
+        return `<ellipse cx="53" cy="30" rx="11" ry="5" fill="#FFFFFF" opacity="0.45" transform="rotate(-16 53 30)"/>`;
       case 'spiky_saiyan':
       case 'spiky_naruto':
       case 'vegeta_flame':
-        return `<path d="M32 54 L22 36 L38 38 L34 18 L52 28 L64 10 L76 28 L94 18 L90 38 L106 36 L96 54 Q88 34 64 34 Q40 34 32 54 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="round"/>`;
+        return `
+          <path d="M31 53 L20 35 L37 37 L33 17 L51 27 L64 9 L77 27 L95 17 L91 37 L108 35 L97 53 Q88 33 64 33 Q40 33 31 53 Z" fill="url(#hairG)"/>
+          <path d="M44 29 L53 18 L64 26 L75 18 L84 29 Q72 25 64 29 Q56 25 44 29 Z" fill="${hHi}" opacity="0.48"/>
+        `;
       case 'cell_crown':
-        return `<path d="M34 50 L24 14 L48 28 L64 22 L80 28 L104 14 L94 50 Z" fill="#15803D" stroke="#052E16" stroke-width="2.5"/><path d="M52 24 L64 16 L76 24" fill="#111827"/>`;
+        return `
+          <path d="M33 50 L23 13 L48 27 L64 21 L80 27 L105 13 L95 50 Z" fill="url(#wingCellG)"/>
+          <path d="M51 23 L64 15 L77 23 L64 28 Z" fill="#1E293B"/>
+          <path d="M27 17 L44 27 L36 33 Z" fill="#4ADE80" opacity="0.35"/>
+          <path d="M101 17 L84 27 L92 33 Z" fill="#4ADE80" opacity="0.35"/>
+        `;
       case 'freezer_dome':
-        return `<ellipse cx="64" cy="33" rx="22" ry="12" fill="#9333EA" stroke="#0F172A" stroke-width="2.2"/><path d="M28 42 L16 26 L36 36 M100 42 L112 26 L92 36" fill="#F8FAFC" stroke="#0F172A" stroke-width="2.4"/>`;
+        return `
+          <ellipse cx="64" cy="32" rx="22" ry="12" fill="url(#orbG)"/>
+          <ellipse cx="57" cy="27" rx="9" ry="4" fill="#E9D5FF" opacity="0.55"/>
+          <path d="M27 42 L15 24 L37 35 Z M101 42 L113 24 L91 35 Z" fill="#E2E8F0"/>
+        `;
       case 'madara_mane':
-        return `<path d="M22 86 L20 42 L38 22 L64 14 L90 22 L108 42 L106 86 L92 70 L36 70 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.5"/>`;
+        return `
+          <path d="M20 86 L18 41 L37 20 L64 12 L91 20 L110 41 L108 86 L92 69 L36 69 Z" fill="url(#hairG)"/>
+          <ellipse cx="64" cy="24" rx="22" ry="6" fill="${hHi}" opacity="0.35"/>
+        `;
       case 'buu_tentacle':
-        return `<path d="M58 26 Q52 8 38 14 Q52 22 64 28 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.3"/>`;
+        return `
+          <path d="M57 26 Q50 7 35 14 Q51 23 65 28 Z" fill="url(#hairG)"/>
+          <ellipse cx="52" cy="14" rx="5" ry="2.2" fill="${hHi}" opacity="0.48"/>
+        `;
       case 'moss_crop':
       case 'short_crop':
-        return `<path d="M32 50 Q32 22 64 22 Q96 22 96 50 Q80 34 64 36 Q48 34 32 50 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.4"/>`;
+        return `
+          <path d="M31 50 Q31 20 64 20 Q97 20 97 50 Q80 34 64 36 Q48 34 31 50 Z" fill="url(#hairG)"/>
+          <ellipse cx="56" cy="26" rx="14" ry="4.5" fill="${hHi}" opacity="0.42"/>
+        `;
       default:
-        return `<path d="M30 56 Q28 20 64 20 Q100 20 98 56 L90 42 L78 48 L64 36 L50 48 L38 42 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.4" stroke-linejoin="round"/>`;
+        return `
+          <path d="M29 55 Q27 19 64 19 Q101 19 99 55 L90 42 L78 48 L64 35 L50 48 L38 42 Z" fill="url(#hairG)"/>
+          <ellipse cx="56" cy="25" rx="15" ry="5" fill="${hHi}" opacity="0.4"/>
+        `;
     }
   })();
 
   const headgearSvg = (() => {
     if (profile.headgear === 'straw_hat') {
-      return `<ellipse cx="64" cy="30" rx="38" ry="10" fill="#FDE047" stroke="#0F172A" stroke-width="2.4"/><path d="M38 30 Q42 12 64 12 Q86 12 90 30 Z" fill="#FACC15" stroke="#0F172A" stroke-width="2.2"/><rect x="38" y="25" width="52" height="5" rx="2" fill="#EF4444"/>`;
+      return `
+        <ellipse cx="64" cy="30" rx="39" ry="10.5" fill="#EAB308"/>
+        <ellipse cx="64" cy="29" rx="37" ry="9.2" fill="#FDE047"/>
+        <path d="M38 29 Q42 11 64 11 Q86 11 90 29 Z" fill="url(#strawG)"/>
+        <rect x="38" y="24" width="52" height="5" rx="2.5" fill="#DC2626"/>
+      `;
     }
     if (profile.headgear === 'headband' || profile.headgear === 'bandana') {
-      return `<rect x="35" y="33" width="58" height="8" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1.8"/><rect x="52" y="34" width="24" height="6" rx="2" fill="#CBD5E1"/>`;
+      return `
+        <rect x="34" y="33" width="60" height="8.5" rx="4.2" fill="#1E293B"/>
+        <rect x="51" y="34" width="26" height="6" rx="2.5" fill="url(#metalG)"/>
+      `;
     }
     if (profile.headgear === 'blindfold') {
-      return `<rect x="35" y="42" width="58" height="12" rx="5" fill="#090D16" stroke="#38BDF8" stroke-width="1.5"/>`;
+      return `
+        <rect x="35" y="41" width="58" height="12.5" rx="6" fill="#0F172A"/>
+        <ellipse cx="55" cy="44" rx="14" ry="2.2" fill="#38BDF8" opacity="0.32"/>
+      `;
     }
     if (profile.headgear === 'horns' || profile.headgear === 'crown') {
-      return `<polygon points="44,30 38,14 54,26" fill="#FACC15" stroke="#0F172A" stroke-width="2"/><polygon points="84,30 90,14 74,26" fill="#FACC15" stroke="#0F172A" stroke-width="2"/>`;
+      return `
+        <polygon points="44,30 37,13 54,26" fill="url(#strawG)"/>
+        <polygon points="84,30 91,13 74,26" fill="url(#strawG)"/>
+      `;
     }
     return '';
   })();
 
   const faceSvg = (() => {
     if (profile.headgear === 'blindfold') return '';
+    const eyeHi = shadeHexColor(profile.eyeColor, 48);
     const mark =
       profile.facialMark === 'whiskers'
-        ? `<line x1="38" y1="56" x2="45" y2="57" stroke="#1E293B" stroke-width="1.8"/><line x1="38" y1="60" x2="45" y2="60" stroke="#1E293B" stroke-width="1.8"/><line x1="83" y1="57" x2="90" y2="56" stroke="#1E293B" stroke-width="1.8"/><line x1="83" y1="60" x2="90" y2="60" stroke="#1E293B" stroke-width="1.8"/>`
+        ? `<line x1="38" y1="56" x2="45" y2="57" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/><line x1="38" y1="60" x2="45" y2="60" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/><line x1="83" y1="57" x2="90" y2="56" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/><line x1="83" y1="60" x2="90" y2="60" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/>`
         : profile.facialMark === 'sukuna'
-        ? `<path d="M40 50 L44 54 M88 50 L84 54 M44 40 L52 44 M84 40 L76 44" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>`
+        ? `<path d="M40 50 L44 54 M88 50 L84 54 M44 40 L52 44 M84 40 L76 44" stroke="#312E81" stroke-width="1.8" opacity="0.78" stroke-linecap="round"/>`
         : profile.facialMark === 'scar' || profile.facialMark === 'eye_scar'
-        ? `<line x1="47" y1="42" x2="53" y2="60" stroke="#991B1B" stroke-width="2" stroke-linecap="round"/>`
+        ? `<line x1="47" y1="42" x2="53" y2="60" stroke="#B91C1C" stroke-width="1.9" opacity="0.82" stroke-linecap="round"/>`
         : '';
     return `
-      <ellipse cx="51" cy="51" rx="4.5" ry="5.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
-      <circle cx="52" cy="51" r="2.7" fill="${profile.eyeColor}"/>
-      <circle cx="53" cy="49.5" r="1.1" fill="#FFFFFF"/>
-      <ellipse cx="77" cy="51" rx="4.5" ry="5.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
-      <circle cx="76" cy="51" r="2.7" fill="${profile.eyeColor}"/>
-      <circle cx="77" cy="49.5" r="1.1" fill="#FFFFFF"/>
-      <path d="M44 43 L56 46 M84 43 L72 46" stroke="#0F172A" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M58 61 Q64 64 70 61" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+      <!-- Subtle Forehead Hair Shadow -->
+      <path d="M41 37 Q64 43 87 37 L84 42 Q64 46 44 42 Z" fill="${skinLo}" opacity="0.32"/>
+
+      <!-- Soft 3D Cheek Blush / Sculpt -->
+      <ellipse cx="44" cy="57" rx="4.5" ry="2.2" fill="#FB7185" opacity="0.18"/>
+      <ellipse cx="84" cy="57" rx="4.5" ry="2.2" fill="#FB7185" opacity="0.18"/>
+
+      <!-- 3D Glossy Eyes -->
+      <ellipse cx="51" cy="51.5" rx="5.2" ry="6" fill="#F8FAFC"/>
+      <path d="M46 49 Q51 45.5 56 49" fill="none" stroke="${skinLo}" stroke-width="1.5" opacity="0.5"/>
+      <circle cx="51.8" cy="51.8" r="3.4" fill="${profile.eyeColor}"/>
+      <circle cx="51.8" cy="52.2" r="1.7" fill="#0F172A"/>
+      <circle cx="50.5" cy="49.8" r="1.35" fill="#FFFFFF"/>
+      <circle cx="53.2" cy="53.6" r="0.65" fill="${eyeHi}" opacity="0.85"/>
+
+      <ellipse cx="77" cy="51.5" rx="5.2" ry="6" fill="#F8FAFC"/>
+      <path d="M72 49 Q77 45.5 82 49" fill="none" stroke="${skinLo}" stroke-width="1.5" opacity="0.5"/>
+      <circle cx="76.2" cy="51.8" r="3.4" fill="${profile.eyeColor}"/>
+      <circle cx="76.2" cy="52.2" r="1.7" fill="#0F172A"/>
+      <circle cx="74.9" cy="49.8" r="1.35" fill="#FFFFFF"/>
+      <circle cx="77.6" cy="53.6" r="0.65" fill="${eyeHi}" opacity="0.85"/>
+
+      <!-- Brows & Sculpted Mouth -->
+      <path d="M44 43.5 L56 46 M84 43.5 L72 46" stroke="${hLo}" stroke-width="2" stroke-linecap="round"/>
+      <path d="M59 61.5 Q64 64 69 61.5" fill="none" stroke="${skinLo}" stroke-width="1.8" stroke-linecap="round"/>
       ${mark}
     `;
   })();
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
     <defs>
-      <radialGradient id="skinG" cx="40%" cy="32%" r="65%"><stop offset="0%" stop-color="${skinHi}"/><stop offset="70%" stop-color="${profile.skinColor}"/><stop offset="100%" stop-color="${skinLo}"/></radialGradient>
-      <linearGradient id="bodyG" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${pHi}"/><stop offset="55%" stop-color="${profile.primaryColor}"/><stop offset="100%" stop-color="${pLo}"/></linearGradient>
-      <linearGradient id="hairG" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${hHi}"/><stop offset="60%" stop-color="${profile.hairColor}"/><stop offset="100%" stop-color="${hLo}"/></linearGradient>
+      <radialGradient id="skinG" cx="38%" cy="28%" r="72%">
+        <stop offset="0%" stop-color="${skinHi}"/>
+        <stop offset="58%" stop-color="${profile.skinColor}"/>
+        <stop offset="100%" stop-color="${skinLo}"/>
+      </radialGradient>
+      <linearGradient id="bodyG" x1="20%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stop-color="${pHi}"/>
+        <stop offset="52%" stop-color="${profile.primaryColor}"/>
+        <stop offset="100%" stop-color="${pLo}"/>
+      </linearGradient>
+      <linearGradient id="limbG" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${profile.primaryColor}"/>
+        <stop offset="100%" stop-color="${pLo}"/>
+      </linearGradient>
+      <linearGradient id="trimG" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="${shadeHexColor(profile.trimColor, -30)}"/>
+        <stop offset="50%" stop-color="${shadeHexColor(profile.trimColor, 30)}"/>
+        <stop offset="100%" stop-color="${shadeHexColor(profile.trimColor, -30)}"/>
+      </linearGradient>
+      <linearGradient id="hairG" x1="25%" y1="0%" x2="75%" y2="100%">
+        <stop offset="0%" stop-color="${hHi}"/>
+        <stop offset="55%" stop-color="${profile.hairColor}"/>
+        <stop offset="100%" stop-color="${hLo}"/>
+      </linearGradient>
+      <linearGradient id="capeG" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${profile.primaryColor}"/>
+        <stop offset="100%" stop-color="${pLo}"/>
+      </linearGradient>
+      <radialGradient id="orbG" cx="35%" cy="30%" r="70%">
+        <stop offset="0%" stop-color="#A855F7"/>
+        <stop offset="65%" stop-color="#4C1D95"/>
+        <stop offset="100%" stop-color="#0F172A"/>
+      </radialGradient>
+      <linearGradient id="wingCellG" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#22C55E"/>
+        <stop offset="100%" stop-color="#14532D"/>
+      </linearGradient>
+      <linearGradient id="scrollG" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#F87171"/>
+        <stop offset="100%" stop-color="#991B1B"/>
+      </linearGradient>
+      <linearGradient id="strawG" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FEF08A"/>
+        <stop offset="100%" stop-color="#CA8A04"/>
+      </linearGradient>
+      <linearGradient id="metalG" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#F1F5F9"/>
+        <stop offset="100%" stop-color="#64748B"/>
+      </linearGradient>
+      <filter id="softRim" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="${aura}" flood-opacity="0.38"/>
+      </filter>
     </defs>
-    ${backSvg}
-    ${outfitSvg}
-    ${handSvg}
-    <circle cx="64" cy="49" r="27" fill="url(#skinG)" stroke="#0F172A" stroke-width="2.8"/>
-    ${faceSvg}
-    ${hairSvg}
-    ${headgearSvg}
+    <g filter="url(#softRim)">
+      ${backSvg}
+      ${outfitSvg}
+      ${handSvg}
+      <!-- 3D Spherical Chibi Head with Soft Rim -->
+      <circle cx="64" cy="49" r="27" fill="url(#skinG)"/>
+      <ellipse cx="52" cy="34" rx="11" ry="6" fill="#FFFFFF" opacity="0.2" transform="rotate(-18 52 34)"/>
+      ${faceSvg}
+      ${hairSvg}
+      ${headgearSvg}
+    </g>
   </svg>`;
 
   const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;

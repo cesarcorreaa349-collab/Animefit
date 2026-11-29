@@ -100,6 +100,7 @@ let globalUnlockInstalled = false;
 
 const activeTimers = new Set<number>();
 let activeVoiceAudio: HTMLAudioElement | null = null;
+let voicePlaybackSeq = 0;
 const recentEventKeys = new Map<string, number>();
 const lastSlotPlayedAt = new Map<string, number>();
 const soundListeners = new Set<(enabled: boolean) => void>();
@@ -177,6 +178,8 @@ function clearScheduledCombatTimers(): void {
 function stopActiveClipAudio(): void {
   if (!activeVoiceAudio) return;
   try {
+    activeVoiceAudio.onerror = null;
+    activeVoiceAudio.onended = null;
     activeVoiceAudio.pause();
     activeVoiceAudio.currentTime = 0;
   } catch {
@@ -186,6 +189,7 @@ function stopActiveClipAudio(): void {
 }
 
 export function stopCombatVoice(): void {
+  voicePlaybackSeq += 1;
   stopActiveClipAudio();
   try {
     if (
@@ -922,30 +926,12 @@ function selectPreferredSpanishVoice(
   );
 }
 
-function speakNow(quote: string, options?: SpeakVictoryVoiceOptions): boolean {
-  if (!combatSoundEnabled || !quote) return false;
-  if (shouldSkipDuplicateEvent(options?.eventKey)) return false;
-
-  // Optional custom audio clip hook with safe fallback to speechSynthesis
-  if (options?.audioClipUrl && typeof Audio !== 'undefined') {
-    try {
-      stopCombatVoice();
-      const clip = new Audio(options.audioClipUrl);
-      clip.volume = 0.9;
-      activeVoiceAudio = clip;
-      const p = clip.play();
-      if (p && typeof p.catch === 'function') {
-        void p.catch(() => {
-          activeVoiceAudio = null;
-          speakNow(quote, { ...options, audioClipUrl: undefined, eventKey: undefined });
-        });
-      }
-      return true;
-    } catch {
-      activeVoiceAudio = null;
-    }
-  }
-
+function speakSynthesisWithSeq(
+  quote: string,
+  options: SpeakVictoryVoiceOptions | undefined,
+  seq: number
+): boolean {
+  if (!combatSoundEnabled || seq !== voicePlaybackSeq || !quote) return false;
   try {
     if (
       typeof window === 'undefined' ||
@@ -981,6 +967,48 @@ function speakNow(quote: string, options?: SpeakVictoryVoiceOptions): boolean {
   }
 }
 
+function speakNow(quote: string, options?: SpeakVictoryVoiceOptions): boolean {
+  if (!combatSoundEnabled || !quote) return false;
+  if (shouldSkipDuplicateEvent(options?.eventKey)) return false;
+
+  stopCombatVoice();
+  const seq = voicePlaybackSeq;
+
+  // Optional custom audio clip hook with safe error & mute-guarded fallback to speechSynthesis
+  if (options?.audioClipUrl && typeof Audio !== 'undefined') {
+    let fellBack = false;
+    const triggerFallback = () => {
+      if (fellBack) return;
+      fellBack = true;
+      stopActiveClipAudio();
+      if (!combatSoundEnabled || seq !== voicePlaybackSeq) return;
+      speakSynthesisWithSeq(quote, options, seq);
+    };
+
+    try {
+      const clip = new Audio(options.audioClipUrl);
+      clip.volume = 0.9;
+      clip.preload = 'auto';
+      clip.onerror = triggerFallback;
+      clip.onended = () => {
+        if (activeVoiceAudio === clip) {
+          activeVoiceAudio = null;
+        }
+      };
+      activeVoiceAudio = clip;
+      const p = clip.play();
+      if (p && typeof p.catch === 'function') {
+        void p.catch(triggerFallback);
+      }
+      return true;
+    } catch {
+      stopActiveClipAudio();
+    }
+  }
+
+  return speakSynthesisWithSeq(quote, options, seq);
+}
+
 export function speakVictoryVoice(
   quote: string,
   profileOrOptions?: SpeakVictoryVoiceOptions
@@ -988,6 +1016,7 @@ export function speakVictoryVoice(
   if (!combatSoundEnabled || !quote) return false;
   if (profileOrOptions?.delayMs && profileOrOptions.delayMs > 0) {
     scheduleCombatTimer(() => {
+      if (!combatSoundEnabled) return;
       speakNow(quote, { ...profileOrOptions, delayMs: 0 });
     }, profileOrOptions.delayMs);
     return true;

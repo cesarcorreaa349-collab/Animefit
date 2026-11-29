@@ -899,6 +899,30 @@ export function mergeRichUserProfiles(
     localHadExtraData = true;
   }
 
+  const mergedClaimedStorySagaChests = Array.from(
+    new Set([
+      ...(Array.isArray(serverUser.claimedStorySagaChests)
+        ? serverUser.claimedStorySagaChests
+        : []),
+      ...(Array.isArray(localUser.claimedStorySagaChests)
+        ? localUser.claimedStorySagaChests
+        : []),
+    ])
+  )
+    .map(String)
+    .filter(Boolean);
+  if (
+    mergedClaimedStorySagaChests.length >
+    (Array.isArray(serverUser.claimedStorySagaChests)
+      ? serverUser.claimedStorySagaChests.length
+      : 0)
+  ) {
+    localHadExtraData = true;
+  }
+
+  const mergedIndicators =
+    localUser.newContentIndicators || serverUser.newContentIndicators;
+
   const merged: UserProfile = {
     ...serverUser,
     email: mergedEmail,
@@ -928,6 +952,8 @@ export function mergeRichUserProfiles(
     roomBestFloor: mergedRoomBestFloor,
     roomBossMilestonesDefeated: mergedRoomMilestones,
     roomSagaProgress: mergedSagaProgress,
+    claimedStorySagaChests: mergedClaimedStorySagaChests,
+    newContentIndicators: mergedIndicators,
     prs: prsResult.merged,
     oneRmRecords: oneRmResult.merged,
     history: mergedHistory,

@@ -1,5 +1,16 @@
-import { useState } from 'react';
-import { Check, Eye, EyeOff, KeyRound, Pencil, Store, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Pencil,
+  Search,
+  Store,
+  Trash2,
+} from 'lucide-react';
 import { UserProfile } from '../types/animefit';
 import {
   ACCESSORY_SLOT_ICONS,
@@ -58,6 +69,8 @@ export function CharacterTab({
   const [showPasswords, setShowPasswords] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordsSearch, setRecordsSearch] = useState('');
 
   const openPasswordModal = () => {
     setNewPassInput('');
@@ -108,6 +121,16 @@ export function CharacterTab({
   );
   const dailyStreak = computeDailyStreakSummary(user);
   const globalRecords = getGlobalDisplayRecords(user);
+  const filteredGlobalRecords = useMemo(() => {
+    const q = recordsSearch.trim().toLowerCase();
+    if (!q) return globalRecords;
+    return globalRecords.filter((rec) => rec.name.toLowerCase().includes(q));
+  }, [globalRecords, recordsSearch]);
+  const hasNewShopContent = Boolean(
+    (user.newContentIndicators?.chars?.length || 0) > 0 ||
+      (user.newContentIndicators?.items?.length || 0) > 0 ||
+      (user.newContentIndicators?.accessories?.length || 0) > 0
+  );
   const history = (user.history || []).slice().reverse().slice(0, 10);
   const todayWellness = getTodayWellnessLog(user);
   const coins = Math.max(0, Math.floor(Number(user.coins || 0)));
@@ -206,6 +229,11 @@ export function CharacterTab({
               <Store className="w-3.5 h-3.5" />
               <span>Tienda · 🪙 {coins.toLocaleString('es-ES')}</span>
               <span className="text-slate-400 font-semibold">· {unlockedCharsCount} guerreros</span>
+              {hasNewShopContent && (
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300">
+                  ¡Nuevo!
+                </span>
+              )}
             </button>
             <div
               className="inline-flex items-center gap-1.5 rounded-xl border bg-[#07080B] px-3 py-2 text-xs font-black tabular-nums"
@@ -454,46 +482,112 @@ export function CharacterTab({
 
         <div className="lg:col-span-6 flex flex-col gap-5">
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
-            <h3 className="text-base font-extrabold text-[#F1F5F9] mb-3">
-              Récords Personales (PRs) y 1RM Globales
-            </h3>
-            {globalRecords.length === 0 ? (
-              <p className="text-sm text-[#8A92A2]">
-                Completa series en tus entrenamientos para registrar tus primeros PRs y 1RM estimado entre todas tus rutinas.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {globalRecords.map((rec) => {
-                  const unit = rec.isCardio
-                    ? 'min'
-                    : rec.isBodyweight
-                    ? 'kg / reps'
-                    : 'kg';
-                  return (
-                    <div
-                      key={rec.key}
-                      className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26]"
-                    >
-                      <span className="text-xs font-bold text-[#F1F5F9] line-clamp-2">
-                        {rec.name}
-                      </span>
-                      <div className="text-right whitespace-nowrap shrink-0 tabular-nums">
-                        {rec.pr > 0 && (
-                          <div className="text-xs font-black text-[#FACC15]">
-                            {rec.pr} {unit}
-                          </div>
-                        )}
-                        {!rec.isCardio && rec.oneRm > 0 && (
-                          <div className="text-[11px] font-bold text-[#38BDF8]">
-                            1RM: {rec.oneRm} kg
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+            <button
+              type="button"
+              onClick={() => setRecordsOpen((open) => !open)}
+              aria-expanded={recordsOpen}
+              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left group"
+            >
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-[#F1F5F9] group-hover:text-white transition-colors">
+                  Récords Personales (PRs) y 1RM Globales
+                </h3>
+                <p className="text-xs text-[#8A92A2] tabular-nums">
+                  {globalRecords.length === 0
+                    ? 'Sin registros todavía'
+                    : `${globalRecords.length} ${
+                        globalRecords.length === 1 ? 'ejercicio registrado' : 'ejercicios registrados'
+                      }`}
+                </p>
               </div>
-            )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#07080B] border border-[#1B1E26] group-hover:border-sky-500/40 text-xs font-bold text-[#38BDF8] shrink-0 transition-colors">
+                <span>{recordsOpen ? 'Contraer' : 'Desplegar'}</span>
+                {recordsOpen ? (
+                  <ChevronUp className="w-4 h-4" />
+                ) : (
+                  <ChevronDown className="w-4 h-4" />
+                )}
+              </span>
+            </button>
+
+            <div
+              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                recordsOpen ? 'grid-rows-[1fr] opacity-100 mt-3' : 'grid-rows-[0fr] opacity-0'
+              }`}
+            >
+              <div className="overflow-hidden min-h-0">
+                {globalRecords.length === 0 ? (
+                  <p className="text-sm text-[#8A92A2]">
+                    Completa series en tus entrenamientos para registrar tus primeros PRs y 1RM estimado entre todas tus rutinas.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {globalRecords.length > 4 && (
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-[#8A92A2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={recordsSearch}
+                          onChange={(e) => setRecordsSearch(e.target.value)}
+                          placeholder="Buscar ejercicio..."
+                          aria-label="Buscar récord de ejercicio"
+                          className="w-full min-h-[38px] pl-8 pr-3 rounded-xl bg-[#07080B] border border-[#1B1E26] focus:border-sky-500/60 focus:outline-none text-xs text-[#F1F5F9] placeholder-[#64748B]"
+                        />
+                      </div>
+                    )}
+
+                    {filteredGlobalRecords.length === 0 ? (
+                      <p className="text-xs text-[#8A92A2] py-2">
+                        Ningún ejercicio coincide con “{recordsSearch}”.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto pr-0.5">
+                        {filteredGlobalRecords.map((rec) => {
+                          const unit = rec.isCardio
+                            ? 'min'
+                            : rec.isBodyweight
+                            ? 'kg/r'
+                            : 'kg';
+                          return (
+                            <div
+                              key={rec.key}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#07080B] border border-[#1B1E26]"
+                            >
+                              <span className="text-xs font-semibold text-[#F1F5F9] truncate min-w-0">
+                                {rec.name}
+                              </span>
+                              <span className="text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums flex items-center gap-1.5">
+                                {rec.pr > 0 && (
+                                  <span className="text-[#FACC15]">
+                                    {rec.pr} {unit}
+                                  </span>
+                                )}
+                                {!rec.isCardio && rec.oneRm > 0 && (
+                                  <span className="text-[#38BDF8]">
+                                    · 1RM {rec.oneRm}kg
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setRecordsOpen(false)}
+                        className="min-h-[32px] px-2.5 rounded-lg bg-[#07080B] border border-[#1B1E26] hover:border-slate-500 text-[11px] font-bold text-[#8A92A2] hover:text-white inline-flex items-center gap-1 transition-colors"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        Contraer
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </section>
 
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">

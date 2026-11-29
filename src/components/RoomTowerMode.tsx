@@ -55,7 +55,12 @@ import {
   SAGA_CHECKPOINTS,
   TOTAL_WAVES_PER_SAGA,
 } from '../data/sagasCatalog';
-import type { AnimeAccessoryDef, UserProfile } from '../types/animefit';
+import type {
+  AnimeAccessoryDef,
+  ChestRewardSummary,
+  NewContentIndicators,
+  UserProfile,
+} from '../types/animefit';
 import {
   getActiveCharacterStage,
   getLevelInfo,
@@ -68,11 +73,14 @@ import {
   drawAnimeProjectile,
   drawAttackTelegraph,
   drawChibiFighter,
+  drawFullViewportArenaBackdrop,
   drawMiniPet,
   preloadRoomTowerVisuals,
+  preloadWaveSprites,
 } from '../utils/chibiCanvasRenderer';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { CharacterAvatar } from './CharacterAvatar';
+import { ChestRewardCard } from './ChestRewardCard';
 
 export interface RoomClearRewardResult {
   totalSecondaryEarned: number;
@@ -97,6 +105,12 @@ interface RoomTowerModeProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onRoomCleared: (clearedRoom: number, sagaId?: string) => RoomClearRewardResult;
+  onAwardRunChest?: (
+    clearedRooms: number,
+    sagaId: string,
+    reason: 'end' | 'exit'
+  ) => ChestRewardSummary | null;
+  onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
   onBuyAccessory: (accessoryId: string) => void;
   onEquipAccessory: (
     accessoryId: string | null,
@@ -387,6 +401,8 @@ export function RoomTowerMode({
   soundEnabled,
   onToggleSound,
   onRoomCleared,
+  onAwardRunChest,
+  onAcknowledgeNewContent,
   onBuyAccessory,
   onEquipAccessory,
   onBuyPet,
@@ -518,13 +534,21 @@ export function RoomTowerMode({
     secondaryEarned: 0,
     bossesDefeatedThisRun: [] as number[],
   });
+  const [runChest, setRunChest] = useState<ChestRewardSummary | null>(null);
+  const [exitChestSummary, setExitChestSummary] =
+    useState<ChestRewardSummary | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fullscreenRootRef = useRef<HTMLDivElement | null>(null);
-  const stageSlotRef = useRef<HTMLDivElement | null>(null);
-  const [arenaFrameSize, setArenaFrameSize] = useState<{ w: number; h: number }>(
-    { w: ARENA_W, h: ARENA_H }
-  );
+  const hudHeaderRef = useRef<HTMLElement | null>(null);
+  const viewportTransformRef = useRef({
+    vpW: ARENA_W,
+    vpH: ARENA_H,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+  });
+  const runChestAwardedRef = useRef(false);
   const screenRef = useRef<TowerScreenState>('LOBBY');
   screenRef.current = screen;
 
@@ -615,6 +639,8 @@ export function RoomTowerMode({
 
   const onRoomClearedRef = useRef(onRoomCleared);
   onRoomClearedRef.current = onRoomCleared;
+  const onAwardRunChestRef = useRef(onAwardRunChest);
+  onAwardRunChestRef.current = onAwardRunChest;
   const userRef = useRef(user);
   userRef.current = user;
   const activeStageRef = useRef(activeStage);
@@ -629,6 +655,25 @@ export function RoomTowerMode({
   equippedRef.current = equippedAccessories;
   const equippedPetRef = useRef<MiniPetDef | null>(equippedPet);
   equippedPetRef.current = equippedPet;
+
+  const grantRunChestOnce = useCallback(
+    (
+      clearedRooms: number,
+      sagaId: string,
+      reason: 'end' | 'exit'
+    ): ChestRewardSummary | null => {
+      if (runChestAwardedRef.current || clearedRooms <= 0 || !onAwardRunChestRef.current) {
+        return null;
+      }
+      runChestAwardedRef.current = true;
+      const summary = onAwardRunChestRef.current(clearedRooms, sagaId, reason);
+      if (summary) {
+        setRunChest(summary);
+      }
+      return summary;
+    },
+    []
+  );
 
   const ensureCharImage = useCallback(
     (charId: string, stageName?: string, level?: number): HTMLImageElement | null => {
@@ -723,7 +768,7 @@ export function RoomTowerMode({
     }
   }, []);
 
-  const exitTowerRun = useCallback(() => {
+  const finishExitToLobby = useCallback(() => {
     clearInputs();
     const rs = roomStateRef.current;
     rs.portalOpen = false;
@@ -738,9 +783,31 @@ export function RoomTowerMode({
     rs.shakeTimer = 0;
     petStateRef.current.castFlashTimer = 0;
     petStateRef.current.shockwaveTimer = 0;
+    setExitChestSummary(null);
     exitImmersiveFullscreen();
     setScreen('LOBBY');
   }, [clearInputs, exitImmersiveFullscreen]);
+
+  const exitTowerRun = useCallback(() => {
+    clearInputs();
+    const rs = roomStateRef.current;
+    if (
+      screenRef.current !== 'GAME_OVER' &&
+      screenRef.current !== 'SAGA_VICTORY' &&
+      !runChestAwardedRef.current &&
+      rs.clearedRooms > 0
+    ) {
+      const chest = grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'exit');
+      if (chest) {
+        rs.enemies = [];
+        rs.projectiles = [];
+        rs.portalOpen = false;
+        setExitChestSummary(chest);
+        return;
+      }
+    }
+    finishExitToLobby();
+  }, [clearInputs, finishExitToLobby, grantRunChestOnce]);
 
   const spawnRoom = useCallback(
     (roomNum: number, sagaIdArg?: string) => {
@@ -966,6 +1033,14 @@ export function RoomTowerMode({
         rs.bannerTimer = 2.0;
       }
 
+      preloadWaveSprites([
+        { profile: playerChibiRef.current, isBoss: false },
+        ...rs.enemies.map((e) => ({
+          profile: e.profile,
+          isBoss: e.behavior === 'boss',
+        })),
+      ]);
+
       setHudState((prev) => ({
         ...prev,
         sagaId: saga.id,
@@ -1057,6 +1132,9 @@ export function RoomTowerMode({
       roomStateRef.current.runSecondaryEarned = 0;
       roomStateRef.current.clearedRooms = 0;
       roomStateRef.current.bossesDefeatedThisRun = [];
+      runChestAwardedRef.current = false;
+      setRunChest(null);
+      setExitChestSummary(null);
       setSelectedSagaId(saga.id);
       setLastClearSummary(null);
       setLobbyDrawer('none');
@@ -1092,6 +1170,7 @@ export function RoomTowerMode({
     clearInputs();
 
     if (clearedRoom >= TOTAL_WAVES_PER_SAGA) {
+      grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'end');
       setRunReport({
         sagaId: rs.sagaId,
         startWave: rs.startWave,
@@ -1260,42 +1339,6 @@ export function RoomTowerMode({
     };
   }, [clearInputs, exitImmersiveFullscreen]);
 
-  // Fit portrait 420x660 stage edge-to-edge maximizing mobile screen area
-  useEffect(() => {
-    if (screen === 'LOBBY') return;
-    const slotEl = stageSlotRef.current;
-    if (!slotEl) return;
-
-    const computeFit = () => {
-      const rect = slotEl.getBoundingClientRect();
-      const availW = Math.max(220, rect.width - 4);
-      const availH = Math.max(320, rect.height - 4);
-      const ratio = ARENA_W / ARENA_H;
-      let w = availW;
-      let h = w / ratio;
-      if (h > availH) {
-        h = availH;
-        w = h * ratio;
-      }
-      setArenaFrameSize({
-        w: Math.max(220, Math.floor(w)),
-        h: Math.max(320, Math.floor(h)),
-      });
-    };
-
-    computeFit();
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(computeFit);
-      ro.observe(slotEl);
-    }
-    window.addEventListener('resize', computeFit);
-    return () => {
-      if (ro) ro.disconnect();
-      window.removeEventListener('resize', computeFit);
-    };
-  }, [screen, hudState.bossName]);
-
   useEffect(() => {
     if (screen !== 'PLAYING') return;
 
@@ -1373,6 +1416,7 @@ export function RoomTowerMode({
 
       if (p.hp <= 0) {
         clearInputs();
+        grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'end');
         setRunReport({
           sagaId: rs.sagaId,
           startWave: rs.startWave,
@@ -2084,12 +2128,31 @@ export function RoomTowerMode({
       if (!ctx) return;
 
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const targetW = Math.round(ARENA_W * dpr);
-      const targetH = Math.round(ARENA_H * dpr);
+      const vpW = Math.max(
+        320,
+        Math.round(canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : ARENA_W))
+      );
+      const vpH = Math.max(
+        480,
+        Math.round(canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : ARENA_H))
+      );
+      const targetW = Math.round(vpW * dpr);
+      const targetH = Math.round(vpH * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
         canvas.width = targetW;
         canvas.height = targetH;
       }
+
+      const hudRect = hudHeaderRef.current?.getBoundingClientRect();
+      const topInset = hudRect ? Math.min(136, Math.ceil(hudRect.height + 2)) : 92;
+      const availH = Math.max(300, vpH - topInset - 8);
+      const scale = Math.min(vpW / ARENA_W, availH / ARENA_H);
+      const drawW = ARENA_W * scale;
+      const drawH = ARENA_H * scale;
+      const offsetX = (vpW - drawW) / 2;
+      const offsetY = topInset + (availH - drawH) / 2;
+
+      viewportTransformRef.current = { vpW, vpH, scale, offsetX, offsetY };
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -2098,14 +2161,15 @@ export function RoomTowerMode({
       const p = playerRef.current;
       const theme = getTowerBiomeTheme(rs.room, rs.sagaId);
 
-      if (rs.shakeTimer > 0) {
-        ctx.translate(
-          (Math.random() - 0.5) * 5,
-          (Math.random() - 0.5) * 5
-        );
-      }
+      // 0. True Edge-to-Edge Fullscreen Arena Backdrop (zero black framing borders)
+      drawFullViewportArenaBackdrop(ctx, vpW, vpH, theme);
 
-      // 1. Anime Arena Backdrop, Carved Walls, Real Shaded Obstacle PNGs & Exit Portal
+      const shakeX = rs.shakeTimer > 0 ? (Math.random() - 0.5) * 5 : 0;
+      const shakeY = rs.shakeTimer > 0 ? (Math.random() - 0.5) * 5 : 0;
+      ctx.translate(offsetX + shakeX, offsetY + shakeY);
+      ctx.scale(scale, scale);
+
+      // 1. Anime Arena Courtyard, Carved Walls, Real Shaded Obstacle PNGs & Exit Portal
       drawAnimeArenaEnvironment(
         ctx,
         ARENA_W,
@@ -2114,7 +2178,8 @@ export function RoomTowerMode({
         theme,
         rs.obstacles,
         rs.animTime,
-        rs.portalOpen
+        rs.portalOpen,
+        true
       );
 
       // 2. Telegraphs beneath entities
@@ -2360,15 +2425,18 @@ export function RoomTowerMode({
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [screen, clearInputs, ensureCharImage, handleRoomClearedTransition]);
+  }, [screen, clearInputs, ensureCharImage, grantRunChestOnce, handleRoomClearedTransition]);
 
   const toCanvasCoords = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: ARENA_W / 2, y: ARENA_H / 2 };
     const rect = canvas.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const vt = viewportTransformRef.current;
     return {
-      x: ((clientX - rect.left) / Math.max(1, rect.width)) * ARENA_W,
-      y: ((clientY - rect.top) / Math.max(1, rect.height)) * ARENA_H,
+      x: (localX - vt.offsetX) / Math.max(0.01, vt.scale),
+      y: (localY - vt.offsetY) / Math.max(0.01, vt.scale),
     };
   };
 
@@ -2685,7 +2753,12 @@ export function RoomTowerMode({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3.5">
             <button
               type="button"
-              onClick={() => setLobbyDrawer((d) => (d === 'pets' ? 'none' : 'pets'))}
+              onClick={() => {
+                setLobbyDrawer((d) => (d === 'pets' ? 'none' : 'pets'));
+                if ((user.newContentIndicators?.pets?.length || 0) > 0) {
+                  onAcknowledgeNewContent?.('pets');
+                }
+              }}
               className={`min-h-[54px] rounded-xl border px-3.5 py-2.5 text-left flex items-center justify-between gap-3 transition ${
                 lobbyDrawer === 'pets'
                   ? 'bg-[#12192A] border-[#FACC15]'
@@ -2703,8 +2776,13 @@ export function RoomTowerMode({
                   <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
                 )}
                 <div className="min-w-0">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
-                    Mascota Mini ({ownedPetIds.length}/{MINI_PETS_CATALOG.length})
+                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <span>Mascota Mini ({ownedPetIds.length}/{MINI_PETS_CATALOG.length})</span>
+                    {(user.newContentIndicators?.pets?.length || 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
+                        ¡Nuevo!
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs font-black text-white truncate">
                     {equippedPet
@@ -2720,9 +2798,12 @@ export function RoomTowerMode({
 
             <button
               type="button"
-              onClick={() =>
-                setLobbyDrawer((d) => (d === 'accessories' ? 'none' : 'accessories'))
-              }
+              onClick={() => {
+                setLobbyDrawer((d) => (d === 'accessories' ? 'none' : 'accessories'));
+                if ((user.newContentIndicators?.accessories?.length || 0) > 0) {
+                  onAcknowledgeNewContent?.('accessories');
+                }
+              }}
               className={`min-h-[54px] rounded-xl border px-3.5 py-2.5 text-left flex items-center justify-between gap-3 transition ${
                 lobbyDrawer === 'accessories'
                   ? 'bg-[#101C24] border-[#2DD4BF]'
@@ -2732,8 +2813,13 @@ export function RoomTowerMode({
               <div className="flex items-center gap-2.5 min-w-0">
                 <ShoppingBag className="w-5 h-5 text-[#2DD4BF] shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[#2DD4BF]">
-                    Accesorios ({equippedAccessories.length}/4 equipados)
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#2DD4BF] flex items-center gap-1.5">
+                    <span>Accesorios ({equippedAccessories.length}/4 equipados)</span>
+                    {(user.newContentIndicators?.accessories?.length || 0) > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
+                        ¡Nuevo!
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs font-black text-white truncate">
                     {equippedAccessories.length > 0
@@ -2885,10 +2971,23 @@ export function RoomTowerMode({
   const fullscreenContent = (
     <div
       ref={fullscreenRootRef}
-      className="fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#04060A] flex flex-col overflow-hidden select-none"
+      className="fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#04060A] overflow-hidden select-none"
     >
-      {/* Compact Edge-to-Edge Top HUD */}
-      <header className="shrink-0 w-full max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1">
+      {/* True Edge-to-Edge Fullscreen Arena Canvas */}
+      <canvas
+        ref={canvasRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        className="absolute inset-0 w-full h-full block touch-none select-none cursor-crosshair"
+      />
+
+      {/* Slim Floating Top HUD Overlay (Pause Top-Left + Status + Sound Top-Right) */}
+      <header
+        ref={hudHeaderRef}
+        className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1"
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -2903,7 +3002,7 @@ export function RoomTowerMode({
                 }
               }}
               aria-label={screen === 'PAUSED' ? 'Reanudar juego' : 'Pausar juego'}
-              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#111622] border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
+              className="pointer-events-auto min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#0A0E17]/90 backdrop-blur-sm border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
             >
               {screen === 'PAUSED' ? (
                 <Play className="w-5 h-5 text-[#2DD4BF]" />
@@ -2919,10 +3018,10 @@ export function RoomTowerMode({
               size="sm"
             />
 
-            <div className="min-w-0">
+            <div className="min-w-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="text-[11px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#0A0E17] border tabular-nums shrink-0"
+                  className="text-[11px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#0A0E17]/90 border tabular-nums shrink-0"
                   style={{
                     borderColor: `${activeTier.accentColor}66`,
                     color: activeTier.accentColor,
@@ -2934,7 +3033,7 @@ export function RoomTowerMode({
                   {activeSagaObj.shortTitle} · {activeTier.name}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 truncate">
+              <div className="text-[10px] text-slate-300 truncate">
                 {playerProjVisual.skillName} · {activeTier.modifierLabel}
               </div>
             </div>
@@ -2942,7 +3041,7 @@ export function RoomTowerMode({
 
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
             <span
-              className="min-h-[40px] px-2 rounded-xl border bg-[#0A0E17] text-xs font-black inline-flex items-center gap-1"
+              className="min-h-[40px] px-2 rounded-xl border bg-[#0A0E17]/90 backdrop-blur-sm text-xs font-black inline-flex items-center gap-1"
               style={{
                 borderColor: `${SECONDARY_CURRENCY_COLOR}55`,
                 color: SECONDARY_CURRENCY_COLOR,
@@ -2954,7 +3053,7 @@ export function RoomTowerMode({
               type="button"
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#111622] border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
+              className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#0A0E17]/90 backdrop-blur-sm border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
@@ -2965,7 +3064,7 @@ export function RoomTowerMode({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#1B2130] bg-[#0A0D14]/95 px-2.5 py-1 flex flex-col gap-1 tabular-nums">
+        <div className="rounded-xl border border-[#1B2130]/90 bg-[#0A0D14]/85 backdrop-blur-sm px-2.5 py-1 flex flex-col gap-1 tabular-nums">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="text-emerald-300">
               HP {hudState.hp}/{hudState.maxHp}
@@ -3017,344 +3116,342 @@ export function RoomTowerMode({
         </div>
       </header>
 
-      {/* Full-Bleed Mobile Portrait Arena Stage */}
-      <main
-        ref={stageSlotRef}
-        className="flex-1 min-h-0 w-full flex items-center justify-center px-1 pb-[max(4px,env(safe-area-inset-bottom))]"
-      >
-        <div
-          className="relative rounded-2xl overflow-hidden border border-[#1F2738] bg-[#04060A] shadow-[0_18px_50px_rgba(0,0,0,0.9)]"
-          style={{
-            width: `${arenaFrameSize.w}px`,
-            height: `${arenaFrameSize.h}px`,
-          }}
-        >
-          <canvas
-            ref={canvasRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            onPointerCancel={handlePointerEnd}
-            className="w-full h-full block touch-none select-none cursor-crosshair"
-          />
+      {hudState.bannerText && screen === 'PLAYING' && (
+        <div className="pointer-events-none fixed top-[96px] left-1/2 -translate-x-1/2 z-20 max-w-[92%] truncate px-3 py-1 rounded-lg bg-[#030406]/85 border border-[#2DD4BF]/50 text-[11px] font-black text-[#F1F5F9]">
+          {hudState.bannerText}
+        </div>
+      )}
 
-          {hudState.bannerText && screen === 'PLAYING' && (
-            <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 max-w-[94%] truncate px-3 py-1 rounded-lg bg-[#030406]/85 border border-[#2DD4BF]/50 text-[11px] font-black text-[#F1F5F9]">
-              {hudState.bannerText}
-            </div>
+      {screen === 'PLAYING' && (
+        <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] right-3 z-20 flex items-center gap-2">
+          {hudState.portalOpen && (
+            <button
+              type="button"
+              onClick={handleRoomClearedTransition}
+              className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition"
+            >
+              Portal ▲
+            </button>
           )}
+          <button
+            type="button"
+            onClick={triggerDash}
+            disabled={hudState.dashReadyPct < 100}
+            className={`min-h-[44px] min-w-[78px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition ${
+              hudState.dashReadyPct >= 100
+                ? 'bg-[#0A0B0F]/90 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
+                : 'bg-[#07080B]/80 border-[#1B1E26] text-slate-500'
+            }`}
+          >
+            <Wind className="w-3.5 h-3.5" />
+            <span>
+              {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
+            </span>
+          </button>
+        </div>
+      )}
 
-          {screen === 'PLAYING' && (
-            <div className="absolute bottom-3 right-3 flex items-center gap-2">
-              {hudState.portalOpen && (
+      {(equippedAccessories.length > 0 || equippedPet) && screen === 'PLAYING' && (
+        <div className="pointer-events-none fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 z-20 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#030406]/75 border border-[#1B1E26] text-[11px]">
+          {equippedPet && (
+            <img
+              src={equippedPet.spritePath}
+              alt={equippedPet.name}
+              className="w-4 h-4 object-contain"
+            />
+          )}
+          {equippedAccessories.map((a) => (
+            <span key={a.id} title={a.name}>
+              {a.icon}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* PAUSED OVERLAY */}
+      {screen === 'PAUSED' && !exitChestSummary && (
+        <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xs rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
+            <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider">
+              Combate en Pausa
+            </div>
+            <p className="text-xs text-slate-300">
+              {hudState.pauseReason === 'blur'
+                ? 'Se pausó automáticamente al cambiar de ventana o pestaña.'
+                : `${activeSagaObj.shortTitle} · Sala ${hudState.room}/100`}
+            </p>
+            <div className="rounded-xl border border-[#1B2130] bg-[#06080D] px-3 py-2 text-[11px] text-slate-400 flex items-center justify-between tabular-nums">
+              <span>{warrior.name} ({activeStage.stageName})</span>
+              <strong className="text-emerald-300">
+                {hudState.hp}/{hudState.maxHp} HP
+              </strong>
+            </div>
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setScreen('PLAYING')}
+                className="min-h-[46px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+                style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
+              >
+                <Play className="w-4 h-4" />
+                Reanudar Combate
+              </button>
+              <button
+                type="button"
+                onClick={exitTowerRun}
+                className="min-h-[44px] rounded-xl bg-[#131824] border border-rose-500/40 hover:bg-rose-500/15 text-xs font-bold text-rose-200 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <LogOut className="w-4 h-4" />
+                Salir de la Partida
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EXIT CHEST OVERLAY (cuando el jugador sale limpiamente tras limpiar salas) */}
+      {exitChestSummary && (
+        <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-2xl border border-amber-400/55 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl">
+            <ChestRewardCard chest={exitChestSummary} />
+            <button
+              type="button"
+              onClick={finishExitToLobby}
+              className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              <LogOut className="w-4 h-4" />
+              Guardar y Volver al Vestíbulo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* UPGRADE PICK OVERLAY */}
+      {screen === 'UPGRADE_PICK' && (
+        <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-2xl border border-[#2DD4BF]/50 bg-[#0A0B0F] p-4 space-y-3">
+            <div className="text-center">
+              <div className="text-xs font-black uppercase tracking-wider text-teal-300">
+                Sala {hudState.room}/100 Completada
+              </div>
+              {lastClearSummary && (
+                <div className="text-xs font-bold text-slate-200 mt-0.5 tabular-nums">
+                  {SECONDARY_CURRENCY_ICON} +{lastClearSummary.totalSecondaryEarned}{' '}
+                  {SECONDARY_CURRENCY_NAME}
+                  {lastClearSummary.newlyUnlockedCheckpoint && (
+                    <span className="text-emerald-300 ml-1">
+                      · ¡Checkpoint S.{lastClearSummary.newlyUnlockedCheckpoint}!
+                    </span>
+                  )}
+                  {lastClearSummary.isFirstBossMilestone && (
+                    <span className="text-amber-300 ml-1">
+                      (¡Bono Jefe!)
+                    </span>
+                  )}
+                </div>
+              )}
+              <h4 className="text-sm font-black text-white mt-2">
+                Elige 1 mejora temporal (se conserva toda la incursión):
+              </h4>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {upgradeChoices.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => handlePickUpgrade(u)}
+                  className="min-h-[54px] w-full text-left rounded-xl border bg-[#07080B] hover:bg-[#101622] px-3.5 py-2.5 flex items-center gap-3 transition active:scale-[0.98]"
+                  style={{ borderColor: `${u.accent}66` }}
+                >
+                  <span className="text-xl shrink-0">{u.icon}</span>
+                  <div className="min-w-0">
+                    <div
+                      className="text-xs font-black truncate"
+                      style={{ color: u.accent }}
+                    >
+                      {u.title}
+                    </div>
+                    <div className="text-[11px] text-slate-400 leading-snug">
+                      {u.desc}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RESPITE SANCTUARY OVERLAY */}
+      {screen === 'RESPITE' && (
+        <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-2xl border border-emerald-400/50 bg-[#0A0B0F] p-5 text-center space-y-3.5">
+            <div className="text-xs font-black uppercase tracking-wider text-emerald-300">
+              Santuario · Sala {hudState.room}/100
+            </div>
+            <h4 className="text-base font-black text-white">
+              Respiro antes del siguiente tramo
+            </h4>
+            <p className="text-xs text-slate-400">
+              Prepárate para enfrentar al Jefe de la Sala{' '}
+              {Math.ceil(hudState.room / 10) * 10}.
+            </p>
+
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => handleRespiteChoice('heal')}
+                className="min-h-[52px] w-full rounded-xl border border-emerald-400/60 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
+              >
+                <HeartPulse className="w-5 h-5 text-emerald-300 shrink-0" />
+                <div>
+                  <div className="text-xs font-black text-emerald-200">
+                    Descanso Profundo (+35% HP)
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    Cura tu vida y avanza a Sala {hudState.room + 1}.
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleRespiteChoice('focus')}
+                className="min-h-[52px] w-full rounded-xl border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
+              >
+                <Flame className="w-5 h-5 text-sky-300 shrink-0" />
+                <div>
+                  <div className="text-xs font-black text-sky-200">
+                    Concentración (+18% Daño y +15% HP)
+                  </div>
+                  <div className="text-[11px] text-slate-300">
+                    Potencia tu técnica para el Jefe ×10.
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SAGA VICTORY OVERLAY (WAVE 100 CLEARED) */}
+      {screen === 'SAGA_VICTORY' && (
+        <div className="fixed inset-0 z-30 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-5 text-center space-y-3.5 shadow-2xl my-auto">
+            <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center justify-center gap-1.5">
+              <Trophy className="w-4 h-4" />
+              ¡SAGA 100/100 COMPLETADA!
+            </div>
+            <h4 className="text-lg font-black text-white">
+              {activeSagaObj.badgeIcon} {activeSagaObj.shortTitle}
+            </h4>
+
+            {lastClearSummary?.unlockedNextSagaTitle && (
+              <div className="rounded-xl border border-emerald-400/45 bg-emerald-950/30 p-2.5 text-xs font-black text-emerald-200">
+                🔓 Nueva Saga Desbloqueada: {lastClearSummary.unlockedNextSagaTitle}
+              </div>
+            )}
+
+            <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Salas superadas:</span>
+                <strong className="text-white">{runReport.clearedRooms}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Total ganado:</span>
+                <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
+                  {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
+                  {SECONDARY_CURRENCY_NAME}
+                </strong>
+              </div>
+            </div>
+
+            {runChest && <ChestRewardCard chest={runChest} compact />}
+
+            <div className="flex flex-col gap-2">
+              {lastClearSummary?.unlockedNextSagaId && (
                 <button
                   type="button"
-                  onClick={handleRoomClearedTransition}
-                  className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition"
+                  onClick={() =>
+                    startNewTowerRun(lastClearSummary.unlockedNextSagaId!, 1)
+                  }
+                  className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 bg-amber-400"
                 >
-                  Portal ▲
+                  <Swords className="w-4 h-4" />
+                  Ir a {lastClearSummary.unlockedNextSagaTitle} (Sala 1)
                 </button>
               )}
               <button
                 type="button"
-                onClick={triggerDash}
-                disabled={hudState.dashReadyPct < 100}
-                className={`min-h-[44px] min-w-[78px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition ${
-                  hudState.dashReadyPct >= 100
-                    ? 'bg-[#0A0B0F]/90 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
-                    : 'bg-[#07080B]/80 border-[#1B1E26] text-slate-500'
-                }`}
+                onClick={finishExitToLobby}
+                className="min-h-[44px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300 inline-flex items-center justify-center gap-1.5"
               >
-                <Wind className="w-3.5 h-3.5" />
-                <span>
-                  {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
-                </span>
+                <LogOut className="w-4 h-4" />
+                Volver al Vestíbulo de Sagas
               </button>
             </div>
-          )}
-
-          {(equippedAccessories.length > 0 || equippedPet) && screen === 'PLAYING' && (
-            <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#030406]/75 border border-[#1B1E26] text-[11px]">
-              {equippedPet && (
-                <img
-                  src={equippedPet.spritePath}
-                  alt={equippedPet.name}
-                  className="w-4 h-4 object-contain"
-                />
-              )}
-              {equippedAccessories.map((a) => (
-                <span key={a.id} title={a.name}>
-                  {a.icon}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* PAUSED OVERLAY */}
-          {screen === 'PAUSED' && (
-            <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="w-full max-w-xs rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
-                <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider">
-                  Combate en Pausa
-                </div>
-                <p className="text-xs text-slate-300">
-                  {hudState.pauseReason === 'blur'
-                    ? 'Se pausó automáticamente al cambiar de ventana o pestaña.'
-                    : `${activeSagaObj.shortTitle} · Sala ${hudState.room}/100`}
-                </p>
-                <div className="rounded-xl border border-[#1B2130] bg-[#06080D] px-3 py-2 text-[11px] text-slate-400 flex items-center justify-between tabular-nums">
-                  <span>{warrior.name} ({activeStage.stageName})</span>
-                  <strong className="text-emerald-300">
-                    {hudState.hp}/{hudState.maxHp} HP
-                  </strong>
-                </div>
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setScreen('PLAYING')}
-                    className="min-h-[46px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
-                    style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
-                  >
-                    <Play className="w-4 h-4" />
-                    Reanudar Combate
-                  </button>
-                  <button
-                    type="button"
-                    onClick={exitTowerRun}
-                    className="min-h-[44px] rounded-xl bg-[#131824] border border-rose-500/40 hover:bg-rose-500/15 text-xs font-bold text-rose-200 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Salir de la Partida
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* UPGRADE PICK OVERLAY */}
-          {screen === 'UPGRADE_PICK' && (
-            <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-              <div className="w-full rounded-2xl border border-[#2DD4BF]/50 bg-[#0A0B0F] p-4 space-y-3">
-                <div className="text-center">
-                  <div className="text-xs font-black uppercase tracking-wider text-teal-300">
-                    Sala {hudState.room}/100 Completada
-                  </div>
-                  {lastClearSummary && (
-                    <div className="text-xs font-bold text-slate-200 mt-0.5 tabular-nums">
-                      {SECONDARY_CURRENCY_ICON} +{lastClearSummary.totalSecondaryEarned}{' '}
-                      {SECONDARY_CURRENCY_NAME}
-                      {lastClearSummary.newlyUnlockedCheckpoint && (
-                        <span className="text-emerald-300 ml-1">
-                          · ¡Checkpoint S.{lastClearSummary.newlyUnlockedCheckpoint}!
-                        </span>
-                      )}
-                      {lastClearSummary.isFirstBossMilestone && (
-                        <span className="text-amber-300 ml-1">
-                          (¡Bono Jefe!)
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  <h4 className="text-sm font-black text-white mt-2">
-                    Elige 1 mejora temporal (se conserva toda la incursión):
-                  </h4>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  {upgradeChoices.map((u) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => handlePickUpgrade(u)}
-                      className="min-h-[54px] w-full text-left rounded-xl border bg-[#07080B] hover:bg-[#101622] px-3.5 py-2.5 flex items-center gap-3 transition active:scale-[0.98]"
-                      style={{ borderColor: `${u.accent}66` }}
-                    >
-                      <span className="text-xl shrink-0">{u.icon}</span>
-                      <div className="min-w-0">
-                        <div
-                          className="text-xs font-black truncate"
-                          style={{ color: u.accent }}
-                        >
-                          {u.title}
-                        </div>
-                        <div className="text-[11px] text-slate-400 leading-snug">
-                          {u.desc}
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* RESPITE SANCTUARY OVERLAY */}
-          {screen === 'RESPITE' && (
-            <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-              <div className="w-full rounded-2xl border border-emerald-400/50 bg-[#0A0B0F] p-5 text-center space-y-3.5">
-                <div className="text-xs font-black uppercase tracking-wider text-emerald-300">
-                  Santuario · Sala {hudState.room}/100
-                </div>
-                <h4 className="text-base font-black text-white">
-                  Respiro antes del siguiente tramo
-                </h4>
-                <p className="text-xs text-slate-400">
-                  Prepárate para enfrentar al Jefe de la Sala{' '}
-                  {Math.ceil(hudState.room / 10) * 10}.
-                </p>
-
-                <div className="flex flex-col gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleRespiteChoice('heal')}
-                    className="min-h-[52px] w-full rounded-xl border border-emerald-400/60 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
-                  >
-                    <HeartPulse className="w-5 h-5 text-emerald-300 shrink-0" />
-                    <div>
-                      <div className="text-xs font-black text-emerald-200">
-                        Descanso Profundo (+35% HP)
-                      </div>
-                      <div className="text-[11px] text-slate-300">
-                        Cura tu vida y avanza a Sala {hudState.room + 1}.
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleRespiteChoice('focus')}
-                    className="min-h-[52px] w-full rounded-xl border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
-                  >
-                    <Flame className="w-5 h-5 text-sky-300 shrink-0" />
-                    <div>
-                      <div className="text-xs font-black text-sky-200">
-                        Concentración (+18% Daño y +15% HP)
-                      </div>
-                      <div className="text-[11px] text-slate-300">
-                        Potencia tu técnica para el Jefe ×10.
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* SAGA VICTORY OVERLAY (WAVE 100 CLEARED) */}
-          {screen === 'SAGA_VICTORY' && (
-            <div className="absolute inset-0 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-              <div className="w-full max-w-xs rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-5 text-center space-y-3.5 shadow-2xl">
-                <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center justify-center gap-1.5">
-                  <Trophy className="w-4 h-4" />
-                  ¡SAGA 100/100 COMPLETADA!
-                </div>
-                <h4 className="text-lg font-black text-white">
-                  {activeSagaObj.badgeIcon} {activeSagaObj.shortTitle}
-                </h4>
-
-                {lastClearSummary?.unlockedNextSagaTitle && (
-                  <div className="rounded-xl border border-emerald-400/45 bg-emerald-950/30 p-2.5 text-xs font-black text-emerald-200">
-                    🔓 Nueva Saga Desbloqueada: {lastClearSummary.unlockedNextSagaTitle}
-                  </div>
-                )}
-
-                <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Salas superadas:</span>
-                    <strong className="text-white">{runReport.clearedRooms}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Total ganado:</span>
-                    <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
-                      {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
-                      {SECONDARY_CURRENCY_NAME}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  {lastClearSummary?.unlockedNextSagaId && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        startNewTowerRun(lastClearSummary.unlockedNextSagaId!, 1)
-                      }
-                      className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 bg-amber-400"
-                    >
-                      <Swords className="w-4 h-4" />
-                      Ir a {lastClearSummary.unlockedNextSagaTitle} (Sala 1)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={exitTowerRun}
-                    className="min-h-[44px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Volver al Vestíbulo de Sagas
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* GAME OVER OVERLAY */}
-          {screen === 'GAME_OVER' && (
-            <div className="absolute inset-0 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-              <div className="w-full max-w-xs rounded-2xl border border-rose-500/45 bg-[#0A0B0F] p-5 text-center space-y-3.5">
-                <div className="text-xs font-black uppercase tracking-wider text-rose-400">
-                  Fin de Incursión
-                </div>
-                <h4 className="text-lg font-black text-white">
-                  Caíste en la Sala {runReport.reachedRoom}/100
-                </h4>
-
-                <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Saga:</span>
-                    <strong className="text-white">{getSagaById(runReport.sagaId).shortTitle}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Salas superadas:</span>
-                    <strong className="text-white">{runReport.clearedRooms}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Récord global:</span>
-                    <strong className="text-teal-300">Sala {bestFloor}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">Ganado en esta incursión:</span>
-                    <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
-                      {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
-                      {SECONDARY_CURRENCY_NAME}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startNewTowerRun(runReport.sagaId, runReport.startWave)}
-                    className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5"
-                    style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    Reintentar desde Sala {runReport.startWave}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={exitTowerRun}
-                    className="min-h-[44px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300 inline-flex items-center justify-center gap-1.5"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Volver al Vestíbulo / Tienda
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
-      </main>
+      )}
+
+      {/* GAME OVER OVERLAY */}
+      {screen === 'GAME_OVER' && (
+        <div className="fixed inset-0 z-30 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-2xl border border-rose-500/45 bg-[#0A0B0F] p-5 text-center space-y-3.5 my-auto">
+            <div className="text-xs font-black uppercase tracking-wider text-rose-400">
+              Fin de Incursión
+            </div>
+            <h4 className="text-lg font-black text-white">
+              Caíste en la Sala {runReport.reachedRoom}/100
+            </h4>
+
+            <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Saga:</span>
+                <strong className="text-white">{getSagaById(runReport.sagaId).shortTitle}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Salas superadas:</span>
+                <strong className="text-white">{runReport.clearedRooms}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Récord global:</span>
+                <strong className="text-teal-300">Sala {bestFloor}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Ganado en esta incursión:</span>
+                <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
+                  {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
+                  {SECONDARY_CURRENCY_NAME}
+                </strong>
+              </div>
+            </div>
+
+            {runChest && <ChestRewardCard chest={runChest} compact />}
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => startNewTowerRun(runReport.sagaId, runReport.startWave)}
+                className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5"
+                style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
+              >
+                <RotateCcw className="w-4 h-4" />
+                Reintentar desde Sala {runReport.startWave}
+              </button>
+              <button
+                type="button"
+                onClick={finishExitToLobby}
+                className="min-h-[44px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300 inline-flex items-center justify-center gap-1.5"
+              >
+                <LogOut className="w-4 h-4" />
+                Volver al Vestíbulo / Tienda
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 

@@ -1,0 +1,516 @@
+import {
+  ANIME_ACCESSORIES,
+  getAccessoryById,
+  getOwnedAccessoryIds,
+  SECONDARY_CURRENCY_ICON,
+  SECONDARY_CURRENCY_NAME,
+} from '../data/accessoriesCatalog';
+import { CHARACTERS } from '../data/characters';
+import { getOwnedPetIds, MINI_PETS_CATALOG } from '../data/petsCatalog';
+import {
+  getCharacterShopPrice,
+  getResaleValue,
+  getShopItemById,
+  getUnlockedCharacterIds,
+  isSingleOwnershipCosmetic,
+  SHOP_ITEMS,
+} from '../data/shopCatalog';
+import type {
+  ChestRewardEntry,
+  ChestRewardSummary,
+  NewContentIndicators,
+  UserInventoryEntry,
+  UserProfile,
+} from '../types/animefit';
+
+const COMMON_ONLY_ITEMS = SHOP_ITEMS.filter((it) => it.rarity === 'común');
+const BASIC_CHEST_ITEMS =
+  COMMON_ONLY_ITEMS.length > 0
+    ? COMMON_ONLY_ITEMS
+    : SHOP_ITEMS.filter((it) => it.price <= 65);
+const RARE_CHEST_ITEMS = SHOP_ITEMS.filter(
+  (it) => it.rarity === 'raro' || it.rarity === 'épico'
+);
+const EPIC_PLUS_CHEST_ITEMS = SHOP_ITEMS.filter(
+  (it) => it.rarity === 'épico' || it.rarity === 'legendario'
+);
+
+function pickRandom<T>(arr: readonly T[], rng: () => number): T {
+  const idx = Math.min(arr.length - 1, Math.max(0, Math.floor(rng() * arr.length)));
+  return arr[idx];
+}
+
+function getStandardChestTierInfo(distanceScore: number): {
+  tierLabel: string;
+  accentColor: string;
+  bandNudge: number;
+} {
+  if (distanceScore >= 50) {
+    return {
+      tierLabel: 'Cofre Estándar · Rango Legendario',
+      accentColor: '#FACC15',
+      bandNudge: 0.35,
+    };
+  }
+  if (distanceScore >= 20) {
+    return {
+      tierLabel: 'Cofre Estándar · Rango Oro',
+      accentColor: '#F59E0B',
+      bandNudge: 0.22,
+    };
+  }
+  if (distanceScore >= 5) {
+    return {
+      tierLabel: 'Cofre Estándar · Rango Plata',
+      accentColor: '#38BDF8',
+      bandNudge: 0.1,
+    };
+  }
+  return {
+    tierLabel: 'Cofre Estándar · Rango Bronce',
+    accentColor: '#94A3B8',
+    bandNudge: 0,
+  };
+}
+
+/**
+ * Coin roll strictly split into non-overlapping probability bands:
+ * - [0.00, 0.75)   -> 75.0% : 10..70 coins
+ * - [0.75, 0.875)  -> 12.5% : 71..100 coins
+ * - [0.875, 1.00)  -> 12.5% : 101..150 coins
+ */
+export function rollStandardChestCoins(
+  rng: () => number = Math.random,
+  bandNudge = 0
+): number {
+  const r = rng();
+  const rawInner = rng();
+  // Slight high-end bias WITHIN the already selected band according to chest distance tier
+  const inner = Math.min(0.999999, rawInner + (1 - rawInner) * Math.max(0, Math.min(0.45, bandNudge)));
+
+  if (r < 0.75) {
+    return 10 + Math.floor(inner * 61); // 10..70 inclusive
+  }
+  if (r < 0.875) {
+    return 71 + Math.floor(inner * 30); // 71..100 inclusive
+  }
+  return 101 + Math.floor(inner * 50); // 101..150 inclusive
+}
+
+function buildShopItemChestEntry(
+  itemId: string,
+  quantity: number,
+  ownedSingleCosmetics: Set<string>
+): ChestRewardEntry {
+  const def = getShopItemById(itemId) || SHOP_ITEMS[0];
+  const isSingle = isSingleOwnershipCosmetic(def.category);
+  if (isSingle && ownedSingleCosmetics.has(def.id)) {
+    const compCoins = Math.max(25, getResaleValue(def.price));
+    return {
+      kind: 'shop_item',
+      id: def.id,
+      name: def.name,
+      icon: def.icon,
+      anime: def.anime,
+      rarity: def.rarity,
+      quantity: 1,
+      isDuplicateCompensation: true,
+      compensationCoins: compCoins,
+      compensationText: `Repetido → +${compCoins} monedas`,
+    };
+  }
+  if (isSingle) {
+    ownedSingleCosmetics.add(def.id);
+  }
+  return {
+    kind: 'shop_item',
+    id: def.id,
+    name: def.name,
+    icon: def.icon,
+    anime: def.anime,
+    rarity: def.rarity,
+    quantity: isSingle ? 1 : Math.max(1, quantity),
+  };
+}
+
+function buildCharacterChestEntry(
+  charId: string,
+  unlockedCharsSet: Set<string>
+): ChestRewardEntry {
+  const ch = CHARACTERS.find((c) => c.id === charId) || CHARACTERS[0];
+  const phase1 = ch.stages[0]?.phase || 'Fase 1';
+  if (unlockedCharsSet.has(ch.id)) {
+    const basePrice = getCharacterShopPrice(ch.id);
+    const compCoins = Math.max(45, Math.round(basePrice * 0.25));
+    const compXp = Math.max(60, Math.round(basePrice * 0.2));
+    return {
+      kind: 'character',
+      id: ch.id,
+      name: `${ch.name} (${phase1})`,
+      icon: ch.icon,
+      anime: ch.anime,
+      rarity: 'personaje',
+      quantity: 1,
+      isDuplicateCompensation: true,
+      compensationCoins: compCoins,
+      compensationXp: compXp,
+      compensationText: `Guerrero repetido → +${compCoins} monedas · +${compXp} XP`,
+    };
+  }
+  unlockedCharsSet.add(ch.id);
+  return {
+    kind: 'character',
+    id: ch.id,
+    name: `${ch.name} (${phase1})`,
+    icon: ch.icon,
+    anime: ch.anime,
+    rarity: 'personaje',
+    quantity: 1,
+  };
+}
+
+function buildAccessoryChestEntry(
+  accessoryId: string,
+  ownedAccSet: Set<string>
+): ChestRewardEntry {
+  const acc = getAccessoryById(accessoryId) || ANIME_ACCESSORIES[0];
+  if (ownedAccSet.has(acc.id)) {
+    const compSec = Math.max(20, Math.round(acc.price * 0.65));
+    return {
+      kind: 'accessory',
+      id: acc.id,
+      name: acc.name,
+      icon: acc.icon,
+      anime: acc.anime,
+      rarity: acc.rarity,
+      quantity: 1,
+      isDuplicateCompensation: true,
+      compensationSecondary: compSec,
+      compensationText: `Repetido → ${SECONDARY_CURRENCY_ICON} +${compSec} ${SECONDARY_CURRENCY_NAME}`,
+    };
+  }
+  ownedAccSet.add(acc.id);
+  return {
+    kind: 'accessory',
+    id: acc.id,
+    name: acc.name,
+    icon: acc.icon,
+    anime: acc.anime,
+    rarity: acc.rarity,
+    quantity: 1,
+  };
+}
+
+function buildPetChestEntry(
+  petId: string,
+  ownedPetSet: Set<string>
+): ChestRewardEntry {
+  const pet = MINI_PETS_CATALOG.find((p) => p.id === petId) || MINI_PETS_CATALOG[0];
+  if (ownedPetSet.has(pet.id)) {
+    const compSec = Math.max(120, Math.round(pet.priceSecondary * 0.55));
+    const compCoins = Math.max(180, Math.round(pet.priceCoins * 0.16));
+    return {
+      kind: 'mini_pet',
+      id: pet.id,
+      name: `${pet.name} (${pet.franchise})`,
+      icon: '🐾',
+      anime: pet.franchise,
+      rarity: 'legendario',
+      quantity: 1,
+      isDuplicateCompensation: true,
+      compensationSecondary: compSec,
+      compensationCoins: compCoins,
+      compensationText: `Mascota repetida → ${SECONDARY_CURRENCY_ICON} +${compSec} ${SECONDARY_CURRENCY_NAME} · 🪙 +${compCoins}`,
+    };
+  }
+  ownedPetSet.add(pet.id);
+  return {
+    kind: 'mini_pet',
+    id: pet.id,
+    name: `${pet.name} (${pet.franchise})`,
+    icon: '🐾',
+    anime: pet.franchise,
+    rarity: 'legendario',
+    quantity: 1,
+  };
+}
+
+/**
+ * Standard Chest (Archero Tower run end/close OR Story stage victory):
+ * - Always 3 items with non-overlapping probabilities:
+ *     - [0.00, 0.75)  -> 75% basic/cheap item
+ *     - [0.75, 0.95)  -> 20% rare item
+ *     - [0.95, 1.00)  ->  5% character (Phase 1 unlock, or compensation if owned)
+ * - Always Coins between 10 and 150 with exact 75% [10..70], 12.5% [71..100], 12.5% [101..150]
+ */
+export function rollStandardChest(
+  opts: {
+    source: 'tower_run' | 'story_stage';
+    distanceScore: number;
+    title?: string;
+  },
+  user: Pick<UserProfile, 'charId' | 'unlockedChars' | 'inventory'>,
+  rng: () => number = Math.random
+): ChestRewardSummary {
+  const tier = getStandardChestTierInfo(opts.distanceScore);
+  const coinsEarned = rollStandardChestCoins(rng, tier.bandNudge);
+
+  const unlockedSet = new Set(getUnlockedCharacterIds(user));
+  const ownedSingleCosmetics = new Set<string>();
+  for (const inv of user.inventory || []) {
+    if (!inv || Number(inv.quantity || 0) <= 0) continue;
+    const def = getShopItemById(inv.itemId);
+    if (def && isSingleOwnershipCosmetic(def.category)) {
+      ownedSingleCosmetics.add(def.id);
+    }
+  }
+
+  const items: ChestRewardEntry[] = [];
+  const newlyUnlockedNames: string[] = [];
+
+  for (let slot = 0; slot < 3; slot += 1) {
+    const r = rng();
+    if (r < 0.75) {
+      const def = pickRandom(BASIC_CHEST_ITEMS, rng);
+      const entry = buildShopItemChestEntry(def.id, 1, ownedSingleCosmetics);
+      items.push(entry);
+    } else if (r < 0.95) {
+      const rarePool =
+        opts.distanceScore >= 30 && RARE_CHEST_ITEMS.length > 0
+          ? RARE_CHEST_ITEMS.filter((i) => i.rarity === 'épico').length > 0 && rng() < 0.4
+            ? EPIC_PLUS_CHEST_ITEMS
+            : RARE_CHEST_ITEMS
+          : RARE_CHEST_ITEMS;
+      const def = pickRandom(rarePool, rng);
+      const entry = buildShopItemChestEntry(def.id, 1, ownedSingleCosmetics);
+      items.push(entry);
+    } else {
+      const unownedChars = CHARACTERS.filter((c) => !unlockedSet.has(c.id));
+      const pickedChar =
+        unownedChars.length > 0 ? pickRandom(unownedChars, rng) : pickRandom(CHARACTERS, rng);
+      const entry = buildCharacterChestEntry(pickedChar.id, unlockedSet);
+      if (!entry.isDuplicateCompensation) {
+        newlyUnlockedNames.push(entry.name);
+      }
+      items.push(entry);
+    }
+  }
+
+  return {
+    chestId: `std_${opts.source}_${Date.now()}_${Math.floor(rng() * 10000)}`,
+    source: opts.source,
+    title:
+      opts.title ||
+      (opts.source === 'tower_run'
+        ? 'Cofre de Incursión en Salas'
+        : 'Cofre de Victoria en Historia'),
+    tierLabel: tier.tierLabel,
+    accentColor: tier.accentColor,
+    coinsEarned,
+    secondaryEarned: 0,
+    exclusivePrize: null,
+    items,
+    newlyUnlockedNames,
+  };
+}
+
+/**
+ * Special Story Saga Completion Chest (awarded once per Story Saga 1..10):
+ * - 50% / 50% mutually exclusive: 1 Mini Pet (Archero) OR 1 Character (Main game) — NEVER both!
+ * - Single currency ONLY: Coins OR Berries — NEVER both!
+ * - 10 random items across main game (SHOP_ITEMS) & Archero (ANIME_ACCESSORIES).
+ */
+export function rollStorySagaChest(
+  sagaIndex: number,
+  sagaName: string,
+  user: Pick<
+    UserProfile,
+    'charId' | 'unlockedChars' | 'inventory' | 'ownedAccessories' | 'ownedPets'
+  >,
+  rng: () => number = Math.random
+): ChestRewardSummary {
+  const unlockedSet = new Set(getUnlockedCharacterIds(user));
+  const ownedAccSet = new Set(getOwnedAccessoryIds(user));
+  const ownedPetSet = new Set(getOwnedPetIds(user));
+  const ownedSingleCosmetics = new Set<string>();
+  for (const inv of user.inventory || []) {
+    if (!inv || Number(inv.quantity || 0) <= 0) continue;
+    const def = getShopItemById(inv.itemId);
+    if (def && isSingleOwnershipCosmetic(def.category)) {
+      ownedSingleCosmetics.add(def.id);
+    }
+  }
+
+  const newlyUnlockedNames: string[] = [];
+
+  // 1. 50/50 mutually exclusive Grand Prize (Pet OR Character)
+  let exclusivePrize: ChestRewardEntry;
+  if (rng() < 0.5) {
+    const unownedPets = MINI_PETS_CATALOG.filter((p) => !ownedPetSet.has(p.id));
+    const pickedPet =
+      unownedPets.length > 0
+        ? pickRandom(unownedPets, rng)
+        : pickRandom(MINI_PETS_CATALOG, rng);
+    exclusivePrize = buildPetChestEntry(pickedPet.id, ownedPetSet);
+  } else {
+    const unownedChars = CHARACTERS.filter((c) => !unlockedSet.has(c.id));
+    const pickedChar =
+      unownedChars.length > 0
+        ? pickRandom(unownedChars, rng)
+        : pickRandom(CHARACTERS, rng);
+    exclusivePrize = buildCharacterChestEntry(pickedChar.id, unlockedSet);
+  }
+  if (!exclusivePrize.isDuplicateCompensation) {
+    newlyUnlockedNames.push(exclusivePrize.name);
+  }
+
+  // 2. Single Currency ONLY (either Coins OR Berries, balanced by sagaIndex)
+  const sagaBonus = Math.max(0, sagaIndex - 1) * 14;
+  const grantCoins = rng() < 0.5;
+  const coinsEarned = grantCoins
+    ? 220 + sagaBonus + Math.floor(rng() * 110)
+    : 0;
+  const secondaryEarned = grantCoins
+    ? 0
+    : 140 + Math.round(sagaBonus * 0.7) + Math.floor(rng() * 80);
+
+  // 3. Exactly 10 random items from main game (SHOP_ITEMS) & Archero (ANIME_ACCESSORIES)
+  const items: ChestRewardEntry[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const rollAccessory = rng() < 0.35;
+    if (rollAccessory) {
+      const unownedAcc = ANIME_ACCESSORIES.filter((a) => !ownedAccSet.has(a.id));
+      const pool = unownedAcc.length > 0 && rng() < 0.8 ? unownedAcc : ANIME_ACCESSORIES;
+      const pickedAcc = pickRandom(pool, rng);
+      const entry = buildAccessoryChestEntry(pickedAcc.id, ownedAccSet);
+      if (!entry.isDuplicateCompensation) {
+        newlyUnlockedNames.push(entry.name);
+      }
+      items.push(entry);
+    } else {
+      const pool =
+        rng() < 0.45 ? RARE_CHEST_ITEMS : SHOP_ITEMS;
+      const pickedItem = pickRandom(pool, rng);
+      const isSingle = isSingleOwnershipCosmetic(pickedItem.category);
+      const qty = isSingle ? 1 : rng() < 0.35 ? 2 : 1;
+      items.push(buildShopItemChestEntry(pickedItem.id, qty, ownedSingleCosmetics));
+    }
+  }
+
+  return {
+    chestId: `saga_${sagaIndex}_${Date.now()}_${Math.floor(rng() * 10000)}`,
+    source: 'story_saga',
+    title: `Cofre Especial de Saga Completada`,
+    tierLabel: sagaName,
+    accentColor: '#A855F7',
+    coinsEarned,
+    secondaryEarned,
+    exclusivePrize,
+    items,
+    newlyUnlockedNames,
+  };
+}
+
+export function applyChestRewardsToUser(
+  user: UserProfile,
+  chests: ChestRewardSummary[]
+): UserProfile {
+  if (!chests || chests.length === 0) return user;
+
+  let nextCoins = Math.max(0, Math.floor(Number(user.coins || 0)));
+  let nextSecondary = Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
+  let nextXp = Math.max(0, Math.floor(Number(user.xp || 0)));
+  const unlockedCharsSet = new Set(getUnlockedCharacterIds(user));
+  const nextCharOffsets: Record<string, number> = {
+    ...(user.charXpOffsets || {}),
+  };
+  const ownedAccSet = new Set(getOwnedAccessoryIds(user));
+  const ownedPetsSet = new Set(getOwnedPetIds(user));
+  const invMap = new Map<string, UserInventoryEntry>();
+  for (const row of user.inventory || []) {
+    if (row?.itemId && Number(row.quantity || 0) > 0) {
+      invMap.set(row.itemId, { ...row });
+    }
+  }
+
+  const prevIndicators: NewContentIndicators = user.newContentIndicators || {};
+  const newChars = new Set<string>(prevIndicators.chars || []);
+  const newPets = new Set<string>(prevIndicators.pets || []);
+  const newAccessories = new Set<string>(prevIndicators.accessories || []);
+  const newItems = new Set<string>(prevIndicators.items || []);
+  const newlyUnlockedCharIdsInBatch = new Set<string>();
+
+  const applyEntry = (entry: ChestRewardEntry | null | undefined) => {
+    if (!entry) return;
+    if (entry.compensationCoins) nextCoins += Math.max(0, Math.floor(entry.compensationCoins));
+    if (entry.compensationSecondary) {
+      nextSecondary += Math.max(0, Math.floor(entry.compensationSecondary));
+    }
+    if (entry.compensationXp) nextXp += Math.max(0, Math.floor(entry.compensationXp));
+
+    if (entry.isDuplicateCompensation) return;
+
+    if (entry.kind === 'character') {
+      if (!unlockedCharsSet.has(entry.id)) {
+        unlockedCharsSet.add(entry.id);
+        newlyUnlockedCharIdsInBatch.add(entry.id);
+        newChars.add(entry.id);
+      }
+    } else if (entry.kind === 'mini_pet') {
+      if (!ownedPetsSet.has(entry.id)) {
+        ownedPetsSet.add(entry.id);
+        newPets.add(entry.id);
+      }
+    } else if (entry.kind === 'accessory') {
+      if (!ownedAccSet.has(entry.id)) {
+        ownedAccSet.add(entry.id);
+        newAccessories.add(entry.id);
+      }
+    } else if (entry.kind === 'shop_item') {
+      const qty = Math.max(1, Math.floor(Number(entry.quantity || 1)));
+      const def = getShopItemById(entry.id);
+      const isSingle = def ? isSingleOwnershipCosmetic(def.category) : false;
+      const prev = invMap.get(entry.id);
+      if (isSingle && prev && prev.quantity > 0) {
+        return;
+      }
+      invMap.set(entry.id, {
+        itemId: entry.id,
+        quantity: isSingle ? 1 : (prev?.quantity || 0) + qty,
+        lastBuyPrice: def?.price || prev?.lastBuyPrice,
+      });
+      newItems.add(entry.id);
+    }
+  };
+
+  for (const chest of chests) {
+    nextCoins += Math.max(0, Math.floor(chest.coinsEarned || 0));
+    nextSecondary += Math.max(0, Math.floor(chest.secondaryEarned || 0));
+    applyEntry(chest.exclusivePrize);
+    for (const item of chest.items) {
+      applyEntry(item);
+    }
+  }
+
+  for (const charId of newlyUnlockedCharIdsInBatch) {
+    nextCharOffsets[charId] = nextXp; // Phase 1 initialization matching shop behavior
+  }
+
+  return {
+    ...user,
+    coins: nextCoins,
+    secondaryCoins: nextSecondary,
+    xp: nextXp,
+    unlockedChars: Array.from(unlockedCharsSet),
+    charXpOffsets: nextCharOffsets,
+    ownedAccessories: Array.from(ownedAccSet),
+    ownedPets: Array.from(ownedPetsSet),
+    inventory: Array.from(invMap.values()),
+    newContentIndicators: {
+      chars: Array.from(newChars),
+      pets: Array.from(newPets),
+      accessories: Array.from(newAccessories),
+      items: Array.from(newItems),
+    },
+  };
+}

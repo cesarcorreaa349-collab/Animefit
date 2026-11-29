@@ -112,6 +112,8 @@ interface DbUserRecord {
   >;
   ownedPets?: string[];
   equippedPetId?: string | null;
+  claimedStorySagaChests?: string[];
+  newContentIndicators?: Record<string, string[]>;
   [key: string]: unknown;
 }
 
@@ -1672,6 +1674,22 @@ async function startServer() {
         incoming.equippedPetId !== undefined
           ? incoming.equippedPetId
           : (existing.equippedPetId ?? null),
+      claimedStorySagaChests: Array.from(
+        new Set([
+          ...(Array.isArray(existing.claimedStorySagaChests)
+            ? existing.claimedStorySagaChests
+            : []),
+          ...(Array.isArray(incoming.claimedStorySagaChests)
+            ? incoming.claimedStorySagaChests
+            : []),
+        ])
+      )
+        .map(String)
+        .filter(Boolean),
+      newContentIndicators:
+        incoming.newContentIndicators && typeof incoming.newContentIndicators === 'object'
+          ? (incoming.newContentIndicators as Record<string, string[]>)
+          : existing.newContentIndicators,
       username: existing.username,
       passHash: existing.passHash,
     };
@@ -1928,6 +1946,22 @@ async function startServer() {
           incoming.equippedPetId !== undefined
             ? incoming.equippedPetId
             : (existing.equippedPetId ?? null),
+        claimedStorySagaChests: Array.from(
+          new Set([
+            ...(Array.isArray(existing.claimedStorySagaChests)
+              ? existing.claimedStorySagaChests
+              : []),
+            ...(Array.isArray(incoming.claimedStorySagaChests)
+              ? incoming.claimedStorySagaChests
+              : []),
+          ])
+        )
+          .map(String)
+          .filter(Boolean),
+        newContentIndicators:
+          incoming.newContentIndicators && typeof incoming.newContentIndicators === 'object'
+            ? (incoming.newContentIndicators as Record<string, string[]>)
+            : existing.newContentIndicators,
         username: existing.username,
         passHash: existing.passHash,
       };

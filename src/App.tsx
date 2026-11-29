@@ -47,6 +47,7 @@ import {
   getUnlockedCharacterIds,
   toShopLocalDateKey,
 } from './data/shopCatalog';
+import { STORY_CHAPTERS } from './data/storyCampaign';
 import { useAutoPedometer } from './hooks/useAutoPedometer';
 import { useInactivityNotifications } from './hooks/useInactivityNotifications';
 import { usePvpSocket } from './hooks/usePvpSocket';
@@ -54,12 +55,14 @@ import {
   ActiveWorkout,
   AppDB,
   AthleteProfileSetup,
+  ChestRewardSummary,
   DailyPvpXpTracker,
   DailyWellnessState,
   EquippedCosmetics,
   ExerciseDef,
   FriendNotification,
   MainTab,
+  NewContentIndicators,
   PvpMatchKind,
   Routine,
   RoutineFolder,
@@ -68,6 +71,11 @@ import {
   UserProfile,
   WorkoutSummaryInfo,
 } from './types/animefit';
+import {
+  applyChestRewardsToUser,
+  rollStandardChest,
+  rollStorySagaChest,
+} from './utils/chestRewards';
 import {
   AuthSessionPayload,
   apiChangePassword,
@@ -1448,9 +1456,26 @@ export default function App() {
   );
 
   const handleCompleteStoryChapter = useCallback(
-    (chapter: StoryChapter): { rewarded: boolean; coinsEarned: number; secondaryEarned: number } => {
-      if (!currentUser) return { rewarded: false, coinsEarned: 0, secondaryEarned: 0 };
-      const currStory: StoryProgress = currentUser.story || {
+    (
+      chapter: StoryChapter
+    ): {
+      rewarded: boolean;
+      coinsEarned: number;
+      secondaryEarned: number;
+      standardChest?: ChestRewardSummary | null;
+      sagaChest?: ChestRewardSummary | null;
+    } => {
+      if (!currentUser) {
+        return {
+          rewarded: false,
+          coinsEarned: 0,
+          secondaryEarned: 0,
+          standardChest: null,
+          sagaChest: null,
+        };
+      }
+      const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
+      const currStory: StoryProgress = latestUser.story || {
         completedChapters: [],
         choices: {},
         currentChapterId: null,
@@ -1480,52 +1505,101 @@ export default function App() {
             },
           };
         }, true);
-        return { rewarded: false, coinsEarned: 0, secondaryEarned: 0 };
+        return {
+          rewarded: false,
+          coinsEarned: 0,
+          secondaryEarned: 0,
+          standardChest: null,
+          sagaChest: null,
+        };
       }
 
       const daily = getStoryDailyStatus(currStory.lastChapterCompletedAt);
       if (!daily.canCompleteNewChapter) {
         pushToast('⏳ Ya completaste tu capítulo diario. Vuelve mañana para desbloquear el siguiente.');
-        return { rewarded: false, coinsEarned: 0, secondaryEarned: 0 };
+        return {
+          rewarded: false,
+          coinsEarned: 0,
+          secondaryEarned: 0,
+          standardChest: null,
+          sagaChest: null,
+        };
       }
 
       const nowIso = new Date().toISOString();
-      const prevLevel = getLevelInfo(currentUser.xp).level;
-      const prevStage = getActiveCharacterStage(currentUser).stageName;
-      const nextXp = currentUser.xp + chapter.xpReward;
+      const prevLevel = getLevelInfo(latestUser.xp).level;
+      const prevStage = getActiveCharacterStage(latestUser).stageName;
+      const nextXp = latestUser.xp + chapter.xpReward;
       const newLevel = getLevelInfo(nextXp).level;
-      const newStageObj = getActiveCharacterStage({ ...currentUser, xp: nextXp });
+      const newStageObj = getActiveCharacterStage({ ...latestUser, xp: nextXp });
       const evolved = newStageObj.stageName !== prevStage;
       const coinsEarned = computeStoryCoinReward(chapter.number);
       const secondaryEarned = computeStorySecondaryReward(chapter.number);
+
+      const standardChest = rollStandardChest(
+        {
+          source: 'story_stage',
+          distanceScore: chapter.number,
+          title: `Cap. ${chapter.number}: ${chapter.title}`,
+        },
+        latestUser
+      );
+
+      const sagaIndex = Math.floor((chapter.number - 1) / 10) + 1;
+      const sagaKey = `story_saga_${sagaIndex}`;
+      const sagaChapters = STORY_CHAPTERS.slice((sagaIndex - 1) * 10, sagaIndex * 10);
+      const nextCompletedSet = new Set([...currStory.completedChapters, chapter.id]);
+      const allSagaChaptersDone =
+        sagaChapters.length > 0 && sagaChapters.every((ch) => nextCompletedSet.has(ch.id));
+      const claimedSagas = Array.isArray(latestUser.claimedStorySagaChests)
+        ? latestUser.claimedStorySagaChests
+        : [];
+      const sagaChest =
+        allSagaChaptersDone && !claimedSagas.includes(sagaKey)
+          ? rollStorySagaChest(sagaIndex, chapter.saga, latestUser)
+          : null;
 
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
         const baseStory = u.story || currStory;
+        let nextUser: UserProfile = {
+          ...u,
+          xp: u.xp + chapter.xpReward,
+          coins: Math.max(0, Number(u.coins || 0)) + coinsEarned,
+          secondaryCoins:
+            Math.max(0, Number(u.secondaryCoins || 0)) + secondaryEarned,
+          story: {
+            ...baseStory,
+            completedChapters: baseStory.completedChapters.includes(chapter.id)
+              ? baseStory.completedChapters
+              : [...baseStory.completedChapters, chapter.id],
+            claimedRewards: baseStory.claimedRewards.includes(chapter.id)
+              ? baseStory.claimedRewards
+              : [...baseStory.claimedRewards, chapter.id],
+            lastChapterCompletedAt: nowIso,
+            currentChapterId: null,
+            currentNodeIndex: 0,
+          },
+        };
+        const chestsToApply: ChestRewardSummary[] = [standardChest];
+        const prevClaimedSagas = Array.isArray(u.claimedStorySagaChests)
+          ? u.claimedStorySagaChests
+          : [];
+        const alreadyClaimedSaga = prevClaimedSagas.includes(sagaKey);
+        if (sagaChest && !alreadyClaimedSaga) {
+          chestsToApply.push(sagaChest);
+          nextUser = {
+            ...nextUser,
+            claimedStorySagaChests: [...prevClaimedSagas, sagaKey],
+          };
+        }
+        nextUser = applyChestRewardsToUser(nextUser, chestsToApply);
         return {
           ...prev,
           users: {
             ...prev.users,
-            [currentUser.username]: {
-              ...u,
-              xp: u.xp + chapter.xpReward,
-              coins: Math.max(0, Number(u.coins || 0)) + coinsEarned,
-              secondaryCoins:
-                Math.max(0, Number(u.secondaryCoins || 0)) + secondaryEarned,
-              story: {
-                ...baseStory,
-                completedChapters: baseStory.completedChapters.includes(chapter.id)
-                  ? baseStory.completedChapters
-                  : [...baseStory.completedChapters, chapter.id],
-                claimedRewards: baseStory.claimedRewards.includes(chapter.id)
-                  ? baseStory.claimedRewards
-                  : [...baseStory.claimedRewards, chapter.id],
-                lastChapterCompletedAt: nowIso,
-                currentChapterId: null,
-                currentNodeIndex: 0,
-              },
-            },
+            [currentUser.username]: nextUser,
           },
         };
       }, true);
@@ -1536,17 +1610,25 @@ export default function App() {
           evolved,
           newStageObj.stageName,
           newStageObj.char.auraColor,
-          currentUser.charId,
+          latestUser.charId,
           prevStage
         );
       }
 
       pushToast(
-        newLevel > prevLevel
-          ? `🔥 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${secondaryEarned} ${SECONDARY_CURRENCY_NAME} · ¡Nivel ${newLevel}!`
-          : `🏆 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${secondaryEarned} ${SECONDARY_CURRENCY_NAME}.`
+        sagaChest
+          ? `👑 ¡Saga Historia "${chapter.saga}" completada! Abriste tu Cofre Especial + Cofre de Fase.`
+          : newLevel > prevLevel
+          ? `🔥 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${secondaryEarned} · ¡Cofre abierto! · ¡Nivel ${newLevel}!`
+          : `🏆 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ¡Cofre de Fase abierto!`
       );
-      return { rewarded: true, coinsEarned, secondaryEarned };
+      return {
+        rewarded: true,
+        coinsEarned,
+        secondaryEarned,
+        standardChest,
+        sagaChest,
+      };
     },
     [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
   );
@@ -1612,6 +1694,64 @@ export default function App() {
       return calc;
     },
     [currentUser, pushToast, updateDb]
+  );
+
+  const handleAwardTowerRunChest = useCallback(
+    (
+      clearedRooms: number,
+      _sagaId: string,
+      _reason: 'end' | 'exit'
+    ): ChestRewardSummary | null => {
+      if (!currentUser || clearedRooms <= 0) return null;
+      const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
+      const chest = rollStandardChest(
+        {
+          source: 'tower_run',
+          distanceScore: clearedRooms,
+          title: `Salas (${clearedRooms} superadas)`,
+        },
+        latestUser
+      );
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: applyChestRewardsToUser(u, [chest]),
+          },
+        };
+      }, true);
+      playShopCoinSound('buy');
+      pushToast(`🎁 ¡Cofre de Incursión (${chest.tierLabel}) abierto! +${chest.coinsEarned} monedas y ${chest.items.length} recompensas.`);
+      return chest;
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
+  const handleAcknowledgeNewContent = useCallback(
+    (kind: keyof NewContentIndicators) => {
+      if (!currentUser) return;
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u || !u.newContentIndicators?.[kind]?.length) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: {
+              ...u,
+              newContentIndicators: {
+                ...u.newContentIndicators,
+                [kind]: [],
+              },
+            },
+          },
+        };
+      }, true);
+    },
+    [currentUser, updateDb]
   );
 
   const handleSurvivalWaveCleared = useCallback(
@@ -2515,6 +2655,8 @@ export default function App() {
             onSetStoryRoutine={handleSetStoryRoutine}
             onSurvivalWaveCleared={handleSurvivalWaveCleared}
             onRoomCleared={handleRoomTowerCleared}
+            onAwardRunChest={handleAwardTowerRunChest}
+            onAcknowledgeNewContent={handleAcknowledgeNewContent}
             onBuyAccessory={handleBuyAccessory}
             onEquipAccessory={handleEquipAccessory}
             onBuyPet={handleBuyPet}
@@ -2569,6 +2711,7 @@ export default function App() {
             onSwitchCharacter={handleSwitchCharacter}
             onBuyAccessory={handleBuyAccessory}
             onEquipAccessory={handleEquipAccessory}
+            onAcknowledgeNewContent={handleAcknowledgeNewContent}
           />
         )}
 

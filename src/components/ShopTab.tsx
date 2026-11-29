@@ -18,6 +18,7 @@ import {
 } from '../data/shopCatalog';
 import {
   EquippedCosmetics,
+  NewContentIndicators,
   ShopItemDef,
   ShopItemRarity,
   UserProfile,
@@ -44,6 +45,7 @@ interface ShopTabProps {
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
 }
 
 type ShopSubTab = 'daily' | 'inventory' | 'warriors' | 'accessories';
@@ -111,6 +113,7 @@ export function ShopTab({
   onSwitchCharacter,
   onBuyAccessory,
   onEquipAccessory,
+  onAcknowledgeNewContent,
 }: ShopTabProps) {
   const [subTab, setSubTab] = useState<ShopSubTab>('daily');
   const [now, setNow] = useState(() => new Date());
@@ -120,6 +123,30 @@ export function ShopTab({
     const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  const newItemsSet = useMemo(
+    () => new Set(user.newContentIndicators?.items || []),
+    [user.newContentIndicators?.items]
+  );
+  const newCharsSet = useMemo(
+    () => new Set(user.newContentIndicators?.chars || []),
+    [user.newContentIndicators?.chars]
+  );
+  const newAccSet = useMemo(
+    () => new Set(user.newContentIndicators?.accessories || []),
+    [user.newContentIndicators?.accessories]
+  );
+
+  const handleSelectSubTab = (nextTab: ShopSubTab) => {
+    if (subTab === 'inventory' && nextTab !== 'inventory' && newItemsSet.size > 0) {
+      onAcknowledgeNewContent?.('items');
+    } else if (subTab === 'warriors' && nextTab !== 'warriors' && newCharsSet.size > 0) {
+      onAcknowledgeNewContent?.('chars');
+    } else if (subTab === 'accessories' && nextTab !== 'accessories' && newAccSet.size > 0) {
+      onAcknowledgeNewContent?.('accessories');
+    }
+    setSubTab(nextTab);
+  };
 
   const localDateKey = toShopLocalDateKey(now);
   const rotation = useMemo(() => getDailyShopRotation(localDateKey), [localDateKey]);
@@ -285,18 +312,21 @@ export function ShopTab({
         <div className="flex flex-wrap gap-2 border-t border-[#1B1E26] pt-3">
           {(
             [
-              { id: 'daily', label: 'Tienda Diaria (6 + 2)' },
+              { id: 'daily', label: 'Tienda Diaria (6 + 2)', badgeCount: 0 },
               {
                 id: 'accessories',
                 label: `${SECONDARY_CURRENCY_ICON} Accesorios (${SECONDARY_CURRENCY_NAME} · ${getOwnedAccessoryIds(user).length})`,
+                badgeCount: newAccSet.size,
               },
               {
                 id: 'inventory',
                 label: `Inventario y Estética (${inventoryEntries.reduce((s, r) => s + r.entry.quantity, 0)})`,
+                badgeCount: newItemsSet.size,
               },
               {
                 id: 'warriors',
                 label: `Guerreros (${unlockedIds.length}/${CHARACTERS.length})`,
+                badgeCount: newCharsSet.size,
               },
             ] as const
           ).map((tab) => {
@@ -306,8 +336,8 @@ export function ShopTab({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setSubTab(tab.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 border ${
+                onClick={() => handleSelectSubTab(tab.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 ${
                   active
                     ? isAccTab
                       ? 'bg-[#2DD4BF] text-slate-950 border-teal-300'
@@ -317,7 +347,18 @@ export function ShopTab({
                     : 'bg-[#0A0B0F] text-slate-300 border-[#1B1E26] hover:border-slate-500 hover:text-white'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.badgeCount > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                      active
+                        ? 'bg-slate-950/20 text-slate-950'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                    }`}
+                  >
+                    ¡Nuevo!
+                  </span>
+                )}
               </button>
             );
           })}
@@ -669,7 +710,11 @@ export function ShopTab({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-xl border border-[#1B1E26] bg-[#0A0B0F] p-4 flex flex-col justify-between gap-3"
+                    className={`rounded-xl border p-4 flex flex-col justify-between gap-3 ${
+                      newItemsSet.has(item.id)
+                        ? 'border-emerald-400/55 bg-emerald-950/15'
+                        : 'border-[#1B1E26] bg-[#0A0B0F]'
+                    }`}
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
@@ -678,9 +723,16 @@ export function ShopTab({
                             {item.icon}
                           </div>
                           <div className="min-w-0">
-                            <h4 className="text-sm font-black text-white">
-                              {item.name} <span className="text-amber-300 tabular-nums">x{entry.quantity}</span>
-                            </h4>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h4 className="text-sm font-black text-white">
+                                {item.name} <span className="text-amber-300 tabular-nums">x{entry.quantity}</span>
+                              </h4>
+                              {newItemsSet.has(item.id) && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300">
+                                  ¡Nuevo!
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] text-slate-400">
                               {item.anime} · {getCategoryLabel(item.category)} ·{' '}
                               <span className={`font-bold ${rarityInfo.colorClass}`}>
@@ -790,9 +842,16 @@ export function ShopTab({
                       size="md"
                     />
                     <div className="min-w-0">
-                      <h4 className="text-sm font-black text-white truncate">
-                        {char.name}
-                      </h4>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-sm font-black text-white truncate">
+                          {char.name}
+                        </h4>
+                        {newCharsSet.has(char.id) && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300">
+                            ¡Nuevo!
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-300 truncate">
                         {stageInfo.stageName} (Fase {stageInfo.stageIndex + 1}/{char.stages.length})
                       </p>
@@ -806,7 +865,12 @@ export function ShopTab({
                   <button
                     type="button"
                     disabled={isActive}
-                    onClick={() => onSwitchCharacter(char.id)}
+                    onClick={() => {
+                      if (newCharsSet.has(char.id)) {
+                        onAcknowledgeNewContent?.('chars');
+                      }
+                      onSwitchCharacter(char.id);
+                    }}
                     className={`px-3.5 py-2 rounded-lg text-xs font-black transition whitespace-nowrap shrink-0 ${
                       isActive
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 cursor-default'

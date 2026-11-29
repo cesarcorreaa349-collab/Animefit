@@ -27,6 +27,8 @@ import {
 import { STORY_CHAPTERS } from '../data/storyCampaign';
 import { pickRotatingVictoryQuote } from '../data/victoryQuotes';
 import {
+  ChestRewardSummary,
+  NewContentIndicators,
   ShopItemDef,
   StoryAlignmentKey,
   StoryChapter,
@@ -51,6 +53,7 @@ import {
   unlockPvpAudio,
 } from '../utils/animefit';
 import { CharacterAvatar } from './CharacterAvatar';
+import { ChestRewardCard } from './ChestRewardCard';
 import {
   RoomClearRewardResult,
   RoomTowerMode,
@@ -76,11 +79,25 @@ interface StoryTabProps {
   onUpdateStory: (story: StoryProgress) => void;
   onCompleteChapter: (
     chapter: StoryChapter
-  ) => { rewarded: boolean; coinsEarned: number; secondaryEarned?: number } | boolean;
+  ) =>
+    | {
+        rewarded: boolean;
+        coinsEarned: number;
+        secondaryEarned?: number;
+        standardChest?: ChestRewardSummary | null;
+        sagaChest?: ChestRewardSummary | null;
+      }
+    | boolean;
   onStartMissionWorkout: (chapter: StoryChapter, routineId?: string) => void;
   onSetStoryRoutine: (routineId: string) => void;
   onSurvivalWaveCleared: (clearedWave: number) => SurvivalWaveClearResult;
   onRoomCleared: (clearedRoom: number, sagaId?: string) => RoomClearRewardResult;
+  onAwardRunChest?: (
+    clearedRooms: number,
+    sagaId: string,
+    reason: 'end' | 'exit'
+  ) => ChestRewardSummary | null;
+  onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
   onBuyAccessory: (accessoryId: string) => void;
   onEquipAccessory: (
     accessoryId: string | null,
@@ -112,6 +129,8 @@ export function StoryTab({
   onSetStoryRoutine,
   onSurvivalWaveCleared,
   onRoomCleared,
+  onAwardRunChest,
+  onAcknowledgeNewContent,
   onBuyAccessory,
   onEquipAccessory,
   onBuyPet,
@@ -172,6 +191,10 @@ export function StoryTab({
   const [earnedXpThisRun, setEarnedXpThisRun] = useState<number>(0);
   const [earnedCoinsThisRun, setEarnedCoinsThisRun] = useState<number>(0);
   const [earnedSecondaryThisRun, setEarnedSecondaryThisRun] = useState<number>(0);
+  const [standardChestThisRun, setStandardChestThisRun] =
+    useState<ChestRewardSummary | null>(null);
+  const [sagaChestThisRun, setSagaChestThisRun] =
+    useState<ChestRewardSummary | null>(null);
 
   // Battle state (locks warrior phase at battle start)
   const [lockedBattleStage, setLockedBattleStage] = useState<{
@@ -314,6 +337,8 @@ export function StoryTab({
     setEarnedXpThisRun(0);
     setEarnedCoinsThisRun(0);
     setEarnedSecondaryThisRun(0);
+    setStandardChestThisRun(null);
+    setSagaChestThisRun(null);
     setSelectedBuff(story.choices[ch.id] || null);
     setClashActive(false);
     setLockedBattleStage(null);
@@ -331,6 +356,8 @@ export function StoryTab({
     setClashActive(false);
     setLockedBattleStage(null);
     setStoryVictoryQuote(null);
+    setStandardChestThisRun(null);
+    setSagaChestThisRun(null);
     victoryHandledRunRef.current = false;
     onUpdateStory({
       ...story,
@@ -371,6 +398,8 @@ export function StoryTab({
     evadeNextHitRef.current = false;
     shieldNextHitRef.current = false;
     setStoryVictoryQuote(null);
+    setStandardChestThisRun(null);
+    setSagaChestThisRun(null);
     setLockedBattleStage({ stageName: st.stageName, level: st.effectiveLevel });
     setPhase('battle');
     setPlayerHp(playerMaxHp);
@@ -481,6 +510,8 @@ export function StoryTab({
     setEarnedXpThisRun(rewarded ? ch.xpReward : 0);
     setEarnedCoinsThisRun(rewarded ? coinsEarned : 0);
     setEarnedSecondaryThisRun(rewarded ? secondaryEarned : 0);
+    setStandardChestThisRun(typeof res === 'boolean' ? null : res.standardChest || null);
+    setSagaChestThisRun(typeof res === 'boolean' ? null : res.sagaChest || null);
 
     if (!victoryHandledRunRef.current) {
       victoryHandledRunRef.current = true;
@@ -1593,6 +1624,13 @@ export function StoryTab({
               </div>
             )}
 
+            {phase === 'victory' && sagaChestThisRun && (
+              <ChestRewardCard chest={sagaChestThisRun} />
+            )}
+            {phase === 'victory' && standardChestThisRun && (
+              <ChestRewardCard chest={standardChestThisRun} />
+            )}
+
             <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3.5 text-left space-y-2.5">
               <div className="text-xs font-extrabold text-[#38BDF8] flex items-center gap-1.5">
                 <Dumbbell className="w-3.5 h-3.5 shrink-0" />
@@ -1756,6 +1794,8 @@ export function StoryTab({
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
           onRoomCleared={onRoomCleared}
+          onAwardRunChest={onAwardRunChest}
+          onAcknowledgeNewContent={onAcknowledgeNewContent}
           onBuyAccessory={onBuyAccessory}
           onEquipAccessory={onEquipAccessory}
           onBuyPet={onBuyPet}

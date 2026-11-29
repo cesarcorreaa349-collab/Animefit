@@ -365,6 +365,48 @@ export interface SagaRoomProgressEntry {
   bossMilestones: number[];
 }
 
+export type ChestRewardSource = 'tower_run' | 'story_stage' | 'story_saga';
+export type ChestItemSourceKind =
+  | 'shop_item'
+  | 'accessory'
+  | 'character'
+  | 'mini_pet';
+
+export interface ChestRewardEntry {
+  kind: ChestItemSourceKind;
+  id: string;
+  name: string;
+  icon: string;
+  anime?: string;
+  rarity?: string;
+  quantity?: number;
+  isDuplicateCompensation?: boolean;
+  compensationText?: string;
+  compensationCoins?: number;
+  compensationSecondary?: number;
+  compensationXp?: number;
+}
+
+export interface ChestRewardSummary {
+  chestId: string;
+  source: ChestRewardSource;
+  title: string;
+  tierLabel: string;
+  accentColor: string;
+  coinsEarned: number;
+  secondaryEarned: number;
+  exclusivePrize?: ChestRewardEntry | null;
+  items: ChestRewardEntry[];
+  newlyUnlockedNames: string[];
+}
+
+export interface NewContentIndicators {
+  chars?: string[];
+  pets?: string[];
+  accessories?: string[];
+  items?: string[];
+}
+
 export interface UserProfile {
   username: string;
   email: string;
@@ -402,6 +444,8 @@ export interface UserProfile {
   roomBestFloor?: number;
   roomBossMilestonesDefeated?: number[];
   roomSagaProgress?: Record<string, SagaRoomProgressEntry>;
+  claimedStorySagaChests?: string[];
+  newContentIndicators?: NewContentIndicators;
   dailyStreakCount?: number;
   dailyStreakBest?: number;
   dailyStreakLastDate?: string | null;
