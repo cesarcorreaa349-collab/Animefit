@@ -1,4 +1,9 @@
 import { CHARACTERS } from './characters';
+import {
+  getSagaById,
+  getSagaTierVisual,
+  type SagaArenaBackdropKey,
+} from './sagasCatalog';
 import type { CharacterDef, PhaseMoveset } from '../types/animefit';
 
 export type RoomSkillSlot = 'physical' | 'special' | 'ultimate';
@@ -214,6 +219,10 @@ export type ArenaBiomeId =
 
 export interface ArenaBiomeTheme {
   id: ArenaBiomeId;
+  backdropKey?: SagaArenaBackdropKey;
+  isTexturedFloor?: boolean;
+  tintOverlay?: string;
+  hazardBias?: 'balanced' | 'water' | 'lava' | 'stone';
   tierIndex: number;
   rangeLabel: string;
   name: string;
@@ -2383,131 +2392,318 @@ export function getEnemySignatureAttack(
   }
 }
 
-export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
-  const tierIdx = Math.floor((Math.max(1, roomNumber) - 1) / 10);
-  const start = tierIdx * 10 + 1;
-  const end = start + 9;
-  const rangeLabel = `Salas ${start}–${end}`;
+const FLAGSHIP_HERO_PNGS = new Set([
+  'goku',
+  'naruto',
+  'luffy',
+  'tanjiro',
+  'gojo',
+  'ichigo',
+  'vegeta',
+  'zoro',
+  'jinwoo',
+]);
 
-  const presets: Omit<ArenaBiomeTheme, 'tierIndex' | 'rangeLabel'>[] = [
+const FLAGSHIP_BOSS_PNGS = new Set([
+  'cell',
+  'freezer',
+  'madara',
+  'kaido',
+  'sukuna',
+  'buu',
+]);
+
+const SVG_SPRITE_CACHE = new Map<string, string>();
+
+function shadeHexColor(hex: string, amount: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  if (Number.isNaN(num)) return hex;
+  const r = Math.max(0, Math.min(255, ((num >> 16) & 0xff) + amount));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 0xff) + amount));
+  const b = Math.max(0, Math.min(255, (num & 0xff) + amount));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+export function buildChibiSvgSpriteUrl(
+  profile: ChibiVisualProfile,
+  isBoss: boolean
+): string {
+  const key = `${profile.charId}:${profile.hairStyle}:${profile.hairColor}:${profile.primaryColor}:${profile.headgear}:${profile.backGear}:${profile.handItem}:${isBoss ? 'B' : 'H'}`;
+  const existing = SVG_SPRITE_CACHE.get(key);
+  if (existing) return existing;
+
+  const pHi = shadeHexColor(profile.primaryColor, 36);
+  const pLo = shadeHexColor(profile.primaryColor, -42);
+  const sHi = shadeHexColor(profile.secondaryColor, 28);
+  const hHi = shadeHexColor(profile.hairColor, 38);
+  const hLo = shadeHexColor(profile.hairColor, -42);
+  const skinHi = shadeHexColor(profile.skinColor, 20);
+  const skinLo = shadeHexColor(profile.skinColor, -28);
+
+  const backSvg = (() => {
+    if (profile.backGear === 'wings_cell') {
+      return `<path d="M50 82 L18 66 L26 112 L52 104 Z" fill="#15803D" stroke="#052E16" stroke-width="2.5"/><path d="M78 82 L110 66 L102 112 L76 104 Z" fill="#15803D" stroke="#052E16" stroke-width="2.5"/>`;
+    }
+    if (
+      profile.backGear === 'wings_crimson' ||
+      profile.backGear === 'wings_butterfly' ||
+      profile.backGear === 'wings_devil'
+    ) {
+      const wc =
+        profile.backGear === 'wings_butterfly'
+          ? '#F472B6'
+          : profile.backGear === 'wings_crimson'
+          ? '#EF4444'
+          : '#312E81';
+      return `<path d="M48 80 Q14 58 20 104 Q36 106 50 96 Z" fill="${wc}" stroke="#0F172A" stroke-width="2.2"/><path d="M80 80 Q114 58 108 104 Q92 106 78 96 Z" fill="${wc}" stroke="#0F172A" stroke-width="2.2"/>`;
+    }
+    if (profile.backGear === 'orbs_truth') {
+      return `<circle cx="24" cy="48" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="34" cy="24" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="64" cy="14" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="94" cy="24" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/><circle cx="104" cy="48" r="6.5" fill="#111827" stroke="#A855F7" stroke-width="2"/>`;
+    }
+    if (profile.backGear === 'nika_cloud') {
+      return `<path d="M26 78 Q16 56 38 50 Q52 38 64 46 Q76 38 90 50 Q112 56 102 78" fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linecap="round" opacity="0.92"/>`;
+    }
+    if (profile.backGear === 'cape') {
+      return `<path d="M40 76 L26 116 L102 116 L88 76 Z" fill="${pLo}" stroke="#0F172A" stroke-width="2.5"/>`;
+    }
+    if (profile.backGear === 'katana_3' || profile.backGear === 'dual_swords' || profile.backGear === 'sword') {
+      return `<line x1="30" y1="54" x2="98" y2="112" stroke="#CBD5E1" stroke-width="4.5" stroke-linecap="round"/><line x1="98" y1="54" x2="30" y2="112" stroke="#94A3B8" stroke-width="4" stroke-linecap="round"/>`;
+    }
+    if (profile.backGear === 'scroll') {
+      return `<rect x="34" y="72" width="60" height="14" rx="7" fill="#DC2626" stroke="#1E293B" stroke-width="2"/>`;
+    }
+    return '';
+  })();
+
+  const outfitSvg = `
+    <g>
+      <path d="M44 102 L40 120 Q46 123 54 120 L56 106 Z" fill="${pLo}" stroke="#0F172A" stroke-width="2.5"/>
+      <path d="M84 102 L88 120 Q82 123 74 120 L72 106 Z" fill="${pLo}" stroke="#0F172A" stroke-width="2.5"/>
+      <rect x="40" y="73" width="48" height="36" rx="14" fill="url(#bodyG)" stroke="#0F172A" stroke-width="2.6"/>
+      <path d="M48 75 L64 91 L80 75" fill="none" stroke="${sHi}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="41" y="92" width="46" height="7" rx="3" fill="${profile.trimColor}" stroke="#0F172A" stroke-width="1.6"/>
+      <circle cx="34" cy="88" r="8" fill="url(#skinG)" stroke="#0F172A" stroke-width="2.3"/>
+      <circle cx="94" cy="88" r="8" fill="url(#skinG)" stroke="#0F172A" stroke-width="2.3"/>
+    </g>
+  `;
+
+  const handSvg = (() => {
+    if (profile.handItem === 'katana' || profile.handItem === 'dual_katana' || profile.handItem === 'great_sword') {
+      const bladeW = profile.handItem === 'great_sword' ? 7 : 4.5;
+      return `<path d="M94 86 L118 46" stroke="#E2E8F0" stroke-width="${bladeW}" stroke-linecap="round"/><path d="M94 86 L118 46" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round"/><rect x="89" y="84" width="11" height="4" rx="2" fill="#FACC15" transform="rotate(-30 94 86)"/>`;
+    }
+    if (profile.handItem === 'aura_fist') {
+      return `<circle cx="96" cy="88" r="11" fill="${profile.auraColor}" opacity="0.55"/><circle cx="96" cy="88" r="6" fill="#FFFFFF" opacity="0.8"/>`;
+    }
+    if (profile.handItem === 'kunai' || profile.handItem === 'scythe') {
+      return `<path d="M95 86 L114 60" stroke="#94A3B8" stroke-width="3.5" stroke-linecap="round"/><polygon points="116,54 108,65 119,67" fill="#E2E8F0"/>`;
+    }
+    if (profile.handItem === 'staff') {
+      return `<line x1="98" y1="36" x2="94" y2="116" stroke="#78350F" stroke-width="4.5" stroke-linecap="round"/><circle cx="98" cy="36" r="5" fill="#FACC15"/>`;
+    }
+    return '';
+  })();
+
+  const hairSvg = (() => {
+    switch (profile.hairStyle) {
+      case 'bald':
+        return `<ellipse cx="55" cy="33" rx="9" ry="4" fill="#FFFFFF" opacity="0.38"/>`;
+      case 'spiky_saiyan':
+      case 'spiky_naruto':
+      case 'vegeta_flame':
+        return `<path d="M32 54 L22 36 L38 38 L34 18 L52 28 L64 10 L76 28 L94 18 L90 38 L106 36 L96 54 Q88 34 64 34 Q40 34 32 54 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.5" stroke-linejoin="round"/>`;
+      case 'cell_crown':
+        return `<path d="M34 50 L24 14 L48 28 L64 22 L80 28 L104 14 L94 50 Z" fill="#15803D" stroke="#052E16" stroke-width="2.5"/><path d="M52 24 L64 16 L76 24" fill="#111827"/>`;
+      case 'freezer_dome':
+        return `<ellipse cx="64" cy="33" rx="22" ry="12" fill="#9333EA" stroke="#0F172A" stroke-width="2.2"/><path d="M28 42 L16 26 L36 36 M100 42 L112 26 L92 36" fill="#F8FAFC" stroke="#0F172A" stroke-width="2.4"/>`;
+      case 'madara_mane':
+        return `<path d="M22 86 L20 42 L38 22 L64 14 L90 22 L108 42 L106 86 L92 70 L36 70 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.5"/>`;
+      case 'buu_tentacle':
+        return `<path d="M58 26 Q52 8 38 14 Q52 22 64 28 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.3"/>`;
+      case 'moss_crop':
+      case 'short_crop':
+        return `<path d="M32 50 Q32 22 64 22 Q96 22 96 50 Q80 34 64 36 Q48 34 32 50 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.4"/>`;
+      default:
+        return `<path d="M30 56 Q28 20 64 20 Q100 20 98 56 L90 42 L78 48 L64 36 L50 48 L38 42 Z" fill="url(#hairG)" stroke="#0F172A" stroke-width="2.4" stroke-linejoin="round"/>`;
+    }
+  })();
+
+  const headgearSvg = (() => {
+    if (profile.headgear === 'straw_hat') {
+      return `<ellipse cx="64" cy="30" rx="38" ry="10" fill="#FDE047" stroke="#0F172A" stroke-width="2.4"/><path d="M38 30 Q42 12 64 12 Q86 12 90 30 Z" fill="#FACC15" stroke="#0F172A" stroke-width="2.2"/><rect x="38" y="25" width="52" height="5" rx="2" fill="#EF4444"/>`;
+    }
+    if (profile.headgear === 'headband' || profile.headgear === 'bandana') {
+      return `<rect x="35" y="33" width="58" height="8" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1.8"/><rect x="52" y="34" width="24" height="6" rx="2" fill="#CBD5E1"/>`;
+    }
+    if (profile.headgear === 'blindfold') {
+      return `<rect x="35" y="42" width="58" height="12" rx="5" fill="#090D16" stroke="#38BDF8" stroke-width="1.5"/>`;
+    }
+    if (profile.headgear === 'horns' || profile.headgear === 'crown') {
+      return `<polygon points="44,30 38,14 54,26" fill="#FACC15" stroke="#0F172A" stroke-width="2"/><polygon points="84,30 90,14 74,26" fill="#FACC15" stroke="#0F172A" stroke-width="2"/>`;
+    }
+    return '';
+  })();
+
+  const faceSvg = (() => {
+    if (profile.headgear === 'blindfold') return '';
+    const mark =
+      profile.facialMark === 'whiskers'
+        ? `<line x1="38" y1="56" x2="45" y2="57" stroke="#1E293B" stroke-width="1.8"/><line x1="38" y1="60" x2="45" y2="60" stroke="#1E293B" stroke-width="1.8"/><line x1="83" y1="57" x2="90" y2="56" stroke="#1E293B" stroke-width="1.8"/><line x1="83" y1="60" x2="90" y2="60" stroke="#1E293B" stroke-width="1.8"/>`
+        : profile.facialMark === 'sukuna'
+        ? `<path d="M40 50 L44 54 M88 50 L84 54 M44 40 L52 44 M84 40 L76 44" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>`
+        : profile.facialMark === 'scar' || profile.facialMark === 'eye_scar'
+        ? `<line x1="47" y1="42" x2="53" y2="60" stroke="#991B1B" stroke-width="2" stroke-linecap="round"/>`
+        : '';
+    return `
+      <ellipse cx="51" cy="51" rx="4.5" ry="5.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+      <circle cx="52" cy="51" r="2.7" fill="${profile.eyeColor}"/>
+      <circle cx="53" cy="49.5" r="1.1" fill="#FFFFFF"/>
+      <ellipse cx="77" cy="51" rx="4.5" ry="5.5" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.4"/>
+      <circle cx="76" cy="51" r="2.7" fill="${profile.eyeColor}"/>
+      <circle cx="77" cy="49.5" r="1.1" fill="#FFFFFF"/>
+      <path d="M44 43 L56 46 M84 43 L72 46" stroke="#0F172A" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M58 61 Q64 64 70 61" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round"/>
+      ${mark}
+    `;
+  })();
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+    <defs>
+      <radialGradient id="skinG" cx="40%" cy="32%" r="65%"><stop offset="0%" stop-color="${skinHi}"/><stop offset="70%" stop-color="${profile.skinColor}"/><stop offset="100%" stop-color="${skinLo}"/></radialGradient>
+      <linearGradient id="bodyG" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${pHi}"/><stop offset="55%" stop-color="${profile.primaryColor}"/><stop offset="100%" stop-color="${pLo}"/></linearGradient>
+      <linearGradient id="hairG" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="${hHi}"/><stop offset="60%" stop-color="${profile.hairColor}"/><stop offset="100%" stop-color="${hLo}"/></linearGradient>
+    </defs>
+    ${backSvg}
+    ${outfitSvg}
+    ${handSvg}
+    <circle cx="64" cy="49" r="27" fill="url(#skinG)" stroke="#0F172A" stroke-width="2.8"/>
+    ${faceSvg}
+    ${hairSvg}
+    ${headgearSvg}
+  </svg>`;
+
+  const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  SVG_SPRITE_CACHE.set(key, url);
+  return url;
+}
+
+export function getCharacterSpriteCandidates(
+  charId: string,
+  profile: ChibiVisualProfile,
+  isBoss: boolean
+): string[] {
+  const candidates: string[] = [];
+  if (isBoss && FLAGSHIP_BOSS_PNGS.has(charId)) {
+    candidates.push(`/assets/chibi/bosses/${charId}.png`);
+  }
+  if (FLAGSHIP_HERO_PNGS.has(charId)) {
+    candidates.push(`/assets/chibi/heroes/${charId}.png`);
+  }
+  if (!isBoss && FLAGSHIP_BOSS_PNGS.has(charId)) {
+    candidates.push(`/assets/chibi/bosses/${charId}.png`);
+  }
+  candidates.push(buildChibiSvgSpriteUrl(profile, isBoss));
+  candidates.push(`/assets/chibi/fallbacks/${profile.archetype}.svg`);
+  candidates.push('/assets/chibi/heroes/goku.png');
+  return candidates;
+}
+
+export function getTowerBiomeTheme(
+  roomNumber: number,
+  sagaId = 'saga_01_konoha'
+): ArenaBiomeTheme {
+  const saga = getSagaById(sagaId);
+  const tier = getSagaTierVisual(saga.id, roomNumber);
+  const rangeLabel = `Salas ${tier.waveStart}–${tier.waveEnd}`;
+
+  const backdropMap: Record<
+    SagaArenaBackdropKey,
     {
+      id: ArenaBiomeId;
+      gateStyle: ArenaBiomeTheme['gateStyle'];
+      emblemType: ArenaBiomeTheme['emblemType'];
+      backdropType: ArenaBiomeTheme['backdropType'];
+    }
+  > = {
+    konoha: {
       id: 'konoha_forest',
-      name: 'Aldea de Konoha y Bosque',
-      modifierLabel: 'Tramo 1 · Obstáculos básicos y ninjas tácticos',
-      floorBase: '#7D745F',
-      floorAlt: '#6D6451',
-      floorHighlight: '#9A8F76',
-      tileCrack: 'rgba(28, 24, 18, 0.5)',
-      wallTop: '#968B78',
-      wallSide: '#5E5547',
-      wallTrim: '#22C55E',
-      accentColor: '#4ADE80',
-      portalColor: '#F59E0B',
-      portalGlow: '#FDE047',
       gateStyle: 'torii',
       emblemType: 'leaf',
       backdropType: 'konoha_cliff',
-      enemySpeedMult: 1.0,
-      projSpeedMult: 1.0,
-      animePool: ['Naruto', 'Demon Slayer', 'My Hero Academia'],
     },
-    {
+    wastelands: {
       id: 'cell_wastelands',
-      name: 'Wastelands y Torneo Mundial',
-      modifierLabel: 'Tramo 2 · +14% vel. enemigos · Láseres de energía',
-      floorBase: '#7E6D55',
-      floorAlt: '#6F5E48',
-      floorHighlight: '#9C886C',
-      tileCrack: 'rgba(32, 23, 14, 0.52)',
-      wallTop: '#A49279',
-      wallSide: '#63533F',
-      wallTrim: '#FACC15',
-      accentColor: '#FACC15',
-      portalColor: '#FBBF24',
-      portalGlow: '#FEF08A',
       gateStyle: 'cell_tech',
       emblemType: 'capsule_z',
       backdropType: 'city_cranes',
-      enemySpeedMult: 1.14,
-      projSpeedMult: 1.08,
-      animePool: ['Dragon Ball', 'One Punch Man', 'Saint Seiya'],
     },
-    {
+    grandline: {
       id: 'wano_grand_line',
-      name: 'Grand Line · Marineford & Wano',
-      modifierLabel: 'Tramo 3 · +20% ritmo · Oleadas piratas y agua',
-      floorBase: '#69665B',
-      floorAlt: '#5A584F',
-      floorHighlight: '#858174',
-      tileCrack: 'rgba(15, 23, 42, 0.45)',
-      wallTop: '#94A3B8',
-      wallSide: '#475569',
-      wallTrim: '#2DD4BF',
-      accentColor: '#2DD4BF',
-      portalColor: '#FBBF24',
-      portalGlow: '#FEF08A',
       gateStyle: 'marine_fort',
       emblemType: 'pirate_marine',
       backdropType: 'ocean_ships',
-      enemySpeedMult: 1.2,
-      projSpeedMult: 1.18,
-      animePool: ['One Piece', 'Black Clover', 'Hunter x Hunter'],
     },
-    {
+    wisteria: {
       id: 'wisteria_infinity',
-      name: 'Bosque de Glicinias y Castillo',
-      modifierLabel: 'Tramo 4 · +25% proyectiles · Cortes y lava maldita',
-      floorBase: '#3A324E',
-      floorAlt: '#2E2740',
-      floorHighlight: '#50456B',
-      tileCrack: 'rgba(9, 7, 16, 0.58)',
-      wallTop: '#5E4B7A',
-      wallSide: '#322546',
-      wallTrim: '#EC4899',
-      accentColor: '#F472B6',
-      portalColor: '#FB7185',
-      portalGlow: '#FBCFE8',
       gateStyle: 'shoji_demon',
       emblemType: 'demon_ward',
       backdropType: 'wisteria_night',
-      enemySpeedMult: 1.24,
-      projSpeedMult: 1.24,
-      animePool: ['Demon Slayer', 'Jujutsu Kaisen', 'Bleach', 'Chainsaw Man'],
     },
-    {
+    domain: {
+      id: 'wisteria_infinity',
+      gateStyle: 'shoji_demon',
+      emblemType: 'demon_ward',
+      backdropType: 'wisteria_night',
+    },
+    stadium: {
+      id: 'cell_wastelands',
+      gateStyle: 'cell_tech',
+      emblemType: 'capsule_z',
+      backdropType: 'city_cranes',
+    },
+    soulsociety: {
+      id: 'konoha_forest',
+      gateStyle: 'torii',
+      emblemType: 'demon_ward',
+      backdropType: 'storm_valley',
+    },
+    monarch: {
       id: 'monarch_valley',
-      name: 'Valle del Fin y Palacio Monarca',
-      modifierLabel: 'Tramo Élite · Enemigos y jefes al máximo poder',
-      floorBase: '#2F3344',
-      floorAlt: '#242736',
-      floorHighlight: '#454B63',
-      tileCrack: 'rgba(5, 6, 12, 0.62)',
-      wallTop: '#58657D',
-      wallSide: '#252E42',
-      wallTrim: '#A855F7',
-      accentColor: '#C084FC',
-      portalColor: '#A855F7',
-      portalGlow: '#E9D5FF',
       gateStyle: 'monarch_arch',
       emblemType: 'uchiha_rune',
       backdropType: 'storm_valley',
-      enemySpeedMult: 1.28 + Math.min(0.28, Math.max(0, tierIdx - 4) * 0.05),
-      projSpeedMult: 1.26 + Math.min(0.26, Math.max(0, tierIdx - 4) * 0.05),
-      animePool: [
-        'Solo Leveling',
-        'Naruto',
-        'Attack on Titan',
-        'Fullmetal Alchemist',
-        "JoJo's Bizarre Adv.",
-      ],
     },
-  ];
+  };
 
-  const picked = presets[tierIdx % presets.length];
+  const mapped = backdropMap[tier.backdropKey];
   return {
-    tierIndex: tierIdx,
+    id: mapped.id,
+    backdropKey: tier.backdropKey,
+    isTexturedFloor: tier.isTexturedFloor,
+    tintOverlay: tier.tintOverlay,
+    hazardBias: tier.hazardBias,
+    tierIndex: tier.tierIndex,
     rangeLabel,
-    ...picked,
+    name: tier.title,
+    modifierLabel: tier.modifierLabel,
+    floorBase: tier.floorBase,
+    floorAlt: tier.floorAlt,
+    floorHighlight: tier.accentColor,
+    tileCrack: 'rgba(15, 23, 42, 0.45)',
+    wallTop: tier.wallTop,
+    wallSide: tier.wallSide,
+    wallTrim: tier.accentColor,
+    accentColor: tier.accentColor,
+    portalColor: tier.portalColor,
+    portalGlow: tier.portalGlow,
+    gateStyle: mapped.gateStyle,
+    emblemType: mapped.emblemType,
+    backdropType: mapped.backdropType,
+    enemySpeedMult: tier.enemySpeedMult,
+    projSpeedMult: tier.projSpeedMult,
+    animePool: saga.enemyAnimePool,
   };
 }
 
@@ -2516,79 +2712,95 @@ export function buildWaveObstacles(
   isBossRoom: boolean,
   isRespiteRoom: boolean,
   arenaW = 420,
-  arenaH = 560
+  arenaH = 660,
+  hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced'
 ): ArenaObstacle[] {
+  const midY = Math.round(arenaH * 0.48);
+  const topBandY = Math.round(arenaH * 0.34);
+  const botBandY = Math.round(arenaH * 0.62);
+
   if (isRespiteRoom) {
     return [
-      { id: `r${roomNumber}_wL`, kind: 'water', x: 54, y: 158, w: 68, h: 48 },
-      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 122, y: 158, w: 68, h: 48 },
+      { id: `r${roomNumber}_wL`, kind: 'water', x: 52, y: topBandY - 12, w: 68, h: 48 },
+      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 120, y: topBandY - 12, w: 68, h: 48 },
     ];
   }
 
+  const pickSecondary = (): ArenaObstacleKind => {
+    if (hazardBias === 'lava') return 'lava';
+    if (hazardBias === 'water') return 'water';
+    if (hazardBias === 'stone') return roomNumber % 2 === 0 ? 'stone' : 'lava';
+    const tier = Math.floor((roomNumber - 1) / 10);
+    return roomNumber % 3 === 0 || tier >= 3 ? 'lava' : 'water';
+  };
+
   if (isBossRoom) {
     const tier = Math.floor(roomNumber / 10);
-    const hazardKind: ArenaObstacleKind = tier % 2 === 1 ? 'water' : 'lava';
+    const hazardKind: ArenaObstacleKind =
+      hazardBias === 'lava' || tier % 2 === 0 ? 'lava' : 'water';
     return [
-      { id: `b${roomNumber}_s1`, kind: 'stone', x: 64, y: 210, w: 40, h: 40 },
-      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 104, y: 210, w: 40, h: 40 },
-      { id: `b${roomNumber}_h1`, kind: hazardKind, x: 58, y: 332, w: 66, h: 44 },
-      { id: `b${roomNumber}_h2`, kind: hazardKind, x: arenaW - 124, y: 332, w: 66, h: 44 },
+      { id: `b${roomNumber}_s1`, kind: 'stone', x: 64, y: topBandY + 12, w: 42, h: 42 },
+      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 106, y: topBandY + 12, w: 42, h: 42 },
+      { id: `b${roomNumber}_h1`, kind: hazardKind, x: 56, y: botBandY - 14, w: 72, h: 46 },
+      { id: `b${roomNumber}_h2`, kind: hazardKind, x: arenaW - 128, y: botBandY - 14, w: 72, h: 46 },
     ];
   }
 
   const pattern = (roomNumber - 1) % 6;
-  const tier = Math.floor((roomNumber - 1) / 10);
-  const secondaryHazard: ArenaObstacleKind =
-    roomNumber % 3 === 0 || tier >= 3 ? 'lava' : 'water';
+  const sec = pickSecondary();
 
   if (pattern === 0) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 84, y: 185, w: 40, h: 40 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 124, y: 185, w: 40, h: 40 },
-      { id: `w${roomNumber}_3`, kind: 'water', x: 76, y: 318, w: 68, h: 44 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 144, y: 318, w: 68, h: 44 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 82, y: topBandY, w: 42, h: 42 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 124, y: topBandY, w: 42, h: 42 },
+      { id: `w${roomNumber}_3`, kind: 'water', x: 74, y: botBandY, w: 72, h: 46 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 146, y: botBandY, w: 72, h: 46 },
     ];
   }
   if (pattern === 1) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'water', x: 42, y: 256, w: 108, h: 44 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 150, y: 256, w: 108, h: 44 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: 96, y: 162, w: 38, h: 38 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 134, y: 356, w: 38, h: 38 },
+      { id: `w${roomNumber}_1`, kind: 'water', x: 42, y: midY - 22, w: 108, h: 46 },
+      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 150, y: midY - 22, w: 108, h: 46 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: 96, y: topBandY - 20, w: 40, h: 40 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 136, y: botBandY + 18, w: 40, h: 40 },
     ];
   }
   if (pattern === 2) {
     return [
-      { id: `w${roomNumber}_1`, kind: secondaryHazard, x: 56, y: 190, w: 72, h: 48 },
-      { id: `w${roomNumber}_2`, kind: secondaryHazard, x: arenaW - 128, y: 318, w: 72, h: 48 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 124, y: 190, w: 42, h: 42 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: 82, y: 322, w: 42, h: 42 },
+      { id: `w${roomNumber}_1`, kind: sec, x: 56, y: topBandY, w: 74, h: 48 },
+      { id: `w${roomNumber}_2`, kind: sec, x: arenaW - 130, y: botBandY, w: 74, h: 48 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 126, y: topBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: 82, y: botBandY, w: 44, h: 44 },
     ];
   }
   if (pattern === 3) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 44, y: 254, w: 88, h: 34 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: 50, y: 248, w: 60, h: 52 },
-      { id: `w${roomNumber}_3`, kind: secondaryHazard, x: arenaW - 110, y: 248, w: 60, h: 52 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 44, y: midY - 18, w: 88, h: 36 },
+      { id: `w${roomNumber}_2`, kind: 'water', x: 48, y: midY - 26, w: 64, h: 52 },
+      { id: `w${roomNumber}_3`, kind: sec, x: arenaW - 112, y: midY - 26, w: 64, h: 52 },
     ];
   }
   if (pattern === 4) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 92, y: 180, w: 36, h: 68 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 128, y: 286, w: 36, h: 68 },
-      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 142, y: 184, w: 74, h: 44 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: 68, y: 314, w: 74, h: 44 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 90, y: topBandY - 8, w: 38, h: 68 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 128, y: botBandY - 28, w: 38, h: 68 },
+      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 144, y: topBandY, w: 74, h: 46 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: 68, y: botBandY, w: 74, h: 46 },
     ];
   }
   return [
-    { id: `w${roomNumber}_1`, kind: 'stone', x: 100, y: 256, w: 42, h: 42 },
-    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 142, y: 256, w: 42, h: 42 },
-    { id: `w${roomNumber}_3`, kind: 'lava', x: 54, y: 172, w: 66, h: 40 },
-    { id: `w${roomNumber}_4`, kind: 'lava', x: arenaW - 120, y: 344, w: 66, h: 40 },
+    { id: `w${roomNumber}_1`, kind: 'stone', x: 96, y: midY - 22, w: 44, h: 44 },
+    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 140, y: midY - 22, w: 44, h: 44 },
+    { id: `w${roomNumber}_3`, kind: sec, x: 54, y: topBandY - 12, w: 68, h: 42 },
+    { id: `w${roomNumber}_4`, kind: sec, x: arenaW - 122, y: botBandY + 12, w: 68, h: 42 },
   ];
 }
 
-export function computeWaveEnemyStats(roomNumber: number, isBoss: boolean): {
+export function computeWaveEnemyStats(
+  roomNumber: number,
+  isBoss: boolean,
+  sagaOrder = 1
+): {
   hp: number;
   atk: number;
   enemyCount: number;
@@ -2596,10 +2808,13 @@ export function computeWaveEnemyStats(roomNumber: number, isBoss: boolean): {
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  const normalHp = Math.round(54 + room * 16 + Math.pow(room, 1.24) * 3.2);
-  const normalAtk = Math.round(11 + room * 0.95);
-  const enemyCount = isBoss ? 1 : Math.min(7, 3 + Math.floor((room - 1) / 3));
-  const speedScale = 1 + Math.min(0.65, (room - 1) * 0.022);
+  const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.24;
+  const normalHp = Math.round(
+    (54 + room * 15 + Math.pow(room, 1.24) * 3.1) * sagaMult
+  );
+  const normalAtk = Math.round((11 + room * 0.9) * (1 + Math.max(0, sagaOrder - 1) * 0.14));
+  const enemyCount = isBoss ? 1 : Math.min(8, 3 + Math.floor((room - 1) / 4));
+  const speedScale = 1 + Math.min(0.65, (room - 1) * 0.015) + Math.max(0, sagaOrder - 1) * 0.03;
 
   if (!isBoss) {
     return {
@@ -2611,8 +2826,9 @@ export function computeWaveEnemyStats(roomNumber: number, isBoss: boolean): {
     };
   }
 
-  const bossHp = Math.round(normalHp * 10.5);
-  const bossAtk = Math.round(normalAtk * 2.1);
+  // Bosses are strictly 10x+ harder than normal wave enemies of the same room
+  const bossHp = Math.round(normalHp * 10.6);
+  const bossAtk = Math.round(normalAtk * 2.15);
   return {
     hp: bossHp,
     atk: bossAtk,

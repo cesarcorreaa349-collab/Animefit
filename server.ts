@@ -100,6 +100,18 @@ interface DbUserRecord {
   pvpDailyCoinTracker?: { dateKey: string; coinsEarned: number };
   roomBestFloor?: number;
   roomBossMilestonesDefeated?: number[];
+  roomSagaProgress?: Record<
+    string,
+    {
+      unlocked?: boolean;
+      bestWave?: number;
+      completed?: boolean;
+      checkpoints?: number[];
+      bossMilestones?: number[];
+    }
+  >;
+  ownedPets?: string[];
+  equippedPetId?: string | null;
   [key: string]: unknown;
 }
 
@@ -1597,6 +1609,69 @@ async function startServer() {
         .map((n) => Math.floor(Number(n)))
         .filter((n) => Number.isFinite(n) && n > 0)
         .sort((a, b) => a - b),
+      roomSagaProgress: (() => {
+        const mergedMap: Record<
+          string,
+          {
+            unlocked: boolean;
+            bestWave: number;
+            completed: boolean;
+            checkpoints: number[];
+            bossMilestones: number[];
+          }
+        > = {};
+        const a = existing.roomSagaProgress || {};
+        const b =
+          incoming.roomSagaProgress && typeof incoming.roomSagaProgress === 'object'
+            ? incoming.roomSagaProgress
+            : {};
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+        for (const k of keys) {
+          const ea = a[k] || {};
+          const eb = b[k] || {};
+          const bestWave = Math.max(
+            0,
+            Math.floor(Number(ea.bestWave || 0)),
+            Math.floor(Number(eb.bestWave || 0))
+          );
+          mergedMap[k] = {
+            unlocked: Boolean(ea.unlocked || eb.unlocked || bestWave > 0),
+            bestWave,
+            completed: Boolean(ea.completed || eb.completed || bestWave >= 100),
+            checkpoints: Array.from(
+              new Set([
+                ...(Array.isArray(ea.checkpoints) ? ea.checkpoints : []),
+                ...(Array.isArray(eb.checkpoints) ? eb.checkpoints : []),
+              ])
+            )
+              .map((n) => Math.floor(Number(n)))
+              .filter((n) => Number.isFinite(n) && n > 0)
+              .sort((x, y) => x - y),
+            bossMilestones: Array.from(
+              new Set([
+                ...(Array.isArray(ea.bossMilestones) ? ea.bossMilestones : []),
+                ...(Array.isArray(eb.bossMilestones) ? eb.bossMilestones : []),
+              ])
+            )
+              .map((n) => Math.floor(Number(n)))
+              .filter((n) => Number.isFinite(n) && n > 0)
+              .sort((x, y) => x - y),
+          };
+        }
+        return Object.keys(mergedMap).length > 0 ? mergedMap : existing.roomSagaProgress;
+      })(),
+      ownedPets: Array.from(
+        new Set([
+          ...(Array.isArray(existing.ownedPets) ? existing.ownedPets : []),
+          ...(Array.isArray(incoming.ownedPets) ? incoming.ownedPets : []),
+        ])
+      )
+        .map(String)
+        .filter(Boolean),
+      equippedPetId:
+        incoming.equippedPetId !== undefined
+          ? incoming.equippedPetId
+          : (existing.equippedPetId ?? null),
       username: existing.username,
       passHash: existing.passHash,
     };
@@ -1790,6 +1865,69 @@ async function startServer() {
           .map((n) => Math.floor(Number(n)))
           .filter((n) => Number.isFinite(n) && n > 0)
           .sort((a, b) => a - b),
+        roomSagaProgress: (() => {
+          const mergedMap: Record<
+            string,
+            {
+              unlocked: boolean;
+              bestWave: number;
+              completed: boolean;
+              checkpoints: number[];
+              bossMilestones: number[];
+            }
+          > = {};
+          const a = existing.roomSagaProgress || {};
+          const b =
+            incoming.roomSagaProgress && typeof incoming.roomSagaProgress === 'object'
+              ? incoming.roomSagaProgress
+              : {};
+          const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+          for (const k of keys) {
+            const ea = a[k] || {};
+            const eb = b[k] || {};
+            const bestWave = Math.max(
+              0,
+              Math.floor(Number(ea.bestWave || 0)),
+              Math.floor(Number(eb.bestWave || 0))
+            );
+            mergedMap[k] = {
+              unlocked: Boolean(ea.unlocked || eb.unlocked || bestWave > 0),
+              bestWave,
+              completed: Boolean(ea.completed || eb.completed || bestWave >= 100),
+              checkpoints: Array.from(
+                new Set([
+                  ...(Array.isArray(ea.checkpoints) ? ea.checkpoints : []),
+                  ...(Array.isArray(eb.checkpoints) ? eb.checkpoints : []),
+                ])
+              )
+                .map((n) => Math.floor(Number(n)))
+                .filter((n) => Number.isFinite(n) && n > 0)
+                .sort((x, y) => x - y),
+              bossMilestones: Array.from(
+                new Set([
+                  ...(Array.isArray(ea.bossMilestones) ? ea.bossMilestones : []),
+                  ...(Array.isArray(eb.bossMilestones) ? eb.bossMilestones : []),
+                ])
+              )
+                .map((n) => Math.floor(Number(n)))
+                .filter((n) => Number.isFinite(n) && n > 0)
+                .sort((x, y) => x - y),
+            };
+          }
+          return Object.keys(mergedMap).length > 0 ? mergedMap : existing.roomSagaProgress;
+        })(),
+        ownedPets: Array.from(
+          new Set([
+            ...(Array.isArray(existing.ownedPets) ? existing.ownedPets : []),
+            ...(Array.isArray(incoming.ownedPets) ? incoming.ownedPets : []),
+          ])
+        )
+          .map(String)
+          .filter(Boolean),
+        equippedPetId:
+          incoming.equippedPetId !== undefined
+            ? incoming.equippedPetId
+            : (existing.equippedPetId ?? null),
         username: existing.username,
         passHash: existing.passHash,
       };

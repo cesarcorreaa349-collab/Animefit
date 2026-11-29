@@ -357,6 +357,14 @@ export interface DailyAccessoryPurchaseTracker {
   itemsBought: number;
 }
 
+export interface SagaRoomProgressEntry {
+  unlocked: boolean;
+  bestWave: number;
+  completed: boolean;
+  checkpoints: number[];
+  bossMilestones: number[];
+}
+
 export interface UserProfile {
   username: string;
   email: string;
@@ -371,6 +379,8 @@ export interface UserProfile {
   equippedCosmetics?: EquippedCosmetics;
   ownedAccessories?: string[];
   equippedAccessories?: EquippedAccessories;
+  ownedPets?: string[];
+  equippedPetId?: string | null;
   shopDailyPurchases?: DailyShopPurchaseTracker;
   accessoryShopDailyPurchases?: DailyAccessoryPurchaseTracker;
   pvpDailyXp?: DailyPvpXpTracker;
@@ -391,6 +401,7 @@ export interface UserProfile {
   survivalBestWave?: number;
   roomBestFloor?: number;
   roomBossMilestonesDefeated?: number[];
+  roomSagaProgress?: Record<string, SagaRoomProgressEntry>;
   dailyStreakCount?: number;
   dailyStreakBest?: number;
   dailyStreakLastDate?: string | null;

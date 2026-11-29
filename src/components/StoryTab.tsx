@@ -80,12 +80,14 @@ interface StoryTabProps {
   onStartMissionWorkout: (chapter: StoryChapter, routineId?: string) => void;
   onSetStoryRoutine: (routineId: string) => void;
   onSurvivalWaveCleared: (clearedWave: number) => SurvivalWaveClearResult;
-  onRoomCleared: (clearedRoom: number) => RoomClearRewardResult;
+  onRoomCleared: (clearedRoom: number, sagaId?: string) => RoomClearRewardResult;
   onBuyAccessory: (accessoryId: string) => void;
   onEquipAccessory: (
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onBuyPet?: (petId: string, currency: 'coins' | 'secondary') => void;
+  onEquipPet?: (petId: string | null) => void;
   onConsumeItem?: (itemId: string) => boolean;
   onOpenShop?: () => void;
 }
@@ -112,6 +114,8 @@ export function StoryTab({
   onRoomCleared,
   onBuyAccessory,
   onEquipAccessory,
+  onBuyPet,
+  onEquipPet,
   onConsumeItem,
   onOpenShop,
 }: StoryTabProps) {
@@ -1754,6 +1758,8 @@ export function StoryTab({
           onRoomCleared={onRoomCleared}
           onBuyAccessory={onBuyAccessory}
           onEquipAccessory={onEquipAccessory}
+          onBuyPet={onBuyPet}
+          onEquipPet={onEquipPet}
         />
       ) : (
         <>

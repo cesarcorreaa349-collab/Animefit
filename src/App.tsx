@@ -41,6 +41,7 @@ import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from './data/accessoriesCatalog';
+import { getMiniPetById } from './data/petsCatalog';
 import {
   getShopItemById,
   getUnlockedCharacterIds,
@@ -81,6 +82,7 @@ import {
   buildAppDBFromServerAuth,
   buildRoutinesFromOnboarding,
   buyAccessoryShopItemTransaction,
+  buyPetTransaction,
   buyShopCharacterTransaction,
   buyShopItemTransaction,
   clearLocalDeviceCache,
@@ -94,6 +96,7 @@ import {
   consumeInventoryItemTransaction,
   equipAccessoryTransaction,
   equipCosmeticTransaction,
+  equipPetTransaction,
   getActiveCharacterStage,
   getCharacterById,
   getExerciseById,
@@ -1549,7 +1552,7 @@ export default function App() {
   );
 
   const handleRoomTowerCleared = useCallback(
-    (clearedRoom: number): RoomClearRewardResult => {
+    (clearedRoom: number, sagaId = 'saga_01_konoha'): RoomClearRewardResult => {
       if (!currentUser) {
         return {
           totalSecondaryEarned: 0,
@@ -1563,12 +1566,12 @@ export default function App() {
         };
       }
       const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
-      const calc = computeRoomClearSecondaryReward(latestUser, clearedRoom);
+      const calc = computeRoomClearSecondaryReward(latestUser, clearedRoom, sagaId);
 
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
-        const freshCalc = computeRoomClearSecondaryReward(u, clearedRoom);
+        const freshCalc = computeRoomClearSecondaryReward(u, clearedRoom, sagaId);
         return {
           ...prev,
           users: {
@@ -1580,18 +1583,29 @@ export default function App() {
                 freshCalc.totalSecondaryEarned,
               roomBestFloor: freshCalc.nextBestFloor,
               roomBossMilestonesDefeated: freshCalc.nextBossMilestones,
+              roomSagaProgress: freshCalc.nextSagaProgress,
             },
           },
         };
       }, true);
 
-      if (calc.isFirstBossMilestone) {
+      if (calc.sagaCompletedNow) {
+        pushToast(
+          calc.unlockedNextSagaTitle
+            ? `🏆 ¡Saga 100/100 completada! Desbloqueaste ${calc.unlockedNextSagaTitle} (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
+            : `👑 ¡Completaste la Saga Final al 100%! (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
+        );
+      } else if (calc.newlyUnlockedCheckpoint) {
+        pushToast(
+          `🚩 ¡Checkpoint Sala ${calc.newlyUnlockedCheckpoint} desbloqueado! (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned} ${SECONDARY_CURRENCY_NAME}).`
+        );
+      } else if (calc.isFirstBossMilestone) {
         pushToast(
           `👑 ¡Hito Sala ${clearedRoom}! Jefe derrotado por primera vez: ${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned} ${SECONDARY_CURRENCY_NAME}.`
         );
       } else if (calc.isNewBestFloor && clearedRoom > 1) {
         pushToast(
-          `🏆 ¡Nuevo récord en Torre Anime: Sala ${clearedRoom}! ${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned} ${SECONDARY_CURRENCY_NAME}.`
+          `🏆 ¡Nuevo récord en Salas: Sala ${clearedRoom}! ${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned} ${SECONDARY_CURRENCY_NAME}.`
         );
       }
 
@@ -1926,6 +1940,62 @@ export default function App() {
         pushToast(`🛡️ Accesorio actualizado: "${def?.name || 'Accesorio'}".`);
       } else {
         pushToast('Accesorio desequipado.');
+      }
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
+  const handleBuyPet = useCallback(
+    (petId: string, currency: 'coins' | 'secondary') => {
+      if (!currentUser) return;
+      const res = buyPetTransaction(currentUser, petId, currency);
+      if (!res.ok || !res.user) {
+        pushToast(res.error || 'No se pudo desbloquear esta mascota.');
+        return;
+      }
+      playShopCoinSound('buy');
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const fresh = buyPetTransaction(u, petId, currency);
+        if (!fresh.ok || !fresh.user) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: fresh.user,
+          },
+        };
+      }, true);
+      const pet = getMiniPetById(petId);
+      const icon = currency === 'coins' ? '🪙' : SECONDARY_CURRENCY_ICON;
+      pushToast(
+        `${icon} ¡${pet?.name || 'Mascota'} (${pet?.franchise || 'Anime'}) desbloqueada y equipada!`
+      );
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
+  const handleEquipPet = useCallback(
+    (petId: string | null) => {
+      if (!currentUser) return;
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const nextUser = equipPetTransaction(u, petId);
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: nextUser,
+          },
+        };
+      }, true);
+      const pet = petId ? getMiniPetById(petId) : undefined;
+      if (pet && currentUser.equippedPetId !== pet.id) {
+        pushToast(`🐾 Mascota equipada: ${pet.name} (${pet.franchise}).`);
+      } else {
+        pushToast('Mascota guardada.');
       }
     },
     [currentUser, pushToast, updateDb]
@@ -2447,6 +2517,8 @@ export default function App() {
             onRoomCleared={handleRoomTowerCleared}
             onBuyAccessory={handleBuyAccessory}
             onEquipAccessory={handleEquipAccessory}
+            onBuyPet={handleBuyPet}
+            onEquipPet={handleEquipPet}
             onConsumeItem={handleConsumeCombatItem}
             onOpenShop={() => setMainTab('tienda')}
           />

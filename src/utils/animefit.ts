@@ -11,8 +11,19 @@ import {
   EvolutionStage,
   ExerciseDef,
   Routine,
+  SagaRoomProgressEntry,
   UserProfile,
 } from '../types/animefit';
+import {
+  ANIME_SAGAS,
+  getSagaById,
+  SAGA_CHECKPOINTS,
+  TOTAL_WAVES_PER_SAGA,
+} from '../data/sagasCatalog';
+import {
+  getMiniPetById,
+  getOwnedPetIds,
+} from '../data/petsCatalog';
 import {
   DAILY_ITEM_PURCHASE_LIMIT,
   DAILY_SURVIVAL_COIN_CAP,
@@ -752,11 +763,17 @@ export function mergeRichUserProfiles(
   const serverInv = Array.isArray(serverUser.inventory) ? serverUser.inventory : [];
   const localInvCount = localInv.reduce((sum, e) => sum + (e?.quantity || 0), 0);
   const serverInvCount = serverInv.reduce((sum, e) => sum + (e?.quantity || 0), 0);
+  const localOwnedPets = getOwnedPetIds(localUser);
+  const serverOwnedPets = getOwnedPetIds(serverUser);
+  const mergedOwnedPets = Array.from(new Set([...serverOwnedPets, ...localOwnedPets]));
+  if (mergedOwnedPets.length > serverOwnedPets.length) localHadExtraData = true;
+
   const localSpentAhead =
     mergedUnlocked.length > serverUnlocked.length ||
     (mergedShopDaily === localDailyShop &&
       (localDailyShop?.itemsBought || 0) > (serverDailyShop?.itemsBought || 0)) ||
-    localInvCount !== serverInvCount;
+    localInvCount !== serverInvCount ||
+    mergedOwnedPets.length > serverOwnedPets.length;
 
   const mergedCoins = localSpentAhead
     ? Math.max(0, Number(localUser.coins ?? serverUser.coins ?? 0))
@@ -812,6 +829,7 @@ export function mergeRichUserProfiles(
 
   const localAccSpentAhead =
     mergedOwnedAcc.length > serverOwnedAcc.length ||
+    mergedOwnedPets.length > serverOwnedPets.length ||
     (mergedAccDaily === localDailyAcc &&
       (localDailyAcc?.itemsBought || 0) > (serverDailyAcc?.itemsBought || 0));
 
@@ -830,6 +848,14 @@ export function mergeRichUserProfiles(
 
   const mergedEquippedAccessories =
     localUser.equippedAccessories || serverUser.equippedAccessories;
+
+  const mergedEquippedPetId =
+    localUser.equippedPetId !== undefined
+      ? localUser.equippedPetId
+      : serverUser.equippedPetId ?? null;
+  if (localUser.equippedPetId !== serverUser.equippedPetId) {
+    localHadExtraData = true;
+  }
 
   const mergedRoomMilestones = Array.from(
     new Set([
@@ -862,6 +888,17 @@ export function mergeRichUserProfiles(
     localHadExtraData = true;
   }
 
+  const mergedSagaProgress = mergeSagaProgressMaps(
+    getNormalizedSagaProgress(serverUser),
+    getNormalizedSagaProgress(localUser)
+  );
+  if (
+    JSON.stringify(mergedSagaProgress) !==
+    JSON.stringify(getNormalizedSagaProgress(serverUser))
+  ) {
+    localHadExtraData = true;
+  }
+
   const merged: UserProfile = {
     ...serverUser,
     email: mergedEmail,
@@ -875,6 +912,8 @@ export function mergeRichUserProfiles(
     equippedCosmetics: mergedEquippedCosmetics,
     ownedAccessories: mergedOwnedAcc,
     equippedAccessories: mergedEquippedAccessories,
+    ownedPets: mergedOwnedPets,
+    equippedPetId: mergedEquippedPetId,
     shopDailyPurchases: mergedShopDaily,
     accessoryShopDailyPurchases: mergedAccDaily,
     pvpDailyXp: mergedPvpDaily,
@@ -888,6 +927,7 @@ export function mergeRichUserProfiles(
     ),
     roomBestFloor: mergedRoomBestFloor,
     roomBossMilestonesDefeated: mergedRoomMilestones,
+    roomSagaProgress: mergedSagaProgress,
     prs: prsResult.merged,
     oneRmRecords: oneRmResult.merged,
     history: mergedHistory,
@@ -3112,9 +3152,119 @@ export function computeStorySecondaryReward(chapterNumber: number): number {
   return 18 + Math.min(22, Math.floor(num / 2));
 }
 
+export function getNormalizedSagaProgress(
+  user: Pick<UserProfile, 'roomSagaProgress' | 'roomBestFloor' | 'roomBossMilestonesDefeated'>
+): Record<string, SagaRoomProgressEntry> {
+  const raw =
+    user.roomSagaProgress && typeof user.roomSagaProgress === 'object'
+      ? user.roomSagaProgress
+      : {};
+  const legacyBest = Math.max(0, Math.floor(Number(user.roomBestFloor || 0)));
+  const legacyMilestones = Array.isArray(user.roomBossMilestonesDefeated)
+    ? user.roomBossMilestonesDefeated
+        .map((n) => Math.floor(Number(n)))
+        .filter((n) => Number.isFinite(n) && n > 0 && n <= TOTAL_WAVES_PER_SAGA)
+    : [];
+
+  const result: Record<string, SagaRoomProgressEntry> = {};
+  for (let i = 0; i < ANIME_SAGAS.length; i += 1) {
+    const saga = ANIME_SAGAS[i];
+    const existing = raw[saga.id];
+    const isSaga1 = saga.order === 1;
+    const rawBest = Math.max(
+      0,
+      Math.min(
+        TOTAL_WAVES_PER_SAGA,
+        Math.floor(Number(existing?.bestWave || 0))
+      )
+    );
+    const bestWave = isSaga1 ? Math.max(rawBest, Math.min(TOTAL_WAVES_PER_SAGA, legacyBest)) : rawBest;
+    const completed = Boolean(existing?.completed) || bestWave >= TOTAL_WAVES_PER_SAGA;
+
+    const cpSet = new Set<number>(
+      Array.isArray(existing?.checkpoints)
+        ? existing.checkpoints
+            .map((n) => Math.floor(Number(n)))
+            .filter((n) => (SAGA_CHECKPOINTS as readonly number[]).includes(n))
+        : []
+    );
+    for (const cp of SAGA_CHECKPOINTS) {
+      if (bestWave >= cp) cpSet.add(cp);
+    }
+
+    const bossSet = new Set<number>([
+      ...(Array.isArray(existing?.bossMilestones)
+        ? existing.bossMilestones
+            .map((n) => Math.floor(Number(n)))
+            .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && n % 10 === 0)
+        : []),
+      ...(isSaga1 ? legacyMilestones : []),
+    ]);
+
+    const prevSagaCompleted =
+      saga.unlocksAfterSagaId ? Boolean(result[saga.unlocksAfterSagaId]?.completed) : true;
+    const unlocked = isSaga1 || Boolean(existing?.unlocked) || prevSagaCompleted || bestWave > 0;
+
+    result[saga.id] = {
+      unlocked,
+      bestWave,
+      completed,
+      checkpoints: Array.from(cpSet).sort((a, b) => a - b),
+      bossMilestones: Array.from(bossSet).sort((a, b) => a - b),
+    };
+  }
+  return result;
+}
+
+export function mergeSagaProgressMaps(
+  a: Record<string, SagaRoomProgressEntry>,
+  b: Record<string, SagaRoomProgressEntry>
+): Record<string, SagaRoomProgressEntry> {
+  const merged: Record<string, SagaRoomProgressEntry> = {};
+  for (const saga of ANIME_SAGAS) {
+    const ea = a[saga.id];
+    const eb = b[saga.id];
+    const bestWave = Math.max(
+      Math.floor(Number(ea?.bestWave || 0)),
+      Math.floor(Number(eb?.bestWave || 0))
+    );
+    const completed = Boolean(ea?.completed || eb?.completed || bestWave >= TOTAL_WAVES_PER_SAGA);
+    const prevUnlocked = saga.unlocksAfterSagaId
+      ? Boolean(merged[saga.unlocksAfterSagaId]?.completed)
+      : true;
+    const unlocked = Boolean(
+      saga.order === 1 || ea?.unlocked || eb?.unlocked || prevUnlocked || bestWave > 0
+    );
+    const checkpoints = Array.from(
+      new Set([
+        ...(ea?.checkpoints || []),
+        ...(eb?.checkpoints || []),
+        ...SAGA_CHECKPOINTS.filter((cp) => bestWave >= cp),
+      ])
+    )
+      .filter((n) => (SAGA_CHECKPOINTS as readonly number[]).includes(n))
+      .sort((x, y) => x - y);
+    const bossMilestones = Array.from(
+      new Set([...(ea?.bossMilestones || []), ...(eb?.bossMilestones || [])])
+    )
+      .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && n % 10 === 0)
+      .sort((x, y) => x - y);
+
+    merged[saga.id] = {
+      unlocked,
+      bestWave: Math.min(TOTAL_WAVES_PER_SAGA, bestWave),
+      completed,
+      checkpoints,
+      bossMilestones,
+    };
+  }
+  return merged;
+}
+
 export function computeRoomClearSecondaryReward(
-  user: Pick<UserProfile, 'roomBestFloor' | 'roomBossMilestonesDefeated'>,
-  clearedRoom: number
+  user: Pick<UserProfile, 'roomBestFloor' | 'roomBossMilestonesDefeated' | 'roomSagaProgress'>,
+  clearedRoom: number,
+  sagaId = 'saga_01_konoha'
 ): {
   baseSecondary: number;
   firstBossBonus: number;
@@ -3124,32 +3274,110 @@ export function computeRoomClearSecondaryReward(
   isNewBestFloor: boolean;
   nextBestFloor: number;
   nextBossMilestones: number[];
+  sagaId: string;
+  sagaBestWave: number;
+  unlockedCheckpoints: number[];
+  newlyUnlockedCheckpoint: number | null;
+  sagaCompletedNow: boolean;
+  unlockedNextSagaId: string | null;
+  unlockedNextSagaTitle: string | null;
+  nextSagaProgress: Record<string, SagaRoomProgressEntry>;
 } {
-  const room = Math.max(1, Math.floor(clearedRoom));
+  const saga = getSagaById(sagaId);
+  const room = Math.max(1, Math.min(TOTAL_WAVES_PER_SAGA, Math.floor(clearedRoom)));
   const isBossRoom = room % 10 === 0;
   const isRespiteRoom = room % 5 === 0 && !isBossRoom;
-  const prevBest = Math.max(0, Math.floor(Number(user.roomBestFloor || 0)));
-  const isNewBestFloor = room > prevBest;
-  const nextBestFloor = Math.max(prevBest, room);
 
-  const prevMilestones = Array.isArray(user.roomBossMilestonesDefeated)
+  const sagaProgress = getNormalizedSagaProgress(user);
+  const prevEntry = sagaProgress[saga.id] || {
+    unlocked: saga.order === 1,
+    bestWave: 0,
+    completed: false,
+    checkpoints: [],
+    bossMilestones: [],
+  };
+
+  const prevSagaBest = prevEntry.bestWave;
+  const isNewBestFloor = room > prevSagaBest;
+  const nextSagaBest = Math.max(prevSagaBest, room);
+
+  const isFirstBossMilestone = isBossRoom && !prevEntry.bossMilestones.includes(room);
+  const nextSagaMilestones = isFirstBossMilestone
+    ? [...prevEntry.bossMilestones, room].sort((a, b) => a - b)
+    : [...prevEntry.bossMilestones];
+
+  const newlyUnlockedCheckpoint =
+    (SAGA_CHECKPOINTS as readonly number[]).includes(room) &&
+    !prevEntry.checkpoints.includes(room)
+      ? room
+      : null;
+
+  const cpSet = new Set(prevEntry.checkpoints);
+  for (const cp of SAGA_CHECKPOINTS) {
+    if (nextSagaBest >= cp) cpSet.add(cp);
+  }
+  const nextCheckpoints = Array.from(cpSet).sort((a, b) => a - b);
+
+  const wasCompleted = prevEntry.completed;
+  const isCompletedNow = wasCompleted || room >= TOTAL_WAVES_PER_SAGA;
+  const sagaCompletedNow = !wasCompleted && isCompletedNow;
+
+  const nextSagaProgress: Record<string, SagaRoomProgressEntry> = {
+    ...sagaProgress,
+    [saga.id]: {
+      unlocked: true,
+      bestWave: nextSagaBest,
+      completed: isCompletedNow,
+      checkpoints: nextCheckpoints,
+      bossMilestones: nextSagaMilestones,
+    },
+  };
+
+  let unlockedNextSagaId: string | null = null;
+  let unlockedNextSagaTitle: string | null = null;
+  if (isCompletedNow) {
+    const nextSaga = ANIME_SAGAS.find((s) => s.unlocksAfterSagaId === saga.id);
+    if (nextSaga) {
+      const nextEntry = nextSagaProgress[nextSaga.id] || {
+        unlocked: false,
+        bestWave: 0,
+        completed: false,
+        checkpoints: [],
+        bossMilestones: [],
+      };
+      if (!nextEntry.unlocked) {
+        unlockedNextSagaId = nextSaga.id;
+        unlockedNextSagaTitle = nextSaga.shortTitle;
+      }
+      nextSagaProgress[nextSaga.id] = {
+        ...nextEntry,
+        unlocked: true,
+      };
+    }
+  }
+
+  const prevBestOverall = Math.max(0, Math.floor(Number(user.roomBestFloor || 0)));
+  const nextBestFloor = Math.max(prevBestOverall, nextSagaBest);
+  const prevLegacyMilestones = Array.isArray(user.roomBossMilestonesDefeated)
     ? user.roomBossMilestonesDefeated
         .map((n) => Math.floor(Number(n)))
         .filter((n) => Number.isFinite(n) && n > 0)
     : [];
-  const isFirstBossMilestone = isBossRoom && !prevMilestones.includes(room);
-  const nextBossMilestones = isFirstBossMilestone
-    ? [...prevMilestones, room].sort((a, b) => a - b)
-    : prevMilestones;
+  const nextBossMilestones = Array.from(
+    new Set([...prevLegacyMilestones, ...nextSagaMilestones])
+  ).sort((a, b) => a - b);
 
-  const baseSecondary = isBossRoom
+  const sagaRewardMult = 1 + (saga.order - 1) * 0.14;
+  const rawBaseSecondary = isBossRoom
     ? 28 + Math.min(35, Math.floor(room / 2))
     : isRespiteRoom
     ? 4
     : 6 + Math.min(12, Math.floor(room / 4));
-  const firstBossBonus = isFirstBossMilestone
-    ? 40 + Math.min(60, Math.floor(room * 1.5))
+  const rawFirstBossBonus = isFirstBossMilestone
+    ? 40 + Math.min(60, Math.floor(room * 1.5)) + (room === 100 ? 60 : 0)
     : 0;
+  const baseSecondary = Math.round(rawBaseSecondary * sagaRewardMult);
+  const firstBossBonus = Math.round(rawFirstBossBonus * sagaRewardMult);
 
   return {
     baseSecondary,
@@ -3160,6 +3388,108 @@ export function computeRoomClearSecondaryReward(
     isNewBestFloor,
     nextBestFloor,
     nextBossMilestones,
+    sagaId: saga.id,
+    sagaBestWave: nextSagaBest,
+    unlockedCheckpoints: nextCheckpoints,
+    newlyUnlockedCheckpoint,
+    sagaCompletedNow,
+    unlockedNextSagaId,
+    unlockedNextSagaTitle,
+    nextSagaProgress,
+  };
+}
+
+export interface PetTransactionResult {
+  ok: boolean;
+  error?: string;
+  user?: UserProfile;
+  currency: 'coins' | 'secondary';
+  balanceBefore: number;
+  balanceAfter: number;
+}
+
+export function buyPetTransaction(
+  user: UserProfile,
+  petId: string,
+  currency: 'coins' | 'secondary'
+): PetTransactionResult {
+  const pet = getMiniPetById(petId);
+  const balanceBefore =
+    currency === 'coins'
+      ? Math.max(0, Math.floor(Number(user.coins || 0)))
+      : Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
+
+  if (!pet) {
+    return {
+      ok: false,
+      error: 'Mascota no encontrada en el catálogo.',
+      currency,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+    };
+  }
+
+  const owned = getOwnedPetIds(user);
+  if (owned.includes(pet.id)) {
+    return {
+      ok: false,
+      error: `Ya desbloqueaste a ${pet.name}.`,
+      currency,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+    };
+  }
+
+  const cost = currency === 'coins' ? pet.priceCoins : pet.priceSecondary;
+  if (balanceBefore < cost) {
+    const label = currency === 'coins' ? 'monedas' : SECONDARY_CURRENCY_NAME;
+    return {
+      ok: false,
+      error: `Necesitas ${cost.toLocaleString('es-ES')} ${label} para ${pet.name} (tienes ${balanceBefore.toLocaleString('es-ES')}).`,
+      currency,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+    };
+  }
+
+  const balanceAfter = balanceBefore - cost;
+  const nextOwned = [...owned, pet.id];
+  const nextUser: UserProfile = {
+    ...user,
+    ownedPets: nextOwned,
+    equippedPetId: pet.id,
+    ...(currency === 'coins'
+      ? { coins: balanceAfter }
+      : { secondaryCoins: balanceAfter }),
+  };
+
+  return {
+    ok: true,
+    user: nextUser,
+    currency,
+    balanceBefore,
+    balanceAfter,
+  };
+}
+
+export function equipPetTransaction(
+  user: UserProfile,
+  petId: string | null
+): UserProfile {
+  if (!petId) {
+    return {
+      ...user,
+      equippedPetId: null,
+    };
+  }
+  const pet = getMiniPetById(petId);
+  if (!pet) return user;
+  const owned = getOwnedPetIds(user);
+  if (!owned.includes(pet.id)) return user;
+  const nextId = user.equippedPetId === pet.id ? null : pet.id;
+  return {
+    ...user,
+    equippedPetId: nextId,
   };
 }
 

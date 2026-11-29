@@ -1118,6 +1118,7 @@ export type RoomTowerSoundKind =
   | 'damage'
   | 'lava'
   | 'dash'
+  | 'pet'
   | 'boss_warn'
   | 'boss_phase2'
   | 'boss_defeat'
@@ -1130,7 +1131,7 @@ export function playRoomTowerSound(
   actor?: CombatSoundActor & { skillName?: string }
 ): boolean {
   if (!combatSoundEnabled) return false;
-  const minGap = kind === 'shot' ? 95 : kind === 'hit' ? 75 : 140;
+  const minGap = kind === 'shot' ? 95 : kind === 'hit' ? 75 : kind === 'pet' ? 190 : 140;
   if (shouldThrottleSlot(`room:${kind}`, minGap)) return false;
 
   const ctx = getPvpAudioContextSafe();
@@ -1184,6 +1185,10 @@ export function playRoomTowerSound(
         break;
       case 'dash':
         playSimpleSynthTone(ctx, 420 * p, 880 * p, 0.09, 'sine', 0.075, 0);
+        break;
+      case 'pet':
+        playSimpleSynthTone(ctx, 680, 1080, 0.07, 'sine', 0.055, 0);
+        playSimpleSynthTone(ctx, 1020, 1380, 0.08, 'triangle', 0.045, 0.04);
         break;
       case 'boss_warn':
         playSimpleSynthTone(ctx, 220, 440, 0.14, 'sawtooth', 0.085, 0);
