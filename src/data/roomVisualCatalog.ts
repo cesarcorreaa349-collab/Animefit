@@ -15,22 +15,29 @@ export type ChibiArchetype =
 
 export type ChibiHairStyle =
   | 'spiky_saiyan'
+  | 'vegeta_flame'
   | 'spiky_naruto'
   | 'kakashi_slant'
+  | 'bowl_cut'
   | 'short_crop'
   | 'moss_crop'
   | 'sanji_swoop'
   | 'long_wild'
   | 'bob_cut'
   | 'ponytail'
+  | 'twintails'
   | 'bald'
-  | 'horned'
+  | 'tall_gon'
+  | 'afro'
+  | 'pompadour'
+  | 'split_half'
   | 'cell_crown'
   | 'freezer_dome'
   | 'madara_mane'
   | 'cloud_nika'
+  | 'buu_tentacle'
   | 'blindfold'
-  | 'hooded';
+  | 'topknot';
 
 export type ChibiOutfitStyle =
   | 'gi_orange'
@@ -44,13 +51,18 @@ export type ChibiOutfitStyle =
   | 'haori_checker'
   | 'haori_triangle'
   | 'haori_flame'
+  | 'haori_split'
   | 'shihakusho'
+  | 'captain_haori'
   | 'jujutsu_uniform'
   | 'hero_suit'
   | 'survey_corps'
   | 'shadow_coat'
   | 'sage_robe'
-  | 'bio_carapace';
+  | 'bio_carapace'
+  | 'green_spandex'
+  | 'alchemist_coat'
+  | 'saint_cloth';
 
 export type ChibiHeadgear =
   | 'none'
@@ -62,7 +74,17 @@ export type ChibiHeadgear =
   | 'horns'
   | 'crown'
   | 'boar_mask'
-  | 'pirate_hat';
+  | 'pirate_hat'
+  | 'chopper_hat'
+  | 'spotted_hat'
+  | 'goggles'
+  | 'eyepatch'
+  | 'sunglasses'
+  | 'glasses'
+  | 'tobi_mask'
+  | 'knight_helm'
+  | 'student_cap'
+  | 'tiara';
 
 export type ChibiBackGear =
   | 'none'
@@ -71,30 +93,64 @@ export type ChibiBackGear =
   | 'katana_3'
   | 'cape'
   | 'wings_cell'
+  | 'wings_crimson'
+  | 'wings_butterfly'
+  | 'wings_devil'
   | 'orbs_truth'
   | 'scroll'
   | 'nika_cloud'
-  | 'kanabo'
+  | 'gourd'
   | 'chainsaw'
-  | 'halo_enel';
+  | 'turtle_shell'
+  | 'tail'
+  | 'halo_gold';
 
 export type ChibiHandItem =
   | 'none'
   | 'katana'
+  | 'dual_katana'
+  | 'great_sword'
   | 'kunai'
   | 'staff'
   | 'aura_fist'
-  | 'hook'
-  | 'club'
+  | 'hammer'
   | 'cards'
-  | 'scythe';
+  | 'bow'
+  | 'scythe'
+  | 'gauntlets'
+  | 'gun_finger'
+  | 'automail';
+
+export type ChibiFacialMark =
+  | 'none'
+  | 'whiskers'
+  | 'scar'
+  | 'eye_scar'
+  | 'sukuna'
+  | 'visor'
+  | 'third_eye'
+  | 'shaolin_dots'
+  | 'beard_white'
+  | 'beard_flame'
+  | 'mustache_beard'
+  | 'bamboo'
+  | 'bushy_brows'
+  | 'tear_lines'
+  | 'jester_paint'
+  | 'high_collar'
+  | 'freckles'
+  | 'long_nose'
+  | 'cyborg_eyes'
+  | 'shark_grin';
 
 export interface ChibiVisualProfile {
   charId: string;
   archetype: ChibiArchetype;
   hairStyle: ChibiHairStyle;
   hairColor: string;
+  hairSecondaryColor?: string;
   skinColor: string;
+  eyeColor: string;
   outfitStyle: ChibiOutfitStyle;
   primaryColor: string;
   secondaryColor: string;
@@ -107,7 +163,8 @@ export interface ChibiVisualProfile {
   bobSpeed: number;
   bobAmp: number;
   leanFactor: number;
-  facialMark?: 'whiskers' | 'scar' | 'sukuna' | 'visor' | 'third_eye' | 'none';
+  facialMark: ChibiFacialMark;
+  bulky?: boolean;
 }
 
 export type ProjectileVisualStyle =
@@ -163,6 +220,7 @@ export interface ArenaBiomeTheme {
   modifierLabel: string;
   floorBase: string;
   floorAlt: string;
+  floorHighlight: string;
   tileCrack: string;
   wallTop: string;
   wallSide: string;
@@ -210,7 +268,7 @@ const PIRATE_IDS = new Set([
 
 const TITAN_IDS = new Set([
   'broly', 'gyomei', 'allmight', 'kirishima', 'reiner', 'jinbe',
-  'chopper', 'buu', 'saitama', 'tsunade', 'todo', 'garou',
+  'chopper', 'buu', 'saitama', 'tsunade', 'todo', 'garou', 'endeavor',
 ]);
 
 const MYSTIC_IDS = new Set([
@@ -225,6 +283,1572 @@ function normalizeStage(s?: string): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+type PartialChibiSpec = Omit<
+  ChibiVisualProfile,
+  'charId' | 'archetype' | 'auraColor' | 'trimColor' | 'bobSpeed' | 'bobAmp' | 'leanFactor'
+> & {
+  archetype?: ChibiArchetype;
+  trimColor?: string;
+};
+
+// Explicit, hand-crafted 3D-chibi spec for EVERY SINGLE ONE of the 108 characters!
+const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
+  // === DRAGON BALL (14) ===
+  goku: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_orange',
+    primaryColor: '#F97316',
+    secondaryColor: '#1D4ED8',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  vegeta: {
+    hairStyle: 'vegeta_flame',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'saiyan_armor',
+    primaryColor: '#1D4ED8',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  gohan: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_purple',
+    primaryColor: '#7E22CE',
+    secondaryColor: '#DC2626',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  piccolo: {
+    hairStyle: 'bald',
+    hairColor: '#4ADE80',
+    skinColor: '#4ADE80',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_purple',
+    primaryColor: '#6D28D9',
+    secondaryColor: '#F8FAFC',
+    headgear: 'bandana',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'none',
+    bulky: true,
+  },
+  trunks: {
+    hairStyle: 'bob_cut',
+    hairColor: '#C084FC',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'saiyan_armor',
+    primaryColor: '#2563EB',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'sword',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  freezer: {
+    hairStyle: 'freezer_dome',
+    hairColor: '#9333EA',
+    skinColor: '#F8FAFC',
+    eyeColor: '#DC2626',
+    outfitStyle: 'bio_carapace',
+    primaryColor: '#9333EA',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'tail',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'none',
+  },
+  cell: {
+    hairStyle: 'cell_crown',
+    hairColor: '#15803D',
+    skinColor: '#84CC16',
+    eyeColor: '#EC4899',
+    outfitStyle: 'bio_carapace',
+    primaryColor: '#16A34A',
+    secondaryColor: '#1E1B4B',
+    headgear: 'none',
+    backGear: 'wings_cell',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'none',
+  },
+  buu: {
+    hairStyle: 'buu_tentacle',
+    hairColor: '#F472B6',
+    skinColor: '#F472B6',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_purple',
+    primaryColor: '#1E293B',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'none',
+    bulky: true,
+  },
+  broly: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'saiyan_armor',
+    primaryColor: '#15803D',
+    secondaryColor: '#7E22CE',
+    headgear: 'crown',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'scar',
+    bulky: true,
+  },
+  krilin: {
+    hairStyle: 'bald',
+    hairColor: '#FDE2C4',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_orange',
+    primaryColor: '#EA580C',
+    secondaryColor: '#1E3A8A',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'shaolin_dots',
+  },
+  tenshinhan: {
+    hairStyle: 'bald',
+    hairColor: '#FDE2C4',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_orange',
+    primaryColor: '#15803D',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'third_eye',
+    bulky: true,
+  },
+  roshi: {
+    hairStyle: 'bald',
+    hairColor: '#F8FAFC',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_orange',
+    primaryColor: '#F97316',
+    secondaryColor: '#1E293B',
+    headgear: 'sunglasses',
+    backGear: 'turtle_shell',
+    handItem: 'staff',
+    hover: false,
+    facialMark: 'beard_white',
+  },
+  a17: {
+    hairStyle: 'bob_cut',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'konoha_vest',
+    primaryColor: '#15803D',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  hit: {
+    hairStyle: 'freezer_dome',
+    hairColor: '#A78BFA',
+    skinColor: '#A78BFA',
+    eyeColor: '#EF4444',
+    outfitStyle: 'shadow_coat',
+    primaryColor: '#3B0764',
+    secondaryColor: '#1E1B4B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+
+  // === NARUTO (15) ===
+  naruto: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'naruto_track',
+    primaryColor: '#F97316',
+    secondaryColor: '#1D4ED8',
+    headgear: 'headband',
+    backGear: 'none',
+    handItem: 'kunai',
+    hover: false,
+    facialMark: 'whiskers',
+  },
+  sasuke: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'konoha_vest',
+    primaryColor: '#312E81',
+    secondaryColor: '#9333EA',
+    headgear: 'none',
+    backGear: 'sword',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  sakura: {
+    hairStyle: 'bob_cut',
+    hairColor: '#F472B6',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'naruto_track',
+    primaryColor: '#DC2626',
+    secondaryColor: '#1F2937',
+    headgear: 'headband',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  kakashi: {
+    hairStyle: 'kakashi_slant',
+    hairColor: '#E2E8F0',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'konoha_vest',
+    primaryColor: '#3F6212',
+    secondaryColor: '#1E293B',
+    headgear: 'headband',
+    backGear: 'none',
+    handItem: 'kunai',
+    hover: false,
+    facialMark: 'visor',
+  },
+  rocklee: {
+    hairStyle: 'bowl_cut',
+    hairColor: '#111827',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'green_spandex',
+    primaryColor: '#15803D',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'bushy_brows',
+  },
+  guy: {
+    hairStyle: 'bowl_cut',
+    hairColor: '#111827',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'green_spandex',
+    primaryColor: '#166534',
+    secondaryColor: '#DC2626',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'bushy_brows',
+    bulky: true,
+  },
+  gaara: {
+    hairStyle: 'short_crop',
+    hairColor: '#B91C1C',
+    skinColor: '#FCE7D6',
+    eyeColor: '#2DD4BF',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#7F1D1D',
+    secondaryColor: '#D97706',
+    headgear: 'none',
+    backGear: 'gourd',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  itachi: {
+    hairStyle: 'ponytail',
+    hairColor: '#18181B',
+    skinColor: '#FCE7D6',
+    eyeColor: '#EF4444',
+    outfitStyle: 'akatsuki_cloak',
+    primaryColor: '#111827',
+    secondaryColor: '#DC2626',
+    headgear: 'headband',
+    backGear: 'none',
+    handItem: 'kunai',
+    hover: true,
+    facialMark: 'tear_lines',
+  },
+  minato: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#EF4444',
+    headgear: 'headband',
+    backGear: 'cape',
+    handItem: 'kunai',
+    hover: false,
+    facialMark: 'none',
+  },
+  jiraiya: {
+    hairStyle: 'madara_mane',
+    hairColor: '#F8FAFC',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#DC2626',
+    secondaryColor: '#3F6212',
+    headgear: 'headband',
+    backGear: 'scroll',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'tear_lines',
+    bulky: true,
+  },
+  tsunade: {
+    hairStyle: 'twintails',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#78350F',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#16A34A',
+    secondaryColor: '#475569',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  shikamaru: {
+    hairStyle: 'topknot',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'konoha_vest',
+    primaryColor: '#3F6212',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'kunai',
+    hover: false,
+    facialMark: 'none',
+  },
+  neji: {
+    hairStyle: 'long_wild',
+    hairColor: '#3E2723',
+    skinColor: '#FCE7D6',
+    eyeColor: '#E9D5FF',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#475569',
+    headgear: 'headband',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  madara: {
+    hairStyle: 'madara_mane',
+    hairColor: '#111827',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'saiyan_armor',
+    primaryColor: '#991B1B',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'staff',
+    hover: true,
+    facialMark: 'none',
+  },
+  obito: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'akatsuki_cloak',
+    primaryColor: '#111827',
+    secondaryColor: '#F97316',
+    headgear: 'tobi_mask',
+    backGear: 'none',
+    handItem: 'staff',
+    hover: true,
+    facialMark: 'none',
+  },
+
+  // === ONE PIECE (13) ===
+  luffy: {
+    hairStyle: 'short_crop',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#DC2626',
+    secondaryColor: '#1D4ED8',
+    headgear: 'straw_hat',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'scar',
+  },
+  zoro: {
+    hairStyle: 'moss_crop',
+    hairColor: '#22C55E',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#14532D',
+    secondaryColor: '#991B1B',
+    headgear: 'none',
+    backGear: 'katana_3',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'eye_scar',
+  },
+  sanji: {
+    hairStyle: 'sanji_swoop',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'suit_dark',
+    primaryColor: '#0F172A',
+    secondaryColor: '#FACC15',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'none',
+    hover: false,
+    facialMark: 'none',
+  },
+  nami: {
+    hairStyle: 'long_wild',
+    hairColor: '#F97316',
+    skinColor: '#FDE2C4',
+    eyeColor: '#92400E',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#0EA5E9',
+    secondaryColor: '#1E3A8A',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'staff',
+    hover: false,
+    facialMark: 'none',
+  },
+  usopp: {
+    hairStyle: 'afro',
+    hairColor: '#18181B',
+    skinColor: '#F6CBA0',
+    eyeColor: '#0F172A',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#854D0E',
+    secondaryColor: '#16A34A',
+    headgear: 'goggles',
+    backGear: 'none',
+    handItem: 'staff',
+    hover: false,
+    facialMark: 'long_nose',
+  },
+  chopper: {
+    hairStyle: 'short_crop',
+    hairColor: '#A16207',
+    skinColor: '#D99B66',
+    eyeColor: '#0F172A',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#EC4899',
+    secondaryColor: '#38BDF8',
+    headgear: 'chopper_hat',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  robin: {
+    hairStyle: 'long_wild',
+    hairColor: '#1E1B4B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#7E22CE',
+    secondaryColor: '#1E293B',
+    headgear: 'sunglasses',
+    backGear: 'none',
+    handItem: 'none',
+    hover: false,
+    facialMark: 'none',
+  },
+  franky: {
+    hairStyle: 'pompadour',
+    hairColor: '#38BDF8',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#EF4444',
+    secondaryColor: '#38BDF8',
+    headgear: 'sunglasses',
+    backGear: 'none',
+    handItem: 'gauntlets',
+    hover: false,
+    facialMark: 'none',
+    bulky: true,
+  },
+  brook: {
+    hairStyle: 'afro',
+    hairColor: '#111827',
+    skinColor: '#F8FAFC',
+    eyeColor: '#0F172A',
+    outfitStyle: 'suit_dark',
+    primaryColor: '#1E293B',
+    secondaryColor: '#EC4899',
+    headgear: 'crown',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  jinbe: {
+    hairStyle: 'topknot',
+    hairColor: '#18181B',
+    skinColor: '#60A5FA',
+    eyeColor: '#0F172A',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#EA580C',
+    secondaryColor: '#1E3A8A',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'beard_white',
+    bulky: true,
+  },
+  law: {
+    hairStyle: 'short_crop',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#FACC15',
+    outfitStyle: 'shadow_coat',
+    primaryColor: '#111827',
+    secondaryColor: '#FACC15',
+    headgear: 'spotted_hat',
+    backGear: 'sword',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'mustache_beard',
+  },
+  ace: {
+    hairStyle: 'short_crop',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#EA580C',
+    secondaryColor: '#EF4444',
+    headgear: 'pirate_hat',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'freckles',
+  },
+  shanks: {
+    hairStyle: 'short_crop',
+    hairColor: '#B91C1C',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'shadow_coat',
+    primaryColor: '#111827',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'eye_scar',
+  },
+
+  // === DEMON SLAYER (12) ===
+  tanjiro: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#7F1D1D',
+    skinColor: '#FDE2C4',
+    eyeColor: '#991B1B',
+    outfitStyle: 'haori_checker',
+    primaryColor: '#10B981',
+    secondaryColor: '#0F172A',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'scar',
+  },
+  nezuko: {
+    hairStyle: 'long_wild',
+    hairColor: '#18181B',
+    hairSecondaryColor: '#F97316',
+    skinColor: '#FCE7D6',
+    eyeColor: '#F472B6',
+    outfitStyle: 'haori_checker',
+    primaryColor: '#F472B6',
+    secondaryColor: '#111827',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'bamboo',
+  },
+  zenitsu: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#D97706',
+    outfitStyle: 'haori_triangle',
+    primaryColor: '#FACC15',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  inosuke: {
+    hairStyle: 'bald',
+    hairColor: '#64748B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#64748B',
+    secondaryColor: '#78350F',
+    headgear: 'boar_mask',
+    backGear: 'dual_swords',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  giyu: {
+    hairStyle: 'ponytail',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'haori_split',
+    primaryColor: '#991B1B',
+    secondaryColor: '#16A34A',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  rengoku: {
+    hairStyle: 'vegeta_flame',
+    hairColor: '#FACC15',
+    hairSecondaryColor: '#EF4444',
+    skinColor: '#FDE2C4',
+    eyeColor: '#F97316',
+    outfitStyle: 'haori_flame',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#EF4444',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'bushy_brows',
+  },
+  tengen: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#F8FAFC',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EC4899',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#0F172A',
+    secondaryColor: '#EC4899',
+    headgear: 'headband',
+    backGear: 'dual_swords',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'eye_scar',
+    bulky: true,
+  },
+  muichiro: {
+    hairStyle: 'long_wild',
+    hairColor: '#18181B',
+    hairSecondaryColor: '#2DD4BF',
+    skinColor: '#FCE7D6',
+    eyeColor: '#2DD4BF',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#111827',
+    secondaryColor: '#2DD4BF',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  mitsuri: {
+    hairStyle: 'twintails',
+    hairColor: '#F472B6',
+    hairSecondaryColor: '#4ADE80',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'haori_flame',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#EC4899',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  shinobu: {
+    hairStyle: 'ponytail',
+    hairColor: '#18181B',
+    hairSecondaryColor: '#A855F7',
+    skinColor: '#FCE7D6',
+    eyeColor: '#A855F7',
+    outfitStyle: 'haori_flame',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#A855F7',
+    headgear: 'none',
+    backGear: 'wings_butterfly',
+    handItem: 'katana',
+    hover: true,
+    facialMark: 'none',
+  },
+  sanemi: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#F8FAFC',
+    skinColor: '#FDE2C4',
+    eyeColor: '#A855F7',
+    outfitStyle: 'haori_flame',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#22C55E',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'scar',
+  },
+  gyomei: {
+    hairStyle: 'short_crop',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#F8FAFC',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#65A30D',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'hammer',
+    hover: false,
+    facialMark: 'scar',
+    bulky: true,
+  },
+
+  // === JUJUTSU KAISEN (10) ===
+  yuji: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FB7185',
+    skinColor: '#FDE2C4',
+    eyeColor: '#92400E',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#1E293B',
+    secondaryColor: '#EF4444',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  megumi: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#0F172A',
+    skinColor: '#FCE7D6',
+    eyeColor: '#14532D',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#1E293B',
+    secondaryColor: '#38BDF8',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  nobara: {
+    hairStyle: 'bob_cut',
+    hairColor: '#C2410C',
+    skinColor: '#FDE2C4',
+    eyeColor: '#92400E',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'hammer',
+    hover: false,
+    facialMark: 'none',
+  },
+  gojo: {
+    hairStyle: 'blindfold',
+    hairColor: '#F8FAFC',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#0F172A',
+    secondaryColor: '#38BDF8',
+    headgear: 'blindfold',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'none',
+  },
+  yuta: {
+    hairStyle: 'short_crop',
+    hairColor: '#111827',
+    skinColor: '#FCE7D6',
+    eyeColor: '#1E3A8A',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  maki: {
+    hairStyle: 'ponytail',
+    hairColor: '#166534',
+    skinColor: '#FDE2C4',
+    eyeColor: '#D97706',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#1E293B',
+    secondaryColor: '#22C55E',
+    headgear: 'glasses',
+    backGear: 'none',
+    handItem: 'staff',
+    hover: false,
+    facialMark: 'none',
+  },
+  nanami: {
+    hairStyle: 'sanji_swoop',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'suit_dark',
+    primaryColor: '#D6D3D1',
+    secondaryColor: '#FACC15',
+    headgear: 'sunglasses',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  inumaki: {
+    hairStyle: 'bowl_cut',
+    hairColor: '#E5E7EB',
+    skinColor: '#FCE7D6',
+    eyeColor: '#A855F7',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#1E293B',
+    secondaryColor: '#94A3B8',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'none',
+    hover: false,
+    facialMark: 'high_collar',
+  },
+  todo: {
+    hairStyle: 'topknot',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#1E293B',
+    secondaryColor: '#A855F7',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'scar',
+    bulky: true,
+  },
+  sukuna: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#F472B6',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#991B1B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'sukuna',
+  },
+
+  // === MY HERO ACADEMIA (9) ===
+  deku: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#166534',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#15803D',
+    secondaryColor: '#EF4444',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'freckles',
+  },
+  bakugo: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#111827',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'gauntlets',
+    hover: false,
+    facialMark: 'visor',
+  },
+  todoroki: {
+    hairStyle: 'split_half',
+    hairColor: '#F8FAFC',
+    hairSecondaryColor: '#DC2626',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#CBD5E1',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'eye_scar',
+  },
+  allmight: {
+    hairStyle: 'vegeta_flame',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#1D4ED8',
+    secondaryColor: '#DC2626',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+    bulky: true,
+  },
+  uraraka: {
+    hairStyle: 'bob_cut',
+    hairColor: '#92400E',
+    skinColor: '#FDE2C4',
+    eyeColor: '#78350F',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#F472B6',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'gauntlets',
+    hover: true,
+    facialMark: 'none',
+  },
+  iida: {
+    hairStyle: 'short_crop',
+    hairColor: '#1E3A8A',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'saint_cloth',
+    primaryColor: '#E2E8F0',
+    secondaryColor: '#1D4ED8',
+    headgear: 'knight_helm',
+    backGear: 'none',
+    handItem: 'none',
+    hover: false,
+    facialMark: 'none',
+  },
+  kirishima: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#DC2626',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#991B1B',
+    secondaryColor: '#1E293B',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'shark_grin',
+    bulky: true,
+  },
+  endeavor: {
+    hairStyle: 'vegeta_flame',
+    hairColor: '#DC2626',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'beard_flame',
+    bulky: true,
+  },
+  hawks: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#FACC15',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#92400E',
+    secondaryColor: '#111827',
+    headgear: 'goggles',
+    backGear: 'wings_crimson',
+    handItem: 'katana',
+    hover: true,
+    facialMark: 'none',
+  },
+
+  // === ATTACK ON TITAN (8) ===
+  eren: {
+    hairStyle: 'short_crop',
+    hairColor: '#451A03',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#78350F',
+    secondaryColor: '#166534',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  mikasa: {
+    hairStyle: 'bob_cut',
+    hairColor: '#111827',
+    skinColor: '#FCE7D6',
+    eyeColor: '#334155',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#78350F',
+    secondaryColor: '#DC2626',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'high_collar',
+  },
+  armin: {
+    hairStyle: 'bowl_cut',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#78350F',
+    secondaryColor: '#15803D',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  levi: {
+    hairStyle: 'short_crop',
+    hairColor: '#0F172A',
+    skinColor: '#FCE7D6',
+    eyeColor: '#475569',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#15803D',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  erwin: {
+    hairStyle: 'sanji_swoop',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#15803D',
+    secondaryColor: '#78350F',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'bushy_brows',
+  },
+  reiner: {
+    hairStyle: 'short_crop',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#D97706',
+    outfitStyle: 'saiyan_armor',
+    primaryColor: '#D6D3D1',
+    secondaryColor: '#78350F',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+    bulky: true,
+  },
+  annie: {
+    hairStyle: 'topknot',
+    hairColor: '#FDE047',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#475569',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  historia: {
+    hairStyle: 'long_wild',
+    hairColor: '#FDE047',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'survey_corps',
+    primaryColor: '#15803D',
+    secondaryColor: '#FACC15',
+    headgear: 'crown',
+    backGear: 'cape',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+
+  // === BLEACH (8) ===
+  ichigo: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#F97316',
+    skinColor: '#FDE2C4',
+    eyeColor: '#78350F',
+    outfitStyle: 'shihakusho',
+    primaryColor: '#0F172A',
+    secondaryColor: '#EF4444',
+    headgear: 'none',
+    backGear: 'sword',
+    handItem: 'great_sword',
+    hover: false,
+    facialMark: 'none',
+  },
+  rukia: {
+    hairStyle: 'bob_cut',
+    hairColor: '#18181B',
+    skinColor: '#FCE7D6',
+    eyeColor: '#7E22CE',
+    outfitStyle: 'shihakusho',
+    primaryColor: '#0F172A',
+    secondaryColor: '#BAE6FD',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  renji: {
+    hairStyle: 'ponytail',
+    hairColor: '#DC2626',
+    skinColor: '#FDE2C4',
+    eyeColor: '#78350F',
+    outfitStyle: 'shihakusho',
+    primaryColor: '#0F172A',
+    secondaryColor: '#EF4444',
+    headgear: 'goggles',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'sukuna',
+  },
+  byakuya: {
+    hairStyle: 'long_wild',
+    hairColor: '#18181B',
+    skinColor: '#FCE7D6',
+    eyeColor: '#475569',
+    outfitStyle: 'captain_haori',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#EC4899',
+    headgear: 'crown',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'high_collar',
+  },
+  toshiro: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#F8FAFC',
+    skinColor: '#FCE7D6',
+    eyeColor: '#2DD4BF',
+    outfitStyle: 'captain_haori',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#38BDF8',
+    headgear: 'none',
+    backGear: 'sword',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  kenpachi: {
+    hairStyle: 'madara_mane',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'captain_haori',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#FACC15',
+    headgear: 'eyepatch',
+    backGear: 'none',
+    handItem: 'great_sword',
+    hover: false,
+    facialMark: 'scar',
+    bulky: true,
+  },
+  uryu: {
+    hairStyle: 'short_crop',
+    hairColor: '#1E293B',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#38BDF8',
+    headgear: 'glasses',
+    backGear: 'none',
+    handItem: 'bow',
+    hover: false,
+    facialMark: 'none',
+  },
+  aizen: {
+    hairStyle: 'kakashi_slant',
+    hairColor: '#78350F',
+    skinColor: '#FCE7D6',
+    eyeColor: '#78350F',
+    outfitStyle: 'captain_haori',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#A855F7',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: true,
+    facialMark: 'none',
+  },
+
+  // === HUNTER X HUNTER (6) ===
+  gon: {
+    hairStyle: 'tall_gon',
+    hairColor: '#14532D',
+    skinColor: '#FDE2C4',
+    eyeColor: '#78350F',
+    outfitStyle: 'naruto_track',
+    primaryColor: '#16A34A',
+    secondaryColor: '#EF4444',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  killua: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#F8FAFC',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  kurapika: {
+    hairStyle: 'bob_cut',
+    hairColor: '#FACC15',
+    skinColor: '#FCE7D6',
+    eyeColor: '#EF4444',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#2563EB',
+    secondaryColor: '#F8FAFC',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  leorio: {
+    hairStyle: 'pompadour',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'suit_dark',
+    primaryColor: '#1E3A8A',
+    secondaryColor: '#F8FAFC',
+    headgear: 'sunglasses',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  hisoka: {
+    hairStyle: 'vegeta_flame',
+    hairColor: '#EC4899',
+    skinColor: '#FCE7D6',
+    eyeColor: '#FACC15',
+    outfitStyle: 'sage_robe',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#EC4899',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'cards',
+    hover: false,
+    facialMark: 'jester_paint',
+  },
+  netero: {
+    hairStyle: 'topknot',
+    hairColor: '#F8FAFC',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'gi_purple',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#FACC15',
+    headgear: 'none',
+    backGear: 'halo_gold',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'beard_white',
+  },
+
+  // === OTROS SHONEN Y ANIME FAMOSOS (13) ===
+  jinwoo: {
+    hairStyle: 'short_crop',
+    hairColor: '#0F172A',
+    skinColor: '#FCE7D6',
+    eyeColor: '#A855F7',
+    outfitStyle: 'shadow_coat',
+    primaryColor: '#1E1B4B',
+    secondaryColor: '#A855F7',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'dual_katana',
+    hover: true,
+    facialMark: 'none',
+  },
+  saitama: {
+    hairStyle: 'bald',
+    hairColor: '#FDE2C4',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'hero_suit',
+    primaryColor: '#FACC15',
+    secondaryColor: '#DC2626',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+  },
+  genos: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FDE047',
+    skinColor: '#FDE2C4',
+    eyeColor: '#FACC15',
+    outfitStyle: 'pirate_vest',
+    primaryColor: '#1E293B',
+    secondaryColor: '#F97316',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'gauntlets',
+    hover: false,
+    facialMark: 'cyborg_eyes',
+  },
+  garou: {
+    hairStyle: 'vegeta_flame',
+    hairColor: '#E2E8F0',
+    skinColor: '#FDE2C4',
+    eyeColor: '#EF4444',
+    outfitStyle: 'jujutsu_uniform',
+    primaryColor: '#18181B',
+    secondaryColor: '#EF4444',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'eye_scar',
+  },
+  denji: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#D97706',
+    outfitStyle: 'suit_dark',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#DC2626',
+    headgear: 'none',
+    backGear: 'chainsaw',
+    handItem: 'dual_katana',
+    hover: false,
+    facialMark: 'shark_grin',
+  },
+  aki: {
+    hairStyle: 'topknot',
+    hairColor: '#0F172A',
+    skinColor: '#FCE7D6',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'suit_dark',
+    primaryColor: '#0F172A',
+    secondaryColor: '#38BDF8',
+    headgear: 'none',
+    backGear: 'sword',
+    handItem: 'katana',
+    hover: false,
+    facialMark: 'none',
+  },
+  power: {
+    hairStyle: 'long_wild',
+    hairColor: '#FCA5A5',
+    skinColor: '#FCE7D6',
+    eyeColor: '#EF4444',
+    outfitStyle: 'naruto_track',
+    primaryColor: '#2563EB',
+    secondaryColor: '#EF4444',
+    headgear: 'horns',
+    backGear: 'none',
+    handItem: 'hammer',
+    hover: false,
+    facialMark: 'shark_grin',
+  },
+  asta: {
+    hairStyle: 'spiky_naruto',
+    hairColor: '#CBD5E1',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'shadow_coat',
+    primaryColor: '#1E293B',
+    secondaryColor: '#DC2626',
+    headgear: 'headband',
+    backGear: 'wings_devil',
+    handItem: 'great_sword',
+    hover: false,
+    facialMark: 'none',
+  },
+  yuno: {
+    hairStyle: 'short_crop',
+    hairColor: '#18181B',
+    skinColor: '#FCE7D6',
+    eyeColor: '#FACC15',
+    outfitStyle: 'captain_haori',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#22C55E',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'katana',
+    hover: true,
+    facialMark: 'none',
+  },
+  edward: {
+    hairStyle: 'ponytail',
+    hairColor: '#FACC15',
+    skinColor: '#FDE2C4',
+    eyeColor: '#FACC15',
+    outfitStyle: 'alchemist_coat',
+    primaryColor: '#DC2626',
+    secondaryColor: '#111827',
+    headgear: 'none',
+    backGear: 'cape',
+    handItem: 'automail',
+    hover: false,
+    facialMark: 'none',
+  },
+  yusuke: {
+    hairStyle: 'pompadour',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#0F172A',
+    outfitStyle: 'green_spandex',
+    primaryColor: '#15803D',
+    secondaryColor: '#22C55E',
+    headgear: 'none',
+    backGear: 'none',
+    handItem: 'gun_finger',
+    hover: false,
+    facialMark: 'none',
+  },
+  seiya: {
+    hairStyle: 'spiky_saiyan',
+    hairColor: '#78350F',
+    skinColor: '#FDE2C4',
+    eyeColor: '#38BDF8',
+    outfitStyle: 'saint_cloth',
+    primaryColor: '#F8FAFC',
+    secondaryColor: '#DC2626',
+    headgear: 'tiara',
+    backGear: 'none',
+    handItem: 'aura_fist',
+    hover: true,
+    facialMark: 'none',
+  },
+  jotaro: {
+    hairStyle: 'short_crop',
+    hairColor: '#18181B',
+    skinColor: '#FDE2C4',
+    eyeColor: '#22C55E',
+    outfitStyle: 'shadow_coat',
+    primaryColor: '#0F172A',
+    secondaryColor: '#FACC15',
+    headgear: 'student_cap',
+    backGear: 'cape',
+    handItem: 'aura_fist',
+    hover: false,
+    facialMark: 'none',
+    bulky: true,
+  },
+};
+
 export function getChibiVisualProfile(
   charId: string,
   stageName?: string,
@@ -234,7 +1858,6 @@ export function getChibiVisualProfile(
   const char = CHAR_MAP.get(charId);
   const st = normalizeStage(stageName);
   const aura = auraOverride || char?.auraColor || '#38BDF8';
-  const anime = char?.anime || '';
 
   let archetype: ChibiArchetype = 'martial';
   if (SWORDSMAN_IDS.has(charId)) archetype = 'swordsman';
@@ -245,534 +1868,179 @@ export function getChibiVisualProfile(
   if (charId === 'nezuko' || charId === 'sukuna' || charId === 'denji' || charId === 'power') {
     archetype = 'demon';
   }
-  if (charId === 'seiya' || charId === 'reiner' || charId === 'franky') {
+  if (charId === 'seiya' || charId === 'reiner' || charId === 'franky' || charId === 'iida') {
     archetype = 'armored';
   }
 
-  // Base defaults from anime
-  let hairStyle: ChibiHairStyle = 'spiky_saiyan';
-  let hairColor = '#18181B';
-  let skinColor = '#FDE2C4';
-  let outfitStyle: ChibiOutfitStyle = 'gi_orange';
-  let primaryColor = '#F97316';
-  let secondaryColor = '#1E3A8A';
-  let trimColor = aura;
-  let headgear: ChibiHeadgear = 'none';
-  let backGear: ChibiBackGear = 'none';
-  let handItem: ChibiHandItem = 'none';
-  let hover = false;
-  let facialMark: ChibiVisualProfile['facialMark'] = 'none';
+  const baseSpec = CHARACTER_CHIBI_SPECS[charId] || CHARACTER_CHIBI_SPECS.goku;
+  const spec: ChibiVisualProfile = {
+    charId,
+    archetype: baseSpec.archetype || archetype,
+    hairStyle: baseSpec.hairStyle,
+    hairColor: baseSpec.hairColor,
+    hairSecondaryColor: baseSpec.hairSecondaryColor,
+    skinColor: baseSpec.skinColor,
+    eyeColor: baseSpec.eyeColor,
+    outfitStyle: baseSpec.outfitStyle,
+    primaryColor: baseSpec.primaryColor,
+    secondaryColor: baseSpec.secondaryColor,
+    trimColor: baseSpec.trimColor || aura,
+    auraColor: aura,
+    headgear: baseSpec.headgear,
+    backGear: baseSpec.backGear,
+    handItem: baseSpec.handItem,
+    hover: baseSpec.hover,
+    bobSpeed: archetype === 'ninja' || archetype === 'pirate' ? 8.2 : 6.2,
+    bobAmp: baseSpec.hover ? 2.4 : 1.5,
+    leanFactor: archetype === 'swordsman' ? 0.22 : 0.15,
+    facialMark: baseSpec.facialMark,
+    bulky: baseSpec.bulky,
+  };
 
-  switch (anime) {
-    case 'Dragon Ball':
-      hairStyle = 'spiky_saiyan';
-      outfitStyle = 'gi_orange';
-      primaryColor = '#F97316';
-      secondaryColor = '#1D4ED8';
-      break;
-    case 'Naruto':
-      hairStyle = 'spiky_naruto';
-      outfitStyle = 'konoha_vest';
-      primaryColor = '#1E3A5F';
-      secondaryColor = '#365314';
-      headgear = 'headband';
-      handItem = 'kunai';
-      break;
-    case 'One Piece':
-      hairStyle = 'short_crop';
-      outfitStyle = 'pirate_vest';
-      primaryColor = '#DC2626';
-      secondaryColor = '#1E3A8A';
-      break;
-    case 'Demon Slayer':
-      hairStyle = 'spiky_saiyan';
-      outfitStyle = 'haori_checker';
-      primaryColor = '#059669';
-      secondaryColor = '#111827';
-      handItem = 'katana';
-      break;
-    case 'Jujutsu Kaisen':
-      hairStyle = 'short_crop';
-      outfitStyle = 'jujutsu_uniform';
-      primaryColor = '#1E293B';
-      secondaryColor = '#334155';
-      break;
-    case 'Bleach':
-      hairStyle = 'spiky_saiyan';
-      outfitStyle = 'shihakusho';
-      primaryColor = '#0F172A';
-      secondaryColor = '#E2E8F0';
-      handItem = 'katana';
-      backGear = 'sword';
-      break;
-    case 'My Hero Academia':
-      hairStyle = 'spiky_naruto';
-      outfitStyle = 'hero_suit';
-      primaryColor = '#15803D';
-      secondaryColor = '#1E293B';
-      break;
-    case 'Attack on Titan':
-      hairStyle = 'short_crop';
-      outfitStyle = 'survey_corps';
-      primaryColor = '#78350F';
-      secondaryColor = '#166534';
-      handItem = 'katana';
-      break;
-    case 'Solo Leveling':
-      hairStyle = 'short_crop';
-      outfitStyle = 'shadow_coat';
-      primaryColor = '#1E1B4B';
-      secondaryColor = '#6D28D9';
-      handItem = 'katana';
-      hover = true;
-      break;
-    default:
-      hairStyle = 'spiky_naruto';
-      outfitStyle = 'suit_dark';
-      primaryColor = '#1E293B';
-      secondaryColor = aura;
-      break;
-  }
-
-  // Specific hero & villain visual overrides + evolution stage overrides!
+  // Phase evolution transformations!
   if (charId === 'goku') {
-    hairStyle = 'spiky_saiyan';
-    outfitStyle = 'gi_orange';
-    primaryColor = '#F97316';
-    secondaryColor = '#1D4ED8';
-    handItem = 'aura_fist';
     if (st.includes('ultra instinto dominado')) {
-      hairColor = '#E2E8F0';
-      trimColor = '#E2E8F0';
-      hover = true;
+      spec.hairColor = '#E2E8F0';
+      spec.eyeColor = '#CBD5E1';
+      spec.trimColor = '#E2E8F0';
+      spec.hover = true;
     } else if (st.includes('ultra instinto')) {
-      hairColor = '#1F2937';
-      trimColor = '#93C5FD';
-      hover = true;
+      spec.hairColor = '#1F2937';
+      spec.eyeColor = '#CBD5E1';
+      spec.trimColor = '#93C5FD';
+      spec.hover = true;
     } else if (st.includes('blue')) {
-      hairColor = '#38BDF8';
-      trimColor = '#38BDF8';
-      hover = true;
+      spec.hairColor = '#38BDF8';
+      spec.eyeColor = '#38BDF8';
+      spec.trimColor = '#38BDF8';
+      spec.hover = true;
     } else if (st.includes('dios')) {
-      hairColor = '#EF4444';
-      trimColor = '#EF4444';
-      hover = true;
+      spec.hairColor = '#EF4444';
+      spec.eyeColor = '#EF4444';
+      spec.trimColor = '#EF4444';
+      spec.hover = true;
     } else if (st.includes('super saiyajin')) {
-      hairColor = '#FACC15';
-      trimColor = '#FACC15';
-      hover = st.includes('3');
+      spec.hairColor = '#FACC15';
+      spec.eyeColor = '#2DD4BF';
+      spec.trimColor = '#FACC15';
+      if (st.includes('3')) {
+        spec.hairStyle = 'madara_mane';
+        spec.hover = true;
+      }
     } else if (st.includes('kaioken')) {
-      hairColor = '#18181B';
-      trimColor = '#EF4444';
-    }
-  } else if (charId === 'gohan') {
-    hairStyle = 'spiky_saiyan';
-    outfitStyle = 'gi_purple';
-    primaryColor = '#7E22CE';
-    secondaryColor = '#DC2626';
-    handItem = 'aura_fist';
-    if (st.includes('beast')) {
-      hairColor = '#E2E8F0';
-      trimColor = '#C084FC';
-      hover = true;
-    } else if (st.includes('ssj')) {
-      hairColor = '#FACC15';
-      trimColor = '#FACC15';
-    } else if (st.includes('definitivo')) {
-      hairColor = '#18181B';
-      trimColor = '#E2E8F0';
+      spec.trimColor = '#EF4444';
     }
   } else if (charId === 'vegeta') {
-    hairStyle = 'spiky_saiyan';
-    outfitStyle = 'saiyan_armor';
-    primaryColor = '#1D4ED8';
-    secondaryColor = '#F8FAFC';
-    handItem = 'aura_fist';
     if (st.includes('ultra ego')) {
-      hairColor = '#A855F7';
-      trimColor = '#A855F7';
-      hover = true;
+      spec.hairColor = '#A855F7';
+      spec.eyeColor = '#A855F7';
+      spec.trimColor = '#A855F7';
+      spec.hover = true;
     } else if (st.includes('blue')) {
-      hairColor = '#38BDF8';
-      trimColor = '#38BDF8';
-      hover = true;
+      spec.hairColor = '#38BDF8';
+      spec.eyeColor = '#38BDF8';
+      spec.trimColor = '#38BDF8';
+      spec.hover = true;
     } else if (st.includes('super') || st.includes('majin') || st.includes('ssj')) {
-      hairColor = '#FACC15';
-      trimColor = '#FACC15';
+      spec.hairColor = '#FACC15';
+      spec.eyeColor = '#2DD4BF';
+      spec.trimColor = '#FACC15';
     }
-  } else if (charId === 'trunks') {
-    hairStyle = 'bob_cut';
-    hairColor = st.includes('saiyajin') || st.includes('rage') ? '#FACC15' : '#C084FC';
-    outfitStyle = 'saiyan_armor';
-    primaryColor = '#2563EB';
-    secondaryColor = '#1F2937';
-    backGear = 'sword';
-    handItem = 'katana';
-  } else if (charId === 'piccolo') {
-    hairStyle = 'bald';
-    skinColor = st.includes('orange') ? '#FB923C' : '#4ADE80';
-    outfitStyle = 'gi_purple';
-    primaryColor = '#6D28D9';
-    secondaryColor = '#F8FAFC';
-    backGear = 'cape';
-    headgear = 'bandana';
+  } else if (charId === 'gohan') {
+    if (st.includes('beast')) {
+      spec.hairColor = '#E2E8F0';
+      spec.eyeColor = '#EF4444';
+      spec.trimColor = '#C084FC';
+      spec.hover = true;
+    } else if (st.includes('ssj')) {
+      spec.hairColor = '#FACC15';
+      spec.eyeColor = '#2DD4BF';
+      spec.trimColor = '#FACC15';
+    }
+  } else if (charId === 'piccolo' && st.includes('orange')) {
+    spec.skinColor = '#FB923C';
+    spec.hairColor = '#FB923C';
+    spec.trimColor = '#FB923C';
+  } else if (charId === 'trunks' && (st.includes('saiyajin') || st.includes('rage'))) {
+    spec.hairColor = '#FACC15';
+    spec.eyeColor = '#2DD4BF';
+    spec.trimColor = '#FACC15';
   } else if (charId === 'freezer') {
-    hairStyle = 'freezer_dome';
-    hairColor = st.includes('black') ? '#1F2937' : st.includes('golden') ? '#FACC15' : '#9333EA';
-    skinColor = st.includes('black') ? '#334155' : st.includes('golden') ? '#FDE047' : '#F8FAFC';
-    outfitStyle = 'bio_carapace';
-    primaryColor = st.includes('golden') ? '#EAB308' : '#7E22CE';
-    secondaryColor = '#F8FAFC';
-    hover = true;
-  } else if (charId === 'cell') {
-    hairStyle = 'cell_crown';
-    hairColor = '#15803D';
-    skinColor = '#84CC16';
-    outfitStyle = 'bio_carapace';
-    primaryColor = '#16A34A';
-    secondaryColor = '#1E1B4B';
-    backGear = 'wings_cell';
-    hover = true;
-  } else if (charId === 'buu') {
-    hairStyle = 'bald';
-    skinColor = '#F472B6';
-    outfitStyle = 'gi_purple';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#1E293B';
-    backGear = 'cape';
-  } else if (charId === 'broly') {
-    hairStyle = 'spiky_saiyan';
-    hairColor = st.includes('saiyajin') ? '#4ADE80' : '#18181B';
-    outfitStyle = 'saiyan_armor';
-    primaryColor = '#15803D';
-    secondaryColor = '#7E22CE';
-  } else if (charId === 'krilin' || charId === 'roshi' || charId === 'tenshinhan') {
-    hairStyle = 'bald';
-    outfitStyle = 'gi_orange';
-    primaryColor = '#EA580C';
-    secondaryColor = '#1E3A8A';
-    if (charId === 'tenshinhan') facialMark = 'third_eye';
-  } else if (charId === 'a17') {
-    hairStyle = 'bob_cut';
-    hairColor = '#18181B';
-    outfitStyle = 'konoha_vest';
-    primaryColor = '#15803D';
-    secondaryColor = '#1E293B';
-  } else if (charId === 'hit') {
-    hairStyle = 'bald';
-    skinColor = '#A78BFA';
-    outfitStyle = 'shadow_coat';
-    primaryColor = '#3B0764';
-    secondaryColor = '#1E1B4B';
+    if (st.includes('black')) {
+      spec.skinColor = '#334155';
+      spec.hairColor = '#0F172A';
+      spec.primaryColor = '#0F172A';
+      spec.trimColor = '#A855F7';
+    } else if (st.includes('golden')) {
+      spec.skinColor = '#FDE047';
+      spec.hairColor = '#D97706';
+      spec.primaryColor = '#EAB308';
+      spec.trimColor = '#FACC15';
+    }
+  } else if (charId === 'broly' && st.includes('saiyajin')) {
+    spec.hairColor = '#4ADE80';
+    spec.eyeColor = '#F8FAFC';
+    spec.trimColor = '#4ADE80';
   } else if (charId === 'naruto') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#FACC15';
-    facialMark = 'whiskers';
-    headgear = 'headband';
-    if (st.includes('sabio') || st.includes('seis') || st.includes('baryon')) {
-      outfitStyle = 'sage_robe';
-      primaryColor = '#DC2626';
-      secondaryColor = '#111827';
-      backGear = 'scroll';
-      if (st.includes('seis') || st.includes('baryon')) {
-        backGear = 'orbs_truth';
-        trimColor = '#F59E0B';
-        hover = true;
-      }
+    if (st.includes('seis') || st.includes('baryon')) {
+      spec.outfitStyle = 'sage_robe';
+      spec.primaryColor = st.includes('baryon') ? '#EF4444' : '#FACC15';
+      spec.secondaryColor = '#111827';
+      spec.backGear = 'orbs_truth';
+      spec.trimColor = '#F97316';
+      spec.hover = true;
+    } else if (st.includes('sabio')) {
+      spec.outfitStyle = 'sage_robe';
+      spec.primaryColor = '#DC2626';
+      spec.secondaryColor = '#111827';
+      spec.backGear = 'scroll';
     } else if (st.includes('kurama') || st.includes('chakra')) {
-      outfitStyle = 'naruto_track';
-      primaryColor = '#F59E0B';
-      secondaryColor = '#111827';
-      trimColor = '#FACC15';
-    } else {
-      outfitStyle = 'naruto_track';
-      primaryColor = '#F97316';
-      secondaryColor = '#1D4ED8';
+      spec.primaryColor = '#F59E0B';
+      spec.trimColor = '#FACC15';
     }
-    handItem = 'kunai';
-  } else if (charId === 'kakashi') {
-    hairStyle = 'kakashi_slant';
-    hairColor = '#E2E8F0';
-    outfitStyle = 'konoha_vest';
-    primaryColor = '#3F6212';
-    secondaryColor = '#1E293B';
-    headgear = 'headband';
-    facialMark = 'visor';
-    handItem = 'kunai';
-  } else if (charId === 'sasuke') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#18181B';
-    outfitStyle = st.includes('susanoo') || st.includes('rinnegan') ? 'akatsuki_cloak' : 'konoha_vest';
-    primaryColor = '#312E81';
-    secondaryColor = '#9333EA';
-    handItem = 'katana';
-    backGear = 'sword';
-  } else if (charId === 'sakura' || charId === 'tsunade') {
-    hairStyle = charId === 'sakura' ? 'bob_cut' : 'ponytail';
-    hairColor = charId === 'sakura' ? '#F472B6' : '#FDE047';
-    outfitStyle = charId === 'tsunade' ? 'sage_robe' : 'naruto_track';
-    primaryColor = charId === 'sakura' ? '#DC2626' : '#4ADE80';
-    secondaryColor = '#1F2937';
-    headgear = charId === 'sakura' ? 'headband' : 'none';
-  } else if (charId === 'itachi' || charId === 'obito') {
-    hairStyle = charId === 'itachi' ? 'ponytail' : 'spiky_naruto';
-    hairColor = '#18181B';
-    outfitStyle = 'akatsuki_cloak';
-    primaryColor = '#111827';
-    secondaryColor = '#DC2626';
-    headgear = charId === 'obito' ? 'bandana' : 'headband';
-    hover = true;
-  } else if (charId === 'madara') {
-    hairStyle = 'madara_mane';
-    if (st.includes('diez colas') || st.includes('jinchuriki')) {
-      hairColor = '#E2E8F0';
-      skinColor = '#CBD5E1';
-      outfitStyle = 'sage_robe';
-      primaryColor = '#F8FAFC';
-      secondaryColor = '#1E1B4B';
-      backGear = 'orbs_truth';
-      handItem = 'staff';
-      headgear = 'horns';
-      hover = true;
-    } else {
-      hairColor = '#111827';
-      outfitStyle = 'saiyan_armor';
-      primaryColor = '#991B1B';
-      secondaryColor = '#1E293B';
-      handItem = 'staff';
-    }
-  } else if (charId === 'minato') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#FACC15';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#EF4444';
-    headgear = 'headband';
-    handItem = 'kunai';
-  } else if (charId === 'gaara') {
-    hairStyle = 'short_crop';
-    hairColor = '#B91C1C';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#7F1D1D';
-    secondaryColor = '#D97706';
-    backGear = 'scroll';
+  } else if (charId === 'madara' && (st.includes('diez colas') || st.includes('jinchuriki'))) {
+    spec.hairColor = '#E2E8F0';
+    spec.skinColor = '#CBD5E1';
+    spec.outfitStyle = 'sage_robe';
+    spec.primaryColor = '#F8FAFC';
+    spec.secondaryColor = '#1E1B4B';
+    spec.backGear = 'orbs_truth';
+    spec.headgear = 'horns';
+    spec.hover = true;
   } else if (charId === 'luffy') {
-    hairStyle = st.includes('fifth') || st.includes('nika') ? 'cloud_nika' : 'short_crop';
-    hairColor = st.includes('fifth') || st.includes('nika') ? '#F8FAFC' : '#18181B';
-    outfitStyle = 'pirate_vest';
-    primaryColor = st.includes('fifth') || st.includes('nika') ? '#F8FAFC' : '#DC2626';
-    secondaryColor = st.includes('fifth') || st.includes('nika') ? '#A855F7' : '#1D4ED8';
-    headgear = st.includes('fifth') || st.includes('nika') ? 'none' : 'straw_hat';
-    backGear = st.includes('fifth') || st.includes('nika') ? 'nika_cloud' : 'none';
-    handItem = 'aura_fist';
-    hover = st.includes('fifth') || st.includes('gear fourth');
-  } else if (charId === 'zoro') {
-    hairStyle = 'moss_crop';
-    hairColor = '#22C55E';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#14532D';
-    secondaryColor = '#991B1B';
-    backGear = 'katana_3';
-    handItem = 'katana';
-    headgear = st.includes('rey') || st.includes('asura') ? 'bandana' : 'none';
-  } else if (charId === 'sanji') {
-    hairStyle = 'sanji_swoop';
-    hairColor = '#FACC15';
-    outfitStyle = 'suit_dark';
-    primaryColor = '#0F172A';
-    secondaryColor = '#F59E0B';
-    trimColor = '#F97316';
-  } else if (charId === 'ace' || charId === 'shanks') {
-    hairStyle = 'short_crop';
-    hairColor = charId === 'shanks' ? '#B91C1C' : '#18181B';
-    outfitStyle = 'pirate_vest';
-    primaryColor = charId === 'shanks' ? '#111827' : '#EA580C';
-    secondaryColor = '#78350F';
-    headgear = charId === 'ace' ? 'pirate_hat' : 'none';
-    backGear = charId === 'shanks' ? 'cape' : 'none';
-    if (charId === 'shanks') handItem = 'katana';
-  } else if (charId === 'jinbe') {
-    hairStyle = 'ponytail';
-    hairColor = '#18181B';
-    skinColor = '#60A5FA';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#EA580C';
-    secondaryColor = '#1E3A8A';
-  } else if (charId === 'law') {
-    hairStyle = 'short_crop';
-    hairColor = '#18181B';
-    outfitStyle = 'shadow_coat';
-    primaryColor = '#111827';
-    secondaryColor = '#FACC15';
-    headgear = 'pirate_hat';
-    handItem = 'katana';
-  } else if (charId === 'nami' || charId === 'robin') {
-    hairStyle = 'long_wild';
-    hairColor = charId === 'nami' ? '#F97316' : '#1E1B4B';
-    outfitStyle = 'pirate_vest';
-    primaryColor = charId === 'nami' ? '#0EA5E9' : '#7E22CE';
-    secondaryColor = '#1E293B';
-    handItem = charId === 'nami' ? 'staff' : 'none';
-  } else if (charId === 'tanjiro') {
-    hairStyle = 'spiky_saiyan';
-    hairColor = '#7F1D1D';
-    outfitStyle = 'haori_checker';
-    primaryColor = '#10B981';
-    secondaryColor = '#0F172A';
-    handItem = 'katana';
-    facialMark = 'scar';
-  } else if (charId === 'zenitsu') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#FACC15';
-    outfitStyle = 'haori_triangle';
-    primaryColor = '#FACC15';
-    secondaryColor = '#F97316';
-    handItem = 'katana';
-  } else if (charId === 'rengoku') {
-    hairStyle = 'spiky_saiyan';
-    hairColor = '#F97316';
-    outfitStyle = 'haori_flame';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#EF4444';
-    handItem = 'katana';
-  } else if (charId === 'giyu' || charId === 'shinobu' || charId === 'mitsuri' || charId === 'muichiro') {
-    hairStyle = charId === 'mitsuri' || charId === 'shinobu' ? 'ponytail' : 'long_wild';
-    hairColor =
-      charId === 'mitsuri'
-        ? '#F472B6'
-        : charId === 'muichiro'
-        ? '#2DD4BF'
-        : charId === 'shinobu'
-        ? '#A855F7'
-        : '#18181B';
-    outfitStyle = 'haori_flame';
-    primaryColor = aura;
-    secondaryColor = '#111827';
-    handItem = 'katana';
-  } else if (charId === 'inosuke') {
-    hairStyle = 'bald';
-    headgear = 'boar_mask';
-    outfitStyle = 'pirate_vest';
-    primaryColor = '#475569';
-    secondaryColor = '#78350F';
-    backGear = 'dual_swords';
-    handItem = 'katana';
-  } else if (charId === 'nezuko') {
-    hairStyle = 'long_wild';
-    hairColor = '#18181B';
-    outfitStyle = 'haori_checker';
-    primaryColor = '#F472B6';
-    secondaryColor = '#111827';
-    headgear = st.includes('adulta') ? 'horns' : 'none';
-  } else if (charId === 'gojo') {
-    hairStyle = 'blindfold';
-    hairColor = '#F8FAFC';
-    outfitStyle = 'jujutsu_uniform';
-    primaryColor = '#0F172A';
-    secondaryColor = '#38BDF8';
-    headgear = 'blindfold';
-    hover = true;
-  } else if (charId === 'sukuna') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#F472B6';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#991B1B';
-    facialMark = 'sukuna';
-    hover = true;
-  } else if (charId === 'yuji') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#FB7185';
-    outfitStyle = 'jujutsu_uniform';
-    primaryColor = '#1E293B';
-    secondaryColor = '#EF4444';
-    handItem = 'aura_fist';
-  } else if (charId === 'ichigo') {
-    hairStyle = 'spiky_saiyan';
-    hairColor = '#F97316';
-    outfitStyle = 'shihakusho';
-    primaryColor = '#0F172A';
-    secondaryColor = '#EF4444';
-    handItem = 'katana';
-    backGear = 'sword';
-  } else if (charId === 'aizen') {
-    hairStyle = 'kakashi_slant';
-    hairColor = '#78350F';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#A855F7';
-    hover = true;
-    handItem = 'katana';
-  } else if (charId === 'saitama') {
-    hairStyle = 'bald';
-    outfitStyle = 'hero_suit';
-    primaryColor = '#FACC15';
-    secondaryColor = '#DC2626';
-    backGear = 'cape';
-    handItem = 'aura_fist';
-  } else if (charId === 'jinwoo') {
-    hairStyle = 'short_crop';
-    hairColor = '#0F172A';
-    outfitStyle = 'shadow_coat';
-    primaryColor = '#1E1B4B';
-    secondaryColor = '#A855F7';
-    handItem = 'katana';
-    backGear = 'cape';
-    hover = true;
-  } else if (charId === 'deku' || charId === 'allmight' || charId === 'bakugo') {
-    hairStyle = 'spiky_saiyan';
-    hairColor =
-      charId === 'deku' ? '#16A34A' : charId === 'bakugo' ? '#FDE047' : '#FACC15';
-    outfitStyle = 'hero_suit';
-    primaryColor =
-      charId === 'deku' ? '#15803D' : charId === 'bakugo' ? '#1E293B' : '#1D4ED8';
-    secondaryColor = charId === 'bakugo' ? '#F97316' : '#EF4444';
-    handItem = 'aura_fist';
-  } else if (charId === 'denji') {
-    hairStyle = 'spiky_naruto';
-    hairColor = '#FACC15';
-    outfitStyle = 'suit_dark';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#DC2626';
-    backGear = st.includes('motosierra') || st.includes('infierno') ? 'chainsaw' : 'none';
-    handItem = 'katana';
-  } else if (charId === 'hisoka') {
-    hairStyle = 'spiky_saiyan';
-    hairColor = '#EC4899';
-    outfitStyle = 'sage_robe';
-    primaryColor = '#F8FAFC';
-    secondaryColor = '#EC4899';
-    handItem = 'cards';
-  } else if (charId === 'levi' || charId === 'mikasa' || charId === 'eren') {
-    hairStyle = charId === 'mikasa' ? 'bob_cut' : 'short_crop';
-    hairColor = '#18181B';
-    outfitStyle = 'survey_corps';
-    primaryColor = '#15803D';
-    secondaryColor = '#78350F';
-    backGear = 'dual_swords';
-    handItem = 'katana';
+    if (st.includes('fifth') || st.includes('nika')) {
+      spec.hairStyle = 'cloud_nika';
+      spec.hairColor = '#F8FAFC';
+      spec.primaryColor = '#F8FAFC';
+      spec.secondaryColor = '#A855F7';
+      spec.headgear = 'none';
+      spec.backGear = 'nika_cloud';
+      spec.trimColor = '#F8FAFC';
+      spec.hover = true;
+    } else if (st.includes('gear fourth')) {
+      spec.trimColor = '#EF4444';
+      spec.bulky = true;
+      spec.hover = true;
+    }
+  } else if (charId === 'zoro' && (st.includes('rey') || st.includes('asura'))) {
+    spec.headgear = 'bandana';
+    spec.trimColor = '#22C55E';
+  } else if (charId === 'ichigo' && (st.includes('vasto') || st.includes('mugetsu'))) {
+    if (st.includes('vasto')) {
+      spec.headgear = 'horns';
+      spec.skinColor = '#F8FAFC';
+    }
+    if (st.includes('mugetsu')) {
+      spec.hairStyle = 'long_wild';
+      spec.hairColor = '#0F172A';
+    }
+  } else if (charId === 'seiya' && (st.includes('sagitario') || st.includes('divina'))) {
+    spec.primaryColor = '#FACC15';
+    spec.secondaryColor = '#F59E0B';
+    spec.backGear = 'wings_crimson';
   }
 
-  return {
-    charId,
-    archetype,
-    hairStyle,
-    hairColor,
-    skinColor,
-    outfitStyle,
-    primaryColor,
-    secondaryColor,
-    trimColor,
-    auraColor: aura,
-    headgear,
-    backGear,
-    handItem,
-    hover,
-    bobSpeed: archetype === 'ninja' || archetype === 'pirate' ? 8.4 : 6.2,
-    bobAmp: hover ? 2.4 : 1.5,
-    leanFactor: archetype === 'swordsman' ? 0.22 : 0.15,
-    facialMark,
-  };
+  return spec;
 }
 
 export function resolvePlayerProjectileVisual(
@@ -1126,11 +2394,12 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
       id: 'konoha_forest',
       name: 'Aldea de Konoha y Bosque',
       modifierLabel: 'Tramo 1 · Obstáculos básicos y ninjas tácticos',
-      floorBase: '#4B5542',
-      floorAlt: '#3F4838',
-      tileCrack: 'rgba(17, 24, 15, 0.45)',
-      wallTop: '#6B7280',
-      wallSide: '#374151',
+      floorBase: '#7D745F',
+      floorAlt: '#6D6451',
+      floorHighlight: '#9A8F76',
+      tileCrack: 'rgba(28, 24, 18, 0.5)',
+      wallTop: '#968B78',
+      wallSide: '#5E5547',
       wallTrim: '#22C55E',
       accentColor: '#4ADE80',
       portalColor: '#F59E0B',
@@ -1144,17 +2413,18 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
     },
     {
       id: 'cell_wastelands',
-      name: 'Yermo de Namek y Torneo',
+      name: 'Wastelands y Torneo Mundial',
       modifierLabel: 'Tramo 2 · +14% vel. enemigos · Láseres de energía',
-      floorBase: '#6B5B45',
-      floorAlt: '#5C4D3B',
-      tileCrack: 'rgba(28, 22, 14, 0.48)',
-      wallTop: '#9A8468',
-      wallSide: '#574837',
+      floorBase: '#7E6D55',
+      floorAlt: '#6F5E48',
+      floorHighlight: '#9C886C',
+      tileCrack: 'rgba(32, 23, 14, 0.52)',
+      wallTop: '#A49279',
+      wallSide: '#63533F',
       wallTrim: '#FACC15',
       accentColor: '#FACC15',
-      portalColor: '#38BDF8',
-      portalGlow: '#BAE6FD',
+      portalColor: '#FBBF24',
+      portalGlow: '#FEF08A',
       gateStyle: 'cell_tech',
       emblemType: 'capsule_z',
       backdropType: 'city_cranes',
@@ -1166,9 +2436,10 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
       id: 'wano_grand_line',
       name: 'Grand Line · Marineford & Wano',
       modifierLabel: 'Tramo 3 · +20% ritmo · Oleadas piratas y agua',
-      floorBase: '#5C5A52',
-      floorAlt: '#4D4C45',
-      tileCrack: 'rgba(15, 23, 42, 0.42)',
+      floorBase: '#69665B',
+      floorAlt: '#5A584F',
+      floorHighlight: '#858174',
+      tileCrack: 'rgba(15, 23, 42, 0.45)',
       wallTop: '#94A3B8',
       wallSide: '#475569',
       wallTrim: '#2DD4BF',
@@ -1186,11 +2457,12 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
       id: 'wisteria_infinity',
       name: 'Bosque de Glicinias y Castillo',
       modifierLabel: 'Tramo 4 · +25% proyectiles · Cortes y lava maldita',
-      floorBase: '#312A42',
-      floorAlt: '#262034',
-      tileCrack: 'rgba(9, 7, 16, 0.55)',
-      wallTop: '#4C3D63',
-      wallSide: '#2A1F3B',
+      floorBase: '#3A324E',
+      floorAlt: '#2E2740',
+      floorHighlight: '#50456B',
+      tileCrack: 'rgba(9, 7, 16, 0.58)',
+      wallTop: '#5E4B7A',
+      wallSide: '#322546',
       wallTrim: '#EC4899',
       accentColor: '#F472B6',
       portalColor: '#FB7185',
@@ -1206,11 +2478,12 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
       id: 'monarch_valley',
       name: 'Valle del Fin y Palacio Monarca',
       modifierLabel: 'Tramo Élite · Enemigos y jefes al máximo poder',
-      floorBase: '#272936',
-      floorAlt: '#1D1F2B',
-      tileCrack: 'rgba(5, 6, 12, 0.6)',
-      wallTop: '#475569',
-      wallSide: '#1E293B',
+      floorBase: '#2F3344',
+      floorAlt: '#242736',
+      floorHighlight: '#454B63',
+      tileCrack: 'rgba(5, 6, 12, 0.62)',
+      wallTop: '#58657D',
+      wallSide: '#252E42',
       wallTrim: '#A855F7',
       accentColor: '#C084FC',
       portalColor: '#A855F7',
@@ -1220,7 +2493,13 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
       backdropType: 'storm_valley',
       enemySpeedMult: 1.28 + Math.min(0.28, Math.max(0, tierIdx - 4) * 0.05),
       projSpeedMult: 1.26 + Math.min(0.26, Math.max(0, tierIdx - 4) * 0.05),
-      animePool: ['Solo Leveling', 'Naruto', 'Attack on Titan', 'Fullmetal Alchemist', "JoJo's Bizarre Adv."],
+      animePool: [
+        'Solo Leveling',
+        'Naruto',
+        'Attack on Titan',
+        'Fullmetal Alchemist',
+        "JoJo's Bizarre Adv.",
+      ],
     },
   ];
 
@@ -1232,11 +2511,6 @@ export function getTowerBiomeTheme(roomNumber: number): ArenaBiomeTheme {
   };
 }
 
-/**
- * Generates rotating obstacles after EVERY single wave (`roomNumber`):
- * - Combines solid `stone` blocks/pillars, slowing `water` pools, and hazardous `lava` fissures.
- * - Guarantees clear central spawn, portal entry, and wide navigable lanes so no fighter gets trapped.
- */
 export function buildWaveObstacles(
   roomNumber: number,
   isBossRoom: boolean,
@@ -1262,14 +2536,12 @@ export function buildWaveObstacles(
     ];
   }
 
-  // Rotate cleanly every single wave!
   const pattern = (roomNumber - 1) % 6;
   const tier = Math.floor((roomNumber - 1) / 10);
   const secondaryHazard: ArenaObstacleKind =
     roomNumber % 3 === 0 || tier >= 3 ? 'lava' : 'water';
 
   if (pattern === 0) {
-    // 4 symmetrical stone pillars + central side water pools
     return [
       { id: `w${roomNumber}_1`, kind: 'stone', x: 84, y: 185, w: 40, h: 40 },
       { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 124, y: 185, w: 40, h: 40 },
@@ -1278,7 +2550,6 @@ export function buildWaveObstacles(
     ];
   }
   if (pattern === 1) {
-    // Twin river bands + tactical corner stones
     return [
       { id: `w${roomNumber}_1`, kind: 'water', x: 42, y: 256, w: 108, h: 44 },
       { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 150, y: 256, w: 108, h: 44 },
@@ -1287,7 +2558,6 @@ export function buildWaveObstacles(
     ];
   }
   if (pattern === 2) {
-    // Diagonal magma/water hazards + cover blocks (never blocking center corridor)
     return [
       { id: `w${roomNumber}_1`, kind: secondaryHazard, x: 56, y: 190, w: 72, h: 48 },
       { id: `w${roomNumber}_2`, kind: secondaryHazard, x: arenaW - 128, y: 318, w: 72, h: 48 },
@@ -1296,7 +2566,6 @@ export function buildWaveObstacles(
     ];
   }
   if (pattern === 3) {
-    // Central stone barricade + flanking shallow water & lava pockets
     return [
       { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 44, y: 254, w: 88, h: 34 },
       { id: `w${roomNumber}_2`, kind: 'water', x: 50, y: 248, w: 60, h: 52 },
@@ -1304,7 +2573,6 @@ export function buildWaveObstacles(
     ];
   }
   if (pattern === 4) {
-    // Staggered stone walls + central-offset lava/water pools
     return [
       { id: `w${roomNumber}_1`, kind: 'stone', x: 92, y: 180, w: 36, h: 68 },
       { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 128, y: 286, w: 36, h: 68 },
@@ -1312,7 +2580,6 @@ export function buildWaveObstacles(
       { id: `w${roomNumber}_4`, kind: 'water', x: 68, y: 314, w: 74, h: 44 },
     ];
   }
-  // pattern === 5: Twin vertical hazards + center-split pillars
   return [
     { id: `w${roomNumber}_1`, kind: 'stone', x: 100, y: 256, w: 42, h: 42 },
     { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 142, y: 256, w: 42, h: 42 },
@@ -1329,7 +2596,6 @@ export function computeWaveEnemyStats(roomNumber: number, isBoss: boolean): {
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  // Progressive per-wave normal enemy baseline
   const normalHp = Math.round(54 + room * 16 + Math.pow(room, 1.24) * 3.2);
   const normalAtk = Math.round(11 + room * 0.95);
   const enemyCount = isBoss ? 1 : Math.min(7, 3 + Math.floor((room - 1) / 3));
@@ -1345,7 +2611,6 @@ export function computeWaveEnemyStats(roomNumber: number, isBoss: boolean): {
     };
   }
 
-  // Boss is explicitly ~10x harder than a normal wave enemy in HP + formidable ATK
   const bossHp = Math.round(normalHp * 10.5);
   const bossAtk = Math.round(normalAtk * 2.1);
   return {

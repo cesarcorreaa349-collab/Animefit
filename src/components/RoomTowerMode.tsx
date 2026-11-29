@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Flame,
   HeartPulse,
+  LogOut,
   Pause,
   Play,
   RotateCcw,
@@ -466,6 +468,11 @@ export function RoomTowerMode({
   });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fullscreenRootRef = useRef<HTMLDivElement | null>(null);
+  const stageSlotRef = useRef<HTMLDivElement | null>(null);
+  const [arenaFrameSize, setArenaFrameSize] = useState<{ w: number; h: number }>(
+    { w: ARENA_W, h: ARENA_H }
+  );
   const screenRef = useRef<TowerScreenState>('LOBBY');
   screenRef.current = screen;
 
@@ -601,6 +608,69 @@ export function RoomTowerMode({
     joyRef.current.dx = 0;
     joyRef.current.dy = 0;
   }, []);
+
+  const enterImmersiveFullscreen = useCallback((targetEl?: HTMLElement | null) => {
+    if (typeof document === 'undefined') return;
+    const el = targetEl || document.documentElement;
+    if (!el) return;
+    try {
+      const fsDoc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+      };
+      if (document.fullscreenElement || fsDoc.webkitFullscreenElement) return;
+      const req =
+        el.requestFullscreen ||
+        (
+          el as HTMLElement & {
+            webkitRequestFullscreen?: () => Promise<void> | void;
+          }
+        ).webkitRequestFullscreen;
+      if (typeof req === 'function') {
+        Promise.resolve(req.call(el)).catch(() => {
+          // Safe fallback: CSS fullscreen portal remains active even if native fullscreen is blocked (e.g. WebView/iOS)
+        });
+      }
+    } catch {
+      // Safe fallback to CSS portal fullscreen
+    }
+  }, []);
+
+  const exitImmersiveFullscreen = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    try {
+      const fsDoc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      if (document.fullscreenElement || fsDoc.webkitFullscreenElement) {
+        const exitFn = document.exitFullscreen || fsDoc.webkitExitFullscreen;
+        if (typeof exitFn === 'function') {
+          Promise.resolve(exitFn.call(document)).catch(() => {
+            // ignore
+          });
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const exitTowerRun = useCallback(() => {
+    clearInputs();
+    const rs = roomStateRef.current;
+    rs.portalOpen = false;
+    rs.roomHandledClear = false;
+    rs.enemies = [];
+    rs.projectiles = [];
+    rs.particles = [];
+    rs.floats = [];
+    rs.obstacles = [];
+    rs.bannerText = '';
+    rs.bannerTimer = 0;
+    rs.shakeTimer = 0;
+    exitImmersiveFullscreen();
+    setScreen('LOBBY');
+  }, [clearInputs, exitImmersiveFullscreen]);
 
   const spawnRoom = useCallback(
     (roomNum: number) => {
@@ -846,6 +916,10 @@ export function RoomTowerMode({
   const startNewTowerRun = useCallback(() => {
     unlockPvpAudio();
     clearInputs();
+    enterImmersiveFullscreen(
+      fullscreenRootRef.current ||
+        (typeof document !== 'undefined' ? document.documentElement : null)
+    );
     const u = userRef.current;
     const st = activeStageRef.current;
     const baseLv = getLevelInfo(u.xp).level;
@@ -889,7 +963,7 @@ export function RoomTowerMode({
     setShowAccessoryShop(false);
     setScreen('PLAYING');
     spawnRoom(1);
-  }, [clearInputs, spawnRoom]);
+  }, [clearInputs, enterImmersiveFullscreen, spawnRoom]);
 
   const handleRoomClearedTransition = useCallback(() => {
     const rs = roomStateRef.current;
@@ -1055,6 +1129,59 @@ export function RoomTowerMode({
       clearInputs();
     };
   }, [clearInputs, triggerDash]);
+
+  // Lock page scroll during fullscreen tower run & ensure clean fullscreen exit on unmount
+  useEffect(() => {
+    if (screen === 'LOBBY') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [screen]);
+
+  useEffect(() => {
+    return () => {
+      exitImmersiveFullscreen();
+      clearInputs();
+    };
+  }, [clearInputs, exitImmersiveFullscreen]);
+
+  // Fit 3:4 canvas frame cleanly inside the fullscreen stage container without distortion or clipping
+  useEffect(() => {
+    if (screen === 'LOBBY') return;
+    const slotEl = stageSlotRef.current;
+    if (!slotEl) return;
+
+    const computeFit = () => {
+      const rect = slotEl.getBoundingClientRect();
+      const availW = Math.max(200, rect.width - 8);
+      const availH = Math.max(260, rect.height - 8);
+      const ratio = ARENA_W / ARENA_H;
+      let w = availW;
+      let h = w / ratio;
+      if (h > availH) {
+        h = availH;
+        w = h * ratio;
+      }
+      setArenaFrameSize({
+        w: Math.max(200, Math.floor(w)),
+        h: Math.max(266, Math.floor(h)),
+      });
+    };
+
+    computeFit();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(computeFit);
+      ro.observe(slotEl);
+    }
+    window.addEventListener('resize', computeFit);
+    return () => {
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', computeFit);
+    };
+  }, [screen, hudState.bossName]);
 
   useEffect(() => {
     if (screen !== 'PLAYING') return;
@@ -2212,395 +2339,424 @@ export function RoomTowerMode({
     );
   }
 
-  // ================= ACTIVE PLAY / PAUSED / UPGRADE / RESPITE / GAME_OVER =================
-  return (
-    <div className="flex flex-col gap-3">
-      {/* Compact Top Game HUD */}
-      <div className="rounded-2xl border border-[#1B1E26] bg-[#0A0B0F] p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <CharacterAvatar
-            charId={warrior.id}
-            stageName={activeStage.stageName}
-            level={activeStage.effectiveLevel}
-            size="sm"
-          />
-          <div
-            className="px-2.5 py-1 rounded-lg border text-xs font-black tabular-nums shrink-0"
-            style={{
-              borderColor: `${activeTier.accentColor}66`,
-              color: activeTier.accentColor,
-            }}
-          >
-            Sala {hudState.room}
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-extrabold text-white truncate">
-              {activeTier.name} ({activeTier.rangeLabel})
-            </div>
-            <div className="text-[10px] text-slate-400 truncate">
-              Técnica: {playerProjVisual.skillName} · {activeTier.modifierLabel}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 tabular-nums">
-          <span
-            className="text-xs font-black px-2.5 py-1 rounded-lg border bg-[#07080B]"
-            style={{
-              borderColor: `${SECONDARY_CURRENCY_COLOR}44`,
-              color: SECONDARY_CURRENCY_COLOR,
-            }}
-          >
-            {SECONDARY_CURRENCY_ICON} +{hudState.runSecondaryEarned}
-          </span>
-          <button
-            type="button"
-            onClick={onToggleSound}
-            aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
-            className="min-h-[36px] min-w-[36px] rounded-lg bg-[#07080B] border border-[#1B1E26] flex items-center justify-center text-slate-200"
-          >
-            {soundEnabled ? (
-              <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
-            ) : (
-              <VolumeX className="w-4 h-4 text-slate-400" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (screen === 'PLAYING') {
-                clearInputs();
-                setHudState((prev) => ({ ...prev, pauseReason: 'manual' }));
-                setScreen('PAUSED');
-              } else if (screen === 'PAUSED') {
-                setScreen('PLAYING');
-              }
-            }}
-            aria-label="Pausar juego"
-            className="min-h-[36px] min-w-[36px] rounded-lg bg-[#07080B] border border-[#1B1E26] flex items-center justify-center text-slate-200"
-          >
-            {screen === 'PAUSED' ? (
-              <Play className="w-4 h-4 text-teal-300" />
-            ) : (
-              <Pause className="w-4 h-4" />
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Player HP & Boss HP Bars */}
-      <div className="rounded-xl border border-[#1B1E26] bg-[#0A0B0F] px-3 py-2 flex flex-col gap-1.5 tabular-nums">
-        <div className="flex items-center justify-between text-xs font-bold">
-          <span className="text-emerald-300">
-            HP: {hudState.hp} / {hudState.maxHp}
-            {hudState.shield > 0 ? ` · 🛡️×${hudState.shield}` : ''}
-          </span>
-          <span className="text-slate-400">
-            {hudState.portalOpen
-              ? '✅ Portal abierto'
-              : `Enemigos: ${hudState.enemiesLeft}`}
-          </span>
-        </div>
-        <div className="h-2.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-[#10B981] to-[#2DD4BF] transition-all duration-100"
-            style={{
-              width: `${Math.max(
-                0,
-                Math.min(100, (hudState.hp / Math.max(1, hudState.maxHp)) * 100)
-              )}%`,
-            }}
-          />
-        </div>
-
-        {hudState.bossName && hudState.bossMaxHp > 0 && (
-          <div className="pt-1 border-t border-[#1B1E26]/70">
-            <div className="flex items-center justify-between text-[11px] font-black">
-              <span className="text-rose-400 truncate">
-                👑 {hudState.bossName} ({hudState.bossStage})
-                {hudState.bossMove ? ` · ${hudState.bossMove}` : ''}
-              </span>
-              <span className="text-rose-300 shrink-0 ml-2">
-                {hudState.bossPhase2 ? '⚡ FASE 2 · ' : ''}
-                {hudState.bossHp}/{hudState.bossMaxHp}
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-[#030406] border border-rose-900/50 overflow-hidden mt-1">
-              <div
-                className="h-full bg-gradient-to-r from-[#DC2626] to-[#F97316] transition-all duration-100"
-                style={{
-                  width: `${Math.max(
-                    0,
-                    Math.min(100, (hudState.bossHp / hudState.bossMaxHp) * 100)
-                  )}%`,
-                }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Arena Canvas + Overlays */}
-      <div className="relative mx-auto w-full max-w-[420px] rounded-2xl overflow-hidden border border-[#1B1E26] bg-[#04060A]">
-        <canvas
-          ref={canvasRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerEnd}
-          onPointerCancel={handlePointerEnd}
-          className="w-full h-auto block touch-none select-none cursor-crosshair"
-          style={{ aspectRatio: `${ARENA_W} / ${ARENA_H}` }}
-        />
-
-        {hudState.bannerText && screen === 'PLAYING' && (
-          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 max-w-[92%] truncate px-3 py-1 rounded-lg bg-[#030406]/85 border border-[#2DD4BF]/50 text-[11px] font-black text-[#F1F5F9]">
-            {hudState.bannerText}
-          </div>
-        )}
-
-        {screen === 'PLAYING' && (
-          <div className="absolute bottom-3 right-3 flex items-center gap-2">
-            {hudState.portalOpen && (
-              <button
-                type="button"
-                onClick={handleRoomClearedTransition}
-                className="min-h-[42px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg"
-              >
-                Entrar al Portal ▲
-              </button>
-            )}
+  // ================= ACTIVE PLAY / PAUSED / UPGRADE / RESPITE / GAME_OVER (IMMERSIVE FULLSCREEN) =================
+  const fullscreenContent = (
+    <div
+      ref={fullscreenRootRef}
+      className="fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#04060A] flex flex-col overflow-hidden select-none"
+    >
+      {/* Top Fullscreen Bar: Prominent Top-Left Pause Button + Stage Info + Currency & Mute */}
+      <header className="shrink-0 w-full max-w-[540px] mx-auto px-3 pt-[max(10px,env(safe-area-inset-top))] pb-2 flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              onClick={triggerDash}
-              disabled={hudState.dashReadyPct < 100}
-              className={`min-h-[44px] min-w-[78px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition ${
-                hudState.dashReadyPct >= 100
-                  ? 'bg-[#0A0B0F]/90 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
-                  : 'bg-[#07080B]/80 border-[#1B1E26] text-slate-500'
-              }`}
+              onClick={() => {
+                if (screen === 'PLAYING') {
+                  clearInputs();
+                  setHudState((prev) => ({ ...prev, pauseReason: 'manual' }));
+                  setScreen('PAUSED');
+                } else if (screen === 'PAUSED') {
+                  setScreen('PLAYING');
+                }
+              }}
+              aria-label={screen === 'PAUSED' ? 'Reanudar juego' : 'Pausar juego'}
+              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#111622] border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition shrink-0"
             >
-              <Wind className="w-3.5 h-3.5" />
-              <span>
-                {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
-              </span>
+              {screen === 'PAUSED' ? (
+                <Play className="w-5 h-5 text-[#2DD4BF]" />
+              ) : (
+                <Pause className="w-5 h-5 text-white" />
+              )}
             </button>
-          </div>
-        )}
 
-        {equippedAccessories.length > 0 && screen === 'PLAYING' && (
-          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#030406]/75 border border-[#1B1E26] text-[11px]">
-            {equippedAccessories.map((a) => (
-              <span key={a.id} title={a.name}>
-                {a.icon}
-              </span>
-            ))}
-          </div>
-        )}
+            <CharacterAvatar
+              charId={warrior.id}
+              stageName={activeStage.stageName}
+              level={activeStage.effectiveLevel}
+              size="sm"
+            />
 
-        {/* PAUSED OVERLAY */}
-        {screen === 'PAUSED' && (
-          <div className="absolute inset-0 bg-[#030406]/88 backdrop-blur-sm flex items-center justify-center p-5">
-            <div className="w-full max-w-xs rounded-2xl border border-[#2DD4BF]/40 bg-[#0A0B0F] p-5 text-center space-y-3">
-              <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider">
-                Torre en Pausa
-              </div>
-              <p className="text-xs text-slate-400">
-                {hudState.pauseReason === 'blur'
-                  ? 'Se pausó automáticamente al cambiar de ventana o pestaña.'
-                  : 'Partida pausada en Sala ' + hudState.room + '.'}
-              </p>
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => setScreen('PLAYING')}
-                  className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5"
-                  style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
-                >
-                  <Play className="w-4 h-4" />
-                  Reanudar Combate
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearInputs();
-                    setScreen('LOBBY');
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="text-[11px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#0A0E17] border tabular-nums shrink-0"
+                  style={{
+                    borderColor: `${activeTier.accentColor}66`,
+                    color: activeTier.accentColor,
                   }}
-                  className="min-h-[42px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300"
                 >
-                  Salir al Vestíbulo
-                </button>
+                  Sala {hudState.room}
+                </span>
+                <span className="text-xs font-extrabold text-white truncate">
+                  {activeTier.name}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-400 truncate">
+                {playerProjVisual.skillName} · {activeTier.modifierLabel}
               </div>
             </div>
           </div>
-        )}
 
-        {/* UPGRADE PICK OVERLAY */}
-        {screen === 'UPGRADE_PICK' && (
-          <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full rounded-2xl border border-[#2DD4BF]/50 bg-[#0A0B0F] p-4 space-y-3">
-              <div className="text-center">
-                <div className="text-xs font-black uppercase tracking-wider text-teal-300">
-                  Sala {hudState.room} Completada
-                </div>
-                {lastClearSummary && (
-                  <div className="text-xs font-bold text-slate-200 mt-0.5 tabular-nums">
-                    {SECONDARY_CURRENCY_ICON} +{lastClearSummary.totalSecondaryEarned}{' '}
-                    {SECONDARY_CURRENCY_NAME}
-                    {lastClearSummary.isFirstBossMilestone && (
-                      <span className="text-amber-300 ml-1">
-                        (¡Incluye bono 1.ª derrota de Jefe!)
-                      </span>
-                    )}
-                  </div>
-                )}
-                <h4 className="text-sm font-black text-white mt-2">
-                  Elige 1 mejora temporal para esta incursión:
-                </h4>
+          <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+            <span
+              className="min-h-[40px] px-2.5 rounded-xl border bg-[#0A0E17] text-xs font-black inline-flex items-center gap-1"
+              style={{
+                borderColor: `${SECONDARY_CURRENCY_COLOR}55`,
+                color: SECONDARY_CURRENCY_COLOR,
+              }}
+            >
+              {SECONDARY_CURRENCY_ICON} +{hudState.runSecondaryEarned}
+            </span>
+            <button
+              type="button"
+              onClick={onToggleSound}
+              aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#111622] border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Compact Player HP & Boss HP Bars */}
+        <div className="rounded-xl border border-[#1B2130] bg-[#0A0D14]/95 px-2.5 py-1.5 flex flex-col gap-1 tabular-nums">
+          <div className="flex items-center justify-between text-[11px] font-bold">
+            <span className="text-emerald-300">
+              HP {hudState.hp}/{hudState.maxHp}
+              {hudState.shield > 0 ? ` · 🛡️×${hudState.shield}` : ''}
+            </span>
+            <span className="text-slate-300">
+              {hudState.portalOpen
+                ? '✅ Portal abierto'
+                : `Enemigos: ${hudState.enemiesLeft}`}
+            </span>
+          </div>
+          <div className="h-2 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#10B981] to-[#2DD4BF] transition-all duration-100"
+              style={{
+                width: `${Math.max(
+                  0,
+                  Math.min(100, (hudState.hp / Math.max(1, hudState.maxHp)) * 100)
+                )}%`,
+              }}
+            />
+          </div>
+
+          {hudState.bossName && hudState.bossMaxHp > 0 && (
+            <div className="pt-1 border-t border-[#1B2130]">
+              <div className="flex items-center justify-between text-[10px] font-black">
+                <span className="text-rose-400 truncate">
+                  👑 {hudState.bossName.toUpperCase()} ({hudState.bossStage})
+                  {hudState.bossMove ? ` · ${hudState.bossMove}` : ''}
+                </span>
+                <span className="text-rose-300 shrink-0 ml-2">
+                  {hudState.bossPhase2 ? '⚡ FASE 2 · ' : ''}
+                  {hudState.bossHp}/{hudState.bossMaxHp}
+                </span>
               </div>
+              <div className="h-2 rounded-full bg-[#030406] border border-rose-900/60 overflow-hidden mt-0.5">
+                <div
+                  className="h-full bg-gradient-to-r from-[#DC2626] to-[#F97316] transition-all duration-100"
+                  style={{
+                    width: `${Math.max(
+                      0,
+                      Math.min(100, (hudState.bossHp / hudState.bossMaxHp) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
 
-              <div className="flex flex-col gap-2">
-                {upgradeChoices.map((u) => (
+      {/* Main Fitted 3:4 Canvas Stage */}
+      <main
+        ref={stageSlotRef}
+        className="flex-1 min-h-0 w-full flex items-center justify-center px-2 pb-[max(8px,env(safe-area-inset-bottom))]"
+      >
+        <div
+          className="relative rounded-2xl overflow-hidden border border-[#1F2738] bg-[#04060A] shadow-[0_18px_50px_rgba(0,0,0,0.85)]"
+          style={{
+            width: `${arenaFrameSize.w}px`,
+            height: `${arenaFrameSize.h}px`,
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerEnd}
+            onPointerCancel={handlePointerEnd}
+            className="w-full h-full block touch-none select-none cursor-crosshair"
+          />
+
+          {hudState.bannerText && screen === 'PLAYING' && (
+            <div className="pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 max-w-[92%] truncate px-3 py-1 rounded-lg bg-[#030406]/85 border border-[#2DD4BF]/50 text-[11px] font-black text-[#F1F5F9]">
+              {hudState.bannerText}
+            </div>
+          )}
+
+          {screen === 'PLAYING' && (
+            <div className="absolute bottom-3 right-3 flex items-center gap-2">
+              {hudState.portalOpen && (
+                <button
+                  type="button"
+                  onClick={handleRoomClearedTransition}
+                  className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition"
+                >
+                  Portal ▲
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={triggerDash}
+                disabled={hudState.dashReadyPct < 100}
+                className={`min-h-[44px] min-w-[80px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition ${
+                  hudState.dashReadyPct >= 100
+                    ? 'bg-[#0A0B0F]/90 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
+                    : 'bg-[#07080B]/80 border-[#1B1E26] text-slate-500'
+                }`}
+              >
+                <Wind className="w-3.5 h-3.5" />
+                <span>
+                  {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {equippedAccessories.length > 0 && screen === 'PLAYING' && (
+            <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#030406]/75 border border-[#1B1E26] text-[11px]">
+              {equippedAccessories.map((a) => (
+                <span key={a.id} title={a.name}>
+                  {a.icon}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* PAUSED OVERLAY */}
+          {screen === 'PAUSED' && (
+            <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="w-full max-w-xs rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
+                <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider">
+                  Combate en Pausa
+                </div>
+                <p className="text-xs text-slate-300">
+                  {hudState.pauseReason === 'blur'
+                    ? 'Se pausó automáticamente al cambiar de ventana o pestaña.'
+                    : `Sala ${hudState.room} · ${activeTier.name}`}
+                </p>
+                <div className="rounded-xl border border-[#1B2130] bg-[#06080D] px-3 py-2 text-[11px] text-slate-400 flex items-center justify-between tabular-nums">
+                  <span>{warrior.name} ({activeStage.stageName})</span>
+                  <strong className="text-emerald-300">
+                    {hudState.hp}/{hudState.maxHp} HP
+                  </strong>
+                </div>
+                <div className="flex flex-col gap-2.5 pt-1">
                   <button
-                    key={u.id}
                     type="button"
-                    onClick={() => handlePickUpgrade(u)}
-                    className="min-h-[54px] w-full text-left rounded-xl border bg-[#07080B] hover:bg-[#101622] px-3.5 py-2.5 flex items-center gap-3 transition active:scale-[0.98]"
-                    style={{ borderColor: `${u.accent}66` }}
+                    onClick={() => setScreen('PLAYING')}
+                    className="min-h-[46px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+                    style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
                   >
-                    <span className="text-xl shrink-0">{u.icon}</span>
-                    <div className="min-w-0">
-                      <div
-                        className="text-xs font-black truncate"
-                        style={{ color: u.accent }}
-                      >
-                        {u.title}
+                    <Play className="w-4 h-4" />
+                    Reanudar Combate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exitTowerRun}
+                    className="min-h-[44px] rounded-xl bg-[#131824] border border-rose-500/40 hover:bg-rose-500/15 text-xs font-bold text-rose-200 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Salir de la Partida
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* UPGRADE PICK OVERLAY */}
+          {screen === 'UPGRADE_PICK' && (
+            <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+              <div className="w-full rounded-2xl border border-[#2DD4BF]/50 bg-[#0A0B0F] p-4 space-y-3">
+                <div className="text-center">
+                  <div className="text-xs font-black uppercase tracking-wider text-teal-300">
+                    Sala {hudState.room} Completada
+                  </div>
+                  {lastClearSummary && (
+                    <div className="text-xs font-bold text-slate-200 mt-0.5 tabular-nums">
+                      {SECONDARY_CURRENCY_ICON} +{lastClearSummary.totalSecondaryEarned}{' '}
+                      {SECONDARY_CURRENCY_NAME}
+                      {lastClearSummary.isFirstBossMilestone && (
+                        <span className="text-amber-300 ml-1">
+                          (¡Incluye bono 1.ª derrota de Jefe!)
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  <h4 className="text-sm font-black text-white mt-2">
+                    Elige 1 mejora temporal para esta incursión:
+                  </h4>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {upgradeChoices.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => handlePickUpgrade(u)}
+                      className="min-h-[54px] w-full text-left rounded-xl border bg-[#07080B] hover:bg-[#101622] px-3.5 py-2.5 flex items-center gap-3 transition active:scale-[0.98]"
+                      style={{ borderColor: `${u.accent}66` }}
+                    >
+                      <span className="text-xl shrink-0">{u.icon}</span>
+                      <div className="min-w-0">
+                        <div
+                          className="text-xs font-black truncate"
+                          style={{ color: u.accent }}
+                        >
+                          {u.title}
+                        </div>
+                        <div className="text-[11px] text-slate-400 leading-snug">
+                          {u.desc}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-400 leading-snug">
-                        {u.desc}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* RESPITE SANCTUARY OVERLAY (Sala 5, 15, 25...) */}
+          {screen === 'RESPITE' && (
+            <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+              <div className="w-full rounded-2xl border border-emerald-400/50 bg-[#0A0B0F] p-5 text-center space-y-3.5">
+                <div className="text-xs font-black uppercase tracking-wider text-emerald-300">
+                  Santuario de Descanso · Sala {hudState.room}
+                </div>
+                <h4 className="text-base font-black text-white">
+                  Respiro antes del siguiente tramo exigente
+                </h4>
+                <p className="text-xs text-slate-400">
+                  Recupera fuerzas antes de enfrentar el resto del piso y al Jefe de Sala{' '}
+                  {Math.ceil(hudState.room / 10) * 10}.
+                </p>
+
+                <div className="flex flex-col gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleRespiteChoice('heal')}
+                    className="min-h-[52px] w-full rounded-xl border border-emerald-400/60 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
+                  >
+                    <HeartPulse className="w-5 h-5 text-emerald-300 shrink-0" />
+                    <div>
+                      <div className="text-xs font-black text-emerald-200">
+                        Descanso Profundo (+35% HP)
+                      </div>
+                      <div className="text-[11px] text-slate-300">
+                        Cura gran parte de tu vida y continúa a Sala {hudState.room + 1}.
                       </div>
                     </div>
                   </button>
-                ))}
+
+                  <button
+                    type="button"
+                    onClick={() => handleRespiteChoice('focus')}
+                    className="min-h-[52px] w-full rounded-xl border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
+                  >
+                    <Flame className="w-5 h-5 text-sky-300 shrink-0" />
+                    <div>
+                      <div className="text-xs font-black text-sky-200">
+                        Concentración de Batalla (+18% Daño y +15% HP)
+                      </div>
+                      <div className="text-[11px] text-slate-300">
+                        Potencia tu técnica para el Jefe y recupera un poco de vida.
+                      </div>
+                    </div>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* RESPITE SANCTUARY OVERLAY (Sala 5, 15, 25...) */}
-        {screen === 'RESPITE' && (
-          <div className="absolute inset-0 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full rounded-2xl border border-emerald-400/50 bg-[#0A0B0F] p-5 text-center space-y-3.5">
-              <div className="text-xs font-black uppercase tracking-wider text-emerald-300">
-                Santuario de Descanso · Sala {hudState.room}
-              </div>
-              <h4 className="text-base font-black text-white">
-                Respiro antes del siguiente tramo exigente
-              </h4>
-              <p className="text-xs text-slate-400">
-                Recupera fuerzas antes de enfrentar el resto del piso y al Jefe de Sala{' '}
-                {Math.ceil(hudState.room / 10) * 10}.
-              </p>
+          {/* GAME OVER OVERLAY */}
+          {screen === 'GAME_OVER' && (
+            <div className="absolute inset-0 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+              <div className="w-full max-w-xs rounded-2xl border border-rose-500/45 bg-[#0A0B0F] p-5 text-center space-y-3.5">
+                <div className="text-xs font-black uppercase tracking-wider text-rose-400">
+                  Fin de Incursión
+                </div>
+                <h4 className="text-lg font-black text-white">
+                  Caíste en la Sala {runReport.reachedRoom}
+                </h4>
 
-              <div className="flex flex-col gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleRespiteChoice('heal')}
-                  className="min-h-[52px] w-full rounded-xl border border-emerald-400/60 bg-emerald-500/15 hover:bg-emerald-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
-                >
-                  <HeartPulse className="w-5 h-5 text-emerald-300 shrink-0" />
-                  <div>
-                    <div className="text-xs font-black text-emerald-200">
-                      Descanso Profundo (+35% HP)
-                    </div>
-                    <div className="text-[11px] text-slate-300">
-                      Cura gran parte de tu vida y continúa a Sala {hudState.room + 1}.
-                    </div>
+                <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Salas superadas:</span>
+                    <strong className="text-white">{runReport.clearedRooms}</strong>
                   </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleRespiteChoice('focus')}
-                  className="min-h-[52px] w-full rounded-xl border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
-                >
-                  <Flame className="w-5 h-5 text-sky-300 shrink-0" />
-                  <div>
-                    <div className="text-xs font-black text-sky-200">
-                      Concentración de Batalla (+18% Daño y +15% HP)
-                    </div>
-                    <div className="text-[11px] text-slate-300">
-                      Potencia tu técnica para el Jefe y recupera un poco de vida.
-                    </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Tu récord histórico:</span>
+                    <strong className="text-teal-300">Sala {bestFloor}</strong>
                   </div>
-                </button>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Ganado en esta incursión:</span>
+                    <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
+                      {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
+                      {SECONDARY_CURRENCY_NAME}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={startNewTowerRun}
+                    className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5"
+                    style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Jugar de Nuevo (Sala 1)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exitTowerRun}
+                    className="min-h-[44px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300 inline-flex items-center justify-center gap-1.5"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Volver al Vestíbulo / Tienda
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+      </main>
 
-        {/* GAME OVER OVERLAY */}
-        {screen === 'GAME_OVER' && (
-          <div className="absolute inset-0 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-5">
-            <div className="w-full max-w-xs rounded-2xl border border-rose-500/45 bg-[#0A0B0F] p-5 text-center space-y-3.5">
-              <div className="text-xs font-black uppercase tracking-wider text-rose-400">
-                Fin de Incursión
-              </div>
-              <h4 className="text-lg font-black text-white">
-                Caíste en la Sala {runReport.reachedRoom}
-              </h4>
-
-              <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Salas superadas:</span>
-                  <strong className="text-white">{runReport.clearedRooms}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Tu récord histórico:</span>
-                  <strong className="text-teal-300">Sala {bestFloor}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Ganado en esta incursión:</span>
-                  <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
-                    {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
-                    {SECONDARY_CURRENCY_NAME}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={startNewTowerRun}
-                  className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5"
-                  style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Jugar de Nuevo (Sala 1)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScreen('LOBBY')}
-                  className="min-h-[42px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-slate-300"
-                >
-                  Volver al Vestíbulo / Tienda Accesorios
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Subtle footer hint */}
-      <div className="text-[11px] text-center text-slate-400 flex flex-wrap items-center justify-center gap-3">
+      {/* Subtle Bottom Hint Bar in Fullscreen */}
+      <footer className="shrink-0 pb-[max(6px,env(safe-area-inset-bottom))] px-3 text-[10px] text-center text-slate-400 flex flex-wrap items-center justify-center gap-3">
         <span>
           <Sparkles className="w-3 h-3 inline mr-1 text-teal-300" />
           Detente para lanzar {playerProjVisual.skillName} · Arrastra para moverte
         </span>
         <span>
           <Shield className="w-3 h-3 inline mr-1 text-sky-300" />
-          Espacio/Dash esquiva ataques y lava
+          Dash / Espacio esquiva ataques y lava
         </span>
-      </div>
+      </footer>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(fullscreenContent, document.body);
+  }
+  return fullscreenContent;
 }
