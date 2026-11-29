@@ -1116,6 +1116,7 @@ export type RoomTowerSoundKind =
   | 'shot'
   | 'hit'
   | 'damage'
+  | 'lava'
   | 'dash'
   | 'boss_warn'
   | 'boss_phase2'
@@ -1126,7 +1127,7 @@ export type RoomTowerSoundKind =
 
 export function playRoomTowerSound(
   kind: RoomTowerSoundKind,
-  actor?: CombatSoundActor
+  actor?: CombatSoundActor & { skillName?: string }
 ): boolean {
   if (!combatSoundEnabled) return false;
   const minGap = kind === 'shot' ? 95 : kind === 'hit' ? 75 : 140;
@@ -1142,13 +1143,40 @@ export function playRoomTowerSound(
     const meta = resolveActorMeta(actor);
     const animeAcoustic = getAnimeAcousticProfile(meta.anime);
     const p = animeAcoustic.pitchScale * (1 + Math.min(0.12, meta.phaseIdx * 0.02));
+    const techArch = actor?.skillName
+      ? classifyTechniqueArchetype(
+          'special',
+          actor.skillName,
+          meta.char?.id || actor.charId || '',
+          meta.anime
+        )
+      : 'beam_wave';
 
     switch (kind) {
       case 'shot':
-        playSimpleSynthTone(ctx, 540 * p, 290 * p, 0.075, 'triangle', 0.075, 0);
+        if (techArch === 'blade_slash') {
+          playFilteredNoise(ctx, ctx.currentTime, 0.08, 'highpass', 1800, 4200, 1.8, 0.055);
+          playSimpleSynthTone(ctx, 720 * p, 340 * p, 0.06, 'triangle', 0.05, 0);
+        } else if (techArch === 'lightning_pierce') {
+          playSimpleSynthTone(ctx, 1180 * p, 520 * p, 0.065, 'sawtooth', 0.055, 0);
+          playFilteredNoise(ctx, ctx.currentTime, 0.05, 'bandpass', 2400, 4000, 2, 0.04);
+        } else if (techArch === 'spiral_vortex') {
+          playSimpleSynthTone(ctx, 360 * p, 780 * p, 0.08, 'sine', 0.07, 0);
+        } else if (techArch === 'heavy_punch' || techArch === 'kaioken_surge') {
+          playSimpleSynthTone(ctx, 240 * p, 95, 0.08, 'triangle', 0.085, 0);
+        } else if (techArch === 'fire_flame') {
+          playFilteredNoise(ctx, ctx.currentTime, 0.09, 'bandpass', 500, 1400, 1.2, 0.06);
+          playSimpleSynthTone(ctx, 380 * p, 220 * p, 0.075, 'sawtooth', 0.045, 0);
+        } else {
+          playSimpleSynthTone(ctx, 560 * p, 280 * p, 0.075, 'triangle', 0.075, 0);
+        }
         break;
       case 'hit':
         playSimpleSynthTone(ctx, 210 * p, 82, 0.075, 'square', 0.055, 0);
+        break;
+      case 'lava':
+        playFilteredNoise(ctx, ctx.currentTime, 0.14, 'bandpass', 420, 950, 1.4, 0.065);
+        playSimpleSynthTone(ctx, 165, 78, 0.14, 'sawtooth', 0.08, 0);
         break;
       case 'damage':
         playSimpleSynthTone(ctx, 180, 62, 0.14, 'sawtooth', 0.105, 0);
