@@ -38,6 +38,7 @@ import {
 import {
   buildWaveObstacles,
   computeWaveEnemyStats,
+  getCharacterSpriteCandidates,
   getChibiVisualProfile,
   getEnemySignatureAttack,
   getTowerBiomeTheme,
@@ -51,6 +52,7 @@ import {
 } from '../data/roomVisualCatalog';
 import {
   ANIME_SAGAS,
+  getArenaAssetPath,
   getSagaById,
   SAGA_CHECKPOINTS,
   TOTAL_WAVES_PER_SAGA,
@@ -68,19 +70,14 @@ import {
   playRoomTowerSound,
   unlockPvpAudio,
 } from '../utils/animefit';
-import {
-  drawAnimeArenaEnvironment,
-  drawAnimeProjectile,
-  drawAttackTelegraph,
-  drawChibiFighter,
-  drawFullViewportArenaBackdrop,
-  drawMiniPet,
-  preloadRoomTowerVisuals,
-  preloadWaveSprites,
-} from '../utils/chibiCanvasRenderer';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { CharacterAvatar } from './CharacterAvatar';
 import { ChestRewardCard } from './ChestRewardCard';
+import {
+  ChibiArenaStage,
+  type ArenaDomRegistry,
+  type ArenaFighterSnapshot,
+} from './ChibiArenaStage';
 
 export interface RoomClearRewardResult {
   totalSecondaryEarned: number;
@@ -396,6 +393,23 @@ const SKILL_SLOT_LABELS: Record<RoomSkillSlot, string> = {
   ultimate: 'Definitiva',
 };
 
+function toEnemySnapshots(enemies: RoomEnemy[]): ArenaFighterSnapshot[] {
+  return enemies.map((e) => ({
+    id: e.id,
+    charId: e.charId,
+    name: e.name,
+    stageName: e.stageName,
+    profile: e.profile,
+    radius: e.radius,
+    levelDisplay: e.levelDisplay,
+    hpPct: e.hp / Math.max(1, e.maxHp),
+    x: e.x,
+    y: e.y,
+    isBoss: e.behavior === 'boss',
+    bossPhase2: e.bossPhase2Triggered,
+  }));
+}
+
 export function RoomTowerMode({
   user,
   soundEnabled,
@@ -537,10 +551,51 @@ export function RoomTowerMode({
   const [runChest, setRunChest] = useState<ChestRewardSummary | null>(null);
   const [exitChestSummary, setExitChestSummary] =
     useState<ChestRewardSummary | null>(null);
+  const [activeWaveMeta, setActiveWaveMeta] = useState<{
+    waveKey: number;
+    enemies: ArenaFighterSnapshot[];
+    obstacles: ArenaObstacle[];
+    portalOpen: boolean;
+    room: number;
+    sagaId: string;
+  }>({
+    waveKey: 0,
+    enemies: [],
+    obstacles: [],
+    portalOpen: false,
+    room: 1,
+    sagaId: 'saga_01_konoha',
+  });
 
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fullscreenRootRef = useRef<HTMLDivElement | null>(null);
   const hudHeaderRef = useRef<HTMLElement | null>(null);
+  const domRegistryRef = useRef<ArenaDomRegistry>({
+    stageRoot: null,
+    playfield: null,
+    telegraphLayer: null,
+    reticle: null,
+    projLayer: null,
+    particleLayer: null,
+    floatLayer: null,
+    joystickWrap: null,
+    joystickKnob: null,
+    player: {
+      container: null,
+      body: null,
+      shadow: null,
+      flash: null,
+      aura: null,
+      hpFill: null,
+      phase2Badge: null,
+    },
+    pet: {
+      container: null,
+      body: null,
+      flash: null,
+      shockwave: null,
+    },
+    enemies: new Map(),
+  });
   const viewportTransformRef = useRef({
     vpW: ARENA_W,
     vpH: ARENA_H,
@@ -549,10 +604,13 @@ export function RoomTowerMode({
     offsetY: 0,
   });
   const runChestAwardedRef = useRef(false);
+  const waveKeyCounterRef = useRef(0);
+  const lastRenderedEnemyIdsRef = useRef('');
+  const lastRenderedPortalOpenRef = useRef(false);
   const screenRef = useRef<TowerScreenState>('LOBBY');
   screenRef.current = screen;
 
-  const imgCacheRef = useRef<Map<string, HTMLImageElement | 'error'>>(new Map());
+  const preloadedUrlsRef = useRef<Set<string>>(new Set());
   const nextEnemyIdRef = useRef(1);
 
   const playerRef = useRef<PlayerRunState>({
@@ -675,44 +733,54 @@ export function RoomTowerMode({
     []
   );
 
-  const ensureCharImage = useCallback(
-    (charId: string, stageName?: string, level?: number): HTMLImageElement | null => {
-      const key = `${charId}:${stageName || ''}`;
-      const cached = imgCacheRef.current.get(key);
-      if (cached === 'error') return null;
-      if (cached) {
-        return cached.complete && cached.naturalWidth > 0 ? cached : null;
-      }
-
-      const candidates = getCharacterImageCandidates(charId, stageName, level);
-      if (candidates.length === 0) {
-        imgCacheRef.current.set(key, 'error');
-        return null;
-      }
-
+  const preloadImageUrls = useCallback((urls: string[]) => {
+    if (typeof Image === 'undefined') return;
+    for (const src of urls) {
+      if (!src || preloadedUrlsRef.current.has(src)) continue;
+      preloadedUrlsRef.current.add(src);
       const img = new Image();
-      img.crossOrigin = 'anonymous';
-      let candIdx = 0;
-      img.onerror = () => {
-        candIdx += 1;
-        if (candIdx < candidates.length) {
-          img.src = candidates[candIdx];
-        } else {
-          imgCacheRef.current.set(key, 'error');
-        }
-      };
-      img.src = candidates[0];
-      imgCacheRef.current.set(key, img);
-      return null;
+      img.referrerPolicy = 'no-referrer';
+      img.src = src;
+    }
+  }, []);
+
+  const preloadBaseAssets = useCallback(
+    (sagaIdArg?: string, roomNum = 1) => {
+      const theme = getTowerBiomeTheme(roomNum, sagaIdArg || selectedSagaId);
+      const arenaAsset = getArenaAssetPath(theme.backdropKey || 'konoha');
+      const playerCands = getCharacterSpriteCandidates(
+        activeStageRef.current.char.id,
+        playerChibiRef.current,
+        false
+      );
+      const portraitCands = getCharacterImageCandidates(
+        activeStageRef.current.char.id,
+        activeStageRef.current.stageName,
+        activeStageRef.current.effectiveLevel
+      );
+      preloadImageUrls([
+        '/assets/chibi/obstacles/stone.png',
+        '/assets/chibi/obstacles/water.png',
+        '/assets/chibi/obstacles/lava.png',
+        arenaAsset.src,
+        ...(equippedPetRef.current ? [equippedPetRef.current.spritePath] : []),
+        ...playerCands.slice(0, 2),
+        ...portraitCands.slice(0, 1),
+      ]);
     },
-    []
+    [preloadImageUrls, selectedSagaId]
   );
 
-  // Preload player's active phase image & arena/obstacle PNGs
+  // Preload active player chibi sprite, arena backdrop & 3D obstacle PNGs
   useEffect(() => {
-    preloadRoomTowerVisuals();
-    ensureCharImage(warrior.id, activeStage.stageName, activeStage.effectiveLevel);
-  }, [warrior.id, activeStage.stageName, activeStage.effectiveLevel, ensureCharImage]);
+    preloadBaseAssets(selectedSagaId, 1);
+  }, [
+    warrior.id,
+    activeStage.stageName,
+    activeStage.effectiveLevel,
+    selectedSagaId,
+    preloadBaseAssets,
+  ]);
 
   const clearInputs = useCallback(() => {
     keysRef.current.clear();
@@ -768,6 +836,23 @@ export function RoomTowerMode({
     }
   }, []);
 
+  const resetPooledDomLayers = useCallback(() => {
+    const reg = domRegistryRef.current;
+    const hideChildren = (layer: HTMLDivElement | null) => {
+      if (!layer) return;
+      for (let i = 0; i < layer.children.length; i += 1) {
+        (layer.children[i] as HTMLElement).style.display = 'none';
+      }
+    };
+    hideChildren(reg.telegraphLayer);
+    hideChildren(reg.projLayer);
+    hideChildren(reg.particleLayer);
+    hideChildren(reg.floatLayer);
+    if (reg.reticle) reg.reticle.style.display = 'none';
+    if (reg.joystickWrap) reg.joystickWrap.style.display = 'none';
+    reg.enemies.clear();
+  }, []);
+
   const finishExitToLobby = useCallback(() => {
     clearInputs();
     const rs = roomStateRef.current;
@@ -783,10 +868,19 @@ export function RoomTowerMode({
     rs.shakeTimer = 0;
     petStateRef.current.castFlashTimer = 0;
     petStateRef.current.shockwaveTimer = 0;
+    lastRenderedEnemyIdsRef.current = '';
+    lastRenderedPortalOpenRef.current = false;
+    resetPooledDomLayers();
+    setActiveWaveMeta((prev) => ({
+      ...prev,
+      enemies: [],
+      obstacles: [],
+      portalOpen: false,
+    }));
     setExitChestSummary(null);
     exitImmersiveFullscreen();
     setScreen('LOBBY');
-  }, [clearInputs, exitImmersiveFullscreen]);
+  }, [clearInputs, exitImmersiveFullscreen, resetPooledDomLayers]);
 
   const exitTowerRun = useCallback(() => {
     clearInputs();
@@ -802,12 +896,20 @@ export function RoomTowerMode({
         rs.enemies = [];
         rs.projectiles = [];
         rs.portalOpen = false;
+        lastRenderedEnemyIdsRef.current = '';
+        lastRenderedPortalOpenRef.current = false;
+        resetPooledDomLayers();
+        setActiveWaveMeta((prev) => ({
+          ...prev,
+          enemies: [],
+          portalOpen: false,
+        }));
         setExitChestSummary(chest);
         return;
       }
     }
     finishExitToLobby();
-  }, [clearInputs, finishExitToLobby, grantRunChestOnce]);
+  }, [clearInputs, finishExitToLobby, grantRunChestOnce, resetPooledDomLayers]);
 
   const spawnRoom = useCallback(
     (roomNum: number, sagaIdArg?: string) => {
@@ -854,6 +956,18 @@ export function RoomTowerMode({
       if (isRespiteRoom) {
         rs.bannerText = `Santuario · Sala ${roomNum}/${TOTAL_WAVES_PER_SAGA}`;
         rs.bannerTimer = 2.4;
+        lastRenderedEnemyIdsRef.current = '';
+        lastRenderedPortalOpenRef.current = false;
+        resetPooledDomLayers();
+        waveKeyCounterRef.current += 1;
+        setActiveWaveMeta({
+          waveKey: waveKeyCounterRef.current,
+          enemies: [],
+          obstacles: [...rs.obstacles],
+          portalOpen: false,
+          room: roomNum,
+          sagaId: saga.id,
+        });
         setScreen('RESPITE');
         playRoomTowerSound('respite', {
           charId: activeStageRef.current.char.id,
@@ -900,8 +1014,6 @@ export function RoomTowerMode({
           stageObj.levelReq,
           bossChar.auraColor
         );
-
-        ensureCharImage(bossChar.id, stageObj.phase, stageObj.levelReq);
 
         rs.enemies.push({
           id: nextEnemyIdRef.current++,
@@ -993,8 +1105,6 @@ export function RoomTowerMode({
             picked.auraColor
           );
 
-          ensureCharImage(picked.id, stageObj.phase, stageObj.levelReq);
-
           rs.enemies.push({
             id: nextEnemyIdRef.current++,
             charId: picked.id,
@@ -1033,13 +1143,29 @@ export function RoomTowerMode({
         rs.bannerTimer = 2.0;
       }
 
-      preloadWaveSprites([
-        { profile: playerChibiRef.current, isBoss: false },
-        ...rs.enemies.map((e) => ({
-          profile: e.profile,
-          isBoss: e.behavior === 'boss',
-        })),
-      ]);
+      preloadBaseAssets(saga.id, roomNum);
+      preloadImageUrls(
+        rs.enemies.flatMap((e) =>
+          getCharacterSpriteCandidates(
+            e.charId,
+            e.profile,
+            e.behavior === 'boss'
+          ).slice(0, 2)
+        )
+      );
+
+      resetPooledDomLayers();
+      waveKeyCounterRef.current += 1;
+      lastRenderedEnemyIdsRef.current = rs.enemies.map((e) => e.id).join(',');
+      lastRenderedPortalOpenRef.current = false;
+      setActiveWaveMeta({
+        waveKey: waveKeyCounterRef.current,
+        enemies: toEnemySnapshots(rs.enemies),
+        obstacles: [...rs.obstacles],
+        portalOpen: false,
+        room: roomNum,
+        sagaId: saga.id,
+      });
 
       setHudState((prev) => ({
         ...prev,
@@ -1059,7 +1185,7 @@ export function RoomTowerMode({
         bannerText: rs.bannerText,
       }));
     },
-    [ensureCharImage]
+    [preloadBaseAssets, preloadImageUrls, resetPooledDomLayers]
   );
 
   // IMPORTANT CHECKPOINT RULE:
@@ -1072,7 +1198,7 @@ export function RoomTowerMode({
       const startWave = Math.max(1, Math.min(TOTAL_WAVES_PER_SAGA, Math.floor(startWaveArg)));
 
       unlockPvpAudio();
-      preloadRoomTowerVisuals();
+      preloadBaseAssets(saga.id, startWave);
       clearInputs();
       enterImmersiveFullscreen(
         fullscreenRootRef.current ||
@@ -2121,28 +2247,26 @@ export function RoomTowerMode({
       });
     };
 
-    const renderArena = () => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+    const renderArenaDom = () => {
+      const reg = domRegistryRef.current;
+      const root = reg.stageRoot;
+      const playfield = reg.playfield;
+      if (!root || !playfield) return;
 
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
       const vpW = Math.max(
         320,
-        Math.round(canvas.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : ARENA_W))
+        Math.round(
+          root.clientWidth ||
+            (typeof window !== 'undefined' ? window.innerWidth : ARENA_W)
+        )
       );
       const vpH = Math.max(
         480,
-        Math.round(canvas.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : ARENA_H))
+        Math.round(
+          root.clientHeight ||
+            (typeof window !== 'undefined' ? window.innerHeight : ARENA_H)
+        )
       );
-      const targetW = Math.round(vpW * dpr);
-      const targetH = Math.round(vpH * dpr);
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
-      }
-
       const hudRect = hudHeaderRef.current?.getBoundingClientRect();
       const topInset = hudRect ? Math.min(136, Math.ceil(hudRect.height + 2)) : 92;
       const availH = Math.max(300, vpH - topInset - 8);
@@ -2151,58 +2275,47 @@ export function RoomTowerMode({
       const drawH = ARENA_H * scale;
       const offsetX = (vpW - drawW) / 2;
       const offsetY = topInset + (availH - drawH) / 2;
-
       viewportTransformRef.current = { vpW, vpH, scale, offsetX, offsetY };
-
-      ctx.save();
-      ctx.scale(dpr, dpr);
 
       const rs = roomStateRef.current;
       const p = playerRef.current;
-      const theme = getTowerBiomeTheme(rs.room, rs.sagaId);
-
-      // 0. True Edge-to-Edge Fullscreen Arena Backdrop (zero black framing borders)
-      drawFullViewportArenaBackdrop(ctx, vpW, vpH, theme);
-
       const shakeX = rs.shakeTimer > 0 ? (Math.random() - 0.5) * 5 : 0;
       const shakeY = rs.shakeTimer > 0 ? (Math.random() - 0.5) * 5 : 0;
-      ctx.translate(offsetX + shakeX, offsetY + shakeY);
-      ctx.scale(scale, scale);
 
-      // 1. Anime Arena Courtyard, Carved Walls, Real Shaded Obstacle PNGs & Exit Portal
-      drawAnimeArenaEnvironment(
-        ctx,
-        ARENA_W,
-        ARENA_H,
-        WALL_PAD,
-        theme,
-        rs.obstacles,
-        rs.animTime,
-        rs.portalOpen,
-        true
-      );
+      playfield.style.transform = `translate3d(${(offsetX + shakeX).toFixed(2)}px, ${(
+        offsetY + shakeY
+      ).toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
 
-      // 2. Telegraphs beneath entities
-      for (const e of rs.enemies) {
-        if (e.telegraphKind === 'none') continue;
-        const progress =
-          1 - Math.max(0, e.telegraphTimer / Math.max(0.1, e.telegraphMax));
-        drawAttackTelegraph(
-          ctx,
-          e.x,
-          e.y,
-          e.targetX,
-          e.targetY,
-          e.telegraphKind,
-          e.signature.primaryColor,
-          progress,
-          e.aoePoints,
-          e.behavior === 'boss',
-          e.bossPhase2Triggered
-        );
+      // 1. Player Chibi Figurine (60fps Imperative CSS Transforms)
+      const pNodes = reg.player;
+      if (pNodes.container) {
+        pNodes.container.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+        pNodes.container.style.zIndex = String(Math.round(p.y) + 100);
+        pNodes.container.style.opacity =
+          p.invulnTimer > 0 && Math.floor(rs.animTime * 20) % 2 === 0 ? '0.45' : '1';
+      }
+      if (pNodes.body) {
+        const facingLeft = Math.cos(p.facingAngle) < -0.15;
+        const bob = p.isMoving
+          ? Math.abs(Math.sin(p.walkPhase)) * 3.5
+          : Math.abs(Math.sin(rs.animTime * 3.4)) * 1.4;
+        const lunge = p.attackAnimTimer > 0 ? 1.12 : 1;
+        const dashStretch = p.dashTimer > 0 ? 1.16 : 1;
+        pNodes.body.style.transform = `translate3d(0, ${(-bob).toFixed(1)}px, 0) scaleX(${
+          facingLeft ? -lunge : lunge
+        }) scaleY(${(lunge * dashStretch).toFixed(3)})`;
+      }
+      if (pNodes.flash) {
+        pNodes.flash.style.opacity = p.hitFlashTimer > 0 ? '0.88' : '0';
+      }
+      if (pNodes.hpFill) {
+        pNodes.hpFill.style.width = `${Math.max(
+          0,
+          Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100)
+        ).toFixed(1)}%`;
       }
 
-      // 3. Target Lock Reticle on nearest enemy
+      // 2. Enemies & Bosses Chibi Figurines + Nearest Target Reticle
       let lockTarget: RoomEnemy | null = null;
       let minD = Infinity;
       for (const e of rs.enemies) {
@@ -2211,171 +2324,290 @@ export function RoomTowerMode({
           minD = d;
           lockTarget = e;
         }
-      }
-      if (lockTarget) {
-        ctx.save();
-        ctx.translate(lockTarget.x, lockTarget.y + 8);
-        ctx.rotate(rs.animTime * 2.5);
-        ctx.strokeStyle = '#FACC15';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.ellipse(
-          0,
-          0,
-          lockTarget.radius + 7,
-          (lockTarget.radius + 7) * 0.55,
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.stroke();
-        ctx.restore();
-      }
 
-      // 4. Depth-sort player, mini pet & enemies by Y
-      const pSt = activeStageRef.current;
-      const drawables: Array<{ sortY: number; draw: () => void }> = [];
+        const eNodes = reg.enemies.get(e.id);
+        if (!eNodes) continue;
+        const moving = Math.hypot(e.vx, e.vy) > 10;
+        const facingLeft = Math.cos(e.facingAngle) < -0.15;
+        const bob = moving
+          ? Math.abs(Math.sin(e.walkPhase)) * 3.2
+          : Math.abs(Math.sin(rs.animTime * 3.1 + e.id)) * 1.4;
+        const lunge = e.attackAnimTimer > 0 ? 1.14 : 1;
 
-      for (const e of rs.enemies) {
-        drawables.push({
-          sortY: e.y,
-          draw: () =>
-            drawChibiFighter(ctx, {
-              x: e.x,
-              y: e.y,
-              radius: e.radius,
-              facingAngle: e.facingAngle,
-              profile: e.profile,
-              levelLabel: e.levelDisplay,
-              hpPct: e.hp / Math.max(1, e.maxHp),
-              isPlayer: false,
-              isBoss: e.behavior === 'boss',
-              bossPhase2: e.bossPhase2Triggered,
-              animTime: rs.animTime,
-              walkPhase: e.walkPhase,
-              isMoving: Math.hypot(e.vx, e.vy) > 10,
-              attackAnimTimer: e.attackAnimTimer,
-              hitFlashTimer: e.hitFlashTimer,
-            }),
-        });
+        if (eNodes.container) {
+          eNodes.container.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0)`;
+          eNodes.container.style.zIndex = String(
+            Math.round(e.y) + (e.behavior === 'boss' ? 105 : 100)
+          );
+        }
+        if (eNodes.body) {
+          eNodes.body.style.transform = `translate3d(0, ${(-bob).toFixed(1)}px, 0) scaleX(${
+            facingLeft ? -lunge : lunge
+          }) scaleY(${lunge})`;
+        }
+        if (eNodes.flash) {
+          eNodes.flash.style.opacity = e.hitFlashTimer > 0 ? '0.9' : '0';
+        }
+        if (eNodes.hpFill) {
+          eNodes.hpFill.style.width = `${Math.max(
+            0,
+            Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100)
+          ).toFixed(1)}%`;
+        }
+        if (eNodes.phase2Badge) {
+          eNodes.phase2Badge.style.display = e.bossPhase2Triggered ? 'inline' : 'none';
+        }
+        if (eNodes.aura && e.bossPhase2Triggered) {
+          eNodes.aura.style.background =
+            'radial-gradient(ellipse at center, rgba(239,68,68,0.58) 0%, rgba(239,68,68,0.18) 55%, transparent 75%)';
+          eNodes.aura.style.boxShadow = '0 0 24px rgba(239,68,68,0.72)';
+        }
       }
 
-      drawables.push({
-        sortY: p.y,
-        draw: () =>
-          drawChibiFighter(ctx, {
-            x: p.x,
-            y: p.y,
-            radius: PLAYER_RADIUS,
-            facingAngle: p.facingAngle,
-            profile: playerChibiRef.current,
-            levelLabel: `Lv ${pSt.effectiveLevel}`,
-            hpPct: p.hp / Math.max(1, p.maxHp),
-            isPlayer: true,
-            isBoss: false,
-            animTime: rs.animTime,
-            walkPhase: p.walkPhase,
-            isMoving: p.isMoving,
-            attackAnimTimer: p.attackAnimTimer,
-            hitFlashTimer: p.hitFlashTimer,
-            equippedAccessories: equippedRef.current,
-            invulnBlink:
-              p.invulnTimer > 0 && Math.floor(rs.animTime * 20) % 2 === 0,
-            shieldCharges: p.shieldCharges,
-          }),
-      });
+      if (reg.reticle) {
+        if (lockTarget) {
+          const rw = (lockTarget.radius + 7) * 2;
+          const rh = Math.round((lockTarget.radius + 7) * 1.1);
+          reg.reticle.style.display = 'block';
+          reg.reticle.style.left = `${lockTarget.x.toFixed(1)}px`;
+          reg.reticle.style.top = `${(lockTarget.y + 8).toFixed(1)}px`;
+          reg.reticle.style.width = `${rw}px`;
+          reg.reticle.style.height = `${rh}px`;
+        } else {
+          reg.reticle.style.display = 'none';
+        }
+      }
 
+      // 3. Mini Pet Figurine
       const activePet = equippedPetRef.current;
       if (activePet) {
         const petRt = petStateRef.current;
-        const shockProgress =
-          petRt.shockwaveTimer > 0 ? 1 - petRt.shockwaveTimer / 0.42 : 0;
-        drawables.push({
-          sortY: petRt.y,
-          draw: () =>
-            drawMiniPet(ctx, {
-              pet: activePet,
-              x: petRt.x,
-              y: petRt.y,
-              animTime: rs.animTime,
-              castFlashTimer: petRt.castFlashTimer,
-              shockwaveProgress: shockProgress,
-              shockwaveColor: activePet.accentColor,
-            }),
-        });
+        if (reg.pet.container) {
+          reg.pet.container.style.transform = `translate3d(${petRt.x.toFixed(
+            1
+          )}px, ${petRt.y.toFixed(1)}px, 0)`;
+          reg.pet.container.style.zIndex = String(Math.round(petRt.y) + 102);
+        }
+        if (reg.pet.body) {
+          const petFlip = Math.sin(petRt.angle) < 0 ? -1 : 1;
+          const petScale = petRt.castFlashTimer > 0 ? 1.2 : 1;
+          reg.pet.body.style.transform = `scaleX(${petFlip * petScale}) scaleY(${petScale})`;
+        }
+        if (reg.pet.flash) {
+          reg.pet.flash.style.opacity = petRt.castFlashTimer > 0 ? '0.88' : '0';
+        }
+        if (reg.pet.shockwave) {
+          if (petRt.shockwaveTimer > 0) {
+            const prog = 1 - petRt.shockwaveTimer / 0.42;
+            reg.pet.shockwave.style.opacity = String(Math.max(0, 1 - prog).toFixed(2));
+            reg.pet.shockwave.style.transform = `translate3d(${(
+              petRt.shockwaveX - petRt.x
+            ).toFixed(1)}px, ${(petRt.shockwaveY - petRt.y).toFixed(1)}px, 0) scale(${(
+              0.35 +
+              prog * 1.2
+            ).toFixed(2)})`;
+          } else {
+            reg.pet.shockwave.style.opacity = '0';
+          }
+        }
       }
 
-      drawables.sort((a, b) => a.sortY - b.sortY);
-      for (const item of drawables) {
-        item.draw();
+      // 4. Pooled Enemy Telegraphs
+      if (reg.telegraphLayer) {
+        const children = reg.telegraphLayer.children;
+        let slot = 0;
+        for (const e of rs.enemies) {
+          if (e.telegraphKind === 'none' || slot >= children.length) continue;
+          const progress =
+            1 - Math.max(0, e.telegraphTimer / Math.max(0.1, e.telegraphMax));
+          const color = e.bossPhase2Triggered ? '#EF4444' : e.signature.primaryColor;
+
+          if (e.telegraphKind === 'aoe_blast') {
+            for (const zone of e.aoePoints) {
+              if (slot >= children.length) break;
+              const el = children[slot++] as HTMLElement;
+              const diam = zone.r * 2;
+              el.style.display = 'block';
+              el.style.width = `${diam}px`;
+              el.style.height = `${diam}px`;
+              el.style.borderRadius = '9999px';
+              el.style.border = `2px solid ${color}`;
+              el.style.background = `radial-gradient(circle, ${color}44 0%, ${color}18 70%, transparent 100%)`;
+              el.style.boxShadow = `0 0 14px ${color}66`;
+              el.style.opacity = String((0.45 + progress * 0.5).toFixed(2));
+              el.style.transform = `translate3d(${(zone.x - zone.r).toFixed(1)}px, ${(
+                zone.y - zone.r
+              ).toFixed(1)}px, 0) scale(${(0.4 + progress * 0.6).toFixed(2)})`;
+              el.style.transformOrigin = 'center center';
+            }
+          } else if (
+            e.telegraphKind === 'beam_line' ||
+            e.telegraphKind === 'dash_strike'
+          ) {
+            const el = children[slot++] as HTMLElement;
+            const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
+            const len = e.telegraphKind === 'dash_strike' ? 210 : 320;
+            const thick = e.behavior === 'boss' ? 16 : 10;
+            el.style.display = 'block';
+            el.style.width = `${len}px`;
+            el.style.height = `${thick}px`;
+            el.style.borderRadius = '9999px';
+            el.style.border = `1px dashed ${color}`;
+            el.style.background = `linear-gradient(90deg, ${color}77 0%, ${color}22 85%, transparent 100%)`;
+            el.style.boxShadow = `0 0 10px ${color}55`;
+            el.style.opacity = String((0.4 + progress * 0.55).toFixed(2));
+            el.style.transformOrigin = '0% 50%';
+            el.style.transform = `translate3d(${e.x.toFixed(1)}px, ${(
+              e.y -
+              thick / 2
+            ).toFixed(1)}px, 0) rotate(${((ang * 180) / Math.PI).toFixed(1)}deg)`;
+          } else {
+            const el = children[slot++] as HTMLElement;
+            const r = (e.behavior === 'boss' ? 54 : 38) * (0.65 + progress * 0.45);
+            el.style.display = 'block';
+            el.style.width = `${(r * 2).toFixed(1)}px`;
+            el.style.height = `${(r * 2).toFixed(1)}px`;
+            el.style.borderRadius = '9999px';
+            el.style.border = `2px dashed ${color}`;
+            el.style.background = `radial-gradient(circle, ${color}33 0%, transparent 72%)`;
+            el.style.boxShadow = `0 0 12px ${color}66`;
+            el.style.opacity = String((0.45 + progress * 0.45).toFixed(2));
+            el.style.transformOrigin = 'center center';
+            el.style.transform = `translate3d(${(e.x - r).toFixed(1)}px, ${(
+              e.y - r
+            ).toFixed(1)}px, 0)`;
+          }
+        }
+        for (let i = slot; i < children.length; i += 1) {
+          (children[i] as HTMLElement).style.display = 'none';
+        }
       }
 
-      // 5. Stylized Anime Projectiles
-      for (const proj of rs.projectiles) {
-        drawAnimeProjectile(
-          ctx,
-          proj.x,
-          proj.y,
-          proj.vx,
-          proj.vy,
-          proj.radius,
-          proj.style,
-          proj.color,
-          proj.coreColor,
-          rs.animTime
-        );
+      // 5. Pooled Stylized 3D Projectiles
+      if (reg.projLayer) {
+        const children = reg.projLayer.children;
+        const count = Math.min(rs.projectiles.length, children.length);
+        for (let i = 0; i < count; i += 1) {
+          const proj = rs.projectiles[i];
+          const el = children[i] as HTMLElement;
+          const deg = ((Math.atan2(proj.vy, proj.vx) * 180) / Math.PI).toFixed(1);
+          const diam = proj.radius * 2;
+          el.style.display = 'block';
+
+          if (proj.style === 'sword_crescent' || proj.style === 'flame_arc') {
+            const w = Math.round(diam * 1.45);
+            const h = Math.round(diam * 2.1);
+            el.style.width = `${w}px`;
+            el.style.height = `${h}px`;
+            el.style.borderRadius = '9999px';
+            el.style.border = 'none';
+            el.style.borderRight = `4px solid ${proj.coreColor}`;
+            el.style.background = `radial-gradient(ellipse at right, ${proj.color}aa 0%, transparent 72%)`;
+            el.style.boxShadow = `3px 0 12px ${proj.color}`;
+            el.style.transform = `translate3d(${(proj.x - w / 2).toFixed(1)}px, ${(
+              proj.y -
+              h / 2
+            ).toFixed(1)}px, 0) rotate(${deg}deg)`;
+          } else if (proj.style === 'ki_beam' || proj.style === 'lightning_spear') {
+            const w = Math.round(diam * 2.2);
+            const h = Math.round(diam * 1.05);
+            el.style.width = `${w}px`;
+            el.style.height = `${h}px`;
+            el.style.borderRadius = '9999px';
+            el.style.border = 'none';
+            el.style.background = `linear-gradient(90deg, ${proj.color}33 0%, ${proj.color} 45%, ${proj.coreColor} 100%)`;
+            el.style.boxShadow = `0 0 12px ${proj.color}, inset 0 1px 2px #FFFFFF`;
+            el.style.transform = `translate3d(${(proj.x - w / 2).toFixed(1)}px, ${(
+              proj.y -
+              h / 2
+            ).toFixed(1)}px, 0) rotate(${deg}deg)`;
+          } else if (proj.style === 'shadow_dagger') {
+            const w = Math.round(diam * 1.9);
+            const h = Math.round(diam * 0.9);
+            el.style.width = `${w}px`;
+            el.style.height = `${h}px`;
+            el.style.borderRadius = '3px 9999px 9999px 3px';
+            el.style.border = `1px solid ${proj.coreColor}`;
+            el.style.background = `linear-gradient(90deg, #090D16 0%, ${proj.color} 70%, ${proj.coreColor} 100%)`;
+            el.style.boxShadow = `0 0 10px ${proj.color}`;
+            el.style.transform = `translate3d(${(proj.x - w / 2).toFixed(1)}px, ${(
+              proj.y -
+              h / 2
+            ).toFixed(1)}px, 0) rotate(${deg}deg)`;
+          } else {
+            const d = Math.round(diam * 1.35);
+            el.style.width = `${d}px`;
+            el.style.height = `${d}px`;
+            el.style.borderRadius = '9999px';
+            el.style.border = `1.5px solid ${proj.coreColor}`;
+            el.style.background = `radial-gradient(circle at 32% 30%, #FFFFFF 0%, ${proj.coreColor} 38%, ${proj.color} 86%)`;
+            el.style.boxShadow = `0 0 12px ${proj.color}, 0 2px 5px rgba(0,0,0,0.6)`;
+            el.style.transform = `translate3d(${(proj.x - d / 2).toFixed(1)}px, ${(
+              proj.y -
+              d / 2
+            ).toFixed(1)}px, 0)`;
+          }
+        }
+        for (let i = count; i < children.length; i += 1) {
+          (children[i] as HTMLElement).style.display = 'none';
+        }
       }
 
-      // 6. Particles & Floating Combat Numbers
-      for (const pt of rs.particles) {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
-        ctx.fillStyle = pt.color;
-        ctx.fill();
-        ctx.restore();
+      // 6. Pooled Particles
+      if (reg.particleLayer) {
+        const children = reg.particleLayer.children;
+        const count = Math.min(rs.particles.length, children.length);
+        for (let i = 0; i < count; i += 1) {
+          const pt = rs.particles[i];
+          const el = children[i] as HTMLElement;
+          const d = Math.max(3, pt.radius * 2);
+          el.style.display = 'block';
+          el.style.width = `${d.toFixed(1)}px`;
+          el.style.height = `${d.toFixed(1)}px`;
+          el.style.backgroundColor = pt.color;
+          el.style.boxShadow = `0 0 6px ${pt.color}`;
+          el.style.opacity = String(Math.max(0, pt.life / pt.maxLife).toFixed(2));
+          el.style.transform = `translate3d(${(pt.x - d / 2).toFixed(1)}px, ${(
+            pt.y -
+            d / 2
+          ).toFixed(1)}px, 0)`;
+        }
+        for (let i = count; i < children.length; i += 1) {
+          (children[i] as HTMLElement).style.display = 'none';
+        }
       }
 
-      for (const fl of rs.floats) {
-        ctx.save();
-        ctx.globalAlpha = Math.min(1, fl.life * 2);
-        ctx.strokeStyle = '#020617';
-        ctx.lineWidth = 3;
-        ctx.font = '900 12px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.strokeText(fl.text, fl.x, fl.y);
-        ctx.fillStyle = fl.color;
-        ctx.fillText(fl.text, fl.x, fl.y);
-        ctx.restore();
+      // 7. Pooled Floating Combat Numbers
+      if (reg.floatLayer) {
+        const children = reg.floatLayer.children;
+        const count = Math.min(rs.floats.length, children.length);
+        for (let i = 0; i < count; i += 1) {
+          const fl = rs.floats[i];
+          const el = children[i] as HTMLElement;
+          el.style.display = 'block';
+          if (el.textContent !== fl.text) el.textContent = fl.text;
+          el.style.color = fl.color;
+          el.style.opacity = String(Math.min(1, fl.life * 2).toFixed(2));
+          el.style.transform = `translate3d(${fl.x.toFixed(1)}px, ${fl.y.toFixed(1)}px, 0)`;
+        }
+        for (let i = count; i < children.length; i += 1) {
+          (children[i] as HTMLElement).style.display = 'none';
+        }
       }
 
-      // 7. Virtual Joystick Visual
-      if (joyRef.current.active) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(joyRef.current.originX, joyRef.current.originY, 34, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(45, 212, 191, 0.72)';
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(
-          joyRef.current.originX + joyRef.current.dx * 24,
-          joyRef.current.originY + joyRef.current.dy * 24,
-          14,
-          0,
-          Math.PI * 2
-        );
-        ctx.fillStyle = 'rgba(45, 212, 191, 0.9)';
-        ctx.fill();
-        ctx.restore();
+      // 8. Virtual Joystick Indicator
+      if (reg.joystickWrap && reg.joystickKnob) {
+        if (joyRef.current.active) {
+          reg.joystickWrap.style.display = 'block';
+          reg.joystickWrap.style.left = `${joyRef.current.originX.toFixed(1)}px`;
+          reg.joystickWrap.style.top = `${joyRef.current.originY.toFixed(1)}px`;
+          reg.joystickKnob.style.transform = `translate(calc(-50% + ${(
+            joyRef.current.dx * 24
+          ).toFixed(1)}px), calc(-50% + ${(joyRef.current.dy * 24).toFixed(1)}px))`;
+        } else {
+          reg.joystickWrap.style.display = 'none';
+        }
       }
-
-      ctx.restore();
     };
 
     const tick = (now: number) => {
@@ -2384,12 +2616,32 @@ export function RoomTowerMode({
       lastTs = now;
 
       stepSimulation(dt);
-      renderArena();
+      renderArenaDom();
+
+      const rs = roomStateRef.current;
+      const enemyIdsKey = rs.enemies.map((e) => e.id).join(',');
+      if (
+        enemyIdsKey !== lastRenderedEnemyIdsRef.current ||
+        rs.portalOpen !== lastRenderedPortalOpenRef.current
+      ) {
+        lastRenderedEnemyIdsRef.current = enemyIdsKey;
+        lastRenderedPortalOpenRef.current = rs.portalOpen;
+        const aliveSet = new Set(rs.enemies.map((e) => e.id));
+        for (const id of Array.from(domRegistryRef.current.enemies.keys())) {
+          if (!aliveSet.has(id)) {
+            domRegistryRef.current.enemies.delete(id);
+          }
+        }
+        setActiveWaveMeta((prev) => ({
+          ...prev,
+          enemies: toEnemySnapshots(rs.enemies),
+          portalOpen: rs.portalOpen,
+        }));
+      }
 
       hudSyncAccum += dt;
       if (hudSyncAccum >= 0.09) {
         hudSyncAccum = 0;
-        const rs = roomStateRef.current;
         const p = playerRef.current;
         const boss = rs.enemies.find((e) => e.behavior === 'boss');
         setHudState((prev) => ({
@@ -2421,16 +2673,17 @@ export function RoomTowerMode({
       }
     };
 
+    renderArenaDom();
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [screen, clearInputs, ensureCharImage, grantRunChestOnce, handleRoomClearedTransition]);
+  }, [screen, clearInputs, grantRunChestOnce, handleRoomClearedTransition]);
 
-  const toCanvasCoords = (clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return { x: ARENA_W / 2, y: ARENA_H / 2 };
-    const rect = canvas.getBoundingClientRect();
+  const toStageCoords = (clientX: number, clientY: number) => {
+    const stageEl = domRegistryRef.current.stageRoot;
+    if (!stageEl) return { x: ARENA_W / 2, y: ARENA_H / 2 };
+    const rect = stageEl.getBoundingClientRect();
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
     const vt = viewportTransformRef.current;
@@ -2440,10 +2693,10 @@ export function RoomTowerMode({
     };
   };
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (screenRef.current !== 'PLAYING') return;
     unlockPvpAudio();
-    const pt = toCanvasCoords(e.clientX, e.clientY);
+    const pt = toStageCoords(e.clientX, e.clientY);
     e.currentTarget.setPointerCapture(e.pointerId);
     joyRef.current = {
       active: true,
@@ -2457,9 +2710,9 @@ export function RoomTowerMode({
     };
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!joyRef.current.active || joyRef.current.pointerId !== e.pointerId) return;
-    const pt = toCanvasCoords(e.clientX, e.clientY);
+    const pt = toStageCoords(e.clientX, e.clientY);
     const rx = pt.x - joyRef.current.originX;
     const ry = pt.y - joyRef.current.originY;
     const dist = Math.hypot(rx, ry);
@@ -2476,7 +2729,7 @@ export function RoomTowerMode({
     }
   };
 
-  const handlePointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyRef.current.pointerId === e.pointerId) {
       joyRef.current.active = false;
       joyRef.current.pointerId = null;
@@ -2487,6 +2740,31 @@ export function RoomTowerMode({
 
   const activeTier = getTowerBiomeTheme(hudState.room, hudState.sagaId);
   const activeSagaObj = getSagaById(hudState.sagaId);
+
+  const activePlayerSnapshot = useMemo(
+    () => ({
+      charId: warrior.id,
+      name: warrior.name,
+      stageName: activeStage.stageName,
+      profile: playerChibiProfile,
+      radius: PLAYER_RADIUS,
+      levelLabel: `Lv ${activeStage.effectiveLevel}`,
+      hpPct: hudState.hp / Math.max(1, hudState.maxHp),
+      shieldCharges: hudState.shield,
+      equippedAccessories,
+    }),
+    [
+      warrior.id,
+      warrior.name,
+      activeStage.stageName,
+      activeStage.effectiveLevel,
+      playerChibiProfile,
+      hudState.hp,
+      hudState.maxHp,
+      hudState.shield,
+      equippedAccessories,
+    ]
+  );
 
   // ================= LOBBY VIEW =================
   if (screen === 'LOBBY') {
@@ -2973,14 +3251,24 @@ export function RoomTowerMode({
       ref={fullscreenRootRef}
       className="fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#04060A] overflow-hidden select-none"
     >
-      {/* True Edge-to-Edge Fullscreen Arena Canvas */}
-      <canvas
-        ref={canvasRef}
+      {/* Pure DOM/CSS/SVG/IMG Fullscreen 3D Chibi Arena (Zero <canvas>) */}
+      <ChibiArenaStage
+        key={activeWaveMeta.waveKey}
+        arenaW={ARENA_W}
+        arenaH={ARENA_H}
+        wallPad={WALL_PAD}
+        wallTop={WALL_TOP}
+        theme={activeTier}
+        obstacles={activeWaveMeta.obstacles}
+        portalOpen={activeWaveMeta.portalOpen}
+        playerMeta={activePlayerSnapshot}
+        enemies={activeWaveMeta.enemies}
+        equippedPet={equippedPet}
+        domRegistryRef={domRegistryRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        className="absolute inset-0 w-full h-full block touch-none select-none cursor-crosshair"
       />
 
       {/* Slim Floating Top HUD Overlay (Pause Top-Left + Status + Sound Top-Right) */}

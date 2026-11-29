@@ -1,19 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
-    <radialGradient id="skin" cx="38%" cy="32%" r="65%"><stop offset="0%" stop-color="#FFF1DF"/><stop offset="65%" stop-color="#FDE2C4"/><stop offset="100%" stop-color="#D4A57B"/></radialGradient>
-    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1D4ED8"/><stop offset="100%" stop-color="#DC2626"/></linearGradient>
-    <radialGradient id="hair" cx="35%" cy="25%" r="70%"><stop offset="0%" stop-color="#FACC15"/><stop offset="100%" stop-color="#0B0F19"/></radialGradient>
+    <radialGradient id="skin" cx="38%" cy="28%" r="72%"><stop offset="0%" stop-color="#FFF1DF"/><stop offset="58%" stop-color="#FDE2C4"/><stop offset="100%" stop-color="#C89368"/></radialGradient>
+    <linearGradient id="body" x1="20%" y1="0%" x2="85%" y2="100%"><stop offset="0%" stop-color="#A8A29E"/><stop offset="55%" stop-color="#57534E"/><stop offset="100%" stop-color="#1C1917"/></linearGradient>
+    <linearGradient id="hair" x1="25%" y1="0%" x2="75%" y2="100%"><stop offset="0%" stop-color="#78716C"/><stop offset="55%" stop-color="#292524"/><stop offset="100%" stop-color="#0C0A09"/></linearGradient>
   </defs>
-  <ellipse cx="64" cy="114" rx="26" ry="9" fill="rgba(0,0,0,0.35)"/>
-  <rect x="44" y="96" width="15" height="16" rx="6" fill="#1E293B" stroke="#090D16" stroke-width="2.5"/>
-  <rect x="69" y="96" width="15" height="16" rx="6" fill="#1E293B" stroke="#090D16" stroke-width="2.5"/>
-  <rect x="38" y="64" width="52" height="38" rx="16" fill="url(#body)" stroke="#090D16" stroke-width="3"/>
-  <rect x="40" y="83" width="48" height="8" rx="3" fill="#EF4444" opacity="0.9"/>
-  <circle cx="33" cy="78" r="9" fill="url(#skin)" stroke="#090D16" stroke-width="2.5"/>
-  <circle cx="95" cy="78" r="9" fill="url(#skin)" stroke="#090D16" stroke-width="2.5"/>
-  <circle cx="64" cy="42" r="27" fill="url(#skin)" stroke="#090D16" stroke-width="3"/>
-  <path d="M36 39 C36 16, 92 16, 92 39 L86 27 L72 31 L64 11 L54 31 L42 26 Z" fill="url(#hair)" stroke="#090D16" stroke-width="2.5" stroke-linejoin="round"/>
-  <ellipse cx="53" cy="46" rx="4.2" ry="5.4" fill="#0F172A"/><ellipse cx="75" cy="46" rx="4.2" ry="5.4" fill="#0F172A"/>
-  <circle cx="51.5" cy="44" r="1.7" fill="#FFF"/><circle cx="73.5" cy="44" r="1.7" fill="#FFF"/>
-  <path d="M58 56 Q64 60 70 56" fill="none" stroke="#78350F" stroke-width="2.2" stroke-linecap="round"/>
+  <ellipse cx="48" cy="119" rx="10" ry="5.5" fill="#1C1917"/><ellipse cx="80" cy="119" rx="10" ry="5.5" fill="#1C1917"/>
+  <rect x="39" y="73" width="50" height="35" rx="15" fill="url(#body)"/>
+  <rect x="40" y="91" width="48" height="7.5" rx="3.7" fill="#D97706"/>
+  <ellipse cx="64" cy="75.5" rx="16" ry="5.5" fill="#020617" opacity="0.35"/>
+  <circle cx="34" cy="87" r="8.8" fill="url(#skin)"/><circle cx="94" cy="87" r="8.8" fill="url(#skin)"/>
+  <circle cx="64" cy="49" r="27" fill="url(#skin)"/>
+  <ellipse cx="51" cy="51.5" rx="5.2" ry="6" fill="#F8FAFC"/><circle cx="51.8" cy="51.8" r="3.4" fill="#22C55E"/><circle cx="51.8" cy="52.2" r="1.7" fill="#0F172A"/><circle cx="50.5" cy="49.8" r="1.4" fill="#FFF"/>
+  <ellipse cx="77" cy="51.5" rx="5.2" ry="6" fill="#F8FAFC"/><circle cx="76.2" cy="51.8" r="3.4" fill="#22C55E"/><circle cx="76.2" cy="52.2" r="1.7" fill="#0F172A"/><circle cx="74.9" cy="49.8" r="1.4" fill="#FFF"/>
+  <path d="M29 55 Q27 19 64 19 Q101 19 99 55 L90 42 L78 48 L64 35 L50 48 L38 42 Z" fill="url(#hair)"/>
 </svg>

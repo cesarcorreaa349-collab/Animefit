@@ -492,6 +492,126 @@
   animation: pvpVsSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Pure DOM 3D Chibi Arena Animations (Zero Canvas) */
+@keyframes chibiIdleBob {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.02);
+  }
+}
+
+@keyframes chibiPetFloat {
+  0%, 100% {
+    transform: translateY(-2px) scale(1);
+  }
+  50% {
+    transform: translateY(-7px) scale(1.04);
+  }
+}
+
+@keyframes chibiAuraSpin {
+  0% {
+    transform: rotate(0deg) scale(0.96);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.05);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.96);
+  }
+}
+
+@keyframes chibiWaterRipple {
+  0% {
+    transform: scale(0.68);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.16);
+    opacity: 0;
+  }
+}
+
+@keyframes chibiLavaCore {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes chibiEmberRise {
+  0% {
+    transform: translateY(6px) scale(0.6);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-22px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes chibiPortalSwirl {
+  0% {
+    transform: rotate(0deg) scale(0.96);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.96);
+  }
+}
+
+@keyframes chibiTargetSpin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.chibi-idle-bob {
+  animation: chibiIdleBob 1.9s ease-in-out infinite;
+}
+
+.chibi-pet-float {
+  animation: chibiPetFloat 1.5s ease-in-out infinite;
+}
+
+.chibi-aura-spin {
+  animation: chibiAuraSpin 4.2s linear infinite;
+}
+
+.chibi-water-ripple {
+  animation: chibiWaterRipple 2.2s ease-out infinite;
+}
+
+.chibi-lava-core {
+  animation: chibiLavaCore 1.45s ease-in-out infinite;
+}
+
+.chibi-ember-rise {
+  animation: chibiEmberRise 1.7s ease-out infinite;
+}
+
+.chibi-portal-swirl {
+  animation: chibiPortalSwirl 3.6s linear infinite;
+}
+
+.chibi-target-spin {
+  animation: chibiTargetSpin 2.6s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aura-pulse,
   .levelup-flash,
@@ -515,7 +635,15 @@
   .combat-anim-guard,
   .combat-anim-charge,
   .combat-anim-special,
-  .pvp-vs-banner {
+  .pvp-vs-banner,
+  .chibi-idle-bob,
+  .chibi-pet-float,
+  .chibi-aura-spin,
+  .chibi-water-ripple,
+  .chibi-lava-core,
+  .chibi-ember-rise,
+  .chibi-portal-swirl,
+  .chibi-target-spin {
     animation: none;
   }
 }

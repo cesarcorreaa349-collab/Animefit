@@ -2430,18 +2430,18 @@ export function buildChibiSvgSpriteUrl(
   profile: ChibiVisualProfile,
   isBoss: boolean
 ): string {
-  const key = `v3:${profile.charId}:${profile.hairStyle}:${profile.hairColor}:${profile.primaryColor}:${profile.secondaryColor}:${profile.headgear}:${profile.backGear}:${profile.handItem}:${profile.facialMark}:${profile.eyeColor}:${isBoss ? 'B' : 'H'}`;
+  const key = `v4:${profile.charId}:${profile.hairStyle}:${profile.hairColor}:${profile.primaryColor}:${profile.secondaryColor}:${profile.headgear}:${profile.backGear}:${profile.handItem}:${profile.facialMark}:${profile.eyeColor}:${isBoss ? 'B' : 'H'}`;
   const existing = SVG_SPRITE_CACHE.get(key);
   if (existing) return existing;
 
-  const pHi = shadeHexColor(profile.primaryColor, 46);
-  const pLo = shadeHexColor(profile.primaryColor, -54);
-  const sHi = shadeHexColor(profile.secondaryColor, 34);
-  const sLo = shadeHexColor(profile.secondaryColor, -40);
-  const hHi = shadeHexColor(profile.hairColor, 54);
-  const hLo = shadeHexColor(profile.hairColor, -52);
-  const skinHi = shadeHexColor(profile.skinColor, 26);
-  const skinLo = shadeHexColor(profile.skinColor, -34);
+  const pHi = shadeHexColor(profile.primaryColor, 48);
+  const pLo = shadeHexColor(profile.primaryColor, -56);
+  const sHi = shadeHexColor(profile.secondaryColor, 36);
+  const sLo = shadeHexColor(profile.secondaryColor, -42);
+  const hHi = shadeHexColor(profile.hairColor, 58);
+  const hLo = shadeHexColor(profile.hairColor, -54);
+  const skinHi = shadeHexColor(profile.skinColor, 28);
+  const skinLo = shadeHexColor(profile.skinColor, -36);
   const aura = profile.auraColor || '#38BDF8';
   const bodyW = profile.bulky ? 50 : 44;
   const bodyX = 64 - bodyW / 2;
@@ -2449,8 +2449,8 @@ export function buildChibiSvgSpriteUrl(
   const backSvg = (() => {
     if (profile.backGear === 'wings_cell') {
       return `
-        <path d="M49 81 L15 62 L24 114 L52 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
-        <path d="M79 81 L113 62 L104 114 L76 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
+        <path d="M49 81 L14 60 L23 114 L52 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
+        <path d="M79 81 L114 60 L105 114 L76 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
       `;
     }
     if (
@@ -2486,6 +2486,12 @@ export function buildChibiSvgSpriteUrl(
         )
         .join('');
     }
+    if (profile.backGear === 'halo_gold') {
+      return `
+        <ellipse cx="64" cy="12" rx="22" ry="6" fill="none" stroke="#FDE047" stroke-width="3.6" opacity="0.9"/>
+        <ellipse cx="64" cy="11.5" rx="20" ry="4.8" fill="none" stroke="#FFFFFF" stroke-width="1.2" opacity="0.65"/>
+      `;
+    }
     if (profile.backGear === 'nika_cloud') {
       return `
         <path d="M25 80 Q13 55 37 48 Q51 35 64 45 Q77 35 91 48 Q115 55 103 80" fill="none" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" opacity="0.88"/>
@@ -2505,12 +2511,18 @@ export function buildChibiSvgSpriteUrl(
         <line x1="101" y1="54" x2="30" y2="112" stroke="#94A3B8" stroke-width="4.5" stroke-linecap="round"/>
       `;
     }
-    if (profile.backGear === 'scroll') {
+    if (profile.backGear === 'scroll' || profile.backGear === 'gourd') {
       return `
         <rect x="33" y="72" width="62" height="15" rx="7.5" fill="url(#scrollG)"/>
         <rect x="38" y="72" width="6" height="15" rx="3" fill="#FDE047"/>
         <rect x="84" y="72" width="6" height="15" rx="3" fill="#FDE047"/>
       `;
+    }
+    if (profile.backGear === 'tail') {
+      return `<path d="M44 102 Q20 105 22 86 Q24 72 34 78" fill="none" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>`;
+    }
+    if (profile.backGear === 'turtle_shell') {
+      return `<ellipse cx="64" cy="91" rx="27" ry="20" fill="#B45309"/><ellipse cx="64" cy="89" rx="22" ry="15" fill="#D97706" opacity="0.65"/>`;
     }
     return '';
   })();
@@ -2525,7 +2537,7 @@ export function buildChibiSvgSpriteUrl(
 
       <!-- Rounded 3D Chibi Torso -->
       <rect x="${bodyX}" y="73" width="${bodyW}" height="35" rx="15" fill="url(#bodyG)"/>
-      <ellipse cx="64" cy="79" rx="${bodyW * 0.36}" ry="5" fill="#FFFFFF" opacity="0.16"/>
+      <ellipse cx="64" cy="79" rx="${bodyW * 0.36}" ry="5" fill="#FFFFFF" opacity="0.18"/>
 
       <!-- Collar / Trim with Depth -->
       <path d="M48 74 L64 90 L80 74" fill="none" stroke="${sLo}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
@@ -2584,7 +2596,41 @@ export function buildChibiSvgSpriteUrl(
       case 'vegeta_flame':
         return `
           <path d="M31 53 L20 35 L37 37 L33 17 L51 27 L64 9 L77 27 L95 17 L91 37 L108 35 L97 53 Q88 33 64 33 Q40 33 31 53 Z" fill="url(#hairG)"/>
-          <path d="M44 29 L53 18 L64 26 L75 18 L84 29 Q72 25 64 29 Q56 25 44 29 Z" fill="${hHi}" opacity="0.48"/>
+          <path d="M44 29 L53 18 L64 26 L75 18 L84 29 Q72 25 64 29 Q56 25 44 29 Z" fill="${hHi}" opacity="0.5"/>
+        `;
+      case 'tall_gon':
+        return `
+          <path d="M36 46 L30 22 L46 28 L55 5 L64 16 L73 5 L82 28 L98 22 L92 46 Q78 33 64 33 Q50 33 36 46 Z" fill="url(#hairG)"/>
+          <ellipse cx="64" cy="22" rx="12" ry="6" fill="${hHi}" opacity="0.45"/>
+        `;
+      case 'kakashi_slant':
+        return `
+          <path d="M31 52 L24 30 L42 28 L54 11 L78 16 L96 29 L102 49 Q80 33 64 34 Q46 34 31 52 Z" fill="url(#hairG)"/>
+          <path d="M46 26 L68 18 L82 27" fill="none" stroke="${hHi}" stroke-width="4" stroke-linecap="round" opacity="0.48"/>
+        `;
+      case 'sanji_swoop':
+        return `
+          <path d="M31 55 Q31 19 64 19 Q97 19 97 55 Q79 34 62 39 L47 59 Q39 45 31 55 Z" fill="url(#hairG)"/>
+          <ellipse cx="62" cy="26" rx="14" ry="4.5" fill="${hHi}" opacity="0.45"/>
+        `;
+      case 'split_half':
+        return `
+          <path d="M31 53 Q31 19 64 19 L64 42 Q47 34 31 53 Z" fill="#F1F5F9"/>
+          <path d="M64 19 Q97 19 97 53 Q81 34 64 42 Z" fill="#DC2626"/>
+          <ellipse cx="52" cy="26" rx="9" ry="3.5" fill="#FFFFFF" opacity="0.55"/>
+          <ellipse cx="76" cy="26" rx="9" ry="3.5" fill="#FCA5A5" opacity="0.4"/>
+        `;
+      case 'cloud_nika':
+        return `
+          <path d="M26 52 Q21 31 39 27 Q43 13 64 14 Q85 13 89 27 Q107 31 102 52 Q84 35 64 36 Q44 35 26 52 Z" fill="#F8FAFC"/>
+          <ellipse cx="56" cy="22" rx="14" ry="5" fill="#FFFFFF" opacity="0.8"/>
+        `;
+      case 'long_wild':
+      case 'ponytail':
+      case 'twintails':
+        return `
+          <path d="M24 72 Q22 20 64 18 Q106 20 104 72 L91 55 Q80 35 64 35 Q48 35 37 55 Z" fill="url(#hairG)"/>
+          <ellipse cx="56" cy="25" rx="16" ry="5" fill="${hHi}" opacity="0.45"/>
         `;
       case 'cell_crown':
         return `
@@ -2611,6 +2657,8 @@ export function buildChibiSvgSpriteUrl(
         `;
       case 'moss_crop':
       case 'short_crop':
+      case 'bowl_cut':
+      case 'bob_cut':
         return `
           <path d="M31 50 Q31 20 64 20 Q97 20 97 50 Q80 34 64 36 Q48 34 31 50 Z" fill="url(#hairG)"/>
           <ellipse cx="56" cy="26" rx="14" ry="4.5" fill="${hHi}" opacity="0.42"/>
@@ -2644,10 +2692,34 @@ export function buildChibiSvgSpriteUrl(
         <ellipse cx="55" cy="44" rx="14" ry="2.2" fill="#38BDF8" opacity="0.32"/>
       `;
     }
-    if (profile.headgear === 'horns' || profile.headgear === 'crown') {
+    if (profile.headgear === 'goggles' || profile.headgear === 'sunglasses' || profile.headgear === 'glasses') {
+      return `
+        <rect x="39" y="45" width="21" height="10" rx="4" fill="#020617" opacity="0.82"/>
+        <rect x="68" y="45" width="21" height="10" rx="4" fill="#020617" opacity="0.82"/>
+        <rect x="59" y="48.5" width="10" height="3" rx="1.5" fill="#94A3B8"/>
+        <ellipse cx="47" cy="48" rx="5" ry="1.8" fill="#38BDF8" opacity="0.45"/>
+        <ellipse cx="76" cy="48" rx="5" ry="1.8" fill="#38BDF8" opacity="0.45"/>
+      `;
+    }
+    if (profile.headgear === 'scouter') {
+      return `
+        <rect x="70" y="44" width="19" height="11" rx="3.5" fill="#22C55E" opacity="0.65"/>
+        <rect x="86" y="43" width="6" height="13" rx="2.5" fill="#E2E8F0"/>
+      `;
+    }
+    if (profile.headgear === 'eyepatch') {
+      return `<ellipse cx="77" cy="51.5" rx="6.5" ry="6.5" fill="#1E293B"/>`;
+    }
+    if (profile.headgear === 'horns' || profile.headgear === 'crown' || profile.headgear === 'tiara') {
       return `
         <polygon points="44,30 37,13 54,26" fill="url(#strawG)"/>
         <polygon points="84,30 91,13 74,26" fill="url(#strawG)"/>
+      `;
+    }
+    if (profile.headgear === 'knight_helm') {
+      return `
+        <path d="M35 45 Q37 16 64 16 Q91 16 93 45 Z" fill="url(#metalG)"/>
+        <ellipse cx="56" cy="24" rx="12" ry="4" fill="#FFFFFF" opacity="0.5"/>
       `;
     }
     return '';
