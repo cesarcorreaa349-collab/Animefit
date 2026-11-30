@@ -31,6 +31,7 @@ import { getCharacterPhaseMoveset } from '../data/movesets';
 import {
   getEquippedPet,
   getOwnedPetIds,
+  KNOWN_PET_PNGS,
   MINI_PETS_CATALOG,
   type MiniPetDef,
   type PetElementEffect,
@@ -84,6 +85,7 @@ import {
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { CharacterAvatar } from './CharacterAvatar';
 import { ChestRewardCard } from './ChestRewardCard';
+import { PetAvatar } from './PetAvatar';
 import {
   ChibiArenaStage,
   type ArenaDomRegistry,
@@ -736,7 +738,9 @@ export function RoomTowerMode({
         '/assets/chibi/obstacles/water.png',
         '/assets/chibi/obstacles/lava.png',
         arenaAsset.src,
-        ...(equippedPetRef.current ? [equippedPetRef.current.spritePath] : []),
+        ...(equippedPetRef.current && KNOWN_PET_PNGS.has(equippedPetRef.current.id)
+          ? [equippedPetRef.current.spritePath]
+          : []),
         ...playerCands.slice(0, 2),
         ...portraitCands.slice(0, 1),
       ]);
@@ -3282,10 +3286,10 @@ export function RoomTowerMode({
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 {equippedPet ? (
-                  <img
-                    src={equippedPet.spritePath}
-                    alt={equippedPet.name}
-                    className="w-9 h-9 object-contain shrink-0"
+                  <PetAvatar
+                    pet={equippedPet}
+                    size="sm"
+                    className="w-9 h-9"
                   />
                 ) : (
                   <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
@@ -3420,13 +3424,16 @@ export function RoomTowerMode({
                   >
                     <div className="flex items-start gap-3">
                       <div
-                        className="w-14 h-14 rounded-xl border bg-[#04060A] flex items-center justify-center shrink-0 p-1.5"
-                        style={{ borderColor: `${pet.accentColor}55` }}
+                        className="w-16 h-16 rounded-xl border bg-[radial-gradient(circle_at_50%_40%,#141B29_0%,#04060A_85%)] flex items-center justify-center shrink-0 p-1"
+                        style={{
+                          borderColor: `${pet.accentColor}66`,
+                          boxShadow: `inset 0 0 14px ${pet.accentColor}26`,
+                        }}
                       >
-                        <img
-                          src={pet.spritePath}
-                          alt={pet.name}
-                          className="w-full h-full object-contain"
+                        <PetAvatar
+                          pet={pet}
+                          size="md"
+                          className="w-full h-full"
                         />
                       </div>
                       <div className="min-w-0">
@@ -3706,10 +3713,10 @@ export function RoomTowerMode({
       {(equippedAccessories.length > 0 || equippedPet) && screen === 'PLAYING' && (
         <div className="pointer-events-none fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 z-20 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#030406]/75 border border-[#1B1E26] text-[11px]">
           {equippedPet && (
-            <img
-              src={equippedPet.spritePath}
-              alt={equippedPet.name}
-              className="w-4 h-4 object-contain"
+            <PetAvatar
+              pet={equippedPet}
+              size="xs"
+              className="w-5 h-5"
             />
           )}
           {equippedAccessories.map((a) => (

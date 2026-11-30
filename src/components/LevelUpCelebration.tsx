@@ -237,7 +237,7 @@ export function LevelUpCelebration({ event }: LevelUpCelebrationProps) {
               {/* New Evolution Portrait surging in */}
               <div className="evo-new-portrait absolute flex items-center justify-center">
                 <div
-                  className="rounded-full p-1"
+                  className="rounded-2xl p-1"
                   style={{
                     boxShadow: `0 0 28px ${themeColor}AA`,
                   }}

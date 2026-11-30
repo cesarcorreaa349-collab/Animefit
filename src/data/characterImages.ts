@@ -225,6 +225,61 @@ export function getPhaseVisualProfile(
   };
 }
 
+export const KNOWN_HERO_PNGS = new Set([
+  'gojo',
+  'goku',
+  'ichigo',
+  'jinwoo',
+  'luffy',
+  'naruto',
+  'tanjiro',
+  'vegeta',
+  'zoro',
+]);
+
+export const KNOWN_BOSS_PNGS = new Set([
+  'buu',
+  'cell',
+  'freezer',
+  'kaido',
+  'madara',
+  'sukuna',
+]);
+
+// Add keys like 'goku_f1', 'goku_f4', 'naruto_f2' here whenever custom PNGs are added to public/assets/chibi/phases/
+export const KNOWN_PHASE_PNGS = new Set<string>([]);
+
+/**
+ * Returns a verified existing local chibi PNG ONLY when the exact phase matches
+ * (avoiding 404s and ensuring transformed phases render in 3D instead of stuck in Phase 1 art).
+ */
+export function getKnownChibiAssetForPhase(
+  charId: string,
+  stageIndex = 0,
+  isBoss = false
+): string | null {
+  const phaseNum = Math.max(1, Math.floor(stageIndex) + 1);
+  if (KNOWN_PHASE_PNGS.has(`${charId}_f${phaseNum}`)) {
+    return `/assets/chibi/phases/${charId}_f${phaseNum}.png`;
+  }
+
+  // Note: public/assets/chibi/heroes/goku.png depicts Super Saiyajin Goku (Phase 3: stageIndex === 2)
+  if (charId === 'goku') {
+    if (stageIndex === 2) return '/assets/chibi/heroes/goku.png';
+    return null;
+  }
+
+  if ((isBoss || stageIndex === 0) && KNOWN_BOSS_PNGS.has(charId)) {
+    return `/assets/chibi/bosses/${charId}.png`;
+  }
+
+  if (stageIndex === 0 && KNOWN_HERO_PNGS.has(charId)) {
+    return `/assets/chibi/heroes/${charId}.png`;
+  }
+
+  return null;
+}
+
 /**
  * Specific per-phase image override map pointing to expected phase asset paths.
  */
@@ -249,29 +304,8 @@ export function getCharacterImageCandidates(
 ): string[] {
   const char = CHARACTERS.find((c) => c.id === charId);
   const resolvedId = char ? char.id : charId;
-  const baseImg = CHARACTER_IMAGES[resolvedId] || CHARACTER_IMAGES.goku;
   const profile = getPhaseVisualProfile(resolvedId, stageName, level);
-  const phaseNum = Math.max(1, profile.phaseNumber);
-
-  const list: string[] = [];
-  const pushUnique = (url?: string) => {
-    if (url && !list.includes(url)) list.push(url);
-  };
-
-  // 1. Dedicated phase chibi asset: public/assets/chibi/phases/{id}_f{N}.png / .webp
-  const override = PHASE_IMAGE_OVERRIDES[resolvedId]?.[profile.stageName];
-  if (override) pushUnique(override);
-  pushUnique(`/assets/chibi/phases/${resolvedId}_f${phaseNum}.png`);
-  pushUnique(`/assets/chibi/phases/${resolvedId}_f${phaseNum}.webp`);
-
-  // 2. Base hero chibi asset: public/assets/chibi/heroes/{id}.png / .webp
-  pushUnique(`/assets/chibi/heroes/${resolvedId}.png`);
-  pushUnique(`/assets/chibi/heroes/${resolvedId}.webp`);
-
-  // 3. Official portrait fallback from CHARACTER_IMAGES
-  pushUnique(baseImg);
-  pushUnique(CHARACTER_IMAGES.goku);
-
-  return list;
+  const exactAsset = getKnownChibiAssetForPhase(resolvedId, profile.stageIndex, false);
+  return exactAsset ? [exactAsset] : [];
 }
 

@@ -15,7 +15,7 @@ export type PetElementEffect =
   | 'shock'
   | 'poison';
 
-type PetSilhouette =
+export type PetSilhouette =
   | 'electric_ears'
   | 'flame_dragon'
   | 'aqua_shell'
@@ -33,6 +33,15 @@ type PetSilhouette =
   | 'baku_subterra'
   | 'baku_haos';
 
+export const KNOWN_PET_PNGS = new Set([
+  'pet_voltchu',
+  'pet_ignisaur',
+  'pet_agurex',
+  'pet_gabuwolf',
+  'pet_drago_orb',
+  'pet_hydra_orb',
+]);
+
 export interface MiniPetDef {
   id: string;
   name: string;
@@ -46,6 +55,7 @@ export interface MiniPetDef {
   abilityKind: PetAbilityKind;
   shotCount?: number;
   pierceCount?: number;
+  silhouette?: PetSilhouette;
   spritePath: string;
   accentColor: string;
   secondaryColor: string;
@@ -231,6 +241,7 @@ function makePet(seed: NewPetSeed): MiniPetDef {
     abilityKind: seed.abilityKind,
     shotCount: seed.shotCount,
     pierceCount: seed.pierceCount,
+    silhouette: seed.silhouette,
     spritePath: buildMiniPetSpriteUrl(
       seed.id,
       seed.silhouette,
@@ -263,6 +274,7 @@ export const MINI_PETS_CATALOG: MiniPetDef[] = [
     abilityLabel: 'Descarga Eléctrica cada 1.5s',
     abilityKind: 'projectile',
     shotCount: 1,
+    silhouette: 'electric_ears',
     spritePath: '/assets/chibi/pets/voltchu.png',
     accentColor: '#FACC15',
     secondaryColor: '#38BDF8',
@@ -287,6 +299,7 @@ export const MINI_PETS_CATALOG: MiniPetDef[] = [
     abilityKind: 'projectile',
     shotCount: 1,
     pierceCount: 1,
+    silhouette: 'flame_dragon',
     spritePath: '/assets/chibi/pets/ignisaur.png',
     accentColor: '#F97316',
     secondaryColor: '#FEF08A',
@@ -309,6 +322,7 @@ export const MINI_PETS_CATALOG: MiniPetDef[] = [
       'Compañero digital acorazado que libera ondas expansivas circulares cuando los enemigos se acercan.',
     abilityLabel: 'Onda Cyber-Garra en área cada 4.2s',
     abilityKind: 'shockwave',
+    silhouette: 'cyber_dino',
     spritePath: '/assets/chibi/pets/agurex.png',
     accentColor: '#FB923C',
     secondaryColor: '#22D3EE',
@@ -331,6 +345,7 @@ export const MINI_PETS_CATALOG: MiniPetDef[] = [
       'Lobo digital plateado que restaura vida periódicamente y genera un escudo protector en sala.',
     abilityLabel: 'Pulso Vital + Escudo cada 9.5s',
     abilityKind: 'shield_pulse',
+    silhouette: 'frost_wolf',
     spritePath: '/assets/chibi/pets/gabuwolf.png',
     accentColor: '#38BDF8',
     secondaryColor: '#E2E8F0',
@@ -354,6 +369,7 @@ export const MINI_PETS_CATALOG: MiniPetDef[] = [
     abilityLabel: 'Doble Disparo Pyrus cada 1.6s',
     abilityKind: 'projectile',
     shotCount: 2,
+    silhouette: 'baku_pyrus',
     spritePath: '/assets/chibi/pets/drago_orb.png',
     accentColor: '#EF4444',
     secondaryColor: '#FACC15',
@@ -376,6 +392,7 @@ export const MINI_PETS_CATALOG: MiniPetDef[] = [
       'Guardián legendario de tres cabezas que combina descargas Darkus y ondas expansivas de choque.',
     abilityLabel: 'Onda Darkus + Disparo cada 3.6s',
     abilityKind: 'shockwave',
+    silhouette: 'baku_darkus',
     spritePath: '/assets/chibi/pets/hydra_orb.png',
     accentColor: '#A855F7',
     secondaryColor: '#C084FC',

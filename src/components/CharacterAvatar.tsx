@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
-  getCharacterImageCandidates,
+  getKnownChibiAssetForPhase,
   getPhaseVisualProfile,
 } from '../data/characterImages';
+import {
+  useChibi3DSnapshot,
+  type ChibiSnapshotPreset,
+} from '../three/chibiStudioRenderer';
 import { getCharacterById } from '../utils/animefit';
 
 interface CharacterAvatarProps {
@@ -14,11 +18,11 @@ interface CharacterAvatarProps {
 }
 
 const SIZE_MAP = {
-  xs: 28,
-  sm: 44,
+  xs: 30,
+  sm: 46,
   md: 64,
-  lg: 92,
-  xl: 120,
+  lg: 94,
+  xl: 124,
 };
 
 export function CharacterAvatar({
@@ -30,46 +34,39 @@ export function CharacterAvatar({
 }: CharacterAvatarProps) {
   const char = getCharacterById(charId);
   const phaseVisual = useMemo(
-    () => getPhaseVisualProfile(charId, stageName, level),
-    [charId, stageName, level]
+    () => getPhaseVisualProfile(char.id, stageName, level),
+    [char.id, stageName, level]
   );
-  const candidates = useMemo(
-    () => getCharacterImageCandidates(charId, stageName, level),
-    [charId, stageName, level]
+
+  const exactLocalAsset = useMemo(
+    () => getKnownChibiAssetForPhase(char.id, phaseVisual.stageIndex, false),
+    [char.id, phaseVisual.stageIndex]
   );
-  const candidatesKey = candidates.join('|');
+
+  const preset: ChibiSnapshotPreset =
+    size === 'lg' || size === 'xl' ? 'full' : 'bust';
+
+  const studio3DSnapshot = useChibi3DSnapshot(
+    !exactLocalAsset,
+    char.id,
+    phaseVisual.stageIndex,
+    phaseVisual.stageName,
+    level ?? 1,
+    phaseVisual.auraColor,
+    preset
+  );
+
+  const resolvedSrc = exactLocalAsset || studio3DSnapshot;
   const px = SIZE_MAP[size];
-
-  const [resolvedState, setResolvedState] = useState<{
-    key: string;
-    idx: number;
-  }>({
-    key: candidatesKey,
-    idx: 0,
-  });
-
-  // Reset synchronously during render whenever charId, stageName, or level changes
-  const candidateIdx =
-    resolvedState.key === candidatesKey ? resolvedState.idx : 0;
-
-  const currentSrc =
-    candidateIdx < candidates.length ? candidates[candidateIdx] : null;
   const ringColor = phaseVisual.auraColor || char.auraColor;
-  const isExactPhaseAsset = Boolean(
-    currentSrc && currentSrc.includes('/assets/chibi/phases/')
-  );
   const isTransformed = phaseVisual.stageIndex > 0;
-  const showFallbackPhaseAura = isTransformed && !isExactPhaseAsset;
+  const cornerRadius = size === 'xs' || size === 'sm' ? 'rounded-xl' : 'rounded-2xl';
 
   const boxShadowValue =
     size === 'xl' || size === 'lg'
-      ? `0 0 ${isTransformed ? 28 : 18}px ${phaseVisual.glowRgba}${
-          showFallbackPhaseAura
-            ? `, inset 0 0 18px ${phaseVisual.glowRgba}`
-            : ''
-        }`
+      ? `0 0 ${isTransformed ? 26 : 16}px ${phaseVisual.glowRgba}`
       : isTransformed
-      ? `0 0 ${size === 'md' ? 16 : 10}px ${phaseVisual.glowRgba}`
+      ? `0 0 ${size === 'md' ? 14 : 9}px ${phaseVisual.glowRgba}`
       : undefined;
 
   return (
@@ -77,71 +74,62 @@ export function CharacterAvatar({
       style={{
         width: px,
         height: px,
-        borderColor: isTransformed ? ringColor : `${ringColor}B3`,
+        borderColor: isTransformed ? ringColor : `${ringColor}80`,
         background: phaseVisual.backdropGradient,
         boxShadow: boxShadowValue,
       }}
-      className={`relative rounded-full overflow-hidden border-2 shrink-0 select-none ${
-        showFallbackPhaseAura && (size === 'lg' || size === 'xl' || size === 'md')
-          ? 'aura-pulse'
-          : ''
-      } ${className}`}
+      className={`relative ${cornerRadius} overflow-hidden border-2 shrink-0 select-none flex items-center justify-center ${className}`}
       title={`${char.name} · Fase ${phaseVisual.phaseNumber}: ${phaseVisual.stageName} (${char.anime})`}
     >
-      {currentSrc ? (
+      {/* Subtle 3D studio floor glow beneath figurine */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-1 bottom-0.5 h-1/4 rounded-full opacity-55"
+        style={{
+          background: `radial-gradient(ellipse at center, ${ringColor}66 0%, transparent 75%)`,
+        }}
+      />
+
+      {resolvedSrc ? (
         <img
-          key={`${candidatesKey}_${candidateIdx}`}
-          src={currentSrc}
-          alt={`${char.name} — ${phaseVisual.stageName}`}
+          src={resolvedSrc}
+          alt={`${char.name} — ${phaseVisual.stageName} (Chibi 3D)`}
           width={px}
           height={px}
-          referrerPolicy="no-referrer"
-          loading={size === 'xl' || size === 'lg' ? 'eager' : 'lazy'}
           decoding="async"
-          onError={() =>
-            setResolvedState((prev) => ({
-              key: candidatesKey,
-              idx: (prev.key === candidatesKey ? prev.idx : 0) + 1,
-            }))
-          }
-          style={
-            showFallbackPhaseAura && phaseVisual.imageFilter !== 'none'
-              ? { filter: phaseVisual.imageFilter }
-              : undefined
-          }
-          className="relative z-10 w-full h-full object-cover object-top block transition-transform duration-300"
+          style={{
+            filter: isTransformed
+              ? `drop-shadow(0 0 ${size === 'xl' || size === 'lg' ? 10 : 5}px ${phaseVisual.glowRgba})`
+              : 'drop-shadow(0 3px 5px rgba(0,0,0,0.65))',
+          }}
+          className={`relative z-10 w-full h-full object-contain block ${
+            size === 'xs' ? 'p-0.5' : 'p-1'
+          }`}
         />
       ) : (
         <div
-          className="relative z-10 w-full h-full flex items-center justify-center font-black text-[#F1F5F9]"
+          aria-hidden="true"
+          className="relative z-10 w-3/4 h-3/4 rounded-xl flex items-center justify-center font-black text-white/90"
           style={{
-            background: `radial-gradient(circle at 35% 30%, ${ringColor}55, #07080B 78%)`,
-            fontSize: Math.max(12, Math.round(px * 0.4)),
+            background: `radial-gradient(circle at 35% 30%, ${ringColor}55, #07080B 82%)`,
+            fontSize: Math.max(11, Math.round(px * 0.36)),
           }}
         >
           {char.name.slice(0, 1).toUpperCase()}
         </div>
       )}
 
-      {showFallbackPhaseAura && phaseVisual.overlayGradient !== 'none' && (
+      {isTransformed && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-20 rounded-full"
-          style={{ background: phaseVisual.overlayGradient }}
-        />
-      )}
-
-      {showFallbackPhaseAura && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-[2px] z-20 rounded-full border opacity-75"
+          className={`pointer-events-none absolute inset-[2px] z-20 ${cornerRadius} border opacity-55`}
           style={{ borderColor: ringColor }}
         />
       )}
 
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-30 rounded-full ring-1 ring-inset ring-white/20"
+        className={`pointer-events-none absolute inset-0 z-30 ${cornerRadius} ring-1 ring-inset ring-white/15`}
       />
     </div>
   );

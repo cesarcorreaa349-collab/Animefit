@@ -1,4 +1,5 @@
 import { CHARACTERS } from './characters';
+import { getKnownChibiAssetForPhase } from './characterImages';
 import {
   getSagaById,
   getSagaTierVisual,
@@ -2047,6 +2048,39 @@ export function getChibiVisualProfile(
     spec.primaryColor = '#FACC15';
     spec.secondaryColor = '#F59E0B';
     spec.backGear = 'wings_crimson';
+    spec.hover = true;
+  } else if (st && char && char.stages[0] && normalizeStage(char.stages[0].phase) !== st) {
+    // Universal phase visual evolution across all 108 characters when beyond Phase 1
+    if (/(ultra instinto|nika|divin|dios del trueno|cosmico|blanco|angel|serio)/i.test(st)) {
+      spec.hairColor = '#F1F5F9';
+      spec.eyeColor = '#38BDF8';
+      spec.trimColor = '#E2E8F0';
+      spec.hover = true;
+    } else if (/(blue|azul|rayo|relampago|tormenta|agua|niebla|hielo|infinito|kanmuru)/i.test(st)) {
+      spec.eyeColor = '#38BDF8';
+      spec.trimColor = '#38BDF8';
+      if (/(super|blue|kanmuru|infinito|rayo)/i.test(st)) {
+        spec.hairColor = '#38BDF8';
+      }
+      spec.hover = true;
+    } else if (/(monarca|sombra|vacio|rinnegan|oscur|abyss|hogyoku|demonio|demon|antithesis)/i.test(st)) {
+      spec.eyeColor = '#C084FC';
+      spec.trimColor = '#A855F7';
+      spec.secondaryColor = '#A855F7';
+      spec.hover = true;
+    } else if (/(bankai|sharingan|amaterasu|llama|fuego|infernal|carmes|red|kaioken|ifrit|hellflame|purgatorio)/i.test(st)) {
+      spec.eyeColor = '#EF4444';
+      spec.trimColor = '#F97316';
+      spec.hover = /(bankai|ifrit|hellflame|purgatorio|carmes)/i.test(st);
+    } else if (/(super|golden|dorad|solar|kurama|kyubi|overdrive|united states|sabio|seis)/i.test(st)) {
+      spec.hairColor = '#FACC15';
+      spec.eyeColor = '#2DD4BF';
+      spec.trimColor = '#FACC15';
+      spec.hover = true;
+    } else {
+      spec.trimColor = aura;
+      spec.eyeColor = aura;
+    }
   }
 
   return spec;
@@ -2398,37 +2432,14 @@ export function isDedicatedChibiAssetUrl(url?: string): boolean {
 
 export function getCharacterSpriteCandidates(
   charId: string,
-  profile: ChibiVisualProfile,
+  _profile: ChibiVisualProfile,
   isBoss: boolean,
   stageIndex = 0,
-  stageName = '',
-  effectiveLevel = 1
+  _stageName = '',
+  _effectiveLevel = 1
 ): string[] {
-  const safePhase = Math.max(1, Math.floor(stageIndex) + 1);
-  const candidates: string[] = [
-    `/assets/chibi/phases/${charId}_f${safePhase}.png`,
-    `/assets/chibi/phases/${charId}_f${safePhase}.webp`,
-  ];
-  if (isBoss) {
-    candidates.push(
-      `/assets/chibi/bosses/${charId}.png`,
-      `/assets/chibi/bosses/${charId}.webp`
-    );
-  }
-  candidates.push(
-    `/assets/chibi/heroes/${charId}.png`,
-    `/assets/chibi/heroes/${charId}.webp`
-  );
-  if (!isBoss) {
-    candidates.push(
-      `/assets/chibi/bosses/${charId}.png`,
-      `/assets/chibi/bosses/${charId}.webp`
-    );
-  }
-  void profile;
-  void stageName;
-  void effectiveLevel;
-  return candidates;
+  const exactAsset = getKnownChibiAssetForPhase(charId, stageIndex, isBoss);
+  return exactAsset ? [exactAsset] : [];
 }
 
 export function getTowerBiomeTheme(

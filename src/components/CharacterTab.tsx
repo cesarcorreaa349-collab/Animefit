@@ -162,16 +162,16 @@ export function CharacterTab({
         style={{ borderColor: `${ringAccent}66` }}
       >
         <div
-          className="relative w-32 h-32 mx-auto mb-3 rounded-full flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
+          className="relative w-36 h-36 mx-auto mb-3 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
           style={{
             borderColor: ringAccent,
-            boxShadow: `0 0 ${st.stageIndex > 0 ? 34 : 24}px ${phaseVisual.glowRgba}`,
+            boxShadow: `0 0 ${st.stageIndex > 0 ? 36 : 24}px ${phaseVisual.glowRgba}`,
           }}
         >
           {st.stageIndex > 0 && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-2 rounded-full opacity-55 blur-md"
+              className="pointer-events-none absolute -inset-2 rounded-3xl opacity-55 blur-md"
               style={{
                 background: `radial-gradient(circle, ${ringAccent}66 0%, transparent 70%)`,
               }}
@@ -182,7 +182,7 @@ export function CharacterTab({
             stageName={st.stageName}
             level={st.effectiveLevel}
             size="xl"
-            className="border-0 relative z-10"
+            className="border-0 relative z-10 w-full h-full rounded-3xl"
           />
         </div>
 
