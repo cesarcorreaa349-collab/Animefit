@@ -1732,14 +1732,19 @@ export function StoryTab({
             stopAllCombatAudio();
             setCombatSubMode('story');
           }}
-          className={`min-h-[44px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+          className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
             combatSubMode === 'story'
               ? 'bg-[#1E40AF] text-[#F1F5F9] shadow-sm'
               : 'text-[#8A92A2] hover:text-[#F1F5F9]'
           }`}
         >
-          <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">Historia</span>
+          <span className="inline-flex items-center gap-1">
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>Historia</span>
+          </span>
+          <span className="text-[9px] sm:text-[11px] font-bold opacity-80 tabular-nums">
+            {completedCount}/{STORY_CHAPTERS.length}
+          </span>
         </button>
         <button
           type="button"
@@ -1748,16 +1753,21 @@ export function StoryTab({
             stopAllCombatAudio();
             setCombatSubMode('survival');
           }}
-          className={`min-h-[44px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+          className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
             combatSubMode === 'survival'
               ? 'bg-gradient-to-br from-[#EA580C] to-[#9A3412] text-[#F1F5F9] shadow-sm'
               : 'text-[#8A92A2] hover:text-[#F1F5F9]'
           }`}
         >
-          <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-          <span className="truncate">
-            Supervivencia{survivalRecord > 0 ? ` (${survivalRecord})` : ''}
+          <span className="inline-flex items-center gap-1">
+            <Flame className="w-3.5 h-3.5 shrink-0" />
+            <span>Supervivencia</span>
           </span>
+          {survivalRecord > 0 && (
+            <span className="text-[9px] sm:text-[11px] font-bold opacity-85 tabular-nums">
+              Oleada {survivalRecord}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -1766,16 +1776,21 @@ export function StoryTab({
             stopAllCombatAudio();
             setCombatSubMode('tower');
           }}
-          className={`min-h-[44px] px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+          className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
             combatSubMode === 'tower'
               ? 'bg-gradient-to-br from-[#0F766E] to-[#115E59] text-[#F1F5F9] shadow-sm border border-[#2DD4BF]/50'
               : 'text-[#8A92A2] hover:text-[#F1F5F9]'
           }`}
         >
-          <Swords className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-[#2DD4BF]" />
-          <span className="truncate">
-            Salas{roomRecord > 0 ? ` (S.${roomRecord})` : ''}
+          <span className="inline-flex items-center gap-1">
+            <Swords className="w-3.5 h-3.5 shrink-0 text-[#2DD4BF]" />
+            <span>Salas</span>
           </span>
+          {roomRecord > 0 && (
+            <span className="text-[9px] sm:text-[11px] font-bold opacity-85 tabular-nums">
+              Sala {roomRecord}
+            </span>
+          )}
         </button>
       </div>
 

@@ -9,6 +9,7 @@ import {
   Store,
   Swords,
   Trophy,
+  X,
   Zap,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
@@ -146,6 +147,8 @@ export default function App() {
   const tutorialDismissedRef = useRef<Set<string>>(new Set());
   const [sundaySummaryOpen, setSundaySummaryOpen] = useState(false);
   const sundayDismissedRef = useRef<Set<string>>(new Set());
+  const [inactivitySessionDismissed, setInactivitySessionDismissed] =
+    useState(false);
   const [levelUpEvent, setLevelUpEvent] =
     useState<LevelUpCelebrationEvent | null>(null);
   const levelUpTimerRef = useRef<number | null>(null);
@@ -2420,8 +2423,8 @@ export default function App() {
 
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-[#030406]/92 backdrop-blur-md border-b border-[#1B1E26]">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)]">
+        <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="text-sm sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)]">
             ⚡ ANIME<span className="text-[#FACC15]">FIT</span>
           </div>
 
@@ -2508,18 +2511,18 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
             <button
               type="button"
               onClick={() => setMainTab('tienda')}
               title="Abrir Tienda e Inventario"
-              className={`min-h-[36px] px-2.5 rounded-lg border inline-flex items-center gap-1.5 text-xs font-black tabular-nums transition-colors shrink-0 ${
+              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-lg border inline-flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-black tabular-nums transition-colors shrink-0 ${
                 mainTab === 'tienda'
                   ? 'bg-[#FACC15]/15 border-[#FACC15] text-[#FACC15]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#FACC15] hover:border-[#FACC15]/70'
               }`}
             >
-              <Coins className="w-3.5 h-3.5 text-[#FACC15]" />
+              <Coins className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
               <span>{userCoins}</span>
             </button>
             <button
@@ -2527,14 +2530,14 @@ export default function App() {
               onClick={() => setTutorialOpen(true)}
               aria-label="Tutorial de bienvenida"
               title="Guía de pestañas"
-              className="min-h-[36px] min-w-[36px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] text-[#8A92A2] hover:text-[#FACC15] hover:border-[#FACC15]/70 inline-flex items-center justify-center transition-colors shrink-0"
+              className="min-h-[32px] min-w-[30px] sm:min-h-[36px] sm:min-w-[36px] px-1.5 sm:px-2 rounded-lg bg-[#101218] border border-[#1B1E26] text-[#8A92A2] hover:text-[#FACC15] hover:border-[#FACC15]/70 inline-flex items-center justify-center transition-colors shrink-0"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => setEditingProfileOpen(true)}
-              className="min-h-[36px] pl-1.5 pr-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#FACC15] flex items-center gap-2 transition-colors whitespace-nowrap max-w-[160px] sm:max-w-[230px]"
+              className="min-h-[32px] sm:min-h-[36px] pl-1 pr-2 sm:pl-1.5 sm:pr-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#FACC15] flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0"
               title={`Editar perfil de ${currentUser.username}`}
             >
               <CharacterAvatar
@@ -2543,10 +2546,10 @@ export default function App() {
                 level={st.effectiveLevel}
                 size="xs"
               />
-              <span className="text-xs font-extrabold text-[#F1F5F9] truncate max-w-[78px] sm:max-w-[140px]">
+              <span className="text-[11px] sm:text-xs font-extrabold text-[#F1F5F9] truncate max-w-[56px] sm:max-w-[140px]">
                 {currentUser.username}
               </span>
-              <span className="text-[11px] font-bold text-[#FACC15] tabular-nums shrink-0">
+              <span className="text-[11px] font-extrabold text-[#FACC15] tabular-nums shrink-0">
                 Nv.{lv.level}
               </span>
             </button>
@@ -2555,7 +2558,7 @@ export default function App() {
               onClick={() => setConfirmLogoutOpen(true)}
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
-              className="min-h-[36px] px-2.5 sm:px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] hover:border-[#38BDF8] inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="min-h-[32px] min-w-[30px] sm:min-h-[36px] px-1.5 sm:px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] hover:border-[#38BDF8] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Cerrar sesión</span>
@@ -2564,42 +2567,46 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative z-10 max-w-5xl mx-auto px-4 py-5">
-        {inactivityReminder.isInactive24h &&
+      <main className="relative z-10 max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-5">
+        {(mainTab === 'entrenar' || mainTab === 'personaje') &&
+          inactivityReminder.isInactive24h &&
           !inactivityReminder.inAppAlertDismissedToday &&
+          !inactivitySessionDismissed &&
           !activeWorkout && (
             <div
               role="status"
-              className="mb-4 rounded-2xl border border-[#FACC15]/45 bg-gradient-to-r from-[#0A0B0F] via-[#12151E] to-[#0A0B0F] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg"
+              className="mb-3.5 rounded-xl border border-[#FACC15]/40 bg-[#0D1017] px-3 py-2 flex items-center justify-between gap-2.5 shadow-sm"
             >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Bell className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[#FACC15]">
-                    ⚡ ¡{currentUser.username}, llevas{' '}
-                    {inactivityReminder.hoursSinceActivity ?? 24} h sin actividad!
-                  </div>
-                  <p className="text-xs text-[#CBD5E1] mt-0.5 leading-snug">
-                    Pasaron más de 24 horas desde tu último registro. Completa una rutina o suma actividad hoy para mantener tu racha.
-                  </p>
+              <div className="flex items-center gap-2 min-w-0">
+                <Bell className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+                <div className="min-w-0 text-[11px] sm:text-xs leading-snug">
+                  <span className="font-extrabold text-[#FACC15]">
+                    {inactivityReminder.hoursSinceActivity ?? 24}h sin actividad
+                  </span>
+                  <span className="text-[#CBD5E1]">
+                    {' '}
+                    · Registra actividad hoy para cuidar tu racha.
+                  </span>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                {mainTab !== 'entrenar' && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {mainTab === 'personaje' && (
                   <button
                     type="button"
                     onClick={() => setMainTab('entrenar')}
-                    className="min-h-[34px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-bold whitespace-nowrap"
+                    className="min-h-[28px] px-2.5 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-[11px] font-bold whitespace-nowrap"
                   >
-                    Ir a Entrenar
+                    Entrenar
                   </button>
                 )}
                 <button
                   type="button"
-                  onClick={inactivityReminder.dismissInAppAlert}
-                  className="min-h-[34px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] whitespace-nowrap"
+                  onClick={() => setInactivitySessionDismissed(true)}
+                  aria-label="Ocultar aviso durante esta sesión"
+                  title="Ocultar durante esta sesión"
+                  className="min-h-[28px] min-w-[28px] rounded-lg bg-[#101218] border border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center"
                 >
-                  Luego
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>

@@ -227,6 +227,9 @@ export function TrainTab({
   const [confirmDeleteFolderId, setConfirmDeleteFolderId] = useState<
     string | null
   >(null);
+  const [expandedRoutineIds, setExpandedRoutineIds] = useState<
+    Record<string, boolean>
+  >({});
   const [moveRoutineId, setMoveRoutineId] = useState<string | null>(null);
   const [aiFolderId, setAiFolderId] = useState<string>('');
 
@@ -1802,58 +1805,60 @@ export function TrainTab({
   return (
     <div className="flex flex-col gap-5">
       <section className="bg-[#0A0B0F] border border-[#FACC15]/40 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-black text-[#F1F5F9]">
                 Centro de Entrenamiento
               </h2>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-[#07080B] border border-[#F97316]/45 text-[11px] font-extrabold text-[#F97316] tabular-nums">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#07080B] border border-[#F97316]/45 text-[11px] font-extrabold text-[#F97316] tabular-nums">
                 <Flame className="w-3 h-3" />
                 Racha: {idleStreak.currentStreak}{' '}
                 {idleStreak.currentStreak === 1 ? 'día' : 'días'}
                 {idleStreak.pausedOnSunday ? ' · Pausa dom.' : ''}
               </span>
             </div>
-            <p className="text-sm text-[#8A92A2]">
-              Confirma series, controla descansos y sube tu energía (1 XP por cada 20 kg)
+            <p className="text-xs sm:text-sm text-[#8A92A2] mt-0.5">
+              Completa series y gana energía (1 XP por cada 20 kg)
             </p>
           </div>
           <button
             type="button"
             onClick={onStartFreeWorkout}
-            className="min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-bold whitespace-nowrap shadow-[0_0_14px_rgba(29,78,216,0.26)]"
+            className="min-h-[46px] w-full sm:w-auto px-5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-black whitespace-nowrap shadow-[0_0_14px_rgba(29,78,216,0.28)] inline-flex items-center justify-center gap-1.5 shrink-0"
           >
-            + Entrenamiento Libre
+            <Play className="w-4 h-4 fill-current" />
+            Entrenamiento Libre
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
               setAiFolderId(activeFolder ? activeFolder.id : '');
               setAiOpen(true);
             }}
-            className="min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] text-sm font-bold"
+            className="min-h-[42px] px-3 rounded-xl bg-[#0EA5E9]/15 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#38BDF8] text-xs sm:text-sm font-extrabold text-center leading-tight"
           >
-            🤖 Crear Rutina Automática
+            ⚡ Rutina Automática
           </button>
           <button
             type="button"
             onClick={() => openBuilder()}
-            className="min-h-[44px] px-4 rounded-xl bg-[#101218] border border-[#1B1E26] text-sm font-bold text-[#F1F5F9] hover:border-[#38BDF8]"
+            className="min-h-[42px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs sm:text-sm font-bold text-[#F1F5F9] text-center leading-tight"
           >
-            📝 Crear Mi Propia Rutina
+            ✏️ Crear Rutina
           </button>
         </div>
 
         <button
           type="button"
           onClick={() => openSelector('catalog')}
-          className="min-h-[42px] px-4 rounded-xl bg-[#07080B] border border-[#1B1E26] text-xs sm:text-sm font-bold text-[#F1F5F9] hover:border-[#38BDF8]"
+          className="min-h-[38px] px-3.5 rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-between gap-2"
         >
-          📚 Explorar Catálogo Completo ({allExercises.length} ejercicios) + Personalizados
+          <span>📚 Catálogo de Ejercicios ({allExercises.length}) + Personalizados</span>
+          <ChevronRight className="w-4 h-4 shrink-0 text-[#38BDF8]" />
         </button>
       </section>
 
@@ -2032,19 +2037,33 @@ export function TrainTab({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {visibleRoutines.map((r) => {
-              const exPreview = r.exercises
+              const allExerciseItems = r.exercises
                 .map((re) => {
                   const ex = getExerciseById(re.exId, user);
-                  if (!ex) return '';
+                  if (!ex) return null;
                   const setsCount = re.plannedSets?.length || re.sets || 1;
-                  return re.targetReps
-                    ? `${ex.name} (${setsCount}×${re.targetReps})`
-                    : `${ex.name} (${setsCount} series)`;
+                  return {
+                    id: `${re.exId}_${setsCount}`,
+                    name: ex.name,
+                    detail: re.targetReps
+                      ? `${setsCount}×${re.targetReps}`
+                      : `${setsCount} s`,
+                  };
                 })
-                .filter(Boolean)
-                .slice(0, 4);
+                .filter(
+                  (item): item is { id: string; name: string; detail: string } =>
+                    Boolean(item)
+                );
+
+              const isExpanded = Boolean(expandedRoutineIds[r.id]);
+              const visibleExercises = isExpanded
+                ? allExerciseItems
+                : allExerciseItems.slice(0, 3);
+              const hiddenCount = Math.max(0, allExerciseItems.length - 3);
+              const isStoryRoutine =
+                (user.storyRoutineId || user.routines[0]?.id) === r.id;
 
               return (
                 <article
@@ -2054,14 +2073,15 @@ export function TrainTab({
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h4 className="text-base font-extrabold text-[#F1F5F9] leading-snug">
+                        <h4 className="text-base font-extrabold text-[#F1F5F9] leading-snug truncate">
                           {r.name}
                         </h4>
-                        <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
+                        <div className="text-xs text-[#8A92A2] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <span className="text-[#38BDF8] font-semibold">
-                            {r.exercises.length} ejercicios
-                          </span>{' '}
-                          ·{' '}
+                            {r.exercises.length}{' '}
+                            {r.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}
+                          </span>
+                          <span>·</span>
                           <span
                             className={
                               r.published
@@ -2069,13 +2089,10 @@ export function TrainTab({
                                 : 'text-[#8A92A2]'
                             }
                           >
-                            {r.published ? '🌐 Publicada' : 'Privada'}
+                            {r.published ? '🌐 Pública' : 'Privada'}
                           </span>
                           {r.author && r.author !== user.username && (
-                            <span className="text-[#A855F7]">
-                              {' '}
-                              · De {r.author}
-                            </span>
+                            <span className="text-[#A855F7]">· De {r.author}</span>
                           )}
                         </div>
                       </div>
@@ -2083,69 +2100,90 @@ export function TrainTab({
                       <button
                         type="button"
                         onClick={() => onStartRoutineWorkout(r.id)}
-                        className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="min-h-[40px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         Entrenar
                       </button>
                     </div>
 
-                    <p className="text-xs text-[#8A92A2] mt-3 leading-relaxed">
-                      {exPreview.join(' · ')}
-                      {r.exercises.length > 4
-                        ? ` · +${r.exercises.length - 4} más`
-                        : ''}
-                    </p>
+                    {allExerciseItems.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {visibleExercises.map((item, idx) => (
+                          <span
+                            key={`${item.id}_${idx}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#07080B] border border-[#1B1E26] text-[11px] text-[#CBD5E1] max-w-full"
+                          >
+                            <span className="truncate max-w-[160px] font-semibold">
+                              {item.name}
+                            </span>
+                            <span className="text-[#38BDF8] font-bold tabular-nums shrink-0">
+                              {item.detail}
+                            </span>
+                          </span>
+                        ))}
+                        {hiddenCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedRoutineIds((prev) => ({
+                                ...prev,
+                                [r.id]: !prev[r.id],
+                              }))
+                            }
+                            className="px-2 py-1 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#38BDF8] tabular-nums"
+                          >
+                            {isExpanded ? 'Ver menos' : `+${hiddenCount} más`}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#1B1E26]">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#1B1E26]">
                     <button
                       type="button"
                       onClick={() => openBuilder(r)}
-                      className="min-h-[36px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5"
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
+                      <Pencil className="w-3 h-3" />
                       Editar
                     </button>
                     <button
                       type="button"
                       onClick={() => setMoveRoutineId(r.id)}
-                      className="min-h-[36px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5"
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
                     >
-                      <FolderInput className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      <FolderInput className="w-3 h-3 text-[#38BDF8]" />
                       Carpeta
                     </button>
                     <button
                       type="button"
                       onClick={() => onSetStoryRoutine(r.id)}
-                      className={`min-h-[36px] px-3 rounded-lg text-xs font-bold border ${
-                        (user.storyRoutineId || user.routines[0]?.id) === r.id
+                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
+                        isStoryRoutine
                           ? 'bg-[#FACC15]/15 border-[#FACC15] text-[#FACC15]'
-                          : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
+                          : 'bg-[#101218] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
                       }`}
                     >
-                      {(user.storyRoutineId || user.routines[0]?.id) === r.id
-                        ? '⭐ Tu Rutina (Historia)'
-                        : 'Usar en Historia'}
+                      {isStoryRoutine ? '⭐ Historia' : 'Historia'}
                     </button>
                     <button
                       type="button"
                       onClick={() => onTogglePublishRoutine(r.id)}
-                      className={`min-h-[36px] px-3 rounded-lg text-xs font-bold ${
+                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold border ${
                         r.published
-                          ? 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406]'
-                          : 'bg-[#101218] border border-[#1B1E26] text-[#F1F5F9]'
+                          ? 'bg-[#0EA5E9]/18 border-[#38BDF8]/60 text-[#38BDF8]'
+                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]'
                       }`}
                     >
-                      {r.published
-                        ? '🌐 Dejar de publicar'
-                        : '🚀 Publicar a Comunidad'}
+                      {r.published ? '🌐 Pública' : 'Publicar'}
                     </button>
                     <button
                       type="button"
                       aria-label={`Eliminar ${r.name}`}
                       onClick={() => setConfirmDeleteRoutineId(r.id)}
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] ml-auto"
+                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] ml-auto"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

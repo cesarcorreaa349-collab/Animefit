@@ -3261,7 +3261,9 @@ export function RoomTowerMode({
                     <div className="text-[10px] font-bold uppercase tracking-wider text-teal-300">
                       {SKILL_SLOT_LABELS[slot]}
                     </div>
-                    <div className="text-xs font-black truncate">{skill.name}</div>
+                    <div className="text-[11px] sm:text-xs font-black leading-tight line-clamp-2 mt-0.5">
+                      {skill.name}
+                    </div>
                   </button>
                 );
               })}
@@ -3296,7 +3298,7 @@ export function RoomTowerMode({
                 )}
                 <div className="min-w-0">
                   <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                    <span>Mascota Mini ({ownedPetIds.length}/{MINI_PETS_CATALOG.length})</span>
+                    <span>Mascota ({ownedPetIds.length}/{MINI_PETS_CATALOG.length})</span>
                     {(user.newContentIndicators?.pets?.length || 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
                         ¡Nuevo!
@@ -3305,8 +3307,8 @@ export function RoomTowerMode({
                   </div>
                   <div className="text-xs font-black text-white truncate">
                     {equippedPet
-                      ? `${equippedPet.name} (${equippedPet.franchise})`
-                      : 'Tienda Pokémon · Digimon · Bakugan'}
+                      ? equippedPet.name
+                      : 'Pokémon · Digimon · Bakugan'}
                   </div>
                 </div>
               </div>
@@ -3333,7 +3335,7 @@ export function RoomTowerMode({
                 <ShoppingBag className="w-5 h-5 text-[#2DD4BF] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[10px] font-black uppercase tracking-wider text-[#2DD4BF] flex items-center gap-1.5">
-                    <span>Accesorios ({equippedAccessories.length}/4 equipados)</span>
+                    <span>Accesorios ({equippedAccessories.length}/4)</span>
                     {(user.newContentIndicators?.accessories?.length || 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
                         ¡Nuevo!

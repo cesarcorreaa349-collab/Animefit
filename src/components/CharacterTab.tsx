@@ -72,6 +72,9 @@ export function CharacterTab({
   const [savingPassword, setSavingPassword] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [recordsSearch, setRecordsSearch] = useState('');
+  const [activeSection, setActiveSection] = useState<
+    'all' | 'combat' | 'progress' | 'profile'
+  >('all');
 
   const openPasswordModal = () => {
     setNewPassInput('');
@@ -298,433 +301,486 @@ export function CharacterTab({
           </p>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-[#1B1E26] flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm tabular-nums">
-          <div>
-            <span className="font-bold text-[#F97316]">
+        <div className="mt-4 pt-3.5 border-t border-[#1B1E26] grid grid-cols-3 sm:grid-cols-5 gap-2 text-center tabular-nums">
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
+            <div className="text-sm font-black text-[#F97316]">
               🔥 {dailyStreak.currentStreak}
-            </span>{' '}
-            <span className="text-[#8A92A2]">
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">
               {dailyStreak.currentStreak === 1 ? 'Día racha' : 'Días racha'}
-              {dailyStreak.pausedOnSunday ? ' (Pausa dom.)' : ''}
-            </span>
+            </div>
           </div>
-          <span className="text-[#1B1E26]" aria-hidden="true">
-            ·
-          </span>
-          <div>
-            <span className="font-bold text-[#38BDF8]">
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
+            <div className="text-sm font-black text-[#38BDF8]">
               {user.workoutsDone || 0}
-            </span>{' '}
-            <span className="text-[#8A92A2]">Entrenamientos</span>
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">Entrenos</div>
           </div>
-          <span className="text-[#1B1E26]" aria-hidden="true">
-            ·
-          </span>
-          <div>
-            <span className="font-bold text-[#FACC15]">{globalRecords.length}</span>{' '}
-            <span className="text-[#8A92A2]">PRs Logrados</span>
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
+            <div className="text-sm font-black text-[#FACC15]">
+              {globalRecords.length}
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">PRs</div>
           </div>
-          <span className="text-[#1B1E26]" aria-hidden="true">
-            ·
-          </span>
-          <div>
-            <span className="font-bold text-[#38BDF8]">
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
+            <div className="text-sm font-black text-[#38BDF8]">
               {todayWellness.steps.toLocaleString('es-ES')}
-            </span>{' '}
-            <span className="text-[#8A92A2]">Pasos hoy</span>
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">Pasos hoy</div>
           </div>
-          <span className="text-[#1B1E26]" aria-hidden="true">
-            ·
-          </span>
-          <div>
-            <span className="font-bold text-[#3B82F6]">
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2 col-span-2 sm:col-span-1">
+            <div className="text-sm font-black text-[#3B82F6]">
               {todayWellness.sleepHours}h
-            </span>{' '}
-            <span className="text-[#8A92A2]">Sueño hoy</span>
-          </div>
-        </div>
-
-        <div className="mt-4 text-left">
-          <PhaseMovesetPreview moveset={activeMoveset} />
-          {trainingBonus.badgeLabel && (
-            <div className="mt-2.5 text-[11px] font-bold text-[#FACC15] text-center tabular-nums">
-              🔥 Bono de entreno PvP: {trainingBonus.badgeLabel} · +
-              {trainingBonus.bonusAura}% {activeMoveset.energy.shortName} inicial · +
-              {trainingBonus.ultBoostPct}% daño en Definitiva
             </div>
-          )}
+            <div className="text-[10px] text-[#8A92A2]">Sueño hoy</div>
+          </div>
         </div>
       </section>
 
-      <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-extrabold text-[#F1F5F9]">
-              Accesorios Anime & Torre de Salas
-            </h3>
-            <p className="text-xs text-[#8A92A2]">
-              Colección: {ownedAccessoryIds.length} accesorios · Mejor sala:{' '}
-              <strong className="text-[#2DD4BF]">
-                {roomBestFloor > 0 ? `Sala ${roomBestFloor}` : 'Sin iniciar'}
-              </strong>
-              {roomBossMilestones.length > 0 && (
-                <span className="ml-1.5 text-amber-300">
-                  · Jefes: {roomBossMilestones.map((m) => `S.${m}`).join(', ')}
-                </span>
-              )}
-            </p>
-          </div>
-          <span
-            className="text-xs font-black tabular-nums px-2.5 py-1 rounded-lg border bg-[#07080B]"
-            style={{
-              borderColor: `${SECONDARY_CURRENCY_COLOR}44`,
-              color: SECONDARY_CURRENCY_COLOR,
-            }}
+      {/* Quick Section Filter Tabs for Guerrero */}
+      <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#0A0B0F] border border-[#1B1E26]">
+        {(
+          [
+            { id: 'all', label: 'Todo' },
+            { id: 'combat', label: 'Fases' },
+            { id: 'progress', label: 'Progreso' },
+            { id: 'profile', label: 'Perfil' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveSection(tab.id)}
+            className={`min-h-[38px] px-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors text-center ${
+              activeSection === tab.id
+                ? 'bg-[#1E40AF] text-[#F1F5F9] shadow-sm'
+                : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+            }`}
           >
-            {SECONDARY_CURRENCY_ICON} {secondaryCoins.toLocaleString('es-ES')}{' '}
-            {SECONDARY_CURRENCY_NAME}
-          </span>
-        </div>
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          {(['helm', 'armor', 'ring', 'amulet'] as const).map((slot) => {
-            const slotKey = getAccessorySlotKey(slot);
-            const eqDef = getAccessoryById(user.equippedAccessories?.[slotKey]);
-            return (
-              <div
-                key={slot}
-                className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-[#8A92A2]">
-                    {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_LABELS[slot]}
-                  </div>
-                  <div
-                    className="text-xs font-black truncate mt-0.5"
-                    style={{ color: eqDef ? eqDef.accentColor : '#64748B' }}
-                  >
-                    {eqDef ? `${eqDef.icon} ${eqDef.name}` : 'Sin equipar'}
-                  </div>
-                </div>
-                {eqDef && onEquipAccessory && (
-                  <button
-                    type="button"
-                    onClick={() => onEquipAccessory(null, slotKey)}
-                    className="text-[10px] font-bold px-2 py-1 rounded-md border border-[#1B1E26] bg-[#101218] text-slate-300 hover:text-white shrink-0"
-                  >
-                    Quitar
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <WeeklyVolumeChart history={user.history || []} />
-
-      <WeeklySundaySummaryCard user={user} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <section className="lg:col-span-6 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <h3 className="text-base font-extrabold text-[#F1F5F9]">
-              Línea Evolutiva de {ch.name}
-            </h3>
-            <span className="text-xs text-[#8A92A2] tabular-nums">
-              {ch.stages.length} fases
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            {ch.stages.map((s, idx) => {
-              const unlocked = st.effectiveLevel >= s.levelReq;
-              const isCurrent = st.stageName === s.phase;
-              const stageAccent = getPhaseVisualProfile(ch.id, s.phase, s.levelReq).auraColor;
-              return (
-                <div
-                  key={`${s.levelReq}_${s.phase}`}
-                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07080B] border transition-opacity ${
-                    unlocked ? 'opacity-100' : 'opacity-55'
-                  }`}
-                  style={{
-                    borderColor: isCurrent
-                      ? stageAccent
-                      : unlocked
-                      ? 'rgba(34,197,94,0.35)'
-                      : '#1B1E26',
-                  }}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <CharacterAvatar
-                      charId={ch.id}
-                      stageName={s.phase}
-                      level={s.levelReq}
-                      size="sm"
-                    />
-                    <div className="min-w-0">
-                      <div
-                        className="text-sm font-bold truncate"
-                        style={{ color: isCurrent ? stageAccent : '#F1F5F9' }}
-                      >
-                        Fase {idx + 1}: {s.phase}
-                      </div>
-                      <div className="text-xs text-[#8A92A2] tabular-nums">
-                        Requisito: Nivel {s.levelReq}
-                      </div>
-                    </div>
-                  </div>
-                  <span
-                    className={`text-xs font-bold whitespace-nowrap shrink-0 tabular-nums ${
-                      isCurrent
-                        ? 'text-[#FACC15]'
-                        : unlocked
-                        ? 'text-[#22C55E]'
-                        : 'text-[#8A92A2]'
-                    }`}
-                  >
-                    {isCurrent
-                      ? '⚡ Activa'
-                      : unlocked
-                      ? '✓ Desbloqueada'
-                      : `🔒 Nv.${s.levelReq}`}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <div className="lg:col-span-6 flex flex-col gap-5">
+      {(activeSection === 'all' || activeSection === 'combat') && (
+        <>
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
-            <button
-              type="button"
-              onClick={() => setRecordsOpen((open) => !open)}
-              aria-expanded={recordsOpen}
-              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left group"
-            >
-              <div className="min-w-0">
-                <h3 className="text-base font-extrabold text-[#F1F5F9] group-hover:text-white transition-colors">
-                  Récords Personales (PRs) y 1RM Globales
-                </h3>
-                <p className="text-xs text-[#8A92A2] tabular-nums">
-                  {globalRecords.length === 0
-                    ? 'Sin registros todavía'
-                    : `${globalRecords.length} ${
-                        globalRecords.length === 1 ? 'ejercicio registrado' : 'ejercicios registrados'
-                      }`}
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#07080B] border border-[#1B1E26] group-hover:border-sky-500/40 text-xs font-bold text-[#38BDF8] shrink-0 transition-colors">
-                <span>{recordsOpen ? 'Contraer' : 'Desplegar'}</span>
-                {recordsOpen ? (
-                  <ChevronUp className="w-4 h-4" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" />
-                )}
-              </span>
-            </button>
-
-            <div
-              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                recordsOpen ? 'grid-rows-[1fr] opacity-100 mt-3' : 'grid-rows-[0fr] opacity-0'
-              }`}
-            >
-              <div className="overflow-hidden min-h-0">
-                {globalRecords.length === 0 ? (
-                  <p className="text-sm text-[#8A92A2]">
-                    Completa series en tus entrenamientos para registrar tus primeros PRs y 1RM estimado entre todas tus rutinas.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {globalRecords.length > 4 && (
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-[#8A92A2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="text"
-                          value={recordsSearch}
-                          onChange={(e) => setRecordsSearch(e.target.value)}
-                          placeholder="Buscar ejercicio..."
-                          aria-label="Buscar récord de ejercicio"
-                          className="w-full min-h-[38px] pl-8 pr-3 rounded-xl bg-[#07080B] border border-[#1B1E26] focus:border-sky-500/60 focus:outline-none text-xs text-[#F1F5F9] placeholder-[#64748B]"
-                        />
-                      </div>
-                    )}
-
-                    {filteredGlobalRecords.length === 0 ? (
-                      <p className="text-xs text-[#8A92A2] py-2">
-                        Ningún ejercicio coincide con “{recordsSearch}”.
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto pr-0.5">
-                        {filteredGlobalRecords.map((rec) => {
-                          const unit = rec.isCardio
-                            ? 'min'
-                            : rec.isBodyweight
-                            ? 'kg/r'
-                            : 'kg';
-                          return (
-                            <div
-                              key={rec.key}
-                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#07080B] border border-[#1B1E26]"
-                            >
-                              <span className="text-xs font-semibold text-[#F1F5F9] truncate min-w-0">
-                                {rec.name}
-                              </span>
-                              <span className="text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums flex items-center gap-1.5">
-                                {rec.pr > 0 && (
-                                  <span className="text-[#FACC15]">
-                                    {rec.pr} {unit}
-                                  </span>
-                                )}
-                                {!rec.isCardio && rec.oneRm > 0 && (
-                                  <span className="text-[#38BDF8]">
-                                    · 1RM {rec.oneRm}kg
-                                  </span>
-                                )}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    <div className="flex justify-end pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setRecordsOpen(false)}
-                        className="min-h-[32px] px-2.5 rounded-lg bg-[#07080B] border border-[#1B1E26] hover:border-slate-500 text-[11px] font-bold text-[#8A92A2] hover:text-white inline-flex items-center gap-1 transition-colors"
-                      >
-                        <ChevronUp className="w-3.5 h-3.5" />
-                        Contraer
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
-            <h3 className="text-base font-extrabold text-[#F1F5F9] mb-3">
-              Últimos Entrenamientos
-            </h3>
-            {history.length === 0 ? (
-              <p className="text-sm text-[#8A92A2]">
-                Todavía no has finalizado ningún entrenamiento.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {history.map((h, idx) => (
-                  <div
-                    key={`${h.date}_${idx}`}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26]"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#F1F5F9] truncate">
-                        {h.name}
-                      </div>
-                      <div className="text-xs text-[#8A92A2] tabular-nums">
-                        {new Date(h.date).toLocaleDateString('es-ES')} · {h.sets} series ·{' '}
-                        {formatDuration(h.durationMs)}
-                      </div>
-                    </div>
-                    <span className="text-xs font-black text-[#38BDF8] whitespace-nowrap shrink-0 tabular-nums">
-                      +{h.xp} XP
-                    </span>
-                  </div>
-                ))}
+            <PhaseMovesetPreview moveset={activeMoveset} />
+            {trainingBonus.badgeLabel && (
+              <div className="mt-2.5 text-[11px] font-bold text-[#FACC15] text-center tabular-nums">
+                🔥 Bono de entreno PvP: {trainingBonus.badgeLabel} · +
+                {trainingBonus.bonusAura}% {activeMoveset.energy.shortName} inicial · +
+                {trainingBonus.ultBoostPct}% daño en Definitiva
               </div>
             )}
           </section>
 
-          {user.profileSetup && (
-            <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
+          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
                 <h3 className="text-base font-extrabold text-[#F1F5F9]">
-                  Ficha de Mi usuario
+                  Accesorios Anime & Torre de Salas
                 </h3>
-                {onEditProfile && (
-                  <button
-                    type="button"
-                    onClick={onEditProfile}
-                    className="min-h-[34px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#38BDF8] inline-flex items-center gap-1.5"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    Editar
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center tabular-nums">
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
-                  <div className="text-xs font-black text-[#F1F5F9]">
-                    {user.profileSetup.age} años
-                  </div>
-                  <div className="text-[11px] text-[#8A92A2]">Edad</div>
-                </div>
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
-                  <div className="text-xs font-black text-[#F1F5F9]">
-                    {user.profileSetup.weightKg} kg
-                  </div>
-                  <div className="text-[11px] text-[#8A92A2]">Peso</div>
-                </div>
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
-                  <div className="text-xs font-black text-[#F1F5F9]">
-                    {user.profileSetup.heightCm} cm
-                  </div>
-                  <div className="text-[11px] text-[#8A92A2]">Altura</div>
-                </div>
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
-                  <div className="text-xs font-black text-[#38BDF8]">
-                    {user.profileSetup.experienceValue}{' '}
-                    {user.profileSetup.experienceUnit}
-                  </div>
-                  <div className="text-[11px] text-[#8A92A2]">Experiencia</div>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {user.profileSetup.trainingStyles.map((styleId) => {
-                  const found = TRAINING_STYLE_OPTIONS.find((o) => o.id === styleId);
-                  return (
-                    <span
-                      key={styleId}
-                      className="px-2.5 py-1 rounded-lg bg-[#07080B] border border-[#1B1E26] text-[11px] font-bold text-[#FACC15]"
-                    >
-                      {found ? `${found.icon} ${found.label}` : styleId}
+                <p className="text-xs text-[#8A92A2]">
+                  Colección: {ownedAccessoryIds.length} accesorios · Mejor sala:{' '}
+                  <strong className="text-[#2DD4BF]">
+                    {roomBestFloor > 0 ? `Sala ${roomBestFloor}` : 'Sin iniciar'}
+                  </strong>
+                  {roomBossMilestones.length > 0 && (
+                    <span className="ml-1.5 text-amber-300">
+                      · Jefes: {roomBossMilestones.map((m) => `S.${m}`).join(', ')}
                     </span>
-                  );
-                })}
+                  )}
+                </p>
               </div>
-            </section>
-          )}
-
-          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-[#F1F5F9] truncate">
-                Cuenta: {user.username}
-              </div>
-              <div className="text-xs text-[#8A92A2] truncate">{user.email}</div>
+              <span
+                className="text-xs font-black tabular-nums px-2.5 py-1 rounded-lg border bg-[#07080B]"
+                style={{
+                  borderColor: `${SECONDARY_CURRENCY_COLOR}44`,
+                  color: SECONDARY_CURRENCY_COLOR,
+                }}
+              >
+                {SECONDARY_CURRENCY_ICON} {secondaryCoins.toLocaleString('es-ES')}{' '}
+                {SECONDARY_CURRENCY_NAME}
+              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={openPasswordModal}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#F1F5F9] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
-                Cambiar contraseña
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Eliminar Cuenta
-              </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+              {(['helm', 'armor', 'ring', 'amulet'] as const).map((slot) => {
+                const slotKey = getAccessorySlotKey(slot);
+                const eqDef = getAccessoryById(user.equippedAccessories?.[slotKey]);
+                return (
+                  <div
+                    key={slot}
+                    className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-[#8A92A2]">
+                        {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_LABELS[slot]}
+                      </div>
+                      <div
+                        className="text-xs font-black truncate mt-0.5"
+                        style={{ color: eqDef ? eqDef.accentColor : '#64748B' }}
+                      >
+                        {eqDef ? `${eqDef.icon} ${eqDef.name}` : 'Sin equipar'}
+                      </div>
+                    </div>
+                    {eqDef && onEquipAccessory && (
+                      <button
+                        type="button"
+                        onClick={() => onEquipAccessory(null, slotKey)}
+                        className="text-[10px] font-bold px-2 py-1 rounded-md border border-[#1B1E26] bg-[#101218] text-slate-300 hover:text-white shrink-0"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
-        </div>
+        </>
+      )}
+
+      {(activeSection === 'all' || activeSection === 'progress') && (
+        <>
+          <WeeklyVolumeChart history={user.history || []} />
+          <WeeklySundaySummaryCard user={user} />
+        </>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {(activeSection === 'all' || activeSection === 'combat') && (
+          <section
+            className={`${
+              activeSection === 'all' ? 'lg:col-span-6' : 'lg:col-span-12'
+            } bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5`}
+          >
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h3 className="text-base font-extrabold text-[#F1F5F9]">
+                Línea Evolutiva de {ch.name}
+              </h3>
+              <span className="text-xs text-[#8A92A2] tabular-nums">
+                {ch.stages.length} fases
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {ch.stages.map((s, idx) => {
+                const unlocked = st.effectiveLevel >= s.levelReq;
+                const isCurrent = st.stageName === s.phase;
+                const stageAccent = getPhaseVisualProfile(
+                  ch.id,
+                  s.phase,
+                  s.levelReq
+                ).auraColor;
+                return (
+                  <div
+                    key={`${s.levelReq}_${s.phase}`}
+                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07080B] border transition-opacity ${
+                      unlocked ? 'opacity-100' : 'opacity-55'
+                    }`}
+                    style={{
+                      borderColor: isCurrent
+                        ? stageAccent
+                        : unlocked
+                        ? 'rgba(34,197,94,0.35)'
+                        : '#1B1E26',
+                    }}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CharacterAvatar
+                        charId={ch.id}
+                        stageName={s.phase}
+                        level={s.levelReq}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <div
+                          className="text-sm font-bold truncate"
+                          style={{ color: isCurrent ? stageAccent : '#F1F5F9' }}
+                        >
+                          Fase {idx + 1}: {s.phase}
+                        </div>
+                        <div className="text-xs text-[#8A92A2] tabular-nums">
+                          Requisito: Nivel {s.levelReq}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`text-xs font-bold whitespace-nowrap shrink-0 tabular-nums ${
+                        isCurrent
+                          ? 'text-[#FACC15]'
+                          : unlocked
+                          ? 'text-[#22C55E]'
+                          : 'text-[#8A92A2]'
+                      }`}
+                    >
+                      {isCurrent
+                        ? '⚡ Activa'
+                        : unlocked
+                        ? '✓ Desbloqueada'
+                        : `🔒 Nv.${s.levelReq}`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {(activeSection === 'all' ||
+          activeSection === 'progress' ||
+          activeSection === 'profile') && (
+          <div
+            className={`${
+              activeSection === 'all' ? 'lg:col-span-6' : 'lg:col-span-12'
+            } flex flex-col gap-5`}
+          >
+            {(activeSection === 'all' || activeSection === 'progress') && (
+              <>
+                <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
+                  <button
+                    type="button"
+                    onClick={() => setRecordsOpen((open) => !open)}
+                    aria-expanded={recordsOpen}
+                    className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left group"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="text-base font-extrabold text-[#F1F5F9] group-hover:text-white transition-colors">
+                        Récords Personales (PRs) y 1RM Globales
+                      </h3>
+                      <p className="text-xs text-[#8A92A2] tabular-nums">
+                        {globalRecords.length === 0
+                          ? 'Sin registros todavía'
+                          : `${globalRecords.length} ${
+                              globalRecords.length === 1
+                                ? 'ejercicio registrado'
+                                : 'ejercicios registrados'
+                            }`}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#07080B] border border-[#1B1E26] group-hover:border-sky-500/40 text-xs font-bold text-[#38BDF8] shrink-0 transition-colors">
+                      <span>{recordsOpen ? 'Contraer' : 'Desplegar'}</span>
+                      {recordsOpen ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </span>
+                  </button>
+
+                  <div
+                    className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                      recordsOpen
+                        ? 'grid-rows-[1fr] opacity-100 mt-3'
+                        : 'grid-rows-[0fr] opacity-0'
+                    }`}
+                  >
+                    <div className="overflow-hidden min-h-0">
+                      {globalRecords.length === 0 ? (
+                        <p className="text-sm text-[#8A92A2]">
+                          Completa series en tus entrenamientos para registrar tus primeros PRs y 1RM estimado entre todas tus rutinas.
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {globalRecords.length > 4 && (
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 text-[#8A92A2] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={recordsSearch}
+                                onChange={(e) => setRecordsSearch(e.target.value)}
+                                placeholder="Buscar ejercicio..."
+                                aria-label="Buscar récord de ejercicio"
+                                className="w-full min-h-[38px] pl-8 pr-3 rounded-xl bg-[#07080B] border border-[#1B1E26] focus:border-sky-500/60 focus:outline-none text-xs text-[#F1F5F9] placeholder-[#64748B]"
+                              />
+                            </div>
+                          )}
+
+                          {filteredGlobalRecords.length === 0 ? (
+                            <p className="text-xs text-[#8A92A2] py-2">
+                              Ningún ejercicio coincide con “{recordsSearch}”.
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[300px] overflow-y-auto pr-0.5">
+                              {filteredGlobalRecords.map((rec) => {
+                                const unit = rec.isCardio
+                                  ? 'min'
+                                  : rec.isBodyweight
+                                  ? 'kg/r'
+                                  : 'kg';
+                                return (
+                                  <div
+                                    key={rec.key}
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#07080B] border border-[#1B1E26]"
+                                  >
+                                    <span className="text-xs font-semibold text-[#F1F5F9] truncate min-w-0">
+                                      {rec.name}
+                                    </span>
+                                    <span className="text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums flex items-center gap-1.5">
+                                      {rec.pr > 0 && (
+                                        <span className="text-[#FACC15]">
+                                          {rec.pr} {unit}
+                                        </span>
+                                      )}
+                                      {!rec.isCardio && rec.oneRm > 0 && (
+                                        <span className="text-[#38BDF8]">
+                                          · 1RM {rec.oneRm}kg
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          <div className="flex justify-end pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setRecordsOpen(false)}
+                              className="min-h-[32px] px-2.5 rounded-lg bg-[#07080B] border border-[#1B1E26] hover:border-slate-500 text-[11px] font-bold text-[#8A92A2] hover:text-white inline-flex items-center gap-1 transition-colors"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                              Contraer
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
+                  <h3 className="text-base font-extrabold text-[#F1F5F9] mb-3">
+                    Últimos Entrenamientos
+                  </h3>
+                  {history.length === 0 ? (
+                    <p className="text-sm text-[#8A92A2]">
+                      Todavía no has finalizado ningún entrenamiento.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {history.map((h, idx) => (
+                        <div
+                          key={`${h.date}_${idx}`}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26]"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-[#F1F5F9] truncate">
+                              {h.name}
+                            </div>
+                            <div className="text-xs text-[#8A92A2] tabular-nums">
+                              {new Date(h.date).toLocaleDateString('es-ES')} · {h.sets} series ·{' '}
+                              {formatDuration(h.durationMs)}
+                            </div>
+                          </div>
+                          <span className="text-xs font-black text-[#38BDF8] whitespace-nowrap shrink-0 tabular-nums">
+                            +{h.xp} XP
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </>
+            )}
+
+            {(activeSection === 'all' || activeSection === 'profile') && (
+              <>
+                {user.profileSetup && (
+                  <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-base font-extrabold text-[#F1F5F9]">
+                        Ficha de Mi Usuario
+                      </h3>
+                      {onEditProfile && (
+                        <button
+                          type="button"
+                          onClick={onEditProfile}
+                          className="min-h-[34px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#38BDF8] inline-flex items-center gap-1.5"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Editar
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center tabular-nums">
+                      <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
+                        <div className="text-xs font-black text-[#F1F5F9]">
+                          {user.profileSetup.age} años
+                        </div>
+                        <div className="text-[11px] text-[#8A92A2]">Edad</div>
+                      </div>
+                      <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
+                        <div className="text-xs font-black text-[#F1F5F9]">
+                          {user.profileSetup.weightKg} kg
+                        </div>
+                        <div className="text-[11px] text-[#8A92A2]">Peso</div>
+                      </div>
+                      <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
+                        <div className="text-xs font-black text-[#F1F5F9]">
+                          {user.profileSetup.heightCm} cm
+                        </div>
+                        <div className="text-[11px] text-[#8A92A2]">Altura</div>
+                      </div>
+                      <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5">
+                        <div className="text-xs font-black text-[#38BDF8]">
+                          {user.profileSetup.experienceValue}{' '}
+                          {user.profileSetup.experienceUnit}
+                        </div>
+                        <div className="text-[11px] text-[#8A92A2]">Experiencia</div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {user.profileSetup.trainingStyles.map((styleId) => {
+                        const found = TRAINING_STYLE_OPTIONS.find(
+                          (o) => o.id === styleId
+                        );
+                        return (
+                          <span
+                            key={styleId}
+                            className="px-2.5 py-1 rounded-lg bg-[#07080B] border border-[#1B1E26] text-[11px] font-bold text-[#FACC15]"
+                          >
+                            {found ? `${found.icon} ${found.label}` : styleId}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#F1F5F9] truncate">
+                      Cuenta: {user.username}
+                    </div>
+                    <div className="text-xs text-[#8A92A2] truncate">{user.email}</div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={openPasswordModal}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#F1F5F9] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      Cambiar contraseña
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOpen(true)}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Eliminar Cuenta
+                    </button>
+                  </div>
+                </section>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <Modal

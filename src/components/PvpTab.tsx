@@ -1696,7 +1696,9 @@ export function PvpTab({
                         </div>
                         <div className="text-xs text-[#8A92A2] truncate">
                           Nv.{fLv} · {fStage} ·{' '}
-                          {online ? 'En línea' : 'Desconectado'}
+                          <span className={online ? 'text-[#22C55E]' : 'text-[#64748B]'}>
+                            {online ? 'En línea' : 'Offline'}
+                          </span>
                         </div>
                       </div>
                     </div>

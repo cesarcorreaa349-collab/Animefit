@@ -176,49 +176,52 @@ export function RankingTab({
           </div>
         </section>
       )}
-      <div className="flex items-center justify-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0A0B0F] border border-[#1B1E26]">
         <button
           type="button"
           onClick={() => setSubTab('global')}
-          className={`min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 border transition-colors ${
+          className={`min-h-[42px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-extrabold inline-flex items-center justify-center gap-1 border transition-colors text-center leading-tight ${
             subTab === 'global'
               ? 'bg-[#FACC15]/18 text-[#FACC15] border-[#FACC15]'
-              : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26] hover:text-[#F1F5F9]'
+              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
-          🏆 Ranking Global
+          <span>🏆</span>
+          <span>Global</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab('publicas')}
-          className={`min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 border transition-colors ${
+          className={`min-h-[42px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-extrabold inline-flex items-center justify-center gap-1 border transition-colors text-center leading-tight tabular-nums ${
             subTab === 'publicas'
               ? 'bg-[#38BDF8]/18 text-[#38BDF8] border-[#38BDF8]'
-              : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26] hover:text-[#F1F5F9]'
+              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
-          🌐 Rutinas Públicas ({publicRoutines.length})
+          <span>🌐</span>
+          <span>Públicas ({publicRoutines.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab('social')}
-          className={`min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 border transition-colors ${
+          className={`min-h-[42px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-extrabold inline-flex items-center justify-center gap-1 border transition-colors text-center leading-tight ${
             subTab === 'social'
               ? 'bg-[#38BDF8]/18 text-[#38BDF8] border-[#38BDF8]'
-              : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26] hover:text-[#F1F5F9]'
+              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
-          👥 Amigos y Grupos
+          <span>👥</span>
+          <span>Amigos</span>
         </button>
       </div>
 
       {subTab === 'global' && (
-        <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
+        <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-base font-extrabold text-[#F1F5F9]">
               Top Guerreros por Ki (XP)
             </h2>
-            <span className="text-xs text-[#8A92A2] tabular-nums">
+            <span className="text-xs text-[#8A92A2] tabular-nums shrink-0">
               {leaderboard.length} guerreros
             </span>
           </div>
@@ -232,13 +235,13 @@ export function RankingTab({
               return (
                 <div
                   key={u.username}
-                  className={`flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl bg-[#07080B] border ${
+                  className={`flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-3.5 py-2.5 sm:py-3 rounded-xl bg-[#07080B] border ${
                     isMe ? 'border-[#FACC15]' : 'border-[#1B1E26]'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                     <span
-                      className={`w-7 text-center font-black text-base tabular-nums shrink-0 ${
+                      className={`w-5 sm:w-7 text-center font-black text-sm sm:text-base tabular-nums shrink-0 ${
                         idx < 3 ? 'text-[#FACC15]' : 'text-[#8A92A2]'
                       }`}
                     >
@@ -250,27 +253,28 @@ export function RankingTab({
                       level={st.effectiveLevel}
                       size="sm"
                     />
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#F1F5F9] truncate">
-                        {u.username}{' '}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-bold text-[#F1F5F9] truncate">
+                        {u.username}
                         {isMe && (
-                          <span className="text-xs font-extrabold text-[#FACC15]">
+                          <span className="text-[11px] font-extrabold text-[#FACC15]">
+                            {' '}
                             · Tú
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-[#8A92A2] truncate">
+                      <div className="text-[11px] sm:text-xs text-[#8A92A2] truncate">
                         {st.char.name} · {st.stageName}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     <div className="text-right tabular-nums">
-                      <div className="text-sm font-black text-[#38BDF8]">
+                      <div className="text-xs sm:text-sm font-black text-[#38BDF8]">
                         Nv.{lv.level}
                       </div>
-                      <div className="text-xs text-[#8A92A2]">
+                      <div className="text-[10px] sm:text-xs text-[#8A92A2]">
                         {u.xp || 0} XP
                       </div>
                     </div>
@@ -278,7 +282,7 @@ export function RankingTab({
                       <button
                         type="button"
                         onClick={() => onToggleFriend(u.username)}
-                        className={`min-h-[40px] px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                        className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
                           isFriend
                             ? 'bg-[#101218] border border-[#1B1E26] text-[#F1F5F9]'
                             : 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406]'

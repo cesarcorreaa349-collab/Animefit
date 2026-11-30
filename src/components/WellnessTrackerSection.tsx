@@ -215,9 +215,11 @@ export function WellnessTrackerSection({
   latestLogRef.current = todayLog;
   latestStateRef.current = state;
 
-  // Modals state (step goal only — steps cannot be edited manually)
+  // Modals & manual fallback state
   const [stepGoalModalOpen, setStepGoalModalOpen] = useState(false);
   const [stepGoalInput, setStepGoalInput] = useState('');
+  const [manualStepsOpen, setManualStepsOpen] = useState(false);
+  const [manualStepsInput, setManualStepsInput] = useState('1000');
 
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [sleepHoursInput, setSleepHoursInput] = useState('');
@@ -293,6 +295,24 @@ export function WellnessTrackerSection({
       Math.min(24, Math.round((todayLog.sleepHours + delta) * 10) / 10)
     );
     commitTodayUpdate({ sleepHours: nextHours });
+  };
+
+  const addManualSteps = (delta: number) => {
+    const cleanDelta = Math.max(0, Math.min(30000, Math.round(delta)));
+    if (cleanDelta <= 0) {
+      onToast('Ingresa una cantidad válida de pasos mayor a 0.');
+      return;
+    }
+    const nextSteps = Math.min(60000, todayLog.steps + cleanDelta);
+    const added = nextSteps - todayLog.steps;
+    if (added <= 0) {
+      onToast('Ya alcanzaste el límite diario de 60.000 pasos.');
+      return;
+    }
+    commitTodayUpdate({ steps: nextSteps });
+    onToast(
+      `👟 +${added.toLocaleString('es-ES')} pasos registrados (Hoy: ${nextSteps.toLocaleString('es-ES')})`
+    );
   };
 
   const openStepGoalModal = () => {
@@ -454,41 +474,41 @@ export function WellnessTrackerSection({
               </h4>
             </div>
             <span
-              className={`text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+              className={`text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 rounded-md border bg-[#07080B] ${
                 pedometerStatus === 'active'
-                  ? 'text-[#22C55E]'
+                  ? 'text-[#22C55E] border-[#22C55E]/35'
                   : pedometerStatus === 'needs_permission'
-                  ? 'text-[#38BDF8]'
+                  ? 'text-[#38BDF8] border-[#38BDF8]/35'
                   : pedometerStatus === 'denied' ||
                     pedometerStatus === 'iframe_blocked'
-                  ? 'text-[#F59E0B]'
-                  : 'text-[#8A92A2]'
+                  ? 'text-[#F59E0B] border-[#F59E0B]/35'
+                  : 'text-[#94A3B8] border-[#1B1E26]'
               }`}
             >
               {pedometerStatus === 'unsupported' ? (
                 <>
-                  <Lock className="w-3.5 h-3.5" />
-                  Sin sensor
+                  <Footprints className="w-3 h-3" />
+                  Modo manual
                 </>
               ) : pedometerStatus === 'needs_permission' ? (
                 <>
-                  <Activity className="w-3.5 h-3.5" />
-                  Requiere permiso
+                  <Activity className="w-3 h-3" />
+                  Permiso pendiente
                 </>
               ) : pedometerStatus === 'iframe_blocked' ? (
                 <>
-                  <Lock className="w-3.5 h-3.5" />
-                  Bloqueado en vista previa
+                  <Lock className="w-3 h-3" />
+                  Vista previa
                 </>
               ) : pedometerStatus === 'denied' ? (
                 <>
-                  <Lock className="w-3.5 h-3.5" />
-                  Permiso bloqueado
+                  <Lock className="w-3 h-3" />
+                  Permiso denegado
                 </>
               ) : (
                 <>
-                  <Activity className="w-3.5 h-3.5" />
-                  Automático
+                  <Activity className="w-3 h-3" />
+                  Sensor activo
                 </>
               )}
             </span>
@@ -541,43 +561,49 @@ export function WellnessTrackerSection({
             </div>
           </div>
 
+          {/* Sensor Status & Permission Controls */}
           {pedometerStatus === 'needs_permission' ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onRequestPedometerPermission}
-                className="min-h-[40px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
-              >
-                Permitir conteo automático
-              </button>
-              <button
-                type="button"
-                onClick={openStepGoalModal}
-                className="min-h-[40px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
-                Meta
-              </button>
+            <div className="flex flex-col gap-2">
+              <p className="text-[11px] text-[#94A3B8] leading-snug">
+                Activa el sensor de movimiento para contar automático o suma tus pasos manualmente abajo.
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onRequestPedometerPermission}
+                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                >
+                  Activar sensor
+                </button>
+                <button
+                  type="button"
+                  onClick={openStepGoalModal}
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  Meta
+                </button>
+              </div>
             </div>
           ) : pedometerStatus === 'iframe_blocked' ? (
             <div className="flex flex-col gap-2">
-              <p className="text-[11px] text-[#8A92A2] leading-snug">
-                La vista previa de AI Studio bloquea el sensor del teléfono. Abre la app en una pestaña propia o instálala para contar pasos.
+              <p className="text-[11px] text-[#94A3B8] leading-snug">
+                El sensor automático está bloqueado en vista previa; puedes sumar tus pasos manualmente abajo o abrir la app en pestaña propia.
               </p>
               <div className="flex items-center gap-2">
                 <a
                   href={typeof window !== 'undefined' ? window.location.href : '/'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[40px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#101218] border border-[#38BDF8]/40 text-[#38BDF8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
-                  Abrir app para activar sensor
+                  Abrir en pestaña
                 </a>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[40px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
                   Meta
@@ -586,21 +612,21 @@ export function WellnessTrackerSection({
             </div>
           ) : pedometerStatus === 'denied' ? (
             <div className="flex flex-col gap-2">
-              <p className="text-[11px] text-[#8A92A2] leading-snug">
-                Tu navegador bloqueó el sensor. Toca el candado o el escudo junto a la URL → <strong className="text-[#F1F5F9]">Permisos / Sensores de movimiento → Permitir</strong> y reintenta.
+              <p className="text-[11px] text-[#94A3B8] leading-snug">
+                Permiso de sensor bloqueado en tu navegador. Habilítalo en ajustes del sitio o suma tus pasos manualmente abajo.
               </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="min-h-[40px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
                 >
                   Reintentar permiso
                 </button>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[40px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
                   Meta
@@ -609,31 +635,46 @@ export function WellnessTrackerSection({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 min-h-[40px] px-3 rounded-xl bg-[#07080B] border border-[#1B1E26]">
+              <div className="flex items-center justify-between gap-2 min-h-[38px] px-3 rounded-xl bg-[#07080B] border border-[#1B1E26]">
                 <div className="flex items-center gap-2 min-w-0">
                   {pedometerStatus === 'active' ? (
                     <Activity className="w-4 h-4 text-[#22C55E] shrink-0" />
                   ) : (
-                    <Lock className="w-4 h-4 text-[#8A92A2] shrink-0" />
+                    <Footprints className="w-4 h-4 text-[#38BDF8] shrink-0" />
                   )}
-                  <span className="text-[11px] font-semibold text-[#8A92A2] truncate">
+                  <span className="text-[11px] font-semibold text-[#94A3B8] truncate">
                     {pedometerStatus === 'active'
                       ? wakeLockActive
                         ? 'Modo caminata activo · No se suspende'
                         : hasMotionEvents
-                        ? 'Conteo automático por movimiento real'
-                        : 'Conteo automático listo · Camina para sumar'
-                      : 'Solo conteo automático por sensor móvil'}
+                        ? 'Sumando pasos automáticamente'
+                        : 'Sensor listo · Camina o suma manual'
+                      : 'Sin sensor automático · Usa carga manual'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={openStepGoalModal}
-                  className="min-h-[32px] px-2.5 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <SlidersHorizontal className="w-3 h-3" />
-                  Meta diaria
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {pedometerStatus === 'active' && hasMotionEvents && (
+                    <button
+                      type="button"
+                      onClick={() => setManualStepsOpen((v) => !v)}
+                      className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
+                        manualStepsOpen
+                          ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#38BDF8]'
+                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1]'
+                      }`}
+                    >
+                      + Manual
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openStepGoalModal}
+                    className="min-h-[28px] px-2.5 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <SlidersHorizontal className="w-3 h-3" />
+                    Meta
+                  </button>
+                </div>
               </div>
 
               {pedometerStatus === 'active' && (
@@ -642,7 +683,7 @@ export function WellnessTrackerSection({
                     <button
                       type="button"
                       onClick={onToggleKeepAlive}
-                      className={`min-h-[36px] flex-1 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                      className={`min-h-[34px] flex-1 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
                         keepAliveEnabled
                           ? 'bg-[#1E40AF]/40 border-[#38BDF8]/60 text-[#F1F5F9]'
                           : 'bg-[#101218] border-[#1B1E26] hover:border-[#38BDF8] text-[#8A92A2] hover:text-[#F1F5F9]'
@@ -651,22 +692,74 @@ export function WellnessTrackerSection({
                       <Smartphone className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                       {keepAliveEnabled
                         ? 'Modo caminata: Encendido'
-                        : 'Mantener activo al caminar'}
+                        : 'Mantener activo'}
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setPedometerInfoOpen(true)}
                     aria-label="Información sobre conteo en segundo plano"
-                    className={`min-h-[36px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    className={`min-h-[34px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                       wakeLockSupported ? 'shrink-0' : 'flex-1'
                     }`}
                   >
                     <Info className="w-3.5 h-3.5 text-[#38BDF8]" />
-                    ¿Al cerrar la app?
+                    ¿Al cerrar?
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Quick Manual Step Logging Fallback (shown when sensor unavailable, idle, or toggled) */}
+          {(pedometerStatus !== 'active' ||
+            !hasMotionEvents ||
+            manualStepsOpen) && (
+            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#CBD5E1]">
+                  Registro manual rápido
+                </span>
+                <span className="text-[10px] text-[#8A92A2]">
+                  {todayLog.steps >= state.stepGoal
+                    ? 'Meta completada'
+                    : `Faltan ${(state.stepGoal - todayLog.steps).toLocaleString('es-ES')}`}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[500, 1000, 2500].map((qty) => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => addManualSteps(qty)}
+                    className="min-h-[34px] rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-extrabold text-[#38BDF8] tabular-nums"
+                  >
+                    +{qty.toLocaleString('es-ES')}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={50}
+                  max={30000}
+                  step={100}
+                  inputMode="numeric"
+                  aria-label="Cantidad de pasos manuales"
+                  value={manualStepsInput}
+                  onChange={(e) => setManualStepsInput(e.target.value)}
+                  placeholder="Ej: 1500"
+                  className="flex-1 min-w-0 min-h-[34px] rounded-lg bg-[#0A0B0F] border border-[#1B1E26] px-2.5 text-xs font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                />
+                <button
+                  type="button"
+                  onClick={() => addManualSteps(Number(manualStepsInput) || 0)}
+                  className="min-h-[34px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Sumar
+                </button>
+              </div>
             </div>
           )}
         </article>
@@ -777,7 +870,7 @@ export function WellnessTrackerSection({
         </article>
       </div>
 
-      {/* Step Goal Only Modal (Anti-Cheat: steps cannot be manually entered) */}
+      {/* Step Goal Modal */}
       <Modal
         open={stepGoalModalOpen}
         title="Meta Diaria de Pasos"
@@ -785,12 +878,12 @@ export function WellnessTrackerSection({
         maxWidthClass="max-w-md"
       >
         <div className="flex flex-col gap-3.5">
-          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3 text-xs text-[#8A92A2] leading-relaxed">
-            Los pasos se registran <strong className="text-[#F1F5F9]">únicamente de forma automática</strong> mediante el sensor de movimiento real de tu dispositivo para evitar trampas.
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3 text-xs text-[#94A3B8] leading-relaxed">
+            Cuando el sensor de movimiento está activo, los pasos se cuentan automáticamente. Si el permiso está bloqueado o caminaste sin el teléfono encima, podés sumarlos con el registro manual rápido.
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
-              Meta diaria de pasos (mínimo 3,000)
+              Meta diaria de pasos (mínimo 3.000)
             </label>
             <input
               type="number"
