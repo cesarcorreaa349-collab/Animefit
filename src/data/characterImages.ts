@@ -113,11 +113,14 @@ import { CHARACTERS } from './characters';
 
 export interface PhaseVisualProfile {
   stageIndex: number;
+  phaseNumber: number;
   totalStages: number;
   stageName: string;
   auraColor: string;
   glowRgba: string;
+  auraIntensity: number;
   imageFilter: string;
+  backdropGradient: string;
   overlayGradient: string;
 }
 
@@ -134,7 +137,7 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
- * Resolves visual aura, glow, and subtle filter distinction for every character phase/evolution.
+ * Resolves visual aura, glow, and energy distinction for every character phase/evolution.
  */
 export function getPhaseVisualProfile(
   charId: string,
@@ -152,6 +155,13 @@ export function getPhaseVisualProfile(
     if (byName >= 0) {
       stageIndex = byName;
       resolvedName = char.stages[byName].phase;
+    } else if (typeof level === 'number') {
+      for (let i = 0; i < char.stages.length; i++) {
+        if (level >= char.stages[i].levelReq) {
+          stageIndex = i;
+          resolvedName = char.stages[i].phase;
+        }
+      }
     }
   } else if (typeof level === 'number') {
     for (let i = 0; i < char.stages.length; i++) {
@@ -168,60 +178,66 @@ export function getPhaseVisualProfile(
   // Phase-specific thematic aura colors across evolutions
   if (/ultra instinto|nika|gear fifth|dios del trueno|estornudo|cósmico/i.test(lower)) {
     auraColor = '#E2E8F0';
-  } else if (/blue|blue evolution|kamui|relámpago|rayo|hielo|agua|niebla|azul|infinito|tormenta/i.test(lower)) {
+  } else if (/blue|blue evolution|kamui|relámpago|rayo|hielo|agua|niebla|azul|infinito|tormenta|kanmuru/i.test(lower)) {
     auraColor = '#38BDF8';
-  } else if (/ultra ego|black freezer|beast|rinnegan|vacío púrpura|monarca|demonio fleur|místico/i.test(lower)) {
+  } else if (/ultra ego|black freezer|beast|rinnegan|vacío púrpura|monarca|demonio fleur|místico|hogyoku|mariposa|antithesis/i.test(lower)) {
     auraColor = '#A855F7';
-  } else if (/dios|kaioken|gear fourth|haki del rey|baryon|carmesí|llama|purgatorio|hellflame|red riot|mugetsu|vasto lorde|susanoo|sharingan|black flash|destello oscuro/i.test(lower)) {
+  } else if (/dios|kaioken|gear fourth|haki del rey|baryon|carmesí|llama|purgatorio|hellflame|red riot|mugetsu|vasto lorde|susanoo|sharingan|black flash|destello oscuro|bankai/i.test(lower)) {
     auraColor = '#EF4444';
   } else if (/super saiyajin|ssj|golden|sabio|seis caminos|kurama|kyubi|armadura dorada|solar|overdrive|united states/i.test(lower)) {
     auraColor = '#FACC15';
-  } else if (/orange piccolo|ifrit|ent|mera mera|sobrehumana|gear second|rose/i.test(lower)) {
+  } else if (/orange piccolo|ifrit|ent|mera mera|sobrehumana|gear second|rose|shikai/i.test(lower)) {
     auraColor = '#F97316';
-  } else if (/namek|kami|potencial|puerta|esmeralda|viento|bestia verde|nen/i.test(lower)) {
+  } else if (/namek|kami|potencial|puerta|esmeralda|viento|bestia verde|nen|full cowl/i.test(lower)) {
     auraColor = '#22C55E';
   }
 
   const totalStages = Math.max(1, char.stages.length);
   const progress = totalStages > 1 ? stageIndex / (totalStages - 1) : 0;
+  const phaseNumber = stageIndex + 1;
 
-  // Subtle progressive contrast/saturation boost without distorting artwork legibility
-  const contrast = (1 + progress * 0.1).toFixed(2);
-  const saturate = (1 + progress * 0.18).toFixed(2);
-  const brightness = stageIndex >= totalStages - 1 ? '1.06' : (1 + progress * 0.04).toFixed(2);
+  // Noticeable phase energy contrast/saturation + colored aura rim when phase PNG isn't present yet
+  const contrast = (1.06 + progress * 0.14).toFixed(2);
+  const saturate = (1.12 + progress * 0.28).toFixed(2);
+  const brightness = stageIndex >= totalStages - 1 ? '1.10' : (1.03 + progress * 0.06).toFixed(2);
+  const shadowPx = Math.round(5 + progress * 8);
 
   return {
     stageIndex,
+    phaseNumber,
     totalStages,
     stageName: resolvedName,
     auraColor,
-    glowRgba: hexToRgba(auraColor, 0.35 + progress * 0.32),
+    glowRgba: hexToRgba(auraColor, stageIndex === 0 ? 0.25 : 0.45 + progress * 0.35),
+    auraIntensity: progress,
     imageFilter:
       stageIndex === 0
         ? 'none'
-        : `contrast(${contrast}) saturate(${saturate}) brightness(${brightness})`,
+        : `contrast(${contrast}) saturate(${saturate}) brightness(${brightness}) drop-shadow(0 0 ${shadowPx}px ${hexToRgba(auraColor, 0.72)})`,
+    backdropGradient:
+      stageIndex === 0
+        ? `radial-gradient(circle at 50% 48%, ${hexToRgba(auraColor, 0.16)} 0%, #05070B 78%)`
+        : `radial-gradient(circle at 50% 48%, ${hexToRgba(auraColor, 0.46 + progress * 0.24)} 0%, ${hexToRgba(auraColor, 0.2 + progress * 0.14)} 52%, #05070B 86%)`,
     overlayGradient:
       stageIndex === 0
         ? 'none'
-        : `radial-gradient(circle at 50% 82%, ${hexToRgba(auraColor, 0.24 + progress * 0.18)}, transparent 65%)`,
+        : `radial-gradient(circle at 50% 50%, transparent 44%, ${hexToRgba(auraColor, 0.24 + progress * 0.2)} 78%, ${hexToRgba(auraColor, 0.56 + progress * 0.24)} 100%), linear-gradient(180deg, ${hexToRgba(auraColor, 0.12)} 0%, transparent 46%, ${hexToRgba(auraColor, 0.3 + progress * 0.2)} 100%)`,
   };
 }
 
 /**
- * Specific per-phase image override map (every character + phase in the catalog has an entry).
- * When a phase shares the canonical portrait URL, visual aura & phase framing distinguish it,
- * and CharacterAvatar cleanly falls back to CHARACTER_IMAGES[charId] if any override fails to load.
+ * Specific per-phase image override map pointing to expected phase asset paths.
  */
 const PHASE_IMAGE_OVERRIDES: Record<string, Record<string, string>> = {};
 
 export const CHARACTER_PHASE_IMAGES: Record<string, Record<string, string>> =
   CHARACTERS.reduce<Record<string, Record<string, string>>>((acc, char) => {
-    const baseImg = CHARACTER_IMAGES[char.id] || CHARACTER_IMAGES.goku;
     const overrides = PHASE_IMAGE_OVERRIDES[char.id] || {};
     const stageMap: Record<string, string> = {};
-    for (const st of char.stages) {
-      stageMap[st.phase] = overrides[st.phase] || baseImg;
-    }
+    char.stages.forEach((st, idx) => {
+      stageMap[st.phase] =
+        overrides[st.phase] || `/assets/chibi/phases/${char.id}_f${idx + 1}.png`;
+    });
     acc[char.id] = stageMap;
     return acc;
   }, {});
@@ -231,17 +247,31 @@ export function getCharacterImageCandidates(
   stageName?: string,
   level?: number
 ): string[] {
-  const baseImg = CHARACTER_IMAGES[charId] || CHARACTER_IMAGES.goku;
-  const profile = getPhaseVisualProfile(charId, stageName, level);
-  const phaseMap = CHARACTER_PHASE_IMAGES[charId];
-  const phaseImg = phaseMap?.[profile.stageName];
+  const char = CHARACTERS.find((c) => c.id === charId);
+  const resolvedId = char ? char.id : charId;
+  const baseImg = CHARACTER_IMAGES[resolvedId] || CHARACTER_IMAGES.goku;
+  const profile = getPhaseVisualProfile(resolvedId, stageName, level);
+  const phaseNum = Math.max(1, profile.phaseNumber);
 
   const list: string[] = [];
-  if (phaseImg) list.push(phaseImg);
-  if (baseImg && !list.includes(baseImg)) list.push(baseImg);
-  if (CHARACTER_IMAGES.goku && !list.includes(CHARACTER_IMAGES.goku)) {
-    list.push(CHARACTER_IMAGES.goku);
-  }
+  const pushUnique = (url?: string) => {
+    if (url && !list.includes(url)) list.push(url);
+  };
+
+  // 1. Dedicated phase chibi asset: public/assets/chibi/phases/{id}_f{N}.png / .webp
+  const override = PHASE_IMAGE_OVERRIDES[resolvedId]?.[profile.stageName];
+  if (override) pushUnique(override);
+  pushUnique(`/assets/chibi/phases/${resolvedId}_f${phaseNum}.png`);
+  pushUnique(`/assets/chibi/phases/${resolvedId}_f${phaseNum}.webp`);
+
+  // 2. Base hero chibi asset: public/assets/chibi/heroes/{id}.png / .webp
+  pushUnique(`/assets/chibi/heroes/${resolvedId}.png`);
+  pushUnique(`/assets/chibi/heroes/${resolvedId}.webp`);
+
+  // 3. Official portrait fallback from CHARACTER_IMAGES
+  pushUnique(baseImg);
+  pushUnique(CHARACTER_IMAGES.goku);
+
   return list;
 }
 

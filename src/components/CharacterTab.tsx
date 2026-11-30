@@ -23,6 +23,7 @@ import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
+import { getPhaseVisualProfile } from '../data/characterImages';
 import { computeTrainingPvpBonus, getCharacterPhaseMoveset } from '../data/movesets';
 import { getShopItemById, getUnlockedCharacterIds } from '../data/shopCatalog';
 import {
@@ -151,7 +152,8 @@ export function CharacterTab({
   const equippedEmblem = user.equippedCosmetics?.emblemId
     ? getShopItemById(user.equippedCosmetics.emblemId)
     : undefined;
-  const ringAccent = equippedAura?.accentColor || ch.auraColor;
+  const phaseVisual = getPhaseVisualProfile(ch.id, st.stageName, st.effectiveLevel);
+  const ringAccent = equippedAura?.accentColor || phaseVisual.auraColor || ch.auraColor;
 
   return (
     <div className="flex flex-col gap-5">
@@ -160,18 +162,27 @@ export function CharacterTab({
         style={{ borderColor: `${ringAccent}66` }}
       >
         <div
-          className="w-32 h-32 mx-auto mb-3 rounded-full flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
+          className="relative w-32 h-32 mx-auto mb-3 rounded-full flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
           style={{
             borderColor: ringAccent,
-            boxShadow: `0 0 28px ${ringAccent}55`,
+            boxShadow: `0 0 ${st.stageIndex > 0 ? 34 : 24}px ${phaseVisual.glowRgba}`,
           }}
         >
+          {st.stageIndex > 0 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-2 rounded-full opacity-55 blur-md"
+              style={{
+                background: `radial-gradient(circle, ${ringAccent}66 0%, transparent 70%)`,
+              }}
+            />
+          )}
           <CharacterAvatar
             charId={ch.id}
             stageName={st.stageName}
             level={st.effectiveLevel}
             size="xl"
-            className="border-0"
+            className="border-0 relative z-10"
           />
         </div>
 
@@ -199,7 +210,10 @@ export function CharacterTab({
           className="text-base font-extrabold mt-1"
           style={{ color: ringAccent }}
         >
-          ⚡ {st.stageName}
+          ⚡ {st.stageName}{' '}
+          <span className="text-xs font-bold text-[#8A92A2] tabular-nums">
+            (Fase {st.stageIndex + 1}/{ch.stages.length})
+          </span>
         </div>
 
         {equippedAccessories.length > 0 && (
@@ -426,6 +440,7 @@ export function CharacterTab({
             {ch.stages.map((s, idx) => {
               const unlocked = st.effectiveLevel >= s.levelReq;
               const isCurrent = st.stageName === s.phase;
+              const stageAccent = getPhaseVisualProfile(ch.id, s.phase, s.levelReq).auraColor;
               return (
                 <div
                   key={`${s.levelReq}_${s.phase}`}
@@ -434,7 +449,7 @@ export function CharacterTab({
                   }`}
                   style={{
                     borderColor: isCurrent
-                      ? ch.auraColor
+                      ? stageAccent
                       : unlocked
                       ? 'rgba(34,197,94,0.35)'
                       : '#1B1E26',
@@ -450,7 +465,7 @@ export function CharacterTab({
                     <div className="min-w-0">
                       <div
                         className="text-sm font-bold truncate"
-                        style={{ color: isCurrent ? ch.auraColor : '#F1F5F9' }}
+                        style={{ color: isCurrent ? stageAccent : '#F1F5F9' }}
                       >
                         Fase {idx + 1}: {s.phase}
                       </div>

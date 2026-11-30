@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   getCharacterImageCandidates,
   getPhaseVisualProfile,
@@ -37,35 +37,60 @@ export function CharacterAvatar({
     () => getCharacterImageCandidates(charId, stageName, level),
     [charId, stageName, level]
   );
+  const candidatesKey = candidates.join('|');
   const px = SIZE_MAP[size];
-  const [candidateIdx, setCandidateIdx] = useState(0);
 
-  useEffect(() => {
-    setCandidateIdx(0);
-  }, [charId, phaseVisual.stageName, candidates.length]);
+  const [resolvedState, setResolvedState] = useState<{
+    key: string;
+    idx: number;
+  }>({
+    key: candidatesKey,
+    idx: 0,
+  });
+
+  // Reset synchronously during render whenever charId, stageName, or level changes
+  const candidateIdx =
+    resolvedState.key === candidatesKey ? resolvedState.idx : 0;
 
   const currentSrc =
     candidateIdx < candidates.length ? candidates[candidateIdx] : null;
   const ringColor = phaseVisual.auraColor || char.auraColor;
+  const isExactPhaseAsset = Boolean(
+    currentSrc && currentSrc.includes('/assets/chibi/phases/')
+  );
+  const isTransformed = phaseVisual.stageIndex > 0;
+  const showFallbackPhaseAura = isTransformed && !isExactPhaseAsset;
+
+  const boxShadowValue =
+    size === 'xl' || size === 'lg'
+      ? `0 0 ${isTransformed ? 28 : 18}px ${phaseVisual.glowRgba}${
+          showFallbackPhaseAura
+            ? `, inset 0 0 18px ${phaseVisual.glowRgba}`
+            : ''
+        }`
+      : isTransformed
+      ? `0 0 ${size === 'md' ? 16 : 10}px ${phaseVisual.glowRgba}`
+      : undefined;
 
   return (
     <div
       style={{
         width: px,
         height: px,
-        borderColor: `${ringColor}B3`,
-        boxShadow:
-          size === 'xl' || size === 'lg'
-            ? `0 0 22px ${phaseVisual.glowRgba}`
-            : phaseVisual.stageIndex > 0 && size === 'md'
-            ? `0 0 12px ${phaseVisual.glowRgba}`
-            : undefined,
+        borderColor: isTransformed ? ringColor : `${ringColor}B3`,
+        background: phaseVisual.backdropGradient,
+        boxShadow: boxShadowValue,
       }}
-      className={`relative rounded-full overflow-hidden border-2 shrink-0 bg-[#030406] select-none ${className}`}
-      title={`${char.name} · ${phaseVisual.stageName} (${char.anime})`}
+      className={`relative rounded-full overflow-hidden border-2 shrink-0 select-none ${
+        showFallbackPhaseAura && (size === 'lg' || size === 'xl' || size === 'md')
+          ? 'aura-pulse'
+          : ''
+      } ${className}`}
+      title={`${char.name} · Fase ${phaseVisual.phaseNumber}: ${phaseVisual.stageName} (${char.anime})`}
     >
       {currentSrc ? (
         <img
+          key={`${candidatesKey}_${candidateIdx}`}
           src={currentSrc}
           alt={`${char.name} — ${phaseVisual.stageName}`}
           width={px}
@@ -73,17 +98,22 @@ export function CharacterAvatar({
           referrerPolicy="no-referrer"
           loading={size === 'xl' || size === 'lg' ? 'eager' : 'lazy'}
           decoding="async"
-          onError={() => setCandidateIdx((idx) => idx + 1)}
+          onError={() =>
+            setResolvedState((prev) => ({
+              key: candidatesKey,
+              idx: (prev.key === candidatesKey ? prev.idx : 0) + 1,
+            }))
+          }
           style={
-            phaseVisual.imageFilter !== 'none'
+            showFallbackPhaseAura && phaseVisual.imageFilter !== 'none'
               ? { filter: phaseVisual.imageFilter }
               : undefined
           }
-          className="w-full h-full object-cover object-top block"
+          className="relative z-10 w-full h-full object-cover object-top block transition-transform duration-300"
         />
       ) : (
         <div
-          className="w-full h-full flex items-center justify-center font-black text-[#F1F5F9]"
+          className="relative z-10 w-full h-full flex items-center justify-center font-black text-[#F1F5F9]"
           style={{
             background: `radial-gradient(circle at 35% 30%, ${ringColor}55, #07080B 78%)`,
             fontSize: Math.max(12, Math.round(px * 0.4)),
@@ -92,16 +122,26 @@ export function CharacterAvatar({
           {char.name.slice(0, 1).toUpperCase()}
         </div>
       )}
-      {phaseVisual.overlayGradient !== 'none' && (
+
+      {showFallbackPhaseAura && phaseVisual.overlayGradient !== 'none' && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-full"
+          className="pointer-events-none absolute inset-0 z-20 rounded-full"
           style={{ background: phaseVisual.overlayGradient }}
         />
       )}
+
+      {showFallbackPhaseAura && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[2px] z-20 rounded-full border opacity-75"
+          style={{ borderColor: ringColor }}
+        />
+      )}
+
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/15"
+        className="pointer-events-none absolute inset-0 z-30 rounded-full ring-1 ring-inset ring-white/20"
       />
     </div>
   );

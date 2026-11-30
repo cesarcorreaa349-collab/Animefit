@@ -247,7 +247,7 @@ export function RankingTab({
                     <CharacterAvatar
                       charId={st.char.id}
                       stageName={st.stageName}
-                      level={lv.level}
+                      level={st.effectiveLevel}
                       size="sm"
                     />
                     <div className="min-w-0">
@@ -340,7 +340,7 @@ export function RankingTab({
                             <CharacterAvatar
                               charId={ch.id}
                               stageName={getActiveCharacterStage(user).stageName}
-                              level={getLevelInfo(user.xp || 0).level}
+                              level={getActiveCharacterStage(user).effectiveLevel}
                               size="xs"
                             />
                             <span>
@@ -420,7 +420,7 @@ export function RankingTab({
                         <CharacterAvatar
                           charId={st.char.id}
                           stageName={st.stageName}
-                          level={lv.level}
+                          level={st.effectiveLevel}
                           size="sm"
                         />
                         <div className="min-w-0">
