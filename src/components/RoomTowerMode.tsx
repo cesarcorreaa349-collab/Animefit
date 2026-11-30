@@ -11,7 +11,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Shield,
   ShoppingBag,
   Sparkles,
   Swords,
@@ -34,7 +33,19 @@ import {
   getOwnedPetIds,
   MINI_PETS_CATALOG,
   type MiniPetDef,
+  type PetElementEffect,
+  type PetFranchise,
+  type PetRarity,
+  type PetRole,
 } from '../data/petsCatalog';
+import {
+  RUN_CAPS,
+  rollRunUpgradeChoices,
+  UPGRADE_CATEGORY_LABELS,
+  UPGRADE_RARITY_LABELS,
+  type PlayerRunUpgradeStats,
+  type RunUpgradeDef,
+} from '../data/roomUpgrades';
 import {
   buildWaveObstacles,
   computeWaveEnemyStats,
@@ -132,23 +143,12 @@ const WALL_PAD = 20;
 const WALL_TOP = WALL_PAD + 22;
 const PLAYER_RADIUS = 17;
 
-interface PlayerRunState {
+interface PlayerRunState extends PlayerRunUpgradeStats {
   x: number;
   y: number;
   vx: number;
   vy: number;
-  hp: number;
-  maxHp: number;
-  baseDmg: number;
-  moveSpeed: number;
-  attackRate: number;
   attackTimer: number;
-  multiShot: number;
-  pierce: number;
-  bounce: number;
-  critChance: number;
-  vampiricHeal: number;
-  shieldCharges: number;
   invulnTimer: number;
   lavaBurnTimer: number;
   dashCooldown: number;
@@ -160,6 +160,82 @@ interface PlayerRunState {
   isMoving: boolean;
   attackAnimTimer: number;
   hitFlashTimer: number;
+  stationaryTimer: number;
+  tacticalBuffTimer: number;
+  roomOpeningTimer: number;
+  auraPulseTimer: number;
+  hitCounter: number;
+}
+
+function createInitialPlayerRunState(startMaxHp: number, startDmg: number): PlayerRunState {
+  return {
+    x: ARENA_W / 2,
+    y: ARENA_H - 82,
+    vx: 0,
+    vy: 0,
+    hp: startMaxHp,
+    maxHp: startMaxHp,
+    baseDmg: startDmg,
+    damageMult: 1,
+    moveSpeed: 182,
+    attackRate: 2.15,
+    attackTimer: 0.2,
+    multiShot: 1,
+    sideShot: 0,
+    rearShot: 0,
+    pierce: 0,
+    bounce: 0,
+    projSpeedMult: 1,
+    critChance: 0.12,
+    critMult: 1.65,
+    ambushCrit: false,
+    dashCritReady: false,
+    dashCritEnabled: false,
+    dashCooldownMult: 1,
+    dashDistanceMult: 1,
+    dashSlashDmg: 0,
+    damageReduction: 0,
+    dodgeChance: 0,
+    thornsPct: 0,
+    emergencyBarrierReady: false,
+    emergencyBarrierEnabled: false,
+    shieldCharges: 0,
+    shieldPerRoomCap: 0,
+    vampiricHeal: 0,
+    portalHealPct: 0,
+    lavaResist: 0,
+    waterMastery: false,
+    respiteBonusPct: 0,
+    burnLevel: 0,
+    chillLevel: 0,
+    chainLightningLevel: 0,
+    poisonLevel: 0,
+    killBlastLevel: 0,
+    knockbackBonus: 0,
+    petPowerBonus: 0,
+    petCooldownMult: 1,
+    petDashSync: false,
+    auraPulseLevel: 0,
+    roomOpeningBoost: 0,
+    bossSlayerBonus: 0,
+    upgradeCounts: {},
+    invulnTimer: 0.8,
+    lavaBurnTimer: 0,
+    dashCooldown: 0,
+    dashTimer: 0,
+    dashDirX: 0,
+    dashDirY: -1,
+    facingAngle: -Math.PI / 2,
+    walkPhase: 0,
+    isMoving: false,
+    attackAnimTimer: 0,
+    hitFlashTimer: 0,
+    stationaryTimer: 0,
+    tacticalBuffTimer: 0,
+    roomOpeningTimer: 0,
+    auraPulseTimer: 2.0,
+    hitCounter: 0,
+  };
 }
 
 type EnemyBehavior = 'chaser' | 'shooter' | 'dasher' | 'boss';
@@ -195,10 +271,18 @@ interface RoomEnemy {
   attackAnimTimer: number;
   hitFlashTimer: number;
   facingAngle: number;
+  burnTimer: number;
+  burnDps: number;
+  chillTimer: number;
+  poisonStacks: number;
+  poisonTimer: number;
+  poisonDps: number;
 }
 
 interface RoomProjectile {
   fromPlayer: boolean;
+  fromPet?: boolean;
+  elementEffect?: PetElementEffect;
   x: number;
   y: number;
   vx: number;
@@ -213,6 +297,17 @@ interface RoomProjectile {
   hitEnemyIds: Set<number>;
   isCrit?: boolean;
   life: number;
+}
+
+interface ArenaHazardTelegraph {
+  id: number;
+  x: number;
+  y: number;
+  r: number;
+  timer: number;
+  maxTimer: number;
+  damage: number;
+  color: string;
 }
 
 interface RoomParticle {
@@ -245,101 +340,20 @@ interface PetRuntimeState {
   shockwaveY: number;
 }
 
-interface UpgradeChoice {
-  id: string;
-  icon: string;
-  title: string;
-  desc: string;
-  accent: string;
-  apply: (p: PlayerRunState) => void;
-}
+const PET_RARITY_LABELS: Record<PetRarity, { label: string; color: string }> = {
+  común: { label: 'Común', color: '#94A3B8' },
+  raro: { label: 'Raro', color: '#38BDF8' },
+  épico: { label: 'Épico', color: '#A855F7' },
+  legendario: { label: 'Legendario', color: '#FACC15' },
+  mítico: { label: 'Mítico', color: '#FB7185' },
+};
 
-const UPGRADE_POOL: UpgradeChoice[] = [
-  {
-    id: 'upg_multishot',
-    icon: '⚡',
-    title: 'Ráfaga Doble (+1 Proyectil)',
-    desc: 'Dispara 1 proyectil adicional en abanico cada ataque.',
-    accent: '#38BDF8',
-    apply: (p) => {
-      p.multiShot = Math.min(5, p.multiShot + 1);
-    },
-  },
-  {
-    id: 'upg_atk_speed',
-    icon: '🔥',
-    title: 'Ritmo Relámpago (+24% Cadencia)',
-    desc: 'Disparas más rápido al quedarte quieto.',
-    accent: '#F59E0B',
-    apply: (p) => {
-      p.attackRate = Math.min(5.2, Number((p.attackRate * 1.24).toFixed(2)));
-    },
-  },
-  {
-    id: 'upg_dmg_boost',
-    icon: '💥',
-    title: 'Concentración de Energía (+25% Daño)',
-    desc: 'Aumenta el daño de tu técnica equipada.',
-    accent: '#EF4444',
-    apply: (p) => {
-      p.baseDmg = Math.round(p.baseDmg * 1.25);
-    },
-  },
-  {
-    id: 'upg_pierce',
-    icon: '🗡️',
-    title: 'Técnica Perforante (+1 Perforación)',
-    desc: 'Tus ataques atraviesan enemigos adicionales.',
-    accent: '#A855F7',
-    apply: (p) => {
-      p.pierce = Math.min(3, p.pierce + 1);
-    },
-  },
-  {
-    id: 'upg_bounce',
-    icon: '🌀',
-    title: 'Rebote Dimensional (+1 Rebote)',
-    desc: 'Tus proyectiles rebotan en los muros de la sala.',
-    accent: '#2DD4BF',
-    apply: (p) => {
-      p.bounce = Math.min(2, p.bounce + 1);
-    },
-  },
-  {
-    id: 'upg_vamp',
-    icon: '🩸',
-    title: 'Aura Vital (+HP al eliminar)',
-    desc: 'Recuperas +6 HP por cada enemigo derrotado y +15% HP máx.',
-    accent: '#22C55E',
-    apply: (p) => {
-      p.vampiricHeal += 6;
-      const bonus = Math.round(p.maxHp * 0.15);
-      p.maxHp += bonus;
-      p.hp = Math.min(p.maxHp, p.hp + bonus);
-    },
-  },
-  {
-    id: 'upg_crit',
-    icon: '🎯',
-    title: 'Instinto Crítico (+18% Crítico)',
-    desc: 'Aumenta la probabilidad de golpe crítico (×1.65 daño).',
-    accent: '#FACC15',
-    apply: (p) => {
-      p.critChance = Math.min(0.75, Number((p.critChance + 0.18).toFixed(2)));
-    },
-  },
-  {
-    id: 'upg_speed_shield',
-    icon: '🛡️',
-    title: 'Paso Flash + Escudo (+15% Vel.)',
-    desc: 'Te mueves más rápido y obtienes +1 escudo protector por sala.',
-    accent: '#60A5FA',
-    apply: (p) => {
-      p.moveSpeed = Math.min(275, Math.round(p.moveSpeed * 1.15));
-      p.shieldCharges += 1;
-    },
-  },
-];
+const PET_ROLE_LABELS: Record<PetRole, string> = {
+  ataque: 'Ataque',
+  defensa: 'Defensa',
+  apoyo: 'Apoyo',
+  utilidad: 'Utilidad',
+};
 
 function circleRectResolve(
   cx: number,
@@ -424,6 +438,7 @@ export function RoomTowerMode({
 }: RoomTowerModeProps) {
   const [screen, setScreen] = useState<TowerScreenState>('LOBBY');
   const [lobbyDrawer, setLobbyDrawer] = useState<'none' | 'accessories' | 'pets'>('none');
+  const [petFranchiseFilter, setPetFranchiseFilter] = useState<'Todas' | PetFranchise>('Todas');
   const [selectedSagaId, setSelectedSagaId] = useState<string>('saga_01_konoha');
 
   const [selectedSkillSlot, setSelectedSkillSlot] = useState<RoomSkillSlot>(() => {
@@ -537,7 +552,7 @@ export function RoomTowerMode({
     pauseReason: 'manual' as 'manual' | 'blur',
     bannerText: '',
   });
-  const [upgradeChoices, setUpgradeChoices] = useState<UpgradeChoice[]>([]);
+  const [upgradeChoices, setUpgradeChoices] = useState<RunUpgradeDef[]>([]);
   const [lastClearSummary, setLastClearSummary] =
     useState<RoomClearRewardResult | null>(null);
   const [runReport, setRunReport] = useState({
@@ -613,35 +628,7 @@ export function RoomTowerMode({
   const preloadedUrlsRef = useRef<Set<string>>(new Set());
   const nextEnemyIdRef = useRef(1);
 
-  const playerRef = useRef<PlayerRunState>({
-    x: ARENA_W / 2,
-    y: ARENA_H - 82,
-    vx: 0,
-    vy: 0,
-    hp: 200,
-    maxHp: 200,
-    baseDmg: 28,
-    moveSpeed: 180,
-    attackRate: 2.2,
-    attackTimer: 0,
-    multiShot: 1,
-    pierce: 0,
-    bounce: 0,
-    critChance: 0.14,
-    vampiricHeal: 0,
-    shieldCharges: 0,
-    invulnTimer: 0,
-    lavaBurnTimer: 0,
-    dashCooldown: 0,
-    dashTimer: 0,
-    dashDirX: 0,
-    dashDirY: -1,
-    facingAngle: -Math.PI / 2,
-    walkPhase: 0,
-    isMoving: false,
-    attackAnimTimer: 0,
-    hitFlashTimer: 0,
-  });
+  const playerRef = useRef<PlayerRunState>(createInitialPlayerRunState(200, 28));
 
   const petStateRef = useRef<PetRuntimeState>({
     x: ARENA_W / 2 - 34,
@@ -666,6 +653,8 @@ export function RoomTowerMode({
     obstacles: [] as ArenaObstacle[],
     enemies: [] as RoomEnemy[],
     projectiles: [] as RoomProjectile[],
+    antiCampStrikes: [] as ArenaHazardTelegraph[],
+    antiCampCooldown: 0,
     particles: [] as RoomParticle[],
     floats: [] as FloatingText[],
     bannerText: '',
@@ -860,6 +849,8 @@ export function RoomTowerMode({
     rs.roomHandledClear = false;
     rs.enemies = [];
     rs.projectiles = [];
+    rs.antiCampStrikes = [];
+    rs.antiCampCooldown = 0;
     rs.particles = [];
     rs.floats = [];
     rs.obstacles = [];
@@ -926,6 +917,8 @@ export function RoomTowerMode({
       rs.portalOpen = false;
       rs.roomHandledClear = false;
       rs.projectiles = [];
+      rs.antiCampStrikes = [];
+      rs.antiCampCooldown = 0;
       rs.particles = [];
       rs.floats = [];
       rs.enemies = [];
@@ -945,11 +938,23 @@ export function RoomTowerMode({
       p.attackTimer = 0.22;
       p.invulnTimer = 0.75;
       p.lavaBurnTimer = 0;
+      p.stationaryTimer = 0;
+      p.roomOpeningTimer = p.roomOpeningBoost > 0 ? 3.5 : 0;
+      p.auraPulseTimer = 1.6;
+      p.emergencyBarrierReady = p.emergencyBarrierEnabled;
+      if (p.shieldPerRoomCap > 0) {
+        p.shieldCharges = Math.min(
+          RUN_CAPS.maxShieldPerRoomCap + 1,
+          Math.max(p.shieldCharges, p.shieldPerRoomCap)
+        );
+      }
 
       const pet = equippedPetRef.current;
       petStateRef.current.x = p.x - (pet?.orbitRadius || 34);
       petStateRef.current.y = p.y;
-      petStateRef.current.cooldownTimer = pet ? Math.min(0.9, pet.cooldownSec * 0.5) : 1;
+      petStateRef.current.cooldownTimer = pet
+        ? Math.min(0.9, pet.cooldownSec * p.petCooldownMult * 0.5)
+        : 1;
       petStateRef.current.castFlashTimer = 0;
       petStateRef.current.shockwaveTimer = 0;
 
@@ -1046,6 +1051,12 @@ export function RoomTowerMode({
           attackAnimTimer: 0,
           hitFlashTimer: 0,
           facingAngle: Math.PI / 2,
+          burnTimer: 0,
+          burnDps: 0,
+          chillTimer: 0,
+          poisonStacks: 0,
+          poisonTimer: 0,
+          poisonDps: 0,
         });
 
         rs.bannerText = `👑 JEFE ${roomNum}/100: ${bossChar.name.toUpperCase()} · ${signature.moveName}`;
@@ -1065,6 +1076,8 @@ export function RoomTowerMode({
           { x: ARENA_W / 2 - 64, y: 176 },
           { x: ARENA_W / 2 + 64, y: 176 },
           { x: ARENA_W / 2, y: 244 },
+          { x: 118, y: 274 },
+          { x: ARENA_W - 118, y: 274 },
         ];
         const behaviors: EnemyBehavior[] = ['chaser', 'shooter', 'dasher'];
 
@@ -1136,6 +1149,12 @@ export function RoomTowerMode({
             attackAnimTimer: 0,
             hitFlashTimer: 0,
             facingAngle: Math.PI / 2,
+            burnTimer: 0,
+            burnDps: 0,
+            chillTimer: 0,
+            poisonStacks: 0,
+            poisonTimer: 0,
+            poisonDps: 0,
           });
         }
 
@@ -1211,35 +1230,7 @@ export function RoomTowerMode({
       const startMaxHp = Math.round(180 + baseLv * 12 + (u.workoutsDone || 0) * 3);
       const startDmg = Math.round(25 + baseLv * 2.1 + st.stageIndex * 4);
 
-      playerRef.current = {
-        x: ARENA_W / 2,
-        y: ARENA_H - 82,
-        vx: 0,
-        vy: 0,
-        hp: startMaxHp,
-        maxHp: startMaxHp,
-        baseDmg: startDmg,
-        moveSpeed: 180,
-        attackRate: 2.2,
-        attackTimer: 0.2,
-        multiShot: 1,
-        pierce: 0,
-        bounce: 0,
-        critChance: 0.14,
-        vampiricHeal: 0,
-        shieldCharges: 0,
-        invulnTimer: 0.8,
-        lavaBurnTimer: 0,
-        dashCooldown: 0,
-        dashTimer: 0,
-        dashDirX: 0,
-        dashDirY: -1,
-        facingAngle: -Math.PI / 2,
-        walkPhase: 0,
-        isMoving: false,
-        attackAnimTimer: 0,
-        hitFlashTimer: 0,
-      };
+      playerRef.current = createInitialPlayerRunState(startMaxHp, startDmg);
 
       const pet = equippedPetRef.current;
       petStateRef.current = {
@@ -1258,6 +1249,8 @@ export function RoomTowerMode({
       roomStateRef.current.runSecondaryEarned = 0;
       roomStateRef.current.clearedRooms = 0;
       roomStateRef.current.bossesDefeatedThisRun = [];
+      roomStateRef.current.antiCampStrikes = [];
+      roomStateRef.current.antiCampCooldown = 0;
       runChestAwardedRef.current = false;
       setRunChest(null);
       setExitChestSummary(null);
@@ -1267,13 +1260,19 @@ export function RoomTowerMode({
       setScreen('PLAYING');
       spawnRoom(startWave, saga.id);
     },
-    [clearInputs, enterImmersiveFullscreen, selectedSagaId, spawnRoom]
+    [clearInputs, enterImmersiveFullscreen, preloadBaseAssets, selectedSagaId, spawnRoom]
   );
 
   const handleRoomClearedTransition = useCallback(() => {
     const rs = roomStateRef.current;
     if (rs.roomHandledClear) return;
     rs.roomHandledClear = true;
+
+    const p = playerRef.current;
+    if (p.portalHealPct > 0 && p.hp > 0) {
+      const portalHeal = Math.max(4, Math.round(p.maxHp * p.portalHealPct));
+      p.hp = Math.min(p.maxHp, p.hp + portalHeal);
+    }
 
     const clearedRoom = rs.room;
     const reward = onRoomClearedRef.current(clearedRoom, rs.sagaId);
@@ -1309,19 +1308,20 @@ export function RoomTowerMode({
       return;
     }
 
-    const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5);
-    setUpgradeChoices(shuffled.slice(0, 3));
+    setUpgradeChoices(rollRunUpgradeChoices(playerRef.current, 3));
     setScreen('UPGRADE_PICK');
-  }, [clearInputs]);
+  }, [clearInputs, grantRunChestOnce]);
 
   const handlePickUpgrade = useCallback(
-    (choice: UpgradeChoice) => {
+    (choice: RunUpgradeDef) => {
       unlockPvpAudio();
       playRoomTowerSound('upgrade', {
         charId: activeStageRef.current.char.id,
         anime: activeStageRef.current.char.anime,
       });
-      choice.apply(playerRef.current);
+      const p = playerRef.current;
+      p.upgradeCounts[choice.id] = (p.upgradeCounts[choice.id] || 0) + 1;
+      choice.apply(p);
       const nextRoom = Math.min(TOTAL_WAVES_PER_SAGA, roomStateRef.current.room + 1);
       setScreen('PLAYING');
       spawnRoom(nextRoom, roomStateRef.current.sagaId);
@@ -1334,13 +1334,18 @@ export function RoomTowerMode({
       unlockPvpAudio();
       const rs = roomStateRef.current;
       const p = playerRef.current;
+      const healMult = 1 + p.respiteBonusPct;
       if (mode === 'heal') {
-        const healAmt = Math.round(p.maxHp * 0.35);
+        const healAmt = Math.round(p.maxHp * 0.32 * healMult);
         p.hp = Math.min(p.maxHp, p.hp + healAmt);
       } else {
-        const healAmt = Math.round(p.maxHp * 0.15);
+        const healAmt = Math.round(p.maxHp * 0.14 * healMult);
         p.hp = Math.min(p.maxHp, p.hp + healAmt);
-        p.baseDmg = Math.round(p.baseDmg * 1.18);
+        const step = p.damageMult > 1.7 ? 0.1 : 0.14;
+        p.damageMult = Math.min(
+          RUN_CAPS.maxDamageMult,
+          Number((p.damageMult + step).toFixed(3))
+        );
       }
       const reward = onRoomClearedRef.current(rs.room, rs.sagaId);
       rs.clearedRooms += 1;
@@ -1359,6 +1364,7 @@ export function RoomTowerMode({
   const triggerDash = useCallback(() => {
     if (screenRef.current !== 'PLAYING') return;
     const p = playerRef.current;
+    const rs = roomStateRef.current;
     if (p.dashCooldown > 0 || p.dashTimer > 0) return;
 
     unlockPvpAudio();
@@ -1382,9 +1388,37 @@ export function RoomTowerMode({
       p.dashDirX = Math.cos(p.facingAngle);
       p.dashDirY = Math.sin(p.facingAngle);
     }
-    p.dashTimer = 0.19;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.26);
-    p.dashCooldown = 1.7;
+    p.dashTimer = 0.19 * p.dashDistanceMult;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.28);
+    p.dashCooldown = Number((1.7 * p.dashCooldownMult).toFixed(2));
+    p.stationaryTimer = 0;
+
+    if (p.dashCritEnabled) {
+      p.dashCritReady = true;
+    }
+    if (p.petDashSync && equippedPetRef.current) {
+      petStateRef.current.cooldownTimer = Math.max(
+        0.04,
+        petStateRef.current.cooldownTimer - 0.7
+      );
+    }
+    if (p.dashSlashDmg > 0) {
+      const slashDmg = Math.max(10, Math.round(p.dashSlashDmg * p.damageMult));
+      for (const e of rs.enemies) {
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= PLAYER_RADIUS + e.radius + 42) {
+          e.hp = Math.max(0, e.hp - slashDmg);
+          e.hitFlashTimer = 0.14;
+          rs.floats.push({
+            x: e.x,
+            y: e.y - e.radius - 6,
+            text: `⚔️ ${slashDmg}`,
+            color: '#F43F5E',
+            life: 0.6,
+          });
+        }
+      }
+    }
+
     playRoomTowerSound('dash', {
       charId: activeStageRef.current.char.id,
       anime: activeStageRef.current.char.anime,
@@ -1499,10 +1533,88 @@ export function RoomTowerMode({
       }
     };
 
+    const applyElementalToEnemy = (
+      e: RoomEnemy,
+      effect: PetElementEffect | undefined,
+      fromPlayerShot: boolean,
+      hitDmg: number
+    ) => {
+      const p = playerRef.current;
+      const rs = roomStateRef.current;
+      const effDmgScale = p.baseDmg * p.damageMult;
+
+      if ((fromPlayerShot && p.burnLevel > 0) || effect === 'burn') {
+        e.burnTimer = 2.6;
+        e.burnDps = Math.max(
+          e.burnDps,
+          Math.max(4, Math.round(effDmgScale * (0.14 + p.burnLevel * 0.14)))
+        );
+      }
+      if ((fromPlayerShot && p.chillLevel > 0) || effect === 'chill') {
+        e.chillTimer = Math.max(e.chillTimer, 2.0 + p.chillLevel * 0.45);
+      }
+      if ((fromPlayerShot && p.poisonLevel > 0) || effect === 'poison') {
+        e.poisonStacks = Math.min(3, e.poisonStacks + 1);
+        e.poisonTimer = 3.2;
+        e.poisonDps = Math.max(
+          e.poisonDps,
+          Math.max(3, Math.round(effDmgScale * (0.09 + p.poisonLevel * 0.08)))
+        );
+      }
+
+      if (fromPlayerShot) {
+        p.hitCounter += 1;
+      }
+      const triggerChain =
+        (fromPlayerShot && p.chainLightningLevel > 0 && p.hitCounter % 3 === 0) ||
+        (effect === 'shock' && Math.random() < 0.45);
+      if (triggerChain) {
+        let chainTarget: RoomEnemy | null = null;
+        let minChainDist = 148;
+        for (const other of rs.enemies) {
+          if (other.id === e.id || other.hp <= 0) continue;
+          const d = Math.hypot(other.x - e.x, other.y - e.y);
+          if (d < minChainDist) {
+            minChainDist = d;
+            chainTarget = other;
+          }
+        }
+        if (chainTarget) {
+          const arcDmg = Math.max(
+            6,
+            Math.round(hitDmg * (0.42 + p.chainLightningLevel * 0.12))
+          );
+          chainTarget.hp = Math.max(0, chainTarget.hp - arcDmg);
+          chainTarget.hitFlashTimer = 0.12;
+          spawnParticles(chainTarget.x, chainTarget.y, '#FACC15', 5, 110);
+          rs.floats.push({
+            x: chainTarget.x,
+            y: chainTarget.y - chainTarget.radius - 8,
+            text: `⚡ ${arcDmg}`,
+            color: '#FACC15',
+            life: 0.52,
+          });
+        }
+      }
+    };
+
     const damagePlayer = (rawDmg: number, bypassShield = false, labelOverride?: string) => {
       const p = playerRef.current;
       const rs = roomStateRef.current;
       if (p.invulnTimer > 0 || screenRef.current !== 'PLAYING') return;
+
+      if (!bypassShield && p.dodgeChance > 0 && Math.random() < p.dodgeChance) {
+        p.invulnTimer = 0.44;
+        rs.floats.push({
+          x: p.x,
+          y: p.y - 24,
+          text: '💨 ESQUIVA',
+          color: '#A5F3FC',
+          life: 0.65,
+        });
+        spawnParticles(p.x, p.y, '#BAE6FD', 6, 95);
+        return;
+      }
 
       if (!bypassShield && p.shieldCharges > 0) {
         p.shieldCharges -= 1;
@@ -1522,7 +1634,7 @@ export function RoomTowerMode({
         return;
       }
 
-      const dmg = Math.max(4, Math.round(rawDmg));
+      const dmg = Math.max(3, Math.round(rawDmg * (1 - p.damageReduction)));
       p.hp = Math.max(0, p.hp - dmg);
       p.invulnTimer = 0.68;
       p.hitFlashTimer = 0.16;
@@ -1539,6 +1651,37 @@ export function RoomTowerMode({
         charId: activeStageRef.current.char.id,
         anime: activeStageRef.current.char.anime,
       });
+
+      if (p.hp > 0 && p.hp <= p.maxHp * 0.3 && p.emergencyBarrierReady) {
+        p.emergencyBarrierReady = false;
+        p.shieldCharges = Math.min(RUN_CAPS.maxShieldPerRoomCap + 1, p.shieldCharges + 1);
+        p.invulnTimer = Math.max(p.invulnTimer, 0.92);
+        rs.floats.push({
+          x: p.x,
+          y: p.y - 40,
+          text: '🆘 BARRERA',
+          color: '#F59E0B',
+          life: 0.85,
+        });
+        spawnParticles(p.x, p.y, '#F59E0B', 12, 135);
+      }
+
+      if (p.thornsPct > 0 && !bypassShield) {
+        const thornDmg = Math.max(6, Math.round(dmg * p.thornsPct));
+        for (const e of rs.enemies) {
+          if (Math.hypot(e.x - p.x, e.y - p.y) <= 118) {
+            e.hp = Math.max(0, e.hp - thornDmg);
+            e.hitFlashTimer = 0.12;
+            rs.floats.push({
+              x: e.x,
+              y: e.y - e.radius - 6,
+              text: `🌵 ${thornDmg}`,
+              color: '#EC4899',
+              life: 0.5,
+            });
+          }
+        }
+      }
 
       if (p.hp <= 0) {
         clearInputs();
@@ -1570,13 +1713,22 @@ export function RoomTowerMode({
       rs.animTime += dt;
       if (rs.bannerTimer > 0) rs.bannerTimer = Math.max(0, rs.bannerTimer - dt);
       if (rs.shakeTimer > 0) rs.shakeTimer = Math.max(0, rs.shakeTimer - dt);
+      if (rs.antiCampCooldown > 0) {
+        rs.antiCampCooldown = Math.max(0, rs.antiCampCooldown - dt);
+      }
       if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
       if (p.lavaBurnTimer > 0) p.lavaBurnTimer = Math.max(0, p.lavaBurnTimer - dt);
       if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
       if (p.attackAnimTimer > 0) p.attackAnimTimer = Math.max(0, p.attackAnimTimer - dt);
       if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
+      if (p.tacticalBuffTimer > 0) {
+        p.tacticalBuffTimer = Math.max(0, p.tacticalBuffTimer - dt);
+      }
+      if (p.roomOpeningTimer > 0) {
+        p.roomOpeningTimer = Math.max(0, p.roomOpeningTimer - dt);
+      }
 
-      // Terrain checks under player (water slows, lava burns unless dashing)
+      // Terrain checks under player (water slows unless mastered, lava burns unless dashing)
       let inWater = false;
       let inLava = false;
       for (const obs of rs.obstacles) {
@@ -1588,8 +1740,12 @@ export function RoomTowerMode({
       }
 
       if (inLava && p.dashTimer <= 0 && p.lavaBurnTimer <= 0) {
-        p.lavaBurnTimer = 0.95;
-        damagePlayer(Math.max(8, Math.round(p.maxHp * 0.085)), true, '🔥 LAVA');
+        p.lavaBurnTimer = 0.95 + p.lavaResist * 0.5;
+        const lavaDmg = Math.max(
+          5,
+          Math.round(p.maxHp * 0.085 * (1 - p.lavaResist))
+        );
+        damagePlayer(lavaDmg, true, '🔥 LAVA');
       }
 
       // 1. Player Movement
@@ -1597,8 +1753,8 @@ export function RoomTowerMode({
       let moveY = 0;
       if (p.dashTimer > 0) {
         p.dashTimer = Math.max(0, p.dashTimer - dt);
-        p.vx = p.dashDirX * 440;
-        p.vy = p.dashDirY * 440;
+        p.vx = p.dashDirX * 445;
+        p.vy = p.dashDirY * 445;
       } else {
         if (joyRef.current.active) {
           moveX = joyRef.current.dx;
@@ -1615,9 +1771,15 @@ export function RoomTowerMode({
             moveY /= mag;
           }
         }
-        const terrainSpeedMult = inWater ? 0.68 : 1.0;
-        p.vx = moveX * p.moveSpeed * terrainSpeedMult;
-        p.vy = moveY * p.moveSpeed * terrainSpeedMult;
+        const terrainSpeedMult = inWater ? (p.waterMastery ? 1.08 : 0.68) : 1.0;
+        const buffSpeedMult =
+          (p.tacticalBuffTimer > 0 ? 1.16 : 1) *
+          (p.roomOpeningTimer > 0 && p.roomOpeningBoost > 0
+            ? 1 + 0.12 * p.roomOpeningBoost
+            : 1);
+        const effSpeed = Math.min(285, p.moveSpeed * buffSpeedMult);
+        p.vx = moveX * effSpeed * terrainSpeedMult;
+        p.vy = moveY * effSpeed * terrainSpeedMult;
       }
 
       p.x += p.vx * dt;
@@ -1643,8 +1805,107 @@ export function RoomTowerMode({
       if (p.isMoving) {
         p.facingAngle = Math.atan2(p.vy, p.vx);
         p.walkPhase += dt * (inWater ? 9 : 13);
+        p.stationaryTimer = Math.max(0, p.stationaryTimer - dt * 2.4);
         if (inWater && Math.random() < 0.25) {
           spawnParticles(p.x, p.y + 10, '#BAE6FD', 2, 35);
+        }
+      } else if (rs.enemies.length > 0 && !rs.portalOpen && p.dashTimer <= 0) {
+        p.stationaryTimer += dt;
+      }
+
+      // 1b. Wave 3+ Anti-Camping Tactical Hazard Strikes (never lets standing still win)
+      if (
+        rs.room >= 3 &&
+        rs.enemies.length > 0 &&
+        !rs.portalOpen &&
+        p.stationaryTimer >= 1.35 &&
+        rs.antiCampCooldown <= 0
+      ) {
+        const refAtk =
+          rs.enemies[0]?.atk ||
+          Math.round(14 + rs.room * 1.45 + Math.pow(rs.room, 1.05) * 0.35);
+        const strikeDmg = Math.max(12, Math.round(refAtk * 1.15));
+        rs.antiCampStrikes.push({
+          id: nextEnemyIdRef.current++,
+          x: p.x,
+          y: p.y,
+          r: 40,
+          timer: 0.65,
+          maxTimer: 0.65,
+          damage: strikeDmg,
+          color: '#F43F5E',
+        });
+        if (rs.room >= 14) {
+          const flankX = Math.max(
+            WALL_PAD + 36,
+            Math.min(ARENA_W - WALL_PAD - 36, p.x + (Math.random() > 0.5 ? 54 : -54))
+          );
+          const flankY = Math.max(
+            WALL_TOP + 40,
+            Math.min(ARENA_H - WALL_PAD - 36, p.y - 24)
+          );
+          rs.antiCampStrikes.push({
+            id: nextEnemyIdRef.current++,
+            x: flankX,
+            y: flankY,
+            r: 34,
+            timer: 0.72,
+            maxTimer: 0.72,
+            damage: Math.round(strikeDmg * 0.9),
+            color: '#FB923C',
+          });
+        }
+        p.stationaryTimer = 0.2;
+        rs.antiCampCooldown = Math.max(0.85, 1.35 - rs.room * 0.01);
+        spawnParticles(p.x, p.y, '#F43F5E', 6, 75);
+      }
+
+      if (rs.antiCampStrikes.length > 0) {
+        const activeStrikes: ArenaHazardTelegraph[] = [];
+        for (const st of rs.antiCampStrikes) {
+          st.timer -= dt;
+          if (st.timer <= 0) {
+            spawnParticles(st.x, st.y, st.color, 12, 135);
+            if (Math.hypot(p.x - st.x, p.y - st.y) <= st.r + PLAYER_RADIUS * 0.65) {
+              damagePlayer(st.damage, false, '⚠️ ZONA');
+            }
+          } else {
+            activeStrikes.push(st);
+          }
+        }
+        rs.antiCampStrikes = activeStrikes;
+      }
+
+      // 1c. Aura Pulse Upgrade
+      if (p.auraPulseLevel > 0 && rs.enemies.length > 0) {
+        p.auraPulseTimer -= dt;
+        if (p.auraPulseTimer <= 0) {
+          p.auraPulseTimer = 3.5;
+          const pulseDmg = Math.max(
+            8,
+            Math.round(p.baseDmg * p.damageMult * (0.42 + p.auraPulseLevel * 0.24))
+          );
+          for (const e of rs.enemies) {
+            const dx = e.x - p.x;
+            const dy = e.y - p.y;
+            const d = Math.hypot(dx, dy);
+            if (d <= 98) {
+              e.hp = Math.max(0, e.hp - pulseDmg);
+              e.hitFlashTimer = 0.12;
+              if (d > 1 && e.behavior !== 'boss') {
+                e.x += (dx / d) * 18;
+                e.y += (dy / d) * 18;
+              }
+              rs.floats.push({
+                x: e.x,
+                y: e.y - e.radius - 6,
+                text: `💫 ${pulseDmg}`,
+                color: '#A855F7',
+                life: 0.55,
+              });
+            }
+          }
+          spawnParticles(p.x, p.y, '#8B5CF6', 8, 95);
         }
       }
 
@@ -1663,22 +1924,33 @@ export function RoomTowerMode({
         p.facingAngle = Math.atan2(nearestEnemy.y - p.y, nearestEnemy.x - p.x);
         p.attackTimer -= dt;
         if (p.attackTimer <= 0) {
-          p.attackTimer = projVis.cooldownMult / p.attackRate;
+          const effAttackRate = Math.min(
+            3.85,
+            p.attackRate *
+              (p.tacticalBuffTimer > 0 ? 1.15 : 1) *
+              (p.roomOpeningTimer > 0 && p.roomOpeningBoost > 0
+                ? 1 + 0.1 * p.roomOpeningBoost
+                : 1)
+          );
+          p.attackTimer = projVis.cooldownMult / effAttackRate;
           p.attackAnimTimer = 0.18;
           const count = p.multiShot;
           const spread = 0.16;
           const baseAngle = p.facingAngle;
-          const isCrit = Math.random() < p.critChance;
+          const forcedDashCrit = p.dashCritReady;
+          p.dashCritReady = false;
+          const isCrit = forcedDashCrit || Math.random() < p.critChance;
           const dmg = Math.round(
-            p.baseDmg * projVis.damageMult * (isCrit ? 1.65 : 1)
+            p.baseDmg * p.damageMult * projVis.damageMult * (isCrit ? p.critMult : 1)
           );
-          const projSpeed = 415 * projVis.speedMult;
+          const projSpeed = 415 * projVis.speedMult * p.projSpeedMult;
 
           for (let i = 0; i < count; i += 1) {
             const offset = (i - (count - 1) / 2) * spread;
             const ang = baseAngle + offset;
             rs.projectiles.push({
               fromPlayer: true,
+              fromPet: false,
               x: p.x + Math.cos(ang) * 16,
               y: p.y + Math.sin(ang) * 16,
               vx: Math.cos(ang) * projSpeed,
@@ -1695,6 +1967,53 @@ export function RoomTowerMode({
               life: 2.5,
             });
           }
+
+          if (p.sideShot > 0) {
+            for (const delta of [-Math.PI / 2, Math.PI / 2]) {
+              const ang = baseAngle + delta;
+              rs.projectiles.push({
+                fromPlayer: true,
+                fromPet: false,
+                x: p.x + Math.cos(ang) * 14,
+                y: p.y + Math.sin(ang) * 14,
+                vx: Math.cos(ang) * projSpeed,
+                vy: Math.sin(ang) * projSpeed,
+                radius: 4.5 + projVis.radiusBonus * 0.6,
+                damage: Math.max(5, Math.round(dmg * 0.5)),
+                style: projVis.style,
+                color: projVis.color,
+                coreColor: projVis.coreColor,
+                pierceLeft: 0,
+                bounceLeft: p.bounce,
+                hitEnemyIds: new Set(),
+                isCrit,
+                life: 2.0,
+              });
+            }
+          }
+
+          if (p.rearShot > 0) {
+            const ang = baseAngle + Math.PI;
+            rs.projectiles.push({
+              fromPlayer: true,
+              fromPet: false,
+              x: p.x + Math.cos(ang) * 14,
+              y: p.y + Math.sin(ang) * 14,
+              vx: Math.cos(ang) * projSpeed,
+              vy: Math.sin(ang) * projSpeed,
+              radius: 4.8 + projVis.radiusBonus * 0.6,
+              damage: Math.max(6, Math.round(dmg * 0.65)),
+              style: projVis.style,
+              color: projVis.color,
+              coreColor: projVis.coreColor,
+              pierceLeft: 0,
+              bounceLeft: p.bounce,
+              hitEnemyIds: new Set(),
+              isCrit,
+              life: 2.0,
+            });
+          }
+
           playRoomTowerSound('shot', actorMeta);
         }
       } else {
@@ -1720,34 +2039,42 @@ export function RoomTowerMode({
         petRt.y += (targetPetY - petRt.y) * followRate;
 
         if (rs.enemies.length > 0) {
+          const petPowerMult = 1 + p.petPowerBonus;
+          const petCd = activePet.cooldownSec * p.petCooldownMult;
           petRt.cooldownTimer -= dt;
           if (petRt.cooldownTimer <= 0) {
             if (activePet.abilityKind === 'projectile' && nearestEnemy) {
-              petRt.cooldownTimer = activePet.cooldownSec;
+              petRt.cooldownTimer = petCd;
               petRt.castFlashTimer = 0.24;
               const baseAng = Math.atan2(nearestEnemy.y - petRt.y, nearestEnemy.x - petRt.x);
-              const shotCount = activePet.id === 'pet_drago_orb' ? 2 : 1;
-              const petDmg = Math.max(8, Math.round(p.baseDmg * activePet.powerFactor));
+              const shotCount = activePet.shotCount || (activePet.id === 'pet_drago_orb' ? 2 : 1);
+              const pierceCount = activePet.pierceCount ?? (activePet.id === 'pet_ignisaur' ? 1 : 0);
+              const petDmg = Math.max(
+                7,
+                Math.round(p.baseDmg * p.damageMult * activePet.powerFactor * petPowerMult)
+              );
               const projStyle: ProjectileVisualStyle =
-                activePet.id === 'pet_voltchu'
+                activePet.elementEffect === 'shock'
                   ? 'lightning_spear'
-                  : activePet.id === 'pet_ignisaur' || activePet.id === 'pet_drago_orb'
+                  : activePet.elementEffect === 'burn'
                   ? 'flame_arc'
                   : 'meteor_orb';
               for (let s = 0; s < shotCount; s += 1) {
                 const ang = baseAng + (s - (shotCount - 1) / 2) * 0.14;
                 rs.projectiles.push({
                   fromPlayer: true,
+                  fromPet: true,
+                  elementEffect: activePet.elementEffect,
                   x: petRt.x,
                   y: petRt.y,
-                  vx: Math.cos(ang) * 390,
-                  vy: Math.sin(ang) * 390,
+                  vx: Math.cos(ang) * 395,
+                  vy: Math.sin(ang) * 395,
                   radius: 5.2,
                   damage: petDmg,
                   style: projStyle,
                   color: activePet.accentColor,
                   coreColor: activePet.secondaryColor,
-                  pierceLeft: activePet.id === 'pet_ignisaur' ? 1 : 0,
+                  pierceLeft: pierceCount,
                   bounceLeft: 0,
                   hitEnemyIds: new Set(),
                   life: 2.0,
@@ -1757,23 +2084,27 @@ export function RoomTowerMode({
               playRoomTowerSound('pet');
             } else if (activePet.abilityKind === 'shockwave') {
               const closeEnemy = rs.enemies.some(
-                (e) => Math.hypot(e.x - p.x, e.y - p.y) <= 160
+                (e) => Math.hypot(e.x - p.x, e.y - p.y) <= 165
               );
-              if (closeEnemy || activePet.id === 'pet_hydra_orb') {
-                petRt.cooldownTimer = activePet.cooldownSec;
+              if (closeEnemy || activePet.id === 'pet_hydra_orb' || activePet.id === 'pet_mewpsy') {
+                petRt.cooldownTimer = petCd;
                 petRt.castFlashTimer = 0.3;
                 petRt.shockwaveTimer = 0.4;
                 petRt.shockwaveX = petRt.x;
                 petRt.shockwaveY = petRt.y;
 
-                const waveDmg = Math.max(12, Math.round(p.baseDmg * activePet.powerFactor));
+                const waveDmg = Math.max(
+                  10,
+                  Math.round(p.baseDmg * p.damageMult * activePet.powerFactor * petPowerMult)
+                );
                 for (const e of rs.enemies) {
                   const dx = e.x - petRt.x;
                   const dy = e.y - petRt.y;
                   const d = Math.hypot(dx, dy);
-                  if (d <= 125) {
+                  if (d <= 128) {
                     e.hp = Math.max(0, e.hp - waveDmg);
                     e.hitFlashTimer = 0.14;
+                    applyElementalToEnemy(e, activePet.elementEffect, false, waveDmg);
                     if (d > 1 && e.behavior !== 'boss') {
                       e.x += (dx / d) * 14;
                       e.y += (dy / d) * 14;
@@ -1787,14 +2118,19 @@ export function RoomTowerMode({
                     });
                   }
                 }
-                if (activePet.id === 'pet_hydra_orb' && nearestEnemy) {
+                if (
+                  (activePet.id === 'pet_hydra_orb' || activePet.id === 'pet_mewpsy') &&
+                  nearestEnemy
+                ) {
                   const ang = Math.atan2(nearestEnemy.y - petRt.y, nearestEnemy.x - petRt.x);
                   rs.projectiles.push({
                     fromPlayer: true,
+                    fromPet: true,
+                    elementEffect: activePet.elementEffect,
                     x: petRt.x,
                     y: petRt.y,
-                    vx: Math.cos(ang) * 370,
-                    vy: Math.sin(ang) * 370,
+                    vx: Math.cos(ang) * 380,
+                    vy: Math.sin(ang) * 380,
                     radius: 6,
                     damage: Math.round(waveDmg * 0.65),
                     style: 'meteor_orb',
@@ -1812,15 +2148,19 @@ export function RoomTowerMode({
                 petRt.cooldownTimer = 0.3;
               }
             } else if (activePet.abilityKind === 'shield_pulse') {
-              petRt.cooldownTimer = activePet.cooldownSec;
+              petRt.cooldownTimer = petCd;
               petRt.castFlashTimer = 0.3;
               petRt.shockwaveTimer = 0.42;
               petRt.shockwaveX = p.x;
               petRt.shockwaveY = p.y;
 
-              const healAmt = Math.max(8, Math.round(p.maxHp * activePet.powerFactor));
+              const healAmt = Math.max(
+                6,
+                Math.round(p.maxHp * activePet.powerFactor * petPowerMult)
+              );
               p.hp = Math.min(p.maxHp, p.hp + healAmt);
-              if (p.shieldCharges < 3) {
+              const maxShields = Math.max(2, p.shieldPerRoomCap + 1);
+              if (p.shieldCharges < maxShields) {
                 p.shieldCharges += 1;
               }
               rs.floats.push({
@@ -1832,15 +2172,76 @@ export function RoomTowerMode({
               });
               spawnParticles(p.x, p.y, '#38BDF8', 10, 110);
               playRoomTowerSound('pet');
+            } else if (activePet.abilityKind === 'tactical_aura') {
+              petRt.cooldownTimer = petCd;
+              petRt.castFlashTimer = 0.28;
+              petRt.shockwaveTimer = 0.38;
+              petRt.shockwaveX = p.x;
+              petRt.shockwaveY = p.y;
+              p.tacticalBuffTimer = 2.6;
+              p.dashCooldown = Math.max(0, p.dashCooldown - 0.55);
+
+              if (nearestEnemy) {
+                const ang = Math.atan2(nearestEnemy.y - petRt.y, nearestEnemy.x - petRt.x);
+                const tacDmg = Math.max(
+                  9,
+                  Math.round(p.baseDmg * p.damageMult * activePet.powerFactor * petPowerMult)
+                );
+                rs.projectiles.push({
+                  fromPlayer: true,
+                  fromPet: true,
+                  elementEffect: activePet.elementEffect,
+                  x: petRt.x,
+                  y: petRt.y,
+                  vx: Math.cos(ang) * 405,
+                  vy: Math.sin(ang) * 405,
+                  radius: 5.5,
+                  damage: tacDmg,
+                  style: 'ki_beam',
+                  color: activePet.accentColor,
+                  coreColor: activePet.secondaryColor,
+                  pierceLeft: 0,
+                  bounceLeft: 0,
+                  hitEnemyIds: new Set(),
+                  life: 2.0,
+                });
+              }
+              rs.floats.push({
+                x: p.x,
+                y: p.y - 26,
+                text: '🐾 +VELOCIDAD',
+                color: activePet.accentColor,
+                life: 0.75,
+              });
+              spawnParticles(p.x, p.y, activePet.accentColor, 8, 105);
+              playRoomTowerSound('pet');
             }
           }
         }
       }
 
-      // 3. Enemies & Bosses (10x harder Bosses + signature anime attacks)
+      // 3. Enemies & Bosses (Wave 3+ Tactical Pressure + Predictive Shots + Status Effects)
       for (const e of rs.enemies) {
         if (e.hitFlashTimer > 0) e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
         if (e.attackAnimTimer > 0) e.attackAnimTimer = Math.max(0, e.attackAnimTimer - dt);
+
+        if (e.burnTimer > 0) {
+          e.burnTimer = Math.max(0, e.burnTimer - dt);
+          e.hp = Math.max(0, e.hp - e.burnDps * dt);
+          if (Math.random() < 0.18) spawnParticles(e.x, e.y - 6, '#F97316', 1, 35);
+        }
+        if (e.chillTimer > 0) {
+          e.chillTimer = Math.max(0, e.chillTimer - dt);
+        }
+        if (e.poisonTimer > 0) {
+          e.poisonTimer = Math.max(0, e.poisonTimer - dt);
+          e.hp = Math.max(0, e.hp - e.poisonDps * Math.max(1, e.poisonStacks) * dt);
+          if (Math.random() < 0.16) spawnParticles(e.x, e.y - 6, '#A855F7', 1, 32);
+          if (e.poisonTimer <= 0) e.poisonStacks = 0;
+        }
+        if (e.hp <= 0) continue;
+
+        const chillMult = e.chillTimer > 0 ? (p.chillLevel >= 2 ? 0.65 : 0.76) : 1.0;
 
         const toPlayerX = p.x - e.x;
         const toPlayerY = p.y - e.y;
@@ -1869,15 +2270,37 @@ export function RoomTowerMode({
             const sig = e.signature;
             if (e.telegraphKind === 'dash_strike') {
               const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
-              const dashSpd = e.behavior === 'boss' ? 325 : 265;
+              const dashSpd = (e.behavior === 'boss' ? 350 : 310) * chillMult;
               e.vx = Math.cos(ang) * dashSpd;
               e.vy = Math.sin(ang) * dashSpd;
+              if (e.behavior === 'dasher' && rs.room >= 10) {
+                for (const dAng of [-0.28, 0, 0.28]) {
+                  const a = ang + dAng;
+                  const spdSpark = 185 * theme.projSpeedMult;
+                  rs.projectiles.push({
+                    fromPlayer: false,
+                    x: e.x,
+                    y: e.y,
+                    vx: Math.cos(a) * spdSpark,
+                    vy: Math.sin(a) * spdSpark,
+                    radius: 5,
+                    damage: Math.round(e.atk * 0.85),
+                    style: sig.style,
+                    color: sig.primaryColor,
+                    coreColor: sig.secondaryColor,
+                    pierceLeft: 0,
+                    bounceLeft: 0,
+                    hitEnemyIds: new Set(),
+                    life: 2.8,
+                  });
+                }
+              }
               e.actionTimer =
-                e.behavior === 'boss' ? (e.bossPhase2Triggered ? 0.95 : 1.25) : 1.5;
+                e.behavior === 'boss' ? (e.bossPhase2Triggered ? 0.78 : 1.05) : 1.25;
             } else if (e.telegraphKind === 'beam_line') {
               const baseAng = Math.atan2(e.targetY - e.y, e.targetX - e.x);
               const burstCount = e.behavior === 'boss' ? (e.bossPhase2Triggered ? 5 : 3) : 1;
-              const spd = (e.behavior === 'boss' ? 255 : 210) * theme.projSpeedMult;
+              const spd = (e.behavior === 'boss' ? 275 : 225) * theme.projSpeedMult;
               for (let b = 0; b < burstCount; b += 1) {
                 const a = baseAng + (b - (burstCount - 1) / 2) * 0.14;
                 rs.projectiles.push({
@@ -1903,7 +2326,7 @@ export function RoomTowerMode({
                 skillName: sig.moveName,
               });
               e.actionTimer =
-                e.behavior === 'boss' ? (e.bossPhase2Triggered ? 0.95 : 1.3) : 1.75;
+                e.behavior === 'boss' ? (e.bossPhase2Triggered ? 0.82 : 1.1) : 1.5;
             } else if (e.telegraphKind === 'radial_orbs' || e.telegraphKind === 'slash_fan') {
               const isFan = e.telegraphKind === 'slash_fan';
               const count = isFan
@@ -1914,10 +2337,10 @@ export function RoomTowerMode({
                 ? 12
                 : 8;
               const baseAng = Math.atan2(e.targetY - e.y, e.targetX - e.x);
-              const spd = (e.bossPhase2Triggered ? 220 : 188) * theme.projSpeedMult;
+              const spd = (e.bossPhase2Triggered ? 235 : 200) * theme.projSpeedMult;
               for (let k = 0; k < count; k += 1) {
                 const a = isFan
-                  ? baseAng + (k - (count - 1) / 2) * 0.22
+                  ? baseAng + (k - (count - 1) / 2) * 0.21
                   : baseAng + (Math.PI * 2 * k) / count;
                 rs.projectiles.push({
                   fromPlayer: false,
@@ -1941,7 +2364,7 @@ export function RoomTowerMode({
                 anime: e.anime,
                 skillName: sig.moveName,
               });
-              e.actionTimer = e.bossPhase2Triggered ? 0.95 : 1.35;
+              e.actionTimer = e.bossPhase2Triggered ? 0.82 : 1.15;
             } else if (e.telegraphKind === 'aoe_blast') {
               for (const zone of e.aoePoints) {
                 spawnParticles(zone.x, zone.y, sig.primaryColor, 14, 140);
@@ -1957,7 +2380,7 @@ export function RoomTowerMode({
                 anime: e.anime,
                 skillName: sig.moveName,
               });
-              e.actionTimer = e.bossPhase2Triggered ? 1.0 : 1.35;
+              e.actionTimer = e.bossPhase2Triggered ? 0.88 : 1.15;
             }
             e.telegraphKind = 'none';
             e.aoePoints = [];
@@ -1968,12 +2391,35 @@ export function RoomTowerMode({
         } else {
           e.actionTimer -= dt;
           if (e.behavior === 'chaser') {
-            const spd = (68 + Math.min(42, rs.room * 1.2)) * theme.enemySpeedMult;
-            e.vx = dirX * spd;
-            e.vy = dirY * spd;
+            const spd = (82 + Math.min(58, rs.room * 1.5)) * theme.enemySpeedMult * chillMult;
+            const weave = Math.sin(rs.animTime * 3.2 + e.id) * 0.32;
+            e.vx = (dirX - dirY * weave) * spd;
+            e.vy = (dirY + dirX * weave) * spd;
+            if (rs.room >= 3 && e.actionTimer <= 0 && distToPlayer < 245) {
+              e.actionTimer = Math.max(1.35, 2.5 - rs.room * 0.02);
+              e.attackAnimTimer = 0.14;
+              const spdBolt = (182 + Math.min(55, rs.room * 1.2)) * theme.projSpeedMult;
+              const ang = Math.atan2(p.y - e.y, p.x - e.x);
+              rs.projectiles.push({
+                fromPlayer: false,
+                x: e.x,
+                y: e.y,
+                vx: Math.cos(ang) * spdBolt,
+                vy: Math.sin(ang) * spdBolt,
+                radius: 5,
+                damage: Math.round(e.atk * 0.85),
+                style: e.signature.style,
+                color: e.signature.primaryColor,
+                coreColor: e.signature.secondaryColor,
+                pierceLeft: 0,
+                bounceLeft: 0,
+                hitEnemyIds: new Set(),
+                life: 2.8,
+              });
+            }
           } else if (e.behavior === 'shooter') {
             const desiredDist = 185;
-            const spd = 50 * theme.enemySpeedMult;
+            const spd = 62 * theme.enemySpeedMult * chillMult;
             if (distToPlayer < desiredDist - 25) {
               e.vx = -dirX * spd;
               e.vy = -dirY * spd;
@@ -1981,15 +2427,18 @@ export function RoomTowerMode({
               e.vx = dirX * spd;
               e.vy = dirY * spd;
             } else {
-              e.vx = -dirY * spd * 0.65;
-              e.vy = dirX * spd * 0.65;
+              e.vx = -dirY * spd * 0.72;
+              e.vy = dirX * spd * 0.72;
             }
             if (e.actionTimer <= 0) {
-              e.actionTimer = Math.max(1.0, 1.9 - rs.room * 0.015);
+              e.actionTimer = Math.max(0.85, 1.58 - rs.room * 0.015);
               e.attackAnimTimer = 0.16;
-              const spdProj = (172 + Math.min(55, rs.room * 1.3)) * theme.projSpeedMult;
-              const ang = Math.atan2(p.y - e.y, p.x - e.x);
-              const shots = rs.room >= 15 ? 2 : 1;
+              const spdProj = (205 + Math.min(82, rs.room * 1.55)) * theme.projSpeedMult;
+              const leadT = Math.min(0.45, (distToPlayer / Math.max(80, spdProj)) * 0.55);
+              const aimX = p.x + p.vx * leadT;
+              const aimY = p.y + p.vy * leadT;
+              const ang = Math.atan2(aimY - e.y, aimX - e.x);
+              const shots = rs.room >= 24 ? 3 : rs.room >= 8 ? 2 : 1;
               for (let s = 0; s < shots; s += 1) {
                 const a = ang + (s - (shots - 1) / 2) * 0.18;
                 rs.projectiles.push({
@@ -2013,16 +2462,17 @@ export function RoomTowerMode({
           } else if (e.behavior === 'dasher') {
             if (e.actionTimer <= 0) {
               e.telegraphKind = 'dash_strike';
-              e.telegraphMax = 0.62;
-              e.telegraphTimer = 0.62;
-              e.targetX = p.x;
-              e.targetY = p.y;
+              e.telegraphMax = 0.48;
+              e.telegraphTimer = 0.48;
+              e.targetX = p.x + p.vx * 0.2;
+              e.targetY = p.y + p.vy * 0.2;
             } else {
-              e.vx = e.vx * 0.94 + dirX * 36 * dt * 10;
-              e.vy = e.vy * 0.94 + dirY * 36 * dt * 10;
+              const chaseSpd = 46 * chillMult;
+              e.vx = e.vx * 0.92 + dirX * chaseSpd * dt * 10;
+              e.vy = e.vy * 0.92 + dirY * chaseSpd * dt * 10;
             }
           } else if (e.behavior === 'boss') {
-            const spd = (e.bossPhase2Triggered ? 78 : 56) * theme.enemySpeedMult;
+            const spd = (e.bossPhase2Triggered ? 88 : 64) * theme.enemySpeedMult * chillMult;
             e.vx = e.vx * 0.9 + dirX * spd * 0.1;
             e.vy = e.vy * 0.9 + dirY * spd * 0.1;
             if (e.actionTimer <= 0) {
@@ -2033,19 +2483,22 @@ export function RoomTowerMode({
                 'dash_strike',
                 'slash_fan',
               ];
-              const chosen = patterns[Math.floor(Math.random() * patterns.length)];
+              const chosen =
+                p.stationaryTimer > 0.7
+                  ? 'aoe_blast'
+                  : patterns[Math.floor(Math.random() * patterns.length)];
               e.telegraphKind = chosen;
               e.telegraphMax =
                 chosen === 'dash_strike'
                   ? e.bossPhase2Triggered
-                    ? 0.58
-                    : 0.74
+                    ? 0.52
+                    : 0.66
                   : e.bossPhase2Triggered
-                  ? 0.72
-                  : 0.88;
+                  ? 0.64
+                  : 0.8;
               e.telegraphTimer = e.telegraphMax;
-              e.targetX = p.x;
-              e.targetY = p.y;
+              e.targetX = p.x + p.vx * 0.22;
+              e.targetY = p.y + p.vy * 0.22;
 
               if (chosen === 'aoe_blast') {
                 e.aoePoints = [
@@ -2053,16 +2506,16 @@ export function RoomTowerMode({
                   {
                     x: Math.max(
                       60,
-                      Math.min(ARENA_W - 60, p.x + (Math.random() > 0.5 ? 78 : -78))
+                      Math.min(ARENA_W - 60, p.x + (Math.random() > 0.5 ? 76 : -76))
                     ),
-                    y: Math.max(92, Math.min(ARENA_H - 76, p.y - 52)),
+                    y: Math.max(92, Math.min(ARENA_H - 76, p.y - 50)),
                     r: 38,
                   },
                   ...(e.bossPhase2Triggered
                     ? [
                         {
                           x: Math.max(60, Math.min(ARENA_W - 60, p.x)),
-                          y: Math.max(92, Math.min(ARENA_H - 76, p.y + 62)),
+                          y: Math.max(92, Math.min(ARENA_H - 76, p.y + 60)),
                           r: 36,
                         },
                       ]
@@ -2165,13 +2618,35 @@ export function RoomTowerMode({
             if (proj.hitEnemyIds.has(e.id)) continue;
             if (Math.hypot(proj.x - e.x, proj.y - e.y) <= proj.radius + e.radius) {
               proj.hitEnemyIds.add(e.id);
-              e.hp = Math.max(0, e.hp - proj.damage);
+              let hitDmg = proj.damage;
+              let hitCrit = Boolean(proj.isCrit);
+
+              if (!proj.fromPet && e.behavior === 'boss' && p.bossSlayerBonus > 0) {
+                hitDmg = Math.round(hitDmg * (1 + p.bossSlayerBonus));
+              }
+              if (!proj.fromPet && !hitCrit && p.ambushCrit && e.hp > e.maxHp * 0.85) {
+                hitCrit = true;
+                hitDmg = Math.round(hitDmg * p.critMult);
+              }
+              if (e.poisonStacks > 0) {
+                hitDmg = Math.round(hitDmg * (1 + e.poisonStacks * 0.08));
+              }
+
+              e.hp = Math.max(0, e.hp - hitDmg);
               e.hitFlashTimer = 0.12;
+              applyElementalToEnemy(e, proj.elementEffect, !proj.fromPet, hitDmg);
+
+              if (!proj.fromPet && p.knockbackBonus > 0 && e.behavior !== 'boss') {
+                const spdMag = Math.max(1, Math.hypot(proj.vx, proj.vy));
+                e.x += (proj.vx / spdMag) * p.knockbackBonus;
+                e.y += (proj.vy / spdMag) * p.knockbackBonus;
+              }
+
               rs.floats.push({
                 x: e.x + (Math.random() * 14 - 7),
                 y: e.y - e.radius - 8,
-                text: proj.isCrit ? `CRIT ${proj.damage}!` : `${proj.damage}`,
-                color: proj.isCrit ? '#FACC15' : '#F8FAFC',
+                text: hitCrit ? `CRIT ${hitDmg}!` : `${hitDmg}`,
+                color: hitCrit ? '#FACC15' : '#F8FAFC',
                 life: 0.55,
               });
               spawnParticles(proj.x, proj.y, proj.color, 6, 110);
@@ -2179,6 +2654,7 @@ export function RoomTowerMode({
 
               if (proj.pierceLeft > 0) {
                 proj.pierceLeft -= 1;
+                proj.damage = Math.max(5, Math.round(proj.damage * 0.72));
               } else {
                 consumed = true;
                 break;
@@ -2212,15 +2688,38 @@ export function RoomTowerMode({
           if (p.vampiricHeal > 0) {
             p.hp = Math.min(p.maxHp, p.hp + p.vampiricHeal);
           }
+          if (p.killBlastLevel > 0) {
+            const blastDmg = Math.max(
+              10,
+              Math.round(p.baseDmg * p.damageMult * (0.34 + p.killBlastLevel * 0.2))
+            );
+            for (const other of rs.enemies) {
+              if (other.id !== e.id && other.hp > 0) {
+                if (Math.hypot(other.x - e.x, other.y - e.y) <= 92) {
+                  other.hp = Math.max(0, other.hp - blastDmg);
+                  other.hitFlashTimer = 0.14;
+                  rs.floats.push({
+                    x: other.x,
+                    y: other.y - other.radius - 6,
+                    text: `💣 ${blastDmg}`,
+                    color: '#FB7185',
+                    life: 0.55,
+                  });
+                }
+              }
+            }
+            spawnParticles(e.x, e.y, '#FB7185', 10, 130);
+          }
         } else {
           remainingEnemies.push(e);
         }
       }
-      rs.enemies = remainingEnemies;
+      rs.enemies = remainingEnemies.filter((e) => e.hp > 0);
 
       if (rs.enemies.length === 0 && !rs.portalOpen) {
         rs.portalOpen = true;
         rs.projectiles = [];
+        rs.antiCampStrikes = [];
         rs.bannerText = '¡Sala Limpia! Cruza el portal superior';
         rs.bannerTimer = 3.0;
         playRoomTowerSound('room_clear', actorMeta);
@@ -2412,7 +2911,7 @@ export function RoomTowerMode({
         }
       }
 
-      // 4. Pooled Enemy Telegraphs
+      // 4. Pooled Enemy & Anti-Camping Telegraphs
       if (reg.telegraphLayer) {
         const children = reg.telegraphLayer.children;
         let slot = 0;
@@ -2477,6 +2976,24 @@ export function RoomTowerMode({
               e.y - r
             ).toFixed(1)}px, 0)`;
           }
+        }
+        for (const st of rs.antiCampStrikes) {
+          if (slot >= children.length) break;
+          const el = children[slot++] as HTMLElement;
+          const progress = 1 - Math.max(0, st.timer / Math.max(0.1, st.maxTimer));
+          const diam = st.r * 2;
+          el.style.display = 'block';
+          el.style.width = `${diam}px`;
+          el.style.height = `${diam}px`;
+          el.style.borderRadius = '9999px';
+          el.style.border = `2px solid ${st.color}`;
+          el.style.background = `radial-gradient(circle, ${st.color}48 0%, ${st.color}14 70%, transparent 100%)`;
+          el.style.boxShadow = `0 0 14px ${st.color}77`;
+          el.style.opacity = String((0.5 + progress * 0.5).toFixed(2));
+          el.style.transformOrigin = 'center center';
+          el.style.transform = `translate3d(${(st.x - st.r).toFixed(1)}px, ${(
+            st.y - st.r
+          ).toFixed(1)}px, 0) scale(${(0.35 + progress * 0.65).toFixed(2)})`;
         }
         for (let i = slot; i < children.length; i += 1) {
           (children[i] as HTMLElement).style.display = 'none';
@@ -2651,10 +3168,12 @@ export function RoomTowerMode({
           hp: Math.max(0, Math.round(p.hp)),
           maxHp: Math.round(p.maxHp),
           shield: p.shieldCharges,
-          dashReadyPct:
-            p.dashCooldown <= 0
+          dashReadyPct: (() => {
+            const totalCd = Math.max(0.4, 1.7 * p.dashCooldownMult);
+            return p.dashCooldown <= 0
               ? 100
-              : Math.round(((1.7 - p.dashCooldown) / 1.7) * 100),
+              : Math.min(99, Math.round(((totalCd - p.dashCooldown) / totalCd) * 100));
+          })(),
           portalOpen: rs.portalOpen,
           enemiesLeft: rs.enemies.length,
           bossName: boss ? boss.name : '',
@@ -3120,10 +3639,10 @@ export function RoomTowerMode({
               <div>
                 <h3 className="text-sm font-black text-white flex items-center gap-1.5">
                   <Crown className="w-4 h-4 text-amber-300" />
-                  Mascotas Mini de Combate (Pokémon · Digimon · Bakugan)
+                  Mascotas Mini de Combate ({MINI_PETS_CATALOG.length} disponibles)
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Orbitan a tu personaje en pantalla completa, atacan o generan escudos automáticamente.
+                  Pokémon, Digimon y Bakugan con habilidades elementales, escudos y auras tácticas.
                 </p>
               </div>
               {equippedPet && onEquipPet && (
@@ -3137,12 +3656,40 @@ export function RoomTowerMode({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {MINI_PETS_CATALOG.map((pet) => {
+            <div className="flex flex-wrap gap-1.5">
+              {(['Todas', 'Pokémon', 'Digimon', 'Bakugan'] as const).map((tab) => {
+                const activeTab = petFranchiseFilter === tab;
+                const count =
+                  tab === 'Todas'
+                    ? MINI_PETS_CATALOG.length
+                    : MINI_PETS_CATALOG.filter((p) => p.franchise === tab).length;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setPetFranchiseFilter(tab)}
+                    className={`min-h-[36px] px-3 rounded-xl border text-xs font-black transition ${
+                      activeTab
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-amber-400/50'
+                    }`}
+                  >
+                    {tab} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[520px] overflow-y-auto pr-1">
+              {MINI_PETS_CATALOG.filter(
+                (pet) =>
+                  petFranchiseFilter === 'Todas' || pet.franchise === petFranchiseFilter
+              ).map((pet) => {
                 const owned = ownedPetIds.includes(pet.id);
                 const isEq = equippedPet?.id === pet.id;
                 const canCoins = primaryCoinsBalance >= pet.priceCoins;
                 const canSec = secondaryBalance >= pet.priceSecondary;
+                const rarityMeta = PET_RARITY_LABELS[pet.rarity];
 
                 return (
                   <div
@@ -3165,11 +3712,12 @@ export function RoomTowerMode({
                         />
                       </div>
                       <div className="min-w-0">
-                        <div
-                          className="text-[10px] font-black uppercase tracking-wider"
-                          style={{ color: pet.accentColor }}
-                        >
-                          {pet.franchise} · {pet.title}
+                        <div className="text-[10px] font-black uppercase tracking-wider flex flex-wrap items-center gap-1.5">
+                          <span style={{ color: pet.accentColor }}>{pet.franchise}</span>
+                          <span className="text-slate-600">·</span>
+                          <span style={{ color: rarityMeta.color }}>{rarityMeta.label}</span>
+                          <span className="text-slate-600">·</span>
+                          <span className="text-slate-400">{PET_ROLE_LABELS[pet.role]}</span>
                         </div>
                         <div className="text-sm font-black text-white truncate">
                           {pet.name}
@@ -3544,28 +4092,39 @@ export function RoomTowerMode({
             </div>
 
             <div className="flex flex-col gap-2">
-              {upgradeChoices.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => handlePickUpgrade(u)}
-                  className="min-h-[54px] w-full text-left rounded-xl border bg-[#07080B] hover:bg-[#101622] px-3.5 py-2.5 flex items-center gap-3 transition active:scale-[0.98]"
-                  style={{ borderColor: `${u.accent}66` }}
-                >
-                  <span className="text-xl shrink-0">{u.icon}</span>
-                  <div className="min-w-0">
-                    <div
-                      className="text-xs font-black truncate"
-                      style={{ color: u.accent }}
-                    >
-                      {u.title}
+              {upgradeChoices.map((u) => {
+                const curStacks = playerRef.current.upgradeCounts[u.id] || 0;
+                return (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => handlePickUpgrade(u)}
+                    className="min-h-[58px] w-full text-left rounded-xl border bg-[#07080B] hover:bg-[#101622] px-3.5 py-2.5 flex items-center gap-3 transition active:scale-[0.98]"
+                    style={{ borderColor: `${u.accent}66` }}
+                  >
+                    <span className="text-xl shrink-0">{u.icon}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                        <span>
+                          {UPGRADE_CATEGORY_LABELS[u.category]} · {UPGRADE_RARITY_LABELS[u.rarity]}
+                        </span>
+                        <span className="tabular-nums text-slate-300">
+                          Nv {curStacks + 1}/{u.maxStacks}
+                        </span>
+                      </div>
+                      <div
+                        className="text-xs font-black truncate mt-0.5"
+                        style={{ color: u.accent }}
+                      >
+                        {u.title}
+                      </div>
+                      <div className="text-[11px] text-slate-400 leading-snug">
+                        {u.desc}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-400 leading-snug">
-                      {u.desc}
-                    </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -3595,7 +4154,7 @@ export function RoomTowerMode({
                 <HeartPulse className="w-5 h-5 text-emerald-300 shrink-0" />
                 <div>
                   <div className="text-xs font-black text-emerald-200">
-                    Descanso Profundo (+35% HP)
+                    Descanso Profundo (+32% HP)
                   </div>
                   <div className="text-[11px] text-slate-300">
                     Cura tu vida y avanza a Sala {hudState.room + 1}.
@@ -3611,7 +4170,7 @@ export function RoomTowerMode({
                 <Flame className="w-5 h-5 text-sky-300 shrink-0" />
                 <div>
                   <div className="text-xs font-black text-sky-200">
-                    Concentración (+18% Daño y +15% HP)
+                    Concentración (+14% Potencia y +14% HP)
                   </div>
                   <div className="text-[11px] text-slate-300">
                     Potencia tu técnica para el Jefe ×10.

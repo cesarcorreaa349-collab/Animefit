@@ -3058,13 +3058,17 @@ export function computeWaveEnemyStats(
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.24;
+  const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.28;
   const normalHp = Math.round(
-    (54 + room * 15 + Math.pow(room, 1.24) * 3.1) * sagaMult
+    (76 + room * 24 + Math.pow(room, 1.38) * 5.0) * sagaMult
   );
-  const normalAtk = Math.round((11 + room * 0.9) * (1 + Math.max(0, sagaOrder - 1) * 0.14));
-  const enemyCount = isBoss ? 1 : Math.min(8, 3 + Math.floor((room - 1) / 4));
-  const speedScale = 1 + Math.min(0.65, (room - 1) * 0.015) + Math.max(0, sagaOrder - 1) * 0.03;
+  const normalAtk = Math.round(
+    (14 + room * 1.45 + Math.pow(room, 1.05) * 0.35) *
+      (1 + Math.max(0, sagaOrder - 1) * 0.16)
+  );
+  const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor((room + 1) / 3));
+  const speedScale =
+    1 + Math.min(0.85, (room - 1) * 0.022) + Math.max(0, sagaOrder - 1) * 0.04;
 
   if (!isBoss) {
     return {
@@ -3077,13 +3081,13 @@ export function computeWaveEnemyStats(
   }
 
   // Bosses are strictly 10x+ harder than normal wave enemies of the same room
-  const bossHp = Math.round(normalHp * 10.6);
+  const bossHp = Math.round(normalHp * 10.8);
   const bossAtk = Math.round(normalAtk * 2.15);
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: speedScale * 1.15,
+    speedScale: speedScale * 1.16,
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }

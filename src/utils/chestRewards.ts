@@ -207,8 +207,8 @@ function buildPetChestEntry(
 ): ChestRewardEntry {
   const pet = MINI_PETS_CATALOG.find((p) => p.id === petId) || MINI_PETS_CATALOG[0];
   if (ownedPetSet.has(pet.id)) {
-    const compSec = Math.max(120, Math.round(pet.priceSecondary * 0.55));
-    const compCoins = Math.max(180, Math.round(pet.priceCoins * 0.16));
+    const compSec = Math.min(180, Math.max(45, Math.round(pet.priceSecondary * 0.08)));
+    const compCoins = Math.min(550, Math.max(150, Math.round(pet.priceCoins * 0.06)));
     return {
       kind: 'mini_pet',
       id: pet.id,

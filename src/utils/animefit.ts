@@ -3393,16 +3393,17 @@ export function computeRoomClearSecondaryReward(
     new Set([...prevLegacyMilestones, ...nextSagaMilestones])
   ).sort((a, b) => a - b);
 
-  const sagaRewardMult = 1 + (saga.order - 1) * 0.14;
+  // Economically tight Berry rewards: farming requires multiple deliberate runs
+  const sagaRewardMult = 1 + (saga.order - 1) * 0.05;
   const rawBaseSecondary = isBossRoom
-    ? 28 + Math.min(35, Math.floor(room / 2))
+    ? 4 + Math.min(6, Math.floor(room / 18))
     : isRespiteRoom
-    ? 4
-    : 6 + Math.min(12, Math.floor(room / 4));
+    ? 1
+    : 1 + Math.min(2, Math.floor(room / 28));
   const rawFirstBossBonus = isFirstBossMilestone
-    ? 40 + Math.min(60, Math.floor(room * 1.5)) + (room === 100 ? 60 : 0)
+    ? 6 + Math.min(12, Math.floor(room * 0.12)) + (room === 100 ? 10 : 0)
     : 0;
-  const baseSecondary = Math.round(rawBaseSecondary * sagaRewardMult);
+  const baseSecondary = Math.max(1, Math.round(rawBaseSecondary * sagaRewardMult));
   const firstBossBonus = Math.round(rawFirstBossBonus * sagaRewardMult);
 
   return {
