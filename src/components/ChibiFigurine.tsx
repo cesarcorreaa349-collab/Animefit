@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type Ref } from 'react';
 import type { MiniPetDef } from '../data/petsCatalog';
 import {
   getCharacterSpriteCandidates,
+  isDedicatedChibiAssetUrl,
   type ChibiVisualProfile,
 } from '../data/roomVisualCatalog';
 import type { AnimeAccessoryDef } from '../types/animefit';
@@ -10,6 +11,8 @@ export interface ChibiFigurineProps {
   charId: string;
   name: string;
   stageName?: string;
+  stageIndex?: number;
+  effectiveLevel?: number;
   profile: ChibiVisualProfile;
   radius: number;
   levelLabel: string;
@@ -59,6 +62,8 @@ export function ChibiFigurine({
   charId,
   name,
   stageName = '',
+  stageIndex = 0,
+  effectiveLevel = 1,
   profile,
   radius,
   levelLabel,
@@ -77,8 +82,16 @@ export function ChibiFigurine({
   phase2BadgeRef,
 }: ChibiFigurineProps) {
   const candidates = useMemo(
-    () => getCharacterSpriteCandidates(charId, profile, isBoss),
-    [charId, profile, isBoss]
+    () =>
+      getCharacterSpriteCandidates(
+        charId,
+        profile,
+        isBoss,
+        stageIndex,
+        stageName,
+        effectiveLevel
+      ),
+    [charId, profile, isBoss, stageIndex, stageName, effectiveLevel]
   );
   const [candIdx, setCandIdx] = useState(0);
   const [allFailed, setAllFailed] = useState(false);
@@ -88,6 +101,8 @@ export function ChibiFigurine({
     setAllFailed(false);
   }, [candidates]);
 
+  const activeSrc = candidates[candIdx];
+  const isDedicatedChibi = isDedicatedChibiAssetUrl(activeSrc);
   const spriteSize = isBoss ? Math.round(radius * 3.55) : Math.round(radius * 3.25);
   const auraColor = bossPhase2 ? '#EF4444' : profile.auraColor || '#38BDF8';
   const imgFilter = useMemo(
@@ -171,25 +186,78 @@ export function ChibiFigurine({
           />
         )}
 
-        {/* Chibi Figurine Image or CSS 3D Fallback */}
+        {/* Dedicated Chibi 3D PNG/WebP OR 3D Chibi Figurine Standee Using Real Character Artwork */}
         {!allFailed ? (
-          <img
-            src={candidates[candIdx]}
-            alt={name}
-            referrerPolicy="no-referrer"
-            draggable={false}
-            onError={() => {
-              if (candIdx + 1 < candidates.length) {
-                setCandIdx((prev) => prev + 1);
-              } else {
-                setAllFailed(true);
-              }
-            }}
-            className="relative w-full h-full object-contain select-none chibi-idle-bob"
-            style={{
-              filter: imgFilter,
-            }}
-          />
+          isDedicatedChibi ? (
+            <img
+              src={activeSrc}
+              alt={name}
+              referrerPolicy="no-referrer"
+              draggable={false}
+              onError={() => {
+                if (candIdx + 1 < candidates.length) {
+                  setCandIdx((prev) => prev + 1);
+                } else {
+                  setAllFailed(true);
+                }
+              }}
+              className="relative w-full h-full object-contain select-none chibi-idle-bob"
+              style={{
+                filter: imgFilter,
+              }}
+            />
+          ) : (
+            <div className="relative w-full h-full flex flex-col items-center justify-end chibi-idle-bob select-none">
+              {/* Large 3D Sculpted Chibi Head Sphere with Real Character Artwork */}
+              <div
+                className="relative rounded-full overflow-hidden"
+                style={{
+                  width: Math.round(spriteSize * 0.78),
+                  height: Math.round(spriteSize * 0.78),
+                  border: `2px solid ${auraColor}`,
+                  boxShadow: `0 6px 12px rgba(2,6,23,0.8), 0 0 14px ${auraColor}88, inset 0 2px 6px rgba(255,255,255,0.45)`,
+                  background: `radial-gradient(circle at 30% 25%, ${auraColor}44, #0F172A 85%)`,
+                }}
+              >
+                <img
+                  src={activeSrc}
+                  alt={name}
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  onError={() => {
+                    if (candIdx + 1 < candidates.length) {
+                      setCandIdx((prev) => prev + 1);
+                    } else {
+                      setAllFailed(true);
+                    }
+                  }}
+                  className="w-full h-full object-cover object-top scale-110"
+                  style={{
+                    filter: isPlayer ? 'contrast(1.06) saturate(1.1)' : 'contrast(1.04)',
+                  }}
+                />
+                {/* 3D Studio Top Specular Sheen & Chin Shading */}
+                <div
+                  className="pointer-events-none absolute inset-0 rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 32% 20%, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.06) 36%, rgba(2,6,23,0.36) 100%)',
+                  }}
+                />
+              </div>
+              {/* Compact 3D Sculpted Chibi Torso Pedestal Matching Character Colors */}
+              <div
+                className="-mt-1.5 rounded-t-xl rounded-b-lg"
+                style={{
+                  width: Math.round(spriteSize * 0.52),
+                  height: Math.round(spriteSize * 0.28),
+                  background: `linear-gradient(155deg, ${profile.secondaryColor}cc 0%, ${profile.primaryColor} 52%, #090D16 100%)`,
+                  border: `1.5px solid ${auraColor}aa`,
+                  boxShadow: `0 5px 8px rgba(2,6,23,0.82), inset 0 2px 3px rgba(255,255,255,0.35)`,
+                }}
+              />
+            </div>
+          )
         ) : (
           <div
             className="relative w-full h-full rounded-full flex items-center justify-center font-black text-white text-sm shadow-xl chibi-idle-bob"

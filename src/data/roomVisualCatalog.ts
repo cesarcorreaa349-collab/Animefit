@@ -1,3 +1,4 @@
+import { getCharacterImageCandidates } from './characterImages';
 import { CHARACTERS } from './characters';
 import {
   getSagaById,
@@ -2175,7 +2176,7 @@ export function resolvePlayerProjectileVisual(
       trailColor,
       speedMult: 1.08,
       damageMult: 0.94,
-      cooldownMult: 0.85,
+      cooldownMult: 0.92,
       radiusBonus: 0,
     };
   }
@@ -2188,8 +2189,8 @@ export function resolvePlayerProjectileVisual(
       coreColor,
       trailColor,
       speedMult: 0.96,
-      damageMult: 1.24,
-      cooldownMult: 1.18,
+      damageMult: 1.18,
+      cooldownMult: 1.22,
       radiusBonus: 2.5,
     };
   }
@@ -2201,7 +2202,7 @@ export function resolvePlayerProjectileVisual(
     coreColor,
     trailColor,
     speedMult: 1.0,
-    damageMult: 1.06,
+    damageMult: 1.04,
     cooldownMult: 1.0,
     radiusBonus: 1.0,
   };
@@ -2392,471 +2393,52 @@ export function getEnemySignatureAttack(
   }
 }
 
-const FLAGSHIP_HERO_PNGS = new Set([
-  'goku',
-  'naruto',
-  'luffy',
-  'tanjiro',
-  'gojo',
-  'ichigo',
-  'vegeta',
-  'zoro',
-  'jinwoo',
-]);
-
-const FLAGSHIP_BOSS_PNGS = new Set([
-  'cell',
-  'freezer',
-  'madara',
-  'kaido',
-  'sukuna',
-  'buu',
-]);
-
-const SVG_SPRITE_CACHE = new Map<string, string>();
-
-function shadeHexColor(hex: string, amount: number): string {
-  const clean = hex.replace('#', '');
-  if (clean.length !== 6) return hex;
-  const num = parseInt(clean, 16);
-  if (Number.isNaN(num)) return hex;
-  const r = Math.max(0, Math.min(255, ((num >> 16) & 0xff) + amount));
-  const g = Math.max(0, Math.min(255, ((num >> 8) & 0xff) + amount));
-  const b = Math.max(0, Math.min(255, (num & 0xff) + amount));
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
-}
-
-export function buildChibiSvgSpriteUrl(
-  profile: ChibiVisualProfile,
-  isBoss: boolean
-): string {
-  const key = `v4:${profile.charId}:${profile.hairStyle}:${profile.hairColor}:${profile.primaryColor}:${profile.secondaryColor}:${profile.headgear}:${profile.backGear}:${profile.handItem}:${profile.facialMark}:${profile.eyeColor}:${isBoss ? 'B' : 'H'}`;
-  const existing = SVG_SPRITE_CACHE.get(key);
-  if (existing) return existing;
-
-  const pHi = shadeHexColor(profile.primaryColor, 48);
-  const pLo = shadeHexColor(profile.primaryColor, -56);
-  const sHi = shadeHexColor(profile.secondaryColor, 36);
-  const sLo = shadeHexColor(profile.secondaryColor, -42);
-  const hHi = shadeHexColor(profile.hairColor, 58);
-  const hLo = shadeHexColor(profile.hairColor, -54);
-  const skinHi = shadeHexColor(profile.skinColor, 28);
-  const skinLo = shadeHexColor(profile.skinColor, -36);
-  const aura = profile.auraColor || '#38BDF8';
-  const bodyW = profile.bulky ? 50 : 44;
-  const bodyX = 64 - bodyW / 2;
-
-  const backSvg = (() => {
-    if (profile.backGear === 'wings_cell') {
-      return `
-        <path d="M49 81 L14 60 L23 114 L52 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
-        <path d="M79 81 L114 60 L105 114 L76 103 Z" fill="url(#wingCellG)" filter="url(#softRim)"/>
-      `;
-    }
-    if (
-      profile.backGear === 'wings_crimson' ||
-      profile.backGear === 'wings_butterfly' ||
-      profile.backGear === 'wings_devil'
-    ) {
-      const wc =
-        profile.backGear === 'wings_butterfly'
-          ? '#F472B6'
-          : profile.backGear === 'wings_crimson'
-          ? '#EF4444'
-          : '#4338CA';
-      const wcLo = shadeHexColor(wc, -55);
-      return `
-        <path d="M48 80 Q12 54 18 106 Q36 108 50 96 Z" fill="${wc}"/>
-        <path d="M48 80 Q18 68 20 105 Q38 106 50 96 Z" fill="${wcLo}" opacity="0.48"/>
-        <path d="M80 80 Q116 54 110 106 Q92 108 78 96 Z" fill="${wc}"/>
-        <path d="M80 80 Q110 68 108 105 Q90 106 78 96 Z" fill="${wcLo}" opacity="0.48"/>
-      `;
-    }
-    if (profile.backGear === 'orbs_truth') {
-      return [
-        [21, 52],
-        [33, 24],
-        [64, 13],
-        [95, 24],
-        [107, 52],
-      ]
-        .map(
-          ([ox, oy]) =>
-            `<circle cx="${ox}" cy="${oy}" r="6.8" fill="url(#orbG)"/><circle cx="${ox - 2}" cy="${oy - 2}" r="2.1" fill="#E9D5FF" opacity="0.72"/>`
-        )
-        .join('');
-    }
-    if (profile.backGear === 'halo_gold') {
-      return `
-        <ellipse cx="64" cy="12" rx="22" ry="6" fill="none" stroke="#FDE047" stroke-width="3.6" opacity="0.9"/>
-        <ellipse cx="64" cy="11.5" rx="20" ry="4.8" fill="none" stroke="#FFFFFF" stroke-width="1.2" opacity="0.65"/>
-      `;
-    }
-    if (profile.backGear === 'nika_cloud') {
-      return `
-        <path d="M25 80 Q13 55 37 48 Q51 35 64 45 Q77 35 91 48 Q115 55 103 80" fill="none" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" opacity="0.88"/>
-        <path d="M26 78 Q16 57 38 50 Q52 38 64 46 Q76 38 90 50 Q112 57 102 78" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity="0.96"/>
-      `;
-    }
-    if (profile.backGear === 'cape') {
-      return `
-        <path d="M40 75 L24 117 Q64 122 104 117 L88 75 Z" fill="url(#capeG)"/>
-        <path d="M43 76 L32 114 L52 116 L54 78 Z" fill="#000000" opacity="0.22"/>
-      `;
-    }
-    if (profile.backGear === 'katana_3' || profile.backGear === 'dual_swords' || profile.backGear === 'sword') {
-      return `
-        <line x1="27" y1="54" x2="98" y2="112" stroke="#CBD5E1" stroke-width="5" stroke-linecap="round"/>
-        <line x1="27" y1="54" x2="98" y2="112" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>
-        <line x1="101" y1="54" x2="30" y2="112" stroke="#94A3B8" stroke-width="4.5" stroke-linecap="round"/>
-      `;
-    }
-    if (profile.backGear === 'scroll' || profile.backGear === 'gourd') {
-      return `
-        <rect x="33" y="72" width="62" height="15" rx="7.5" fill="url(#scrollG)"/>
-        <rect x="38" y="72" width="6" height="15" rx="3" fill="#FDE047"/>
-        <rect x="84" y="72" width="6" height="15" rx="3" fill="#FDE047"/>
-      `;
-    }
-    if (profile.backGear === 'tail') {
-      return `<path d="M44 102 Q20 105 22 86 Q24 72 34 78" fill="none" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>`;
-    }
-    if (profile.backGear === 'turtle_shell') {
-      return `<ellipse cx="64" cy="91" rx="27" ry="20" fill="#B45309"/><ellipse cx="64" cy="89" rx="22" ry="15" fill="#D97706" opacity="0.65"/>`;
-    }
-    return '';
-  })();
-
-  const outfitSvg = `
-    <g>
-      <!-- Sculpted 3D Boots / Legs -->
-      <ellipse cx="48" cy="119" rx="9" ry="5.5" fill="${pLo}"/>
-      <ellipse cx="80" cy="119" rx="9" ry="5.5" fill="${pLo}"/>
-      <path d="M44 102 L41 118 Q48 122 55 118 L57 104 Z" fill="url(#limbG)"/>
-      <path d="M84 102 L87 118 Q80 122 73 118 L71 104 Z" fill="url(#limbG)"/>
-
-      <!-- Rounded 3D Chibi Torso -->
-      <rect x="${bodyX}" y="73" width="${bodyW}" height="35" rx="15" fill="url(#bodyG)"/>
-      <ellipse cx="64" cy="79" rx="${bodyW * 0.36}" ry="5" fill="#FFFFFF" opacity="0.18"/>
-
-      <!-- Collar / Trim with Depth -->
-      <path d="M48 74 L64 90 L80 74" fill="none" stroke="${sLo}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
-      <path d="M48 74 L64 89 L80 74" fill="none" stroke="${sHi}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-      <rect x="${bodyX + 1}" y="91" width="${bodyW - 2}" height="7.5" rx="3.7" fill="url(#trimG)"/>
-      <ellipse cx="64" cy="93.5" rx="6" ry="2.2" fill="#FFFFFF" opacity="0.35"/>
-
-      <!-- Chin Ambient Occlusion Shadow -->
-      <ellipse cx="64" cy="75.5" rx="16" ry="5.5" fill="#020617" opacity="0.36"/>
-
-      <!-- Volumetric Left & Right Arms / Hands -->
-      <circle cx="${bodyX - 5}" cy="87" r="8.2" fill="url(#skinG)"/>
-      <circle cx="${bodyX + bodyW + 5}" cy="87" r="8.2" fill="url(#skinG)"/>
-      <ellipse cx="${bodyX - 7}" cy="84" rx="3" ry="2" fill="#FFFFFF" opacity="0.28"/>
-      <ellipse cx="${bodyX + bodyW + 3}" cy="84" rx="3" ry="2" fill="#FFFFFF" opacity="0.28"/>
-    </g>
-  `;
-
-  const handSvg = (() => {
-    if (profile.handItem === 'katana' || profile.handItem === 'dual_katana' || profile.handItem === 'great_sword') {
-      const bladeW = profile.handItem === 'great_sword' ? 7.5 : 4.8;
-      return `
-        <path d="M93 86 L118 44" stroke="#94A3B8" stroke-width="${bladeW}" stroke-linecap="round"/>
-        <path d="M93 86 L118 44" stroke="#F8FAFC" stroke-width="${bladeW * 0.48}" stroke-linecap="round"/>
-        <rect x="88" y="83" width="12" height="4.5" rx="2.2" fill="#FACC15" transform="rotate(-30 94 86)"/>
-      `;
-    }
-    if (profile.handItem === 'aura_fist') {
-      return `
-        <circle cx="96" cy="87" r="12.5" fill="${aura}" opacity="0.45"/>
-        <circle cx="96" cy="87" r="6.8" fill="#FFFFFF" opacity="0.85"/>
-      `;
-    }
-    if (profile.handItem === 'kunai' || profile.handItem === 'scythe') {
-      return `
-        <path d="M94 86 L114 58" stroke="#64748B" stroke-width="4" stroke-linecap="round"/>
-        <polygon points="117,52 108,64 120,66" fill="#F1F5F9"/>
-      `;
-    }
-    if (profile.handItem === 'staff') {
-      return `
-        <line x1="98" y1="34" x2="94" y2="117" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>
-        <line x1="97" y1="34" x2="93" y2="117" stroke="#D97706" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
-        <circle cx="98" cy="34" r="5.6" fill="#FDE047"/>
-      `;
-    }
-    return '';
-  })();
-
-  const hairSvg = (() => {
-    switch (profile.hairStyle) {
-      case 'bald':
-        return `<ellipse cx="53" cy="30" rx="11" ry="5" fill="#FFFFFF" opacity="0.45" transform="rotate(-16 53 30)"/>`;
-      case 'spiky_saiyan':
-      case 'spiky_naruto':
-      case 'vegeta_flame':
-        return `
-          <path d="M31 53 L20 35 L37 37 L33 17 L51 27 L64 9 L77 27 L95 17 L91 37 L108 35 L97 53 Q88 33 64 33 Q40 33 31 53 Z" fill="url(#hairG)"/>
-          <path d="M44 29 L53 18 L64 26 L75 18 L84 29 Q72 25 64 29 Q56 25 44 29 Z" fill="${hHi}" opacity="0.5"/>
-        `;
-      case 'tall_gon':
-        return `
-          <path d="M36 46 L30 22 L46 28 L55 5 L64 16 L73 5 L82 28 L98 22 L92 46 Q78 33 64 33 Q50 33 36 46 Z" fill="url(#hairG)"/>
-          <ellipse cx="64" cy="22" rx="12" ry="6" fill="${hHi}" opacity="0.45"/>
-        `;
-      case 'kakashi_slant':
-        return `
-          <path d="M31 52 L24 30 L42 28 L54 11 L78 16 L96 29 L102 49 Q80 33 64 34 Q46 34 31 52 Z" fill="url(#hairG)"/>
-          <path d="M46 26 L68 18 L82 27" fill="none" stroke="${hHi}" stroke-width="4" stroke-linecap="round" opacity="0.48"/>
-        `;
-      case 'sanji_swoop':
-        return `
-          <path d="M31 55 Q31 19 64 19 Q97 19 97 55 Q79 34 62 39 L47 59 Q39 45 31 55 Z" fill="url(#hairG)"/>
-          <ellipse cx="62" cy="26" rx="14" ry="4.5" fill="${hHi}" opacity="0.45"/>
-        `;
-      case 'split_half':
-        return `
-          <path d="M31 53 Q31 19 64 19 L64 42 Q47 34 31 53 Z" fill="#F1F5F9"/>
-          <path d="M64 19 Q97 19 97 53 Q81 34 64 42 Z" fill="#DC2626"/>
-          <ellipse cx="52" cy="26" rx="9" ry="3.5" fill="#FFFFFF" opacity="0.55"/>
-          <ellipse cx="76" cy="26" rx="9" ry="3.5" fill="#FCA5A5" opacity="0.4"/>
-        `;
-      case 'cloud_nika':
-        return `
-          <path d="M26 52 Q21 31 39 27 Q43 13 64 14 Q85 13 89 27 Q107 31 102 52 Q84 35 64 36 Q44 35 26 52 Z" fill="#F8FAFC"/>
-          <ellipse cx="56" cy="22" rx="14" ry="5" fill="#FFFFFF" opacity="0.8"/>
-        `;
-      case 'long_wild':
-      case 'ponytail':
-      case 'twintails':
-        return `
-          <path d="M24 72 Q22 20 64 18 Q106 20 104 72 L91 55 Q80 35 64 35 Q48 35 37 55 Z" fill="url(#hairG)"/>
-          <ellipse cx="56" cy="25" rx="16" ry="5" fill="${hHi}" opacity="0.45"/>
-        `;
-      case 'cell_crown':
-        return `
-          <path d="M33 50 L23 13 L48 27 L64 21 L80 27 L105 13 L95 50 Z" fill="url(#wingCellG)"/>
-          <path d="M51 23 L64 15 L77 23 L64 28 Z" fill="#1E293B"/>
-          <path d="M27 17 L44 27 L36 33 Z" fill="#4ADE80" opacity="0.35"/>
-          <path d="M101 17 L84 27 L92 33 Z" fill="#4ADE80" opacity="0.35"/>
-        `;
-      case 'freezer_dome':
-        return `
-          <ellipse cx="64" cy="32" rx="22" ry="12" fill="url(#orbG)"/>
-          <ellipse cx="57" cy="27" rx="9" ry="4" fill="#E9D5FF" opacity="0.55"/>
-          <path d="M27 42 L15 24 L37 35 Z M101 42 L113 24 L91 35 Z" fill="#E2E8F0"/>
-        `;
-      case 'madara_mane':
-        return `
-          <path d="M20 86 L18 41 L37 20 L64 12 L91 20 L110 41 L108 86 L92 69 L36 69 Z" fill="url(#hairG)"/>
-          <ellipse cx="64" cy="24" rx="22" ry="6" fill="${hHi}" opacity="0.35"/>
-        `;
-      case 'buu_tentacle':
-        return `
-          <path d="M57 26 Q50 7 35 14 Q51 23 65 28 Z" fill="url(#hairG)"/>
-          <ellipse cx="52" cy="14" rx="5" ry="2.2" fill="${hHi}" opacity="0.48"/>
-        `;
-      case 'moss_crop':
-      case 'short_crop':
-      case 'bowl_cut':
-      case 'bob_cut':
-        return `
-          <path d="M31 50 Q31 20 64 20 Q97 20 97 50 Q80 34 64 36 Q48 34 31 50 Z" fill="url(#hairG)"/>
-          <ellipse cx="56" cy="26" rx="14" ry="4.5" fill="${hHi}" opacity="0.42"/>
-        `;
-      default:
-        return `
-          <path d="M29 55 Q27 19 64 19 Q101 19 99 55 L90 42 L78 48 L64 35 L50 48 L38 42 Z" fill="url(#hairG)"/>
-          <ellipse cx="56" cy="25" rx="15" ry="5" fill="${hHi}" opacity="0.4"/>
-        `;
-    }
-  })();
-
-  const headgearSvg = (() => {
-    if (profile.headgear === 'straw_hat') {
-      return `
-        <ellipse cx="64" cy="30" rx="39" ry="10.5" fill="#EAB308"/>
-        <ellipse cx="64" cy="29" rx="37" ry="9.2" fill="#FDE047"/>
-        <path d="M38 29 Q42 11 64 11 Q86 11 90 29 Z" fill="url(#strawG)"/>
-        <rect x="38" y="24" width="52" height="5" rx="2.5" fill="#DC2626"/>
-      `;
-    }
-    if (profile.headgear === 'headband' || profile.headgear === 'bandana') {
-      return `
-        <rect x="34" y="33" width="60" height="8.5" rx="4.2" fill="#1E293B"/>
-        <rect x="51" y="34" width="26" height="6" rx="2.5" fill="url(#metalG)"/>
-      `;
-    }
-    if (profile.headgear === 'blindfold') {
-      return `
-        <rect x="35" y="41" width="58" height="12.5" rx="6" fill="#0F172A"/>
-        <ellipse cx="55" cy="44" rx="14" ry="2.2" fill="#38BDF8" opacity="0.32"/>
-      `;
-    }
-    if (profile.headgear === 'goggles' || profile.headgear === 'sunglasses' || profile.headgear === 'glasses') {
-      return `
-        <rect x="39" y="45" width="21" height="10" rx="4" fill="#020617" opacity="0.82"/>
-        <rect x="68" y="45" width="21" height="10" rx="4" fill="#020617" opacity="0.82"/>
-        <rect x="59" y="48.5" width="10" height="3" rx="1.5" fill="#94A3B8"/>
-        <ellipse cx="47" cy="48" rx="5" ry="1.8" fill="#38BDF8" opacity="0.45"/>
-        <ellipse cx="76" cy="48" rx="5" ry="1.8" fill="#38BDF8" opacity="0.45"/>
-      `;
-    }
-    if (profile.headgear === 'scouter') {
-      return `
-        <rect x="70" y="44" width="19" height="11" rx="3.5" fill="#22C55E" opacity="0.65"/>
-        <rect x="86" y="43" width="6" height="13" rx="2.5" fill="#E2E8F0"/>
-      `;
-    }
-    if (profile.headgear === 'eyepatch') {
-      return `<ellipse cx="77" cy="51.5" rx="6.5" ry="6.5" fill="#1E293B"/>`;
-    }
-    if (profile.headgear === 'horns' || profile.headgear === 'crown' || profile.headgear === 'tiara') {
-      return `
-        <polygon points="44,30 37,13 54,26" fill="url(#strawG)"/>
-        <polygon points="84,30 91,13 74,26" fill="url(#strawG)"/>
-      `;
-    }
-    if (profile.headgear === 'knight_helm') {
-      return `
-        <path d="M35 45 Q37 16 64 16 Q91 16 93 45 Z" fill="url(#metalG)"/>
-        <ellipse cx="56" cy="24" rx="12" ry="4" fill="#FFFFFF" opacity="0.5"/>
-      `;
-    }
-    return '';
-  })();
-
-  const faceSvg = (() => {
-    if (profile.headgear === 'blindfold') return '';
-    const eyeHi = shadeHexColor(profile.eyeColor, 48);
-    const mark =
-      profile.facialMark === 'whiskers'
-        ? `<line x1="38" y1="56" x2="45" y2="57" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/><line x1="38" y1="60" x2="45" y2="60" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/><line x1="83" y1="57" x2="90" y2="56" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/><line x1="83" y1="60" x2="90" y2="60" stroke="#78350F" stroke-width="1.5" opacity="0.72" stroke-linecap="round"/>`
-        : profile.facialMark === 'sukuna'
-        ? `<path d="M40 50 L44 54 M88 50 L84 54 M44 40 L52 44 M84 40 L76 44" stroke="#312E81" stroke-width="1.8" opacity="0.78" stroke-linecap="round"/>`
-        : profile.facialMark === 'scar' || profile.facialMark === 'eye_scar'
-        ? `<line x1="47" y1="42" x2="53" y2="60" stroke="#B91C1C" stroke-width="1.9" opacity="0.82" stroke-linecap="round"/>`
-        : '';
-    return `
-      <!-- Subtle Forehead Hair Shadow -->
-      <path d="M41 37 Q64 43 87 37 L84 42 Q64 46 44 42 Z" fill="${skinLo}" opacity="0.32"/>
-
-      <!-- Soft 3D Cheek Blush / Sculpt -->
-      <ellipse cx="44" cy="57" rx="4.5" ry="2.2" fill="#FB7185" opacity="0.18"/>
-      <ellipse cx="84" cy="57" rx="4.5" ry="2.2" fill="#FB7185" opacity="0.18"/>
-
-      <!-- 3D Glossy Eyes -->
-      <ellipse cx="51" cy="51.5" rx="5.2" ry="6" fill="#F8FAFC"/>
-      <path d="M46 49 Q51 45.5 56 49" fill="none" stroke="${skinLo}" stroke-width="1.5" opacity="0.5"/>
-      <circle cx="51.8" cy="51.8" r="3.4" fill="${profile.eyeColor}"/>
-      <circle cx="51.8" cy="52.2" r="1.7" fill="#0F172A"/>
-      <circle cx="50.5" cy="49.8" r="1.35" fill="#FFFFFF"/>
-      <circle cx="53.2" cy="53.6" r="0.65" fill="${eyeHi}" opacity="0.85"/>
-
-      <ellipse cx="77" cy="51.5" rx="5.2" ry="6" fill="#F8FAFC"/>
-      <path d="M72 49 Q77 45.5 82 49" fill="none" stroke="${skinLo}" stroke-width="1.5" opacity="0.5"/>
-      <circle cx="76.2" cy="51.8" r="3.4" fill="${profile.eyeColor}"/>
-      <circle cx="76.2" cy="52.2" r="1.7" fill="#0F172A"/>
-      <circle cx="74.9" cy="49.8" r="1.35" fill="#FFFFFF"/>
-      <circle cx="77.6" cy="53.6" r="0.65" fill="${eyeHi}" opacity="0.85"/>
-
-      <!-- Brows & Sculpted Mouth -->
-      <path d="M44 43.5 L56 46 M84 43.5 L72 46" stroke="${hLo}" stroke-width="2" stroke-linecap="round"/>
-      <path d="M59 61.5 Q64 64 69 61.5" fill="none" stroke="${skinLo}" stroke-width="1.8" stroke-linecap="round"/>
-      ${mark}
-    `;
-  })();
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-    <defs>
-      <radialGradient id="skinG" cx="38%" cy="28%" r="72%">
-        <stop offset="0%" stop-color="${skinHi}"/>
-        <stop offset="58%" stop-color="${profile.skinColor}"/>
-        <stop offset="100%" stop-color="${skinLo}"/>
-      </radialGradient>
-      <linearGradient id="bodyG" x1="20%" y1="0%" x2="85%" y2="100%">
-        <stop offset="0%" stop-color="${pHi}"/>
-        <stop offset="52%" stop-color="${profile.primaryColor}"/>
-        <stop offset="100%" stop-color="${pLo}"/>
-      </linearGradient>
-      <linearGradient id="limbG" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="${profile.primaryColor}"/>
-        <stop offset="100%" stop-color="${pLo}"/>
-      </linearGradient>
-      <linearGradient id="trimG" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="${shadeHexColor(profile.trimColor, -30)}"/>
-        <stop offset="50%" stop-color="${shadeHexColor(profile.trimColor, 30)}"/>
-        <stop offset="100%" stop-color="${shadeHexColor(profile.trimColor, -30)}"/>
-      </linearGradient>
-      <linearGradient id="hairG" x1="25%" y1="0%" x2="75%" y2="100%">
-        <stop offset="0%" stop-color="${hHi}"/>
-        <stop offset="55%" stop-color="${profile.hairColor}"/>
-        <stop offset="100%" stop-color="${hLo}"/>
-      </linearGradient>
-      <linearGradient id="capeG" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="${profile.primaryColor}"/>
-        <stop offset="100%" stop-color="${pLo}"/>
-      </linearGradient>
-      <radialGradient id="orbG" cx="35%" cy="30%" r="70%">
-        <stop offset="0%" stop-color="#A855F7"/>
-        <stop offset="65%" stop-color="#4C1D95"/>
-        <stop offset="100%" stop-color="#0F172A"/>
-      </radialGradient>
-      <linearGradient id="wingCellG" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#22C55E"/>
-        <stop offset="100%" stop-color="#14532D"/>
-      </linearGradient>
-      <linearGradient id="scrollG" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="#F87171"/>
-        <stop offset="100%" stop-color="#991B1B"/>
-      </linearGradient>
-      <linearGradient id="strawG" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#FEF08A"/>
-        <stop offset="100%" stop-color="#CA8A04"/>
-      </linearGradient>
-      <linearGradient id="metalG" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#F1F5F9"/>
-        <stop offset="100%" stop-color="#64748B"/>
-      </linearGradient>
-      <filter id="softRim" x="-15%" y="-15%" width="130%" height="130%">
-        <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="${aura}" flood-opacity="0.38"/>
-      </filter>
-    </defs>
-    <g filter="url(#softRim)">
-      ${backSvg}
-      ${outfitSvg}
-      ${handSvg}
-      <!-- 3D Spherical Chibi Head with Soft Rim -->
-      <circle cx="64" cy="49" r="27" fill="url(#skinG)"/>
-      <ellipse cx="52" cy="34" rx="11" ry="6" fill="#FFFFFF" opacity="0.2" transform="rotate(-18 52 34)"/>
-      ${faceSvg}
-      ${hairSvg}
-      ${headgearSvg}
-    </g>
-  </svg>`;
-
-  const url = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-  SVG_SPRITE_CACHE.set(key, url);
-  return url;
+export function isDedicatedChibiAssetUrl(url?: string): boolean {
+  return Boolean(url && url.startsWith('/assets/chibi/'));
 }
 
 export function getCharacterSpriteCandidates(
   charId: string,
   profile: ChibiVisualProfile,
-  isBoss: boolean
+  isBoss: boolean,
+  stageIndex = 0,
+  stageName = '',
+  effectiveLevel = 1
 ): string[] {
-  const candidates: string[] = [];
-  if (isBoss && FLAGSHIP_BOSS_PNGS.has(charId)) {
-    candidates.push(`/assets/chibi/bosses/${charId}.png`);
+  const safePhase = Math.max(1, Math.floor(stageIndex) + 1);
+  const candidates: string[] = [
+    `/assets/chibi/phases/${charId}_f${safePhase}.png`,
+    `/assets/chibi/phases/${charId}_f${safePhase}.webp`,
+  ];
+  if (isBoss) {
+    candidates.push(
+      `/assets/chibi/bosses/${charId}.png`,
+      `/assets/chibi/bosses/${charId}.webp`
+    );
   }
-  if (FLAGSHIP_HERO_PNGS.has(charId)) {
-    candidates.push(`/assets/chibi/heroes/${charId}.png`);
+  candidates.push(
+    `/assets/chibi/heroes/${charId}.png`,
+    `/assets/chibi/heroes/${charId}.webp`
+  );
+  if (!isBoss) {
+    candidates.push(
+      `/assets/chibi/bosses/${charId}.png`,
+      `/assets/chibi/bosses/${charId}.webp`
+    );
   }
-  if (!isBoss && FLAGSHIP_BOSS_PNGS.has(charId)) {
-    candidates.push(`/assets/chibi/bosses/${charId}.png`);
+
+  // Fallback strictly faithful to the real character from src/data/characters.ts
+  const portraitCandidates = getCharacterImageCandidates(
+    charId,
+    stageName,
+    effectiveLevel
+  );
+  for (const url of portraitCandidates) {
+    if (url && !candidates.includes(url)) {
+      candidates.push(url);
+    }
   }
-  candidates.push(buildChibiSvgSpriteUrl(profile, isBoss));
-  candidates.push(`/assets/chibi/fallbacks/${profile.archetype}.svg`);
-  candidates.push('/assets/chibi/heroes/goku.png');
+  void profile;
   return candidates;
 }
 
@@ -3058,17 +2640,17 @@ export function computeWaveEnemyStats(
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.28;
+  const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.32;
   const normalHp = Math.round(
-    (76 + room * 24 + Math.pow(room, 1.38) * 5.0) * sagaMult
+    (105 + room * 32 + Math.pow(room, 1.44) * 6.5) * sagaMult
   );
   const normalAtk = Math.round(
-    (14 + room * 1.45 + Math.pow(room, 1.05) * 0.35) *
-      (1 + Math.max(0, sagaOrder - 1) * 0.16)
+    (17 + room * 1.85 + Math.pow(room, 1.08) * 0.48) *
+      (1 + Math.max(0, sagaOrder - 1) * 0.18)
   );
-  const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor((room + 1) / 3));
+  const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor(room / 2));
   const speedScale =
-    1 + Math.min(0.85, (room - 1) * 0.022) + Math.max(0, sagaOrder - 1) * 0.04;
+    1 + Math.min(1.0, (room - 1) * 0.026) + Math.max(0, sagaOrder - 1) * 0.05;
 
   if (!isBoss) {
     return {
@@ -3080,14 +2662,14 @@ export function computeWaveEnemyStats(
     };
   }
 
-  // Bosses are strictly 10x+ harder than normal wave enemies of the same room
-  const bossHp = Math.round(normalHp * 10.8);
-  const bossAtk = Math.round(normalAtk * 2.15);
+  // Bosses are strictly 11.5x tougher than normal wave enemies of the same room
+  const bossHp = Math.round(normalHp * 11.5);
+  const bossAtk = Math.round(normalAtk * 2.3);
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: speedScale * 1.16,
+    speedScale: speedScale * 1.2,
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }

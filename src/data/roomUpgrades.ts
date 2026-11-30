@@ -88,33 +88,38 @@ export interface RunUpgradeDef {
 }
 
 export const RUN_CAPS = {
-  maxDamageMult: 2.65,
-  maxAttackRate: 3.45,
-  maxMultiShot: 3,
+  maxDamageMult: 1.95,
+  maxAttackRate: 2.15,
+  maxMultiShot: 2,
   maxSideShot: 1,
   maxRearShot: 1,
-  maxPierce: 2,
+  maxTotalProjectilesPerBurst: 3,
+  maxPierce: 1,
   maxBounce: 1,
-  maxProjSpeedMult: 1.55,
-  maxCritChance: 0.48,
-  maxCritMult: 2.25,
-  maxMoveSpeed: 248,
-  minDashCooldownMult: 0.56,
-  maxDashDistanceMult: 1.38,
-  maxDamageReduction: 0.32,
-  maxDodgeChance: 0.25,
+  maxProjSpeedMult: 1.45,
+  maxCritChance: 0.36,
+  maxCritMult: 2.0,
+  maxMoveSpeed: 242,
+  minDashCooldownMult: 0.6,
+  maxDashDistanceMult: 1.35,
+  maxDamageReduction: 0.28,
+  maxDodgeChance: 0.22,
   maxShieldPerRoomCap: 2,
-  maxVampiricHeal: 8,
-  maxPortalHealPct: 0.16,
+  maxVampiricHeal: 6,
+  maxPortalHealPct: 0.14,
   maxLavaResist: 0.72,
-  maxPetPowerBonus: 0.85,
-  minPetCooldownMult: 0.62,
+  maxPetPowerBonus: 0.75,
+  minPetCooldownMult: 0.68,
 } as const;
 
+export function getTotalBurstProjectiles(p: PlayerRunUpgradeStats): number {
+  return p.multiShot + (p.sideShot > 0 ? 2 : 0) + (p.rearShot > 0 ? 1 : 0);
+}
+
 function addDamageMult(p: PlayerRunUpgradeStats, pct: number) {
-  // Diminishing returns above 1.7x so wave 20+ never turns into one-shot spam
-  const headroom = Math.max(0.15, RUN_CAPS.maxDamageMult - p.damageMult);
-  const effective = p.damageMult > 1.7 ? pct * 0.65 : pct;
+  // Strong diminishing returns above 1.4x so damage never snowballs into one-shots
+  const headroom = Math.max(0.08, RUN_CAPS.maxDamageMult - p.damageMult);
+  const effective = p.damageMult > 1.4 ? pct * 0.55 : pct;
   p.damageMult = Math.min(
     RUN_CAPS.maxDamageMult,
     Number((p.damageMult + Math.min(headroom, p.damageMult * effective)).toFixed(3))
@@ -122,7 +127,7 @@ function addDamageMult(p: PlayerRunUpgradeStats, pct: number) {
 }
 
 function addAttackRate(p: PlayerRunUpgradeStats, pct: number) {
-  const effective = p.attackRate > 2.8 ? pct * 0.6 : pct;
+  const effective = p.attackRate > 1.65 ? pct * 0.55 : pct;
   p.attackRate = Math.min(
     RUN_CAPS.maxAttackRate,
     Number((p.attackRate * (1 + effective)).toFixed(2))
@@ -151,27 +156,31 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_multishot',
     icon: '⚡',
     title: 'Disparo Doble Controlado',
-    desc: '+1 proyectil frontal en abanico (máx. 3; -10% daño por proyectil para equilibrar).',
+    desc: '+1 proyectil frontal en abanico (máx. 2; -14% daño por proyectil).',
     category: 'ataque',
     rarity: 'épico',
     accent: '#38BDF8',
-    maxStacks: 2,
-    canPick: (p) => p.multiShot < RUN_CAPS.maxMultiShot,
+    maxStacks: 1,
+    canPick: (p) =>
+      p.multiShot < RUN_CAPS.maxMultiShot &&
+      getTotalBurstProjectiles(p) < RUN_CAPS.maxTotalProjectilesPerBurst,
     apply: (p) => {
       p.multiShot = Math.min(RUN_CAPS.maxMultiShot, p.multiShot + 1);
-      p.damageMult = Math.max(0.78, Number((p.damageMult * 0.9).toFixed(3)));
+      p.damageMult = Math.max(0.78, Number((p.damageMult * 0.86).toFixed(3)));
     },
   },
   {
     id: 'upg_atk_sideshot',
     icon: '📐',
     title: 'Flanqueo Lateral',
-    desc: 'Dispara 2 proyectiles laterales extra (50% de daño c/u).',
+    desc: 'Dispara hasta 2 proyectiles laterales extra (45% daño; tope 3 por ráfaga).',
     category: 'ataque',
     rarity: 'épico',
     accent: '#22D3EE',
     maxStacks: 1,
-    canPick: (p) => p.sideShot < RUN_CAPS.maxSideShot,
+    canPick: (p) =>
+      p.sideShot < RUN_CAPS.maxSideShot &&
+      getTotalBurstProjectiles(p) < RUN_CAPS.maxTotalProjectilesPerBurst,
     apply: (p) => {
       p.sideShot = 1;
     },
@@ -180,12 +189,14 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_rearshot',
     icon: '↩️',
     title: 'Disparo de Retaguardia',
-    desc: 'Lanza 1 proyectil hacia atrás al disparar (65% daño) para cubrir retiradas.',
+    desc: 'Lanza 1 proyectil hacia atrás al disparar (60% daño; máx. 3 por ráfaga).',
     category: 'ataque',
     rarity: 'raro',
     accent: '#60A5FA',
     maxStacks: 1,
-    canPick: (p) => p.rearShot < RUN_CAPS.maxRearShot,
+    canPick: (p) =>
+      p.rearShot < RUN_CAPS.maxRearShot &&
+      getTotalBurstProjectiles(p) < RUN_CAPS.maxTotalProjectilesPerBurst,
     apply: (p) => {
       p.rearShot = 1;
     },
@@ -194,56 +205,56 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_power_1',
     icon: '💥',
     title: 'Ki Concentrado',
-    desc: '+10% daño de técnica (tope acumulado equilibrado).',
+    desc: '+8% daño de técnica (con rendimientos decrecientes).',
     category: 'ataque',
     rarity: 'común',
     accent: '#EF4444',
     maxStacks: 3,
-    canPick: (p) => p.damageMult < RUN_CAPS.maxDamageMult - 0.04,
-    apply: (p) => addDamageMult(p, 0.1),
+    canPick: (p) => p.damageMult < RUN_CAPS.maxDamageMult - 0.03,
+    apply: (p) => addDamageMult(p, 0.08),
   },
   {
     id: 'upg_atk_power_2',
     icon: '🔥',
     title: 'Impacto Pesado',
-    desc: '+15% daño de técnica, -5% cadencia de tiro.',
+    desc: '+12% daño de técnica, -6% cadencia de tiro.',
     category: 'ataque',
     rarity: 'raro',
     accent: '#F97316',
     maxStacks: 2,
-    canPick: (p) => p.damageMult < RUN_CAPS.maxDamageMult - 0.05,
+    canPick: (p) => p.damageMult < RUN_CAPS.maxDamageMult - 0.04,
     apply: (p) => {
-      addDamageMult(p, 0.15);
-      p.attackRate = Math.max(1.4, Number((p.attackRate * 0.95).toFixed(2)));
+      addDamageMult(p, 0.12);
+      p.attackRate = Math.max(1.05, Number((p.attackRate * 0.94).toFixed(2)));
     },
   },
   {
     id: 'upg_atk_haste_1',
     icon: '💨',
     title: 'Cadencia Ninja',
-    desc: '+9% velocidad de ataque al detenerte.',
+    desc: '+7% velocidad de ataque al detenerte (respeta cooldown mínimo).',
     category: 'ataque',
     rarity: 'común',
     accent: '#F59E0B',
     maxStacks: 3,
-    canPick: (p) => p.attackRate < RUN_CAPS.maxAttackRate - 0.05,
-    apply: (p) => addAttackRate(p, 0.09),
+    canPick: (p) => p.attackRate < RUN_CAPS.maxAttackRate - 0.04,
+    apply: (p) => addAttackRate(p, 0.07),
   },
   {
     id: 'upg_atk_haste_2',
     icon: '⚙️',
     title: 'Pulso Acelerado',
-    desc: '+13% velocidad de ataque y +10% velocidad de proyectil.',
+    desc: '+10% velocidad de ataque y +8% velocidad de proyectil.',
     category: 'ataque',
     rarity: 'raro',
     accent: '#FBBF24',
     maxStacks: 2,
-    canPick: (p) => p.attackRate < RUN_CAPS.maxAttackRate - 0.05,
+    canPick: (p) => p.attackRate < RUN_CAPS.maxAttackRate - 0.04,
     apply: (p) => {
-      addAttackRate(p, 0.13);
+      addAttackRate(p, 0.1);
       p.projSpeedMult = Math.min(
         RUN_CAPS.maxProjSpeedMult,
-        Number((p.projSpeedMult + 0.1).toFixed(2))
+        Number((p.projSpeedMult + 0.08).toFixed(2))
       );
     },
   },
@@ -251,11 +262,11 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_pierce',
     icon: '🗡️',
     title: 'Hoja Perforante',
-    desc: 'Tus proyectiles atraviesan +1 enemigo (máx. 2; 72% daño tras atravesar).',
+    desc: 'Tus proyectiles frontales atraviesan +1 enemigo (máx. 1; 60% daño tras atravesar).',
     category: 'ataque',
     rarity: 'épico',
     accent: '#A855F7',
-    maxStacks: 2,
+    maxStacks: 1,
     canPick: (p) => p.pierce < RUN_CAPS.maxPierce,
     apply: (p) => {
       p.pierce = Math.min(RUN_CAPS.maxPierce, p.pierce + 1);
@@ -265,7 +276,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_bounce',
     icon: '🌀',
     title: 'Rebote de Muro',
-    desc: 'Tus proyectiles rebotan 1 vez en muros (máx. 1 rebote).',
+    desc: 'Tus proyectiles frontales rebotan 1 vez en muros (máx. 1 rebote).',
     category: 'ataque',
     rarity: 'raro',
     accent: '#2DD4BF',
@@ -279,13 +290,13 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_boss_slayer',
     icon: '👑',
     title: 'Cazador de Jefes',
-    desc: '+18% daño adicional contra Jefes de cada 10 salas.',
+    desc: '+12% daño adicional contra Jefes de cada 10 salas (máx. +24%).',
     category: 'ataque',
     rarity: 'legendario',
     accent: '#FACC15',
     maxStacks: 2,
     apply: (p) => {
-      p.bossSlayerBonus = Math.min(0.4, Number((p.bossSlayerBonus + 0.18).toFixed(2)));
+      p.bossSlayerBonus = Math.min(0.24, Number((p.bossSlayerBonus + 0.12).toFixed(2)));
     },
   },
 
@@ -294,19 +305,19 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_crit_eye',
     icon: '🎯',
     title: 'Ojo de Halcón',
-    desc: '+7% probabilidad crítica (tope 48%).',
+    desc: '+5% probabilidad crítica (tope 36%).',
     category: 'critico',
     rarity: 'común',
     accent: '#FACC15',
     maxStacks: 3,
     canPick: (p) => p.critChance < RUN_CAPS.maxCritChance,
-    apply: (p) => addCritChance(p, 0.07),
+    apply: (p) => addCritChance(p, 0.05),
   },
   {
     id: 'upg_crit_lethal',
     icon: '💎',
     title: 'Filo Letal',
-    desc: '+22% multiplicador de daño crítico (tope ×2.25).',
+    desc: '+16% multiplicador de daño crítico (tope ×2.00).',
     category: 'critico',
     rarity: 'raro',
     accent: '#FDE047',
@@ -315,7 +326,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.critMult = Math.min(
         RUN_CAPS.maxCritMult,
-        Number((p.critMult + 0.22).toFixed(2))
+        Number((p.critMult + 0.16).toFixed(2))
       );
     },
   },
@@ -352,30 +363,30 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_crit_balance',
     icon: '⚖️',
     title: 'Precisión Marcial',
-    desc: '+5% crítico y +6% daño de técnica.',
+    desc: '+4% crítico y +5% daño de técnica.',
     category: 'critico',
     rarity: 'común',
     accent: '#F59E0B',
     maxStacks: 3,
     apply: (p) => {
-      addCritChance(p, 0.05);
-      addDamageMult(p, 0.06);
+      addCritChance(p, 0.04);
+      addDamageMult(p, 0.05);
     },
   },
   {
     id: 'upg_crit_overdrive',
     icon: '🌟',
     title: 'Instinto Maestro',
-    desc: '+10% crítico y +15% daño crítico.',
+    desc: '+7% crítico y +12% daño crítico.',
     category: 'critico',
     rarity: 'legendario',
     accent: '#EAB308',
     maxStacks: 1,
     apply: (p) => {
-      addCritChance(p, 0.1);
+      addCritChance(p, 0.07);
       p.critMult = Math.min(
         RUN_CAPS.maxCritMult,
-        Number((p.critMult + 0.15).toFixed(2))
+        Number((p.critMult + 0.12).toFixed(2))
       );
     },
   },

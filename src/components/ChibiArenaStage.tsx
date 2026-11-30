@@ -14,6 +14,8 @@ export interface ArenaFighterSnapshot {
   charId: string;
   name: string;
   stageName: string;
+  stageIndex: number;
+  effectiveLevel: number;
   profile: ChibiVisualProfile;
   radius: number;
   levelDisplay: string;
@@ -68,6 +70,8 @@ export interface ChibiArenaStageProps {
     charId: string;
     name: string;
     stageName: string;
+    stageIndex: number;
+    effectiveLevel: number;
     profile: ChibiVisualProfile;
     radius: number;
     levelLabel: string;
@@ -526,6 +530,8 @@ export function ChibiArenaStage({
             charId={e.charId}
             name={e.name}
             stageName={e.stageName}
+            stageIndex={e.stageIndex}
+            effectiveLevel={e.effectiveLevel}
             profile={e.profile}
             radius={e.radius}
             levelLabel={e.levelDisplay}
@@ -632,6 +638,8 @@ export function ChibiArenaStage({
           charId={playerMeta.charId}
           name={playerMeta.name}
           stageName={playerMeta.stageName}
+          stageIndex={playerMeta.stageIndex}
+          effectiveLevel={playerMeta.effectiveLevel}
           profile={playerMeta.profile}
           radius={playerMeta.radius}
           levelLabel={playerMeta.levelLabel}
