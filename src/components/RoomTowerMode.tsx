@@ -589,40 +589,15 @@ export function RoomTowerMode({
   });
 
   const fullscreenRootRef = useRef<HTMLDivElement | null>(null);
-  const hudHeaderRef = useRef<HTMLElement | null>(null);
   const domRegistryRef = useRef<ArenaDomRegistry>({
     stageRoot: null,
-    playfield: null,
-    telegraphLayer: null,
-    reticle: null,
-    projLayer: null,
-    particleLayer: null,
+    playerBarWrap: null,
+    playerHpFill: null,
     floatLayer: null,
     joystickWrap: null,
     joystickKnob: null,
-    player: {
-      container: null,
-      body: null,
-      shadow: null,
-      flash: null,
-      aura: null,
-      hpFill: null,
-      phase2Badge: null,
-    },
-    pet: {
-      container: null,
-      body: null,
-      flash: null,
-      shockwave: null,
-    },
-    enemies: new Map(),
-  });
-  const viewportTransformRef = useRef({
-    vpW: ARENA_W,
-    vpH: ARENA_H,
-    scale: 1,
-    offsetX: 0,
-    offsetY: 0,
+    enemyBars: new Map(),
+    syncThreeFrame: null,
   });
   const runChestAwardedRef = useRef(false);
   const waveKeyCounterRef = useRef(0);
@@ -836,19 +811,14 @@ export function RoomTowerMode({
 
   const resetPooledDomLayers = useCallback(() => {
     const reg = domRegistryRef.current;
-    const hideChildren = (layer: HTMLDivElement | null) => {
-      if (!layer) return;
-      for (let i = 0; i < layer.children.length; i += 1) {
-        (layer.children[i] as HTMLElement).style.display = 'none';
+    if (reg.floatLayer) {
+      for (let i = 0; i < reg.floatLayer.children.length; i += 1) {
+        (reg.floatLayer.children[i] as HTMLElement).style.display = 'none';
       }
-    };
-    hideChildren(reg.telegraphLayer);
-    hideChildren(reg.projLayer);
-    hideChildren(reg.particleLayer);
-    hideChildren(reg.floatLayer);
-    if (reg.reticle) reg.reticle.style.display = 'none';
+    }
+    if (reg.playerBarWrap) reg.playerBarWrap.style.display = 'none';
     if (reg.joystickWrap) reg.joystickWrap.style.display = 'none';
-    reg.enemies.clear();
+    reg.enemyBars.clear();
   }, []);
 
   const finishExitToLobby = useCallback(() => {
@@ -2776,371 +2746,91 @@ export function RoomTowerMode({
 
     const renderArenaDom = () => {
       const reg = domRegistryRef.current;
-      const root = reg.stageRoot;
-      const playfield = reg.playfield;
-      if (!root || !playfield) return;
-
-      const vpW = Math.max(
-        320,
-        Math.round(
-          root.clientWidth ||
-            (typeof window !== 'undefined' ? window.innerWidth : ARENA_W)
-        )
-      );
-      const vpH = Math.max(
-        480,
-        Math.round(
-          root.clientHeight ||
-            (typeof window !== 'undefined' ? window.innerHeight : ARENA_H)
-        )
-      );
-      const hudRect = hudHeaderRef.current?.getBoundingClientRect();
-      const topInset = hudRect ? Math.min(136, Math.ceil(hudRect.height + 2)) : 92;
-      const availH = Math.max(300, vpH - topInset - 8);
-      const scale = Math.min(vpW / ARENA_W, availH / ARENA_H);
-      const drawW = ARENA_W * scale;
-      const drawH = ARENA_H * scale;
-      const offsetX = (vpW - drawW) / 2;
-      const offsetY = topInset + (availH - drawH) / 2;
-      viewportTransformRef.current = { vpW, vpH, scale, offsetX, offsetY };
-
       const rs = roomStateRef.current;
       const p = playerRef.current;
-      const shakeX = rs.shakeTimer > 0 ? (Math.random() - 0.5) * 5 : 0;
-      const shakeY = rs.shakeTimer > 0 ? (Math.random() - 0.5) * 5 : 0;
 
-      playfield.style.transform = `translate3d(${(offsetX + shakeX).toFixed(2)}px, ${(
-        offsetY + shakeY
-      ).toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
-
-      // 1. Player Chibi Figurine (60fps Imperative CSS Transforms)
-      const pNodes = reg.player;
-      if (pNodes.container) {
-        pNodes.container.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
-        pNodes.container.style.zIndex = String(Math.round(p.y) + 100);
-        pNodes.container.style.opacity =
-          p.invulnTimer > 0 && Math.floor(rs.animTime * 20) % 2 === 0 ? '0.45' : '1';
-      }
-      if (pNodes.body) {
-        const facingLeft = Math.cos(p.facingAngle) < -0.15;
-        const bob = p.isMoving
-          ? Math.abs(Math.sin(p.walkPhase)) * 3.5
-          : Math.abs(Math.sin(rs.animTime * 3.4)) * 1.4;
-        const lunge = p.attackAnimTimer > 0 ? 1.12 : 1;
-        const dashStretch = p.dashTimer > 0 ? 1.16 : 1;
-        pNodes.body.style.transform = `translate3d(0, ${(-bob).toFixed(1)}px, 0) scaleX(${
-          facingLeft ? -lunge : lunge
-        }) scaleY(${(lunge * dashStretch).toFixed(3)})`;
-      }
-      if (pNodes.flash) {
-        pNodes.flash.style.opacity = p.hitFlashTimer > 0 ? '0.88' : '0';
-      }
-      if (pNodes.hpFill) {
-        pNodes.hpFill.style.width = `${Math.max(
-          0,
-          Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100)
-        ).toFixed(1)}%`;
-      }
-
-      // 2. Enemies & Bosses Chibi Figurines + Nearest Target Reticle
-      let lockTarget: RoomEnemy | null = null;
+      let lockTargetId: number | null = null;
       let minD = Infinity;
       for (const e of rs.enemies) {
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         if (d < minD) {
           minD = d;
-          lockTarget = e;
-        }
-
-        const eNodes = reg.enemies.get(e.id);
-        if (!eNodes) continue;
-        const moving = Math.hypot(e.vx, e.vy) > 10;
-        const facingLeft = Math.cos(e.facingAngle) < -0.15;
-        const bob = moving
-          ? Math.abs(Math.sin(e.walkPhase)) * 3.2
-          : Math.abs(Math.sin(rs.animTime * 3.1 + e.id)) * 1.4;
-        const lunge = e.attackAnimTimer > 0 ? 1.14 : 1;
-
-        if (eNodes.container) {
-          eNodes.container.style.transform = `translate3d(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px, 0)`;
-          eNodes.container.style.zIndex = String(
-            Math.round(e.y) + (e.behavior === 'boss' ? 105 : 100)
-          );
-        }
-        if (eNodes.body) {
-          eNodes.body.style.transform = `translate3d(0, ${(-bob).toFixed(1)}px, 0) scaleX(${
-            facingLeft ? -lunge : lunge
-          }) scaleY(${lunge})`;
-        }
-        if (eNodes.flash) {
-          eNodes.flash.style.opacity = e.hitFlashTimer > 0 ? '0.9' : '0';
-        }
-        if (eNodes.hpFill) {
-          eNodes.hpFill.style.width = `${Math.max(
-            0,
-            Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100)
-          ).toFixed(1)}%`;
-        }
-        if (eNodes.phase2Badge) {
-          eNodes.phase2Badge.style.display = e.bossPhase2Triggered ? 'inline' : 'none';
-        }
-        if (eNodes.aura && e.bossPhase2Triggered) {
-          eNodes.aura.style.background =
-            'radial-gradient(ellipse at center, rgba(239,68,68,0.58) 0%, rgba(239,68,68,0.18) 55%, transparent 75%)';
-          eNodes.aura.style.boxShadow = '0 0 24px rgba(239,68,68,0.72)';
+          lockTargetId = e.id;
         }
       }
 
-      if (reg.reticle) {
-        if (lockTarget) {
-          const rw = (lockTarget.radius + 7) * 2;
-          const rh = Math.round((lockTarget.radius + 7) * 1.1);
-          reg.reticle.style.display = 'block';
-          reg.reticle.style.left = `${lockTarget.x.toFixed(1)}px`;
-          reg.reticle.style.top = `${(lockTarget.y + 8).toFixed(1)}px`;
-          reg.reticle.style.width = `${rw}px`;
-          reg.reticle.style.height = `${rh}px`;
-        } else {
-          reg.reticle.style.display = 'none';
-        }
-      }
-
-      // 3. Mini Pet Figurine
-      const activePet = equippedPetRef.current;
-      if (activePet) {
+      if (reg.syncThreeFrame) {
+        const activePet = equippedPetRef.current;
         const petRt = petStateRef.current;
-        if (reg.pet.container) {
-          reg.pet.container.style.transform = `translate3d(${petRt.x.toFixed(
-            1
-          )}px, ${petRt.y.toFixed(1)}px, 0)`;
-          reg.pet.container.style.zIndex = String(Math.round(petRt.y) + 102);
-        }
-        if (reg.pet.body) {
-          const petFlip = Math.sin(petRt.angle) < 0 ? -1 : 1;
-          const petScale = petRt.castFlashTimer > 0 ? 1.2 : 1;
-          reg.pet.body.style.transform = `scaleX(${petFlip * petScale}) scaleY(${petScale})`;
-        }
-        if (reg.pet.flash) {
-          reg.pet.flash.style.opacity = petRt.castFlashTimer > 0 ? '0.88' : '0';
-        }
-        if (reg.pet.shockwave) {
-          if (petRt.shockwaveTimer > 0) {
-            const prog = 1 - petRt.shockwaveTimer / 0.42;
-            reg.pet.shockwave.style.opacity = String(Math.max(0, 1 - prog).toFixed(2));
-            reg.pet.shockwave.style.transform = `translate3d(${(
-              petRt.shockwaveX - petRt.x
-            ).toFixed(1)}px, ${(petRt.shockwaveY - petRt.y).toFixed(1)}px, 0) scale(${(
-              0.35 +
-              prog * 1.2
-            ).toFixed(2)})`;
-          } else {
-            reg.pet.shockwave.style.opacity = '0';
-          }
-        }
+        reg.syncThreeFrame({
+          animTime: rs.animTime,
+          shakeTimer: rs.shakeTimer,
+          portalOpen: rs.portalOpen,
+          player: {
+            x: p.x,
+            y: p.y,
+            vx: p.vx,
+            vy: p.vy,
+            facingAngle: p.facingAngle,
+            walkPhase: p.walkPhase,
+            isMoving: p.isMoving,
+            attackAnimTimer: p.attackAnimTimer,
+            hitFlashTimer: p.hitFlashTimer,
+            invulnTimer: p.invulnTimer,
+            dashTimer: p.dashTimer,
+            hp: p.hp,
+            maxHp: p.maxHp,
+            shieldCharges: p.shieldCharges,
+          },
+          pet: activePet
+            ? {
+                x: petRt.x,
+                y: petRt.y,
+                angle: petRt.angle,
+                castFlashTimer: petRt.castFlashTimer,
+                shockwaveTimer: petRt.shockwaveTimer,
+                shockwaveX: petRt.shockwaveX,
+                shockwaveY: petRt.shockwaveY,
+              }
+            : null,
+          enemies: rs.enemies.map((e) => ({
+            id: e.id,
+            x: e.x,
+            y: e.y,
+            vx: e.vx,
+            vy: e.vy,
+            radius: e.radius,
+            hp: e.hp,
+            maxHp: e.maxHp,
+            facingAngle: e.facingAngle,
+            walkPhase: e.walkPhase,
+            attackAnimTimer: e.attackAnimTimer,
+            hitFlashTimer: e.hitFlashTimer,
+            isBoss: e.behavior === 'boss',
+            bossPhase2: e.bossPhase2Triggered,
+            telegraphKind: e.telegraphKind,
+            telegraphTimer: e.telegraphTimer,
+            telegraphMax: e.telegraphMax,
+            targetX: e.targetX,
+            targetY: e.targetY,
+            aoePoints: e.aoePoints,
+            telegraphColor: e.bossPhase2Triggered ? '#EF4444' : e.signature.primaryColor,
+          })),
+          projectiles: rs.projectiles,
+          antiCampStrikes: rs.antiCampStrikes,
+          particles: rs.particles,
+          floats: rs.floats,
+          lockTargetId,
+          hudOverlay: {
+            playerHpFill: reg.playerHpFill,
+            playerBarWrap: reg.playerBarWrap,
+            enemyBars: reg.enemyBars,
+            floatLayer: reg.floatLayer,
+          },
+        });
       }
 
-      // 4. Pooled Enemy & Anti-Camping Telegraphs
-      if (reg.telegraphLayer) {
-        const children = reg.telegraphLayer.children;
-        let slot = 0;
-        for (const e of rs.enemies) {
-          if (e.telegraphKind === 'none' || slot >= children.length) continue;
-          const progress =
-            1 - Math.max(0, e.telegraphTimer / Math.max(0.1, e.telegraphMax));
-          const color = e.bossPhase2Triggered ? '#EF4444' : e.signature.primaryColor;
-
-          if (e.telegraphKind === 'aoe_blast') {
-            for (const zone of e.aoePoints) {
-              if (slot >= children.length) break;
-              const el = children[slot++] as HTMLElement;
-              const diam = zone.r * 2;
-              el.style.display = 'block';
-              el.style.width = `${diam}px`;
-              el.style.height = `${diam}px`;
-              el.style.borderRadius = '9999px';
-              el.style.border = `2px solid ${color}`;
-              el.style.background = `radial-gradient(circle, ${color}44 0%, ${color}18 70%, transparent 100%)`;
-              el.style.boxShadow = `0 0 14px ${color}66`;
-              el.style.opacity = String((0.45 + progress * 0.5).toFixed(2));
-              el.style.transform = `translate3d(${(zone.x - zone.r).toFixed(1)}px, ${(
-                zone.y - zone.r
-              ).toFixed(1)}px, 0) scale(${(0.4 + progress * 0.6).toFixed(2)})`;
-              el.style.transformOrigin = 'center center';
-            }
-          } else if (
-            e.telegraphKind === 'beam_line' ||
-            e.telegraphKind === 'dash_strike'
-          ) {
-            const el = children[slot++] as HTMLElement;
-            const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
-            const len = e.telegraphKind === 'dash_strike' ? 210 : 320;
-            const thick = e.behavior === 'boss' ? 16 : 10;
-            el.style.display = 'block';
-            el.style.width = `${len}px`;
-            el.style.height = `${thick}px`;
-            el.style.borderRadius = '9999px';
-            el.style.border = `1px dashed ${color}`;
-            el.style.background = `linear-gradient(90deg, ${color}77 0%, ${color}22 85%, transparent 100%)`;
-            el.style.boxShadow = `0 0 10px ${color}55`;
-            el.style.opacity = String((0.4 + progress * 0.55).toFixed(2));
-            el.style.transformOrigin = '0% 50%';
-            el.style.transform = `translate3d(${e.x.toFixed(1)}px, ${(
-              e.y -
-              thick / 2
-            ).toFixed(1)}px, 0) rotate(${((ang * 180) / Math.PI).toFixed(1)}deg)`;
-          } else {
-            const el = children[slot++] as HTMLElement;
-            const r = (e.behavior === 'boss' ? 54 : 38) * (0.65 + progress * 0.45);
-            el.style.display = 'block';
-            el.style.width = `${(r * 2).toFixed(1)}px`;
-            el.style.height = `${(r * 2).toFixed(1)}px`;
-            el.style.borderRadius = '9999px';
-            el.style.border = `2px dashed ${color}`;
-            el.style.background = `radial-gradient(circle, ${color}33 0%, transparent 72%)`;
-            el.style.boxShadow = `0 0 12px ${color}66`;
-            el.style.opacity = String((0.45 + progress * 0.45).toFixed(2));
-            el.style.transformOrigin = 'center center';
-            el.style.transform = `translate3d(${(e.x - r).toFixed(1)}px, ${(
-              e.y - r
-            ).toFixed(1)}px, 0)`;
-          }
-        }
-        for (const st of rs.antiCampStrikes) {
-          if (slot >= children.length) break;
-          const el = children[slot++] as HTMLElement;
-          const progress = 1 - Math.max(0, st.timer / Math.max(0.1, st.maxTimer));
-          const diam = st.r * 2;
-          el.style.display = 'block';
-          el.style.width = `${diam}px`;
-          el.style.height = `${diam}px`;
-          el.style.borderRadius = '9999px';
-          el.style.border = `2px solid ${st.color}`;
-          el.style.background = `radial-gradient(circle, ${st.color}48 0%, ${st.color}14 70%, transparent 100%)`;
-          el.style.boxShadow = `0 0 14px ${st.color}77`;
-          el.style.opacity = String((0.5 + progress * 0.5).toFixed(2));
-          el.style.transformOrigin = 'center center';
-          el.style.transform = `translate3d(${(st.x - st.r).toFixed(1)}px, ${(
-            st.y - st.r
-          ).toFixed(1)}px, 0) scale(${(0.35 + progress * 0.65).toFixed(2)})`;
-        }
-        for (let i = slot; i < children.length; i += 1) {
-          (children[i] as HTMLElement).style.display = 'none';
-        }
-      }
-
-      // 5. Pooled Stylized 3D Projectiles
-      if (reg.projLayer) {
-        const children = reg.projLayer.children;
-        const count = Math.min(rs.projectiles.length, children.length);
-        for (let i = 0; i < count; i += 1) {
-          const proj = rs.projectiles[i];
-          const el = children[i] as HTMLElement;
-          const deg = ((Math.atan2(proj.vy, proj.vx) * 180) / Math.PI).toFixed(1);
-          const diam = proj.radius * 2;
-          el.style.display = 'block';
-
-          if (proj.style === 'sword_crescent' || proj.style === 'flame_arc') {
-            const w = Math.round(diam * 1.45);
-            const h = Math.round(diam * 2.1);
-            el.style.width = `${w}px`;
-            el.style.height = `${h}px`;
-            el.style.borderRadius = '9999px';
-            el.style.border = 'none';
-            el.style.borderRight = `4px solid ${proj.coreColor}`;
-            el.style.background = `radial-gradient(ellipse at right, ${proj.color}aa 0%, transparent 72%)`;
-            el.style.boxShadow = `3px 0 12px ${proj.color}`;
-            el.style.transform = `translate3d(${(proj.x - w / 2).toFixed(1)}px, ${(
-              proj.y -
-              h / 2
-            ).toFixed(1)}px, 0) rotate(${deg}deg)`;
-          } else if (proj.style === 'ki_beam' || proj.style === 'lightning_spear') {
-            const w = Math.round(diam * 2.2);
-            const h = Math.round(diam * 1.05);
-            el.style.width = `${w}px`;
-            el.style.height = `${h}px`;
-            el.style.borderRadius = '9999px';
-            el.style.border = 'none';
-            el.style.background = `linear-gradient(90deg, ${proj.color}33 0%, ${proj.color} 45%, ${proj.coreColor} 100%)`;
-            el.style.boxShadow = `0 0 12px ${proj.color}, inset 0 1px 2px #FFFFFF`;
-            el.style.transform = `translate3d(${(proj.x - w / 2).toFixed(1)}px, ${(
-              proj.y -
-              h / 2
-            ).toFixed(1)}px, 0) rotate(${deg}deg)`;
-          } else if (proj.style === 'shadow_dagger') {
-            const w = Math.round(diam * 1.9);
-            const h = Math.round(diam * 0.9);
-            el.style.width = `${w}px`;
-            el.style.height = `${h}px`;
-            el.style.borderRadius = '3px 9999px 9999px 3px';
-            el.style.border = `1px solid ${proj.coreColor}`;
-            el.style.background = `linear-gradient(90deg, #090D16 0%, ${proj.color} 70%, ${proj.coreColor} 100%)`;
-            el.style.boxShadow = `0 0 10px ${proj.color}`;
-            el.style.transform = `translate3d(${(proj.x - w / 2).toFixed(1)}px, ${(
-              proj.y -
-              h / 2
-            ).toFixed(1)}px, 0) rotate(${deg}deg)`;
-          } else {
-            const d = Math.round(diam * 1.35);
-            el.style.width = `${d}px`;
-            el.style.height = `${d}px`;
-            el.style.borderRadius = '9999px';
-            el.style.border = `1.5px solid ${proj.coreColor}`;
-            el.style.background = `radial-gradient(circle at 32% 30%, #FFFFFF 0%, ${proj.coreColor} 38%, ${proj.color} 86%)`;
-            el.style.boxShadow = `0 0 12px ${proj.color}, 0 2px 5px rgba(0,0,0,0.6)`;
-            el.style.transform = `translate3d(${(proj.x - d / 2).toFixed(1)}px, ${(
-              proj.y -
-              d / 2
-            ).toFixed(1)}px, 0)`;
-          }
-        }
-        for (let i = count; i < children.length; i += 1) {
-          (children[i] as HTMLElement).style.display = 'none';
-        }
-      }
-
-      // 6. Pooled Particles
-      if (reg.particleLayer) {
-        const children = reg.particleLayer.children;
-        const count = Math.min(rs.particles.length, children.length);
-        for (let i = 0; i < count; i += 1) {
-          const pt = rs.particles[i];
-          const el = children[i] as HTMLElement;
-          const d = Math.max(3, pt.radius * 2);
-          el.style.display = 'block';
-          el.style.width = `${d.toFixed(1)}px`;
-          el.style.height = `${d.toFixed(1)}px`;
-          el.style.backgroundColor = pt.color;
-          el.style.boxShadow = `0 0 6px ${pt.color}`;
-          el.style.opacity = String(Math.max(0, pt.life / pt.maxLife).toFixed(2));
-          el.style.transform = `translate3d(${(pt.x - d / 2).toFixed(1)}px, ${(
-            pt.y -
-            d / 2
-          ).toFixed(1)}px, 0)`;
-        }
-        for (let i = count; i < children.length; i += 1) {
-          (children[i] as HTMLElement).style.display = 'none';
-        }
-      }
-
-      // 7. Pooled Floating Combat Numbers
-      if (reg.floatLayer) {
-        const children = reg.floatLayer.children;
-        const count = Math.min(rs.floats.length, children.length);
-        for (let i = 0; i < count; i += 1) {
-          const fl = rs.floats[i];
-          const el = children[i] as HTMLElement;
-          el.style.display = 'block';
-          if (el.textContent !== fl.text) el.textContent = fl.text;
-          el.style.color = fl.color;
-          el.style.opacity = String(Math.min(1, fl.life * 2).toFixed(2));
-          el.style.transform = `translate3d(${fl.x.toFixed(1)}px, ${fl.y.toFixed(1)}px, 0)`;
-        }
-        for (let i = count; i < children.length; i += 1) {
-          (children[i] as HTMLElement).style.display = 'none';
-        }
-      }
-
-      // 8. Virtual Joystick Indicator
+      // Virtual Touch Joystick Indicator (Screen Coordinates)
       if (reg.joystickWrap && reg.joystickKnob) {
         if (joyRef.current.active) {
           reg.joystickWrap.style.display = 'block';
@@ -3172,9 +2862,9 @@ export function RoomTowerMode({
         lastRenderedEnemyIdsRef.current = enemyIdsKey;
         lastRenderedPortalOpenRef.current = rs.portalOpen;
         const aliveSet = new Set(rs.enemies.map((e) => e.id));
-        for (const id of Array.from(domRegistryRef.current.enemies.keys())) {
+        for (const id of Array.from(domRegistryRef.current.enemyBars.keys())) {
           if (!aliveSet.has(id)) {
-            domRegistryRef.current.enemies.delete(id);
+            domRegistryRef.current.enemyBars.delete(id);
           }
         }
         setActiveWaveMeta((prev) => ({
@@ -3229,14 +2919,11 @@ export function RoomTowerMode({
 
   const toStageCoords = (clientX: number, clientY: number) => {
     const stageEl = domRegistryRef.current.stageRoot;
-    if (!stageEl) return { x: ARENA_W / 2, y: ARENA_H / 2 };
+    if (!stageEl) return { x: clientX, y: clientY };
     const rect = stageEl.getBoundingClientRect();
-    const localX = clientX - rect.left;
-    const localY = clientY - rect.top;
-    const vt = viewportTransformRef.current;
     return {
-      x: (localX - vt.offsetX) / Math.max(0.01, vt.scale),
-      y: (localY - vt.offsetY) / Math.max(0.01, vt.scale),
+      x: clientX - rect.left,
+      y: clientY - rect.top,
     };
   };
 
@@ -3830,9 +3517,8 @@ export function RoomTowerMode({
       ref={fullscreenRootRef}
       className="fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#04060A] overflow-hidden select-none"
     >
-      {/* Pure DOM/CSS/SVG/IMG Fullscreen 3D Chibi Arena (Zero <canvas>) */}
+      {/* Persistent Fullscreen Three.js 3D Chibi Arena (No teardown between waves) */}
       <ChibiArenaStage
-        key={activeWaveMeta.waveKey}
         arenaW={ARENA_W}
         arenaH={ARENA_H}
         wallPad={WALL_PAD}
@@ -3850,9 +3536,8 @@ export function RoomTowerMode({
         onPointerCancel={handlePointerEnd}
       />
 
-      {/* Slim Floating Top HUD Overlay (Pause Top-Left + Status + Sound Top-Right) */}
+      {/* Slim Floating Top HUD Overlay (Pause Top-Left + Status + Sound Top-Right; no backdrop-blur over WebGL) */}
       <header
-        ref={hudHeaderRef}
         className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1"
       >
         <div className="flex items-center justify-between gap-2">
@@ -3869,7 +3554,7 @@ export function RoomTowerMode({
                 }
               }}
               aria-label={screen === 'PAUSED' ? 'Reanudar juego' : 'Pausar juego'}
-              className="pointer-events-auto min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#0A0E17]/90 backdrop-blur-sm border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
+              className="pointer-events-auto min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#0A0E17]/92 border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
             >
               {screen === 'PAUSED' ? (
                 <Play className="w-5 h-5 text-[#2DD4BF]" />
@@ -3888,7 +3573,7 @@ export function RoomTowerMode({
             <div className="min-w-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
               <div className="flex items-center gap-1.5">
                 <span
-                  className="text-[11px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#0A0E17]/90 border tabular-nums shrink-0"
+                  className="text-[11px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#0A0E17]/92 border tabular-nums shrink-0"
                   style={{
                     borderColor: `${activeTier.accentColor}66`,
                     color: activeTier.accentColor,
@@ -3908,7 +3593,7 @@ export function RoomTowerMode({
 
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
             <span
-              className="min-h-[40px] px-2 rounded-xl border bg-[#0A0E17]/90 backdrop-blur-sm text-xs font-black inline-flex items-center gap-1"
+              className="min-h-[40px] px-2 rounded-xl border bg-[#0A0E17]/92 text-xs font-black inline-flex items-center gap-1"
               style={{
                 borderColor: `${SECONDARY_CURRENCY_COLOR}55`,
                 color: SECONDARY_CURRENCY_COLOR,
@@ -3920,7 +3605,7 @@ export function RoomTowerMode({
               type="button"
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
-              className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#0A0E17]/90 backdrop-blur-sm border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
+              className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#0A0E17]/92 border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
@@ -3931,7 +3616,7 @@ export function RoomTowerMode({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#1B2130]/90 bg-[#0A0D14]/85 backdrop-blur-sm px-2.5 py-1 flex flex-col gap-1 tabular-nums">
+        <div className="rounded-xl border border-[#1B2130]/90 bg-[#0A0D14]/92 px-2.5 py-1 flex flex-col gap-1 tabular-nums">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="text-emerald-300">
               HP {hudState.hp}/{hudState.maxHp}

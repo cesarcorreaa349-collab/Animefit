@@ -1,4 +1,3 @@
-import { getCharacterImageCandidates } from './characterImages';
 import { CHARACTERS } from './characters';
 import {
   getSagaById,
@@ -2426,19 +2425,9 @@ export function getCharacterSpriteCandidates(
       `/assets/chibi/bosses/${charId}.webp`
     );
   }
-
-  // Fallback strictly faithful to the real character from src/data/characters.ts
-  const portraitCandidates = getCharacterImageCandidates(
-    charId,
-    stageName,
-    effectiveLevel
-  );
-  for (const url of portraitCandidates) {
-    if (url && !candidates.includes(url)) {
-      candidates.push(url);
-    }
-  }
   void profile;
+  void stageName;
+  void effectiveLevel;
   return candidates;
 }
 
