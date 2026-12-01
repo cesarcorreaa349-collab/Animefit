@@ -708,7 +708,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.02;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -740,11 +740,11 @@ export class ArenaScene3DController {
     // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
 
-    // Three-point + bright front-fill lighting so mini 3D anime colors pop crisply
-    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 1.18);
+    // Balanced three-point + subtle front-fill so colors stay rich and saturated (never bleached white)
+    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.78);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 2.05);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.48);
     this.keyLight.position.set(11, 24, 13);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -758,11 +758,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 1.18);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.82);
     this.rimLight.position.set(-12, 13, -18);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.65);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.34);
     this.fillLight.position.set(0, 11, 17);
     this.scene.add(this.fillLight);
 
@@ -772,10 +772,10 @@ export class ArenaScene3DController {
 
     this.playerAuraLight = new THREE.PointLight(
       config.playerMeta.profile.auraColor || '#38BDF8',
-      config.playerMeta.stageIndex > 0 ? 2.8 : 1.5,
-      8.5
+      config.playerMeta.stageIndex > 0 ? 1.35 : 0.75,
+      6.2
     );
-    this.playerAuraLight.position.set(0, 1.35, 0);
+    this.playerAuraLight.position.set(0, 0.55, -0.55);
     this.scene.add(this.playerAuraLight);
 
     this.scene.add(this.arenaGroup);
@@ -1007,11 +1007,12 @@ export class ArenaScene3DController {
     bumpTex.anisotropy = maxAniso;
 
     const floorMat = new THREE.MeshStandardMaterial({
+      color: '#D4DCE6',
       map: stoneTex,
       bumpMap: bumpTex,
       bumpScale: 0.16,
-      roughness: 0.72,
-      metalness: 0.08,
+      roughness: 0.78,
+      metalness: 0.06,
     });
     const floorMesh = new THREE.Mesh(
       createBeveledSlabGeo(innerW + 0.75, 0.55, innerH + 0.75, 0.45, 0.08),
@@ -1942,7 +1943,7 @@ export class ArenaScene3DController {
     });
     this.entitiesGroup.add(this.playerRig.root);
     this.playerAuraLight.color.set(playerMeta.profile.auraColor || '#38BDF8');
-    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 2.8 : 1.5;
+    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 1.35 : 0.75;
 
     if (this.petRig) {
       this.entitiesGroup.remove(this.petRig.root);
@@ -2051,9 +2052,9 @@ export class ArenaScene3DController {
     if (opts.bossPhase2) {
       (rig.auraRing.material as THREE.MeshBasicMaterial).color.set('#EF4444');
       (rig.auraShell.material as THREE.MeshBasicMaterial).color.set('#EF4444');
-      (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.34;
+      (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.14;
     }
-    rig.auraShell.scale.y = 1.85 + Math.sin(opts.animTime * 6) * 0.18;
+    rig.auraShell.scale.y = 1.52 + Math.sin(opts.animTime * 6) * 0.12;
 
     if (rig.shieldDome) {
       rig.shieldDome.visible = (opts.shieldCharges || 0) > 0;
@@ -2188,8 +2189,8 @@ export class ArenaScene3DController {
       this.waterMeshes[i].position.y = 0.04 + Math.sin(payload.animTime * 3 + i) * 0.012;
     }
 
-    // 1. Player Rig + phase aura light + projected HP bar
-    this.playerAuraLight.position.set(pWX, 1.35, pWZ);
+    // 1. Player Rig + behind-body phase aura light + projected HP bar
+    this.playerAuraLight.position.set(pWX, 0.55, pWZ - 0.55);
     if (this.playerRig) {
       this.animateRig(this.playerRig, {
         worldX: pWX,

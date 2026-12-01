@@ -1033,9 +1033,61 @@ export function RoomTowerMode({
         ];
         const behaviors: EnemyBehavior[] = ['chaser', 'shooter', 'dasher'];
 
+        const hexRgbDist = (aHex: string, bHex: string) => {
+          const pa = parseInt((aHex || '#000000').replace('#', ''), 16) || 0;
+          const pb = parseInt((bHex || '#000000').replace('#', ''), 16) || 0;
+          const dr = ((pa >> 16) & 0xff) - ((pb >> 16) & 0xff);
+          const dg = ((pa >> 8) & 0xff) - ((pb >> 8) & 0xff);
+          const db = (pa & 0xff) - (pb & 0xff);
+          return Math.sqrt(dr * dr + dg * dg + db * db);
+        };
+
+        const pickedIds = new Set<string>();
+        const pickedProfiles: ChibiVisualProfile[] = [activeStageRef.current ? getChibiVisualProfile(
+          activeStageRef.current.char.id,
+          activeStageRef.current.stageName,
+          activeStageRef.current.effectiveLevel,
+          activeStageRef.current.char.auraColor
+        ) : getChibiVisualProfile('goku')];
+
         for (let i = 0; i < enemyCount; i += 1) {
-          const picked =
-            pool[(roomNum * 3 + i * 7 + saga.order) % pool.length] || CHARACTERS[0];
+          const unused = pool.filter((c) => !pickedIds.has(c.id));
+          const candidates = unused.length > 0 ? unused : pool;
+          const startIdx = (roomNum * 5 + i * 3 + saga.order * 2) % candidates.length;
+          let picked = candidates[startIdx] || CHARACTERS[0];
+          let bestScore = -1;
+
+          const scanCount = Math.min(candidates.length, 14);
+          for (let k = 0; k < scanCount; k += 1) {
+            const cand = candidates[(startIdx + k) % candidates.length];
+            const candStageIdx = Math.min(cand.stages.length - 1, Math.floor(roomNum / 18));
+            const candStage = cand.stages[candStageIdx] || cand.stages[0];
+            const prof = getChibiVisualProfile(
+              cand.id,
+              candStage.phase,
+              candStage.levelReq,
+              cand.auraColor
+            );
+            let minDist = 9999;
+            for (const prev of pickedProfiles) {
+              const colDist =
+                hexRgbDist(prof.primaryColor, prev.primaryColor) * 0.9 +
+                hexRgbDist(prof.hairColor, prev.hairColor) * 0.8 +
+                hexRgbDist(prof.secondaryColor, prev.secondaryColor) * 0.4;
+              const shapeBonus =
+                (prof.hairStyle !== prev.hairStyle ? 90 : 0) +
+                (prof.headgear !== prev.headgear ? 65 : 0) +
+                (prof.outfitStyle !== prev.outfitStyle ? 55 : 0) +
+                (prof.backGear !== prev.backGear ? 40 : 0);
+              minDist = Math.min(minDist, colDist + shapeBonus);
+            }
+            if (minDist > bestScore) {
+              bestScore = minDist;
+              picked = cand;
+            }
+          }
+          pickedIds.add(picked.id);
+
           const stageIdx = Math.min(
             picked.stages.length - 1,
             Math.floor(roomNum / 18)
@@ -1069,6 +1121,7 @@ export function RoomTowerMode({
             stageObj.levelReq,
             picked.auraColor
           );
+          pickedProfiles.push(profile);
 
           rs.enemies.push({
             id: nextEnemyIdRef.current++,
