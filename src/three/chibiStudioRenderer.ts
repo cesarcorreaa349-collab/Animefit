@@ -66,7 +66,7 @@ function ensureStudio(): boolean {
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.04;
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
@@ -74,23 +74,23 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 1.18);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.78);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#FFF7ED', 2.05);
+    const key = new THREE.DirectionalLight('#FFF7ED', 1.48);
     key.position.set(2.8, 4.6, 3.8);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#CBD5E1', 0.7);
+    const bounce = new THREE.DirectionalLight('#CBD5E1', 0.28);
     bounce.position.set(-2.5, 1.2, 3.2);
     scene.add(bounce);
 
-    const rim = new THREE.DirectionalLight('#38BDF8', 2.15);
+    const rim = new THREE.DirectionalLight('#38BDF8', 1.35);
     rim.position.set(-2.8, 2.6, -3.2);
     scene.add(rim);
 
-    const fillPt = new THREE.PointLight('#FACC15', 0.85, 8);
-    fillPt.position.set(0, 0.8, 1.8);
+    const fillPt = new THREE.PointLight('#FACC15', 0.36, 8);
+    fillPt.position.set(1.2, 0.8, 1.8);
     scene.add(fillPt);
 
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
@@ -139,11 +139,11 @@ function renderChibiImmediate(
 
   if (studioRimLight) {
     studioRimLight.color.set(profile.trimColor || profile.auraColor || '#38BDF8');
-    studioRimLight.intensity = stageIndex > 0 ? 2.65 : 1.9;
+    studioRimLight.intensity = stageIndex > 0 ? 1.55 : 1.15;
   }
   if (studioFillPoint) {
     studioFillPoint.color.set(profile.auraColor || '#38BDF8');
-    studioFillPoint.intensity = stageIndex > 0 ? 1.15 : 0.45;
+    studioFillPoint.intensity = stageIndex > 0 ? 0.42 : 0.22;
   }
 
   if (preset === 'bust') {
@@ -182,11 +182,11 @@ function renderPetImmediate(pet: MiniPetDef): string | null {
 
   if (studioRimLight) {
     studioRimLight.color.set(pet.accentColor || '#38BDF8');
-    studioRimLight.intensity = 2.45;
+    studioRimLight.intensity = 1.5;
   }
   if (studioFillPoint) {
     studioFillPoint.color.set(pet.secondaryColor || pet.accentColor || '#FACC15');
-    studioFillPoint.intensity = 0.95;
+    studioFillPoint.intensity = 0.38;
   }
 
   studioCamera.fov = 32;

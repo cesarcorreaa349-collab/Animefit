@@ -176,15 +176,30 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function shiftHexColor(hex: string, dr: number, dg: number, db: number): string {
+  const clean = (hex || '#475569').replace('#', '');
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  if (Number.isNaN(num)) return hex;
+  const r = Math.max(10, Math.min(248, ((num >> 16) & 0xff) + dr));
+  const g = Math.max(10, Math.min(248, ((num >> 8) & 0xff) + dg));
+  const b = Math.max(10, Math.min(248, (num & 0xff) + db));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
 function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Rich mortar / earth grout base
-    ctx.fillStyle = theme.tileCrack || '#0B1120';
+    // Solid deep mortar base so semi-transparent tileCrack never leaves transparent gaps
+    ctx.fillStyle = '#0B1120';
     ctx.fillRect(0, 0, 512, 512);
+    if (theme.tileCrack) {
+      ctx.fillStyle = theme.tileCrack;
+      ctx.fillRect(0, 0, 512, 512);
+    }
 
     const rows = 4;
     const cols = 4;
@@ -201,13 +216,15 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
     ) => {
       const parity = seed % 2 === 0;
       const baseColor = seed % 3 === 0 ? theme.floorBase : theme.floorAlt;
+      const stoneHighlight = shiftHexColor(baseColor, 18, 18, 14);
+      const stoneEdge = shiftHexColor(theme.floorAlt, -10, -10, -10);
 
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(x, y, w, h, r);
       ctx.clip();
 
-      // Soft sculpted stone glaze gradient
+      // Soft sculpted natural courtyard stone glaze gradient
       const tileGrad = ctx.createRadialGradient(
         x + w * 0.38,
         y + h * 0.34,
@@ -216,9 +233,9 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
         y + h * 0.5,
         w * 0.78
       );
-      tileGrad.addColorStop(0, parity ? theme.floorHighlight : baseColor);
-      tileGrad.addColorStop(0.65, baseColor);
-      tileGrad.addColorStop(1, theme.floorAlt);
+      tileGrad.addColorStop(0, parity ? stoneHighlight : baseColor);
+      tileGrad.addColorStop(0.68, baseColor);
+      tileGrad.addColorStop(1, stoneEdge);
       ctx.fillStyle = tileGrad;
       ctx.fillRect(x, y, w, h);
 
@@ -708,7 +725,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -740,11 +757,11 @@ export class ArenaScene3DController {
     // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
 
-    // Balanced three-point + subtle front-fill so colors stay rich and saturated (never bleached white)
-    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.78);
+    // Crisp colorful lighting with strong contrast and zero fog washout
+    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.94);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.48);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.72);
     this.keyLight.position.set(11, 24, 13);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -758,11 +775,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.82);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.92);
     this.rimLight.position.set(-12, 13, -18);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.34);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.42);
     this.fillLight.position.set(0, 11, 17);
     this.scene.add(this.fillLight);
 
@@ -772,8 +789,8 @@ export class ArenaScene3DController {
 
     this.playerAuraLight = new THREE.PointLight(
       config.playerMeta.profile.auraColor || '#38BDF8',
-      config.playerMeta.stageIndex > 0 ? 1.35 : 0.75,
-      6.2
+      config.playerMeta.stageIndex > 0 ? 1.55 : 0.85,
+      6.5
     );
     this.playerAuraLight.position.set(0, 0.55, -0.55);
     this.scene.add(this.playerAuraLight);
@@ -900,6 +917,10 @@ export class ArenaScene3DController {
     const distW = neededHalfW / (tanHalfY * Math.max(0.36, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
+    if (this.scene.fog instanceof THREE.Fog) {
+      this.scene.fog.near = this.camDist + 16;
+      this.scene.fog.far = this.camDist + 74;
+    }
   }
 
   public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
@@ -958,7 +979,7 @@ export class ArenaScene3DController {
     };
     const horizonHex = theme.horizonColor || horizonMap[theme.backdropType] || '#141A24';
     this.scene.background = new THREE.Color(horizonHex);
-    this.scene.fog = new THREE.FogExp2(horizonHex, 0.0138);
+    this.scene.fog = new THREE.Fog(horizonHex, this.camDist + 16, this.camDist + 74);
 
     // Shift scene lighting temperature to match current saga/tier biome
     this.hemiLight.color.set(theme.ambientColor || '#E0F2FE');
@@ -975,20 +996,21 @@ export class ArenaScene3DController {
     const midX = (minX + maxX) * 0.5;
     const midZ = (minZ + maxZ) * 0.5;
 
-    // 1. Vast Exterior World Ground (eliminates floating box in void)
+    // 1. Vast Exterior World Ground (vivid terrain framing the arena without fog washout)
     const extGroundMat = new THREE.MeshStandardMaterial({
       color:
         theme.backdropType === 'ocean_ships'
-          ? '#0A3E63'
+          ? '#0B4B75'
           : theme.backdropType === 'konoha_cliff'
-          ? '#182E1D'
+          ? '#163D22'
           : theme.backdropType === 'wisteria_night'
-          ? '#1A132B'
+          ? '#211438'
           : theme.propStyle === 'desert_spires'
-          ? '#3E2A1A'
-          : '#192232',
-      roughness: theme.backdropType === 'ocean_ships' ? 0.22 : 0.9,
-      metalness: theme.backdropType === 'ocean_ships' ? 0.34 : 0.06,
+          ? '#4D321B'
+          : '#1D293B',
+      roughness: theme.backdropType === 'ocean_ships' ? 0.2 : 0.88,
+      metalness: theme.backdropType === 'ocean_ships' ? 0.3 : 0.05,
+      envMapIntensity: theme.backdropType === 'ocean_ships' ? 0.35 : 0.14,
     });
     const extGround = new THREE.Mesh(
       new THREE.PlaneGeometry(160, 160),
@@ -999,28 +1021,44 @@ export class ArenaScene3DController {
     extGround.receiveShadow = true;
     this.arenaGroup.add(extGround);
 
-    // 2. Courtyard Stone Floor with rounded PBR Flagstones + Anisotropic Bump Relief
+    // 2. Courtyard Stone Plinth + Crisp UV-Mapped Flagstone Paving Slab
     const stoneTex = buildFlagstoneFloorTexture(theme);
     const bumpTex = buildFloorBumpTexture();
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
     stoneTex.anisotropy = maxAniso;
     bumpTex.anisotropy = maxAniso;
 
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: '#D4DCE6',
-      map: stoneTex,
-      bumpMap: bumpTex,
-      bumpScale: 0.16,
+    const plinthFloorMat = new THREE.MeshStandardMaterial({
+      color: theme.floorAlt,
       roughness: 0.78,
-      metalness: 0.06,
+      metalness: 0.05,
+      envMapIntensity: 0.14,
     });
     const floorMesh = new THREE.Mesh(
-      createBeveledSlabGeo(innerW + 0.75, 0.55, innerH + 0.75, 0.45, 0.08),
-      floorMat
+      createBeveledSlabGeo(innerW + 0.78, 0.55, innerH + 0.78, 0.45, 0.08),
+      plinthFloorMat
     );
-    floorMesh.position.set(midX, -0.27, midZ);
+    floorMesh.position.set(midX, -0.28, midZ);
     floorMesh.receiveShadow = true;
     this.arenaGroup.add(floorMesh);
+
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      map: stoneTex,
+      bumpMap: bumpTex,
+      bumpScale: 0.18,
+      roughness: 0.72,
+      metalness: 0.05,
+      envMapIntensity: 0.14,
+    });
+    const pavingSlab = new THREE.Mesh(
+      new THREE.PlaneGeometry(innerW - 0.04, innerH - 0.04),
+      floorMat
+    );
+    pavingSlab.rotation.x = -Math.PI / 2;
+    pavingSlab.position.set(midX, 0.003, midZ);
+    pavingSlab.receiveShadow = true;
+    this.arenaGroup.add(pavingSlab);
 
     if (theme.isTexturedFloor) {
       const arenaAsset = getArenaAssetPath(theme.backdropKey || 'konoha');
@@ -1057,33 +1095,37 @@ export class ArenaScene3DController {
     const wallMat = new THREE.MeshStandardMaterial({
       color: theme.wallSide,
       roughness: 0.74,
-      metalness: 0.1,
+      metalness: 0.08,
+      envMapIntensity: 0.16,
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: theme.wallTop,
       roughness: 0.58,
-      metalness: 0.14,
+      metalness: 0.12,
+      envMapIntensity: 0.18,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: theme.accentColor,
-      roughness: 0.35,
-      metalness: 0.4,
+      roughness: 0.32,
+      metalness: 0.35,
       emissive: theme.accentColor,
-      emissiveIntensity: 0.26,
+      emissiveIntensity: 0.42,
+      envMapIntensity: 0.25,
     });
     const bermMat = new THREE.MeshStandardMaterial({
       color:
         theme.backdropType === 'ocean_ships'
-          ? '#1E3A5F'
+          ? '#1E40AF'
           : theme.backdropType === 'konoha_cliff'
-          ? '#1F3B24'
+          ? '#1F4D2A'
           : theme.propStyle === 'desert_spires'
-          ? '#6E4A2E'
+          ? '#855832'
           : theme.backdropType === 'wisteria_night'
-          ? '#26183E'
-          : '#232C3F',
-      roughness: 0.9,
+          ? '#311D52'
+          : '#26344B',
+      roughness: 0.88,
       metalness: 0.04,
+      envMapIntensity: 0.14,
     });
 
     const wallThick = 1.15;
@@ -1294,8 +1336,11 @@ export class ArenaScene3DController {
 
     if (theme.gateStyle === 'torii' || theme.gateStyle === 'shoji_demon') {
       const kasagiMat = new THREE.MeshStandardMaterial({
-        color: theme.gateStyle === 'torii' ? '#B91C1C' : '#1E1B4B',
-        roughness: 0.42,
+        color: theme.gateStyle === 'torii' ? '#DC2626' : '#312E81',
+        roughness: 0.38,
+        emissive: theme.gateStyle === 'torii' ? '#7F1D1D' : '#1E1B4B',
+        emissiveIntensity: 0.18,
+        envMapIntensity: 0.18,
       });
       const kasagi = new THREE.Mesh(
         createCurvedKasagiBeamGeo(gateHalfGap * 2 + 2.4),
@@ -1356,10 +1401,11 @@ export class ArenaScene3DController {
     // 5. Inner Perimeter Stone Runner + Exterior 3D Scenery + Ambient Floating Motes
     const borderStripMat = new THREE.MeshStandardMaterial({
       color: theme.accentColor,
-      roughness: 0.45,
-      metalness: 0.35,
+      roughness: 0.38,
+      metalness: 0.3,
       emissive: theme.accentColor,
-      emissiveIntensity: 0.16,
+      emissiveIntensity: 0.32,
+      envMapIntensity: 0.24,
     });
     for (const side of [-1, 1]) {
       const strip = new THREE.Mesh(
@@ -1435,10 +1481,10 @@ export class ArenaScene3DController {
     );
 
     if (pStyle === 'konoha_trees') {
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.86 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.72 });
-      const leafTopMat = new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.68 });
-      const bambooMat = new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.52 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#6B2E12', roughness: 0.82, envMapIntensity: 0.14 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.68, envMapIntensity: 0.16 });
+      const leafTopMat = new THREE.MeshStandardMaterial({ color: '#4ADE80', roughness: 0.64, envMapIntensity: 0.16 });
+      const bambooMat = new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.5, envMapIntensity: 0.18 });
       for (let i = -6; i <= 6; i += 1) {
         const tx = i * 4.3;
         const tz = minZ - 7 - (Math.abs(i) % 3) * 4.2;
@@ -1476,8 +1522,8 @@ export class ArenaScene3DController {
         }
       }
     } else if (pStyle === 'desert_spires') {
-      const rockMat = new THREE.MeshStandardMaterial({ color: '#9A6B44', roughness: 0.88 });
-      const mesaMat = new THREE.MeshStandardMaterial({ color: '#784F2D', roughness: 0.9 });
+      const rockMat = new THREE.MeshStandardMaterial({ color: '#B45309', roughness: 0.82, envMapIntensity: 0.16 });
+      const mesaMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.86, envMapIntensity: 0.14 });
       for (let i = -6; i <= 6; i += 1) {
         if (i === 0) continue;
         const h = 6.8 + ((Math.abs(i) * 3) % 5) * 2.0;
@@ -1501,9 +1547,9 @@ export class ArenaScene3DController {
         this.arenaGroup.add(spire);
       }
     } else if (pStyle === 'marine_fortress') {
-      const stoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.72 });
-      const woodMat = new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.8 });
-      const sailMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.65, side: THREE.DoubleSide });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.7, envMapIntensity: 0.18 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.76, envMapIntensity: 0.16 });
+      const sailMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.62, envMapIntensity: 0.18, side: THREE.DoubleSide });
       const arc = new THREE.Mesh(
         new THREE.CylinderGeometry(17, 19, 6.2, 28, 1, true, Math.PI * 0.68, Math.PI * 0.64),
         stoneMat
@@ -1544,12 +1590,13 @@ export class ArenaScene3DController {
         this.arenaGroup.add(sail);
       }
     } else if (pStyle === 'wisteria_lanterns') {
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#3B234A', roughness: 0.85 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#4C1D95', roughness: 0.82, envMapIntensity: 0.14 });
       const wisteriaMat = new THREE.MeshStandardMaterial({
-        color: '#C084FC',
+        color: '#D8B4FE',
         emissive: '#A855F7',
-        emissiveIntensity: 0.36,
-        roughness: 0.54,
+        emissiveIntensity: 0.55,
+        roughness: 0.48,
+        envMapIntensity: 0.18,
       });
       for (let i = -5; i <= 5; i += 1) {
         if (i === 0) continue;
@@ -1572,12 +1619,13 @@ export class ArenaScene3DController {
         }
       }
     } else if (pStyle === 'domain_shrines') {
-      const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#450A0A', roughness: 0.68 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#7F1D1D', roughness: 0.64, envMapIntensity: 0.16 });
       const crimsonMat = new THREE.MeshStandardMaterial({
         color: '#EF4444',
         emissive: '#DC2626',
-        emissiveIntensity: 0.55,
-        roughness: 0.4,
+        emissiveIntensity: 0.68,
+        roughness: 0.36,
+        envMapIntensity: 0.2,
       });
       for (const sx of [-9, 9]) {
         for (const px of [-1.8, 1.8]) {
@@ -1590,7 +1638,7 @@ export class ArenaScene3DController {
         this.arenaGroup.add(beam);
       }
     } else if (pStyle === 'tournament_lights') {
-      const bldgMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.72, metalness: 0.22 });
+      const bldgMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7, metalness: 0.2, envMapIntensity: 0.2 });
       const glowBarMat = new THREE.MeshBasicMaterial({ color: theme.accentColor });
       for (let i = -6; i <= 6; i += 1) {
         if (Math.abs(i) <= 1) continue;
@@ -1623,13 +1671,14 @@ export class ArenaScene3DController {
         this.arenaGroup.add(lamp);
       }
     } else if (pStyle === 'soul_torii') {
-      const whiteWallMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.68 });
-      const roofMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.72 });
+      const whiteWallMat = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.64, envMapIntensity: 0.18 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7, envMapIntensity: 0.16 });
       const goldMat = new THREE.MeshStandardMaterial({
         color: '#FACC15',
         emissive: '#F59E0B',
-        emissiveIntensity: 0.32,
-        roughness: 0.35,
+        emissiveIntensity: 0.45,
+        roughness: 0.32,
+        envMapIntensity: 0.25,
       });
       for (let i = -5; i <= 5; i += 1) {
         if (i === 0) continue;
@@ -1653,7 +1702,7 @@ export class ArenaScene3DController {
       }
     } else {
       // monarch_obelisks: faceted obsidian mana crystal monoliths
-      const monoMat = new THREE.MeshStandardMaterial({ color: '#1E1B4B', roughness: 0.45, metalness: 0.38 });
+      const monoMat = new THREE.MeshStandardMaterial({ color: '#312E81', roughness: 0.42, metalness: 0.32, envMapIntensity: 0.22 });
       const runeMat = new THREE.MeshBasicMaterial({ color: theme.accentColor });
       for (let i = -5; i <= 5; i += 1) {
         if (i === 0) continue;
@@ -1730,18 +1779,21 @@ export class ArenaScene3DController {
 
         const baseMat = new THREE.MeshStandardMaterial({
           color: '#334155',
-          roughness: 0.88,
-          metalness: 0.06,
+          roughness: 0.86,
+          metalness: 0.05,
+          envMapIntensity: 0.15,
         });
         const stoneMat = new THREE.MeshStandardMaterial({
           color: '#64748B',
-          roughness: 0.78,
-          metalness: 0.08,
+          roughness: 0.76,
+          metalness: 0.06,
+          envMapIntensity: 0.16,
         });
         const highlightMat = new THREE.MeshStandardMaterial({
           color: '#94A3B8',
-          roughness: 0.7,
-          metalness: 0.08,
+          roughness: 0.68,
+          metalness: 0.06,
+          envMapIntensity: 0.18,
         });
 
         const baseShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed, 14);
@@ -1792,20 +1844,23 @@ export class ArenaScene3DController {
 
         const bankMat = new THREE.MeshStandardMaterial({
           color: '#1E293B',
-          roughness: 0.88,
+          roughness: 0.86,
+          envMapIntensity: 0.15,
         });
         const rimMat = new THREE.MeshStandardMaterial({
           color: '#475569',
-          roughness: 0.76,
+          roughness: 0.74,
+          envMapIntensity: 0.16,
         });
         const waterMat = new THREE.MeshStandardMaterial({
           color: '#0EA5E9',
-          roughness: 0.08,
-          metalness: 0.45,
+          roughness: 0.14,
+          metalness: 0.28,
           emissive: '#0284C7',
-          emissiveIntensity: 0.36,
+          emissiveIntensity: 0.52,
+          envMapIntensity: 0.42,
           transparent: true,
-          opacity: 0.86,
+          opacity: 0.9,
         });
 
         const outerShape = createOrganicBlobShape(ww * 0.56, wh * 0.56, seed, 18);
@@ -1861,17 +1916,20 @@ export class ArenaScene3DController {
         g.position.set(cx, 0, cz);
         const crustMat = new THREE.MeshStandardMaterial({
           color: '#1C1917',
-          roughness: 0.92,
+          roughness: 0.9,
+          envMapIntensity: 0.14,
         });
         const basaltRimMat = new THREE.MeshStandardMaterial({
           color: '#44403C',
-          roughness: 0.84,
+          roughness: 0.82,
+          envMapIntensity: 0.16,
         });
         const magmaMat = new THREE.MeshStandardMaterial({
           color: '#FACC15',
           roughness: 0.28,
           emissive: '#F97316',
-          emissiveIntensity: 1.45,
+          emissiveIntensity: 1.55,
+          envMapIntensity: 0.2,
         });
 
         const crustShape = createOrganicBlobShape(ww * 0.56, wh * 0.56, seed, 16);
@@ -1943,7 +2001,7 @@ export class ArenaScene3DController {
     });
     this.entitiesGroup.add(this.playerRig.root);
     this.playerAuraLight.color.set(playerMeta.profile.auraColor || '#38BDF8');
-    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 1.35 : 0.75;
+    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 1.55 : 0.85;
 
     if (this.petRig) {
       this.entitiesGroup.remove(this.petRig.root);
@@ -2061,10 +2119,10 @@ export class ArenaScene3DController {
       rig.shieldDome.rotation.y = opts.animTime * 0.8;
     }
 
-    // Hit flash & invuln blink
-    const invulnBlink =
-      (opts.invulnTimer || 0) > 0 && Math.floor(opts.animTime * 20) % 2 === 0;
-    rig.bodyPivot.visible = !invulnBlink;
+    // Hit flash & invuln pulse (always keep hero 3D model visible so it never disappears on hit)
+    rig.bodyPivot.visible = true;
+    const invulnPulse =
+      (opts.invulnTimer || 0) > 0 && Math.floor(opts.animTime * 16) % 2 === 0;
 
     const flashing = opts.hitFlashTimer > 0;
     for (let i = 0; i < rig.flashMaterials.length; i += 1) {
@@ -2072,13 +2130,16 @@ export class ArenaScene3DController {
       if (flashing) {
         mat.emissive.copy(_flashColor);
         mat.emissiveIntensity = 0.85;
+      } else if (invulnPulse) {
+        mat.emissive.set('#38BDF8');
+        mat.emissiveIntensity = 0.45;
       } else {
         mat.emissive.copy(rig.baseEmissives[i].color);
         mat.emissiveIntensity = rig.baseEmissives[i].intensity;
       }
     }
     if (rig.spriteMat) {
-      rig.spriteMat.color.setHex(flashing ? 0xffcccc : 0xffffff);
+      rig.spriteMat.color.setHex(flashing ? 0xffcccc : invulnPulse ? 0xbae6fd : 0xffffff);
     }
   }
 
