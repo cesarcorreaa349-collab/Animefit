@@ -636,11 +636,19 @@
 @keyframes salasBannerEnter {
   0% {
     opacity: 0;
-    transform: translate(-50%, -6px) scale(0.96);
+    transform: translate(-50%, -4px);
+  }
+  16% {
+    opacity: 0.92;
+    transform: translate(-50%, 0);
+  }
+  78% {
+    opacity: 0.92;
+    transform: translate(-50%, 0);
   }
   100% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    opacity: 0;
+    transform: translate(-50%, -3px);
   }
 }
 
@@ -653,7 +661,7 @@
 }
 
 .salas-banner-enter {
-  animation: salasBannerEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: salasBannerEnter 1.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

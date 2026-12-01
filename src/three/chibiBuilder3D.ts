@@ -587,15 +587,24 @@ function buildHair3D(
   addPart(headGroup, GEO.sphere, hairMat, [0, 0.1, -0.05], [0.43, 0.39, 0.42]);
 
   if (style === 'vegeta_flame') {
-    // Vegeta's unmistakable tall pointed flame cone + M-shaped widow's peak hairline
-    addPart(headGroup, GEO.cone, hairMat, [0, 0.54, -0.02], [0.3, 0.72, 0.27], [-0.12, 0, 0]);
-    addPart(headGroup, GEO.cone, hairMat, [-0.18, 0.38, 0.02], [0.16, 0.44, 0.16], [0.05, 0, 0.38]);
-    addPart(headGroup, GEO.cone, hairMat, [0.18, 0.38, 0.02], [0.16, 0.44, 0.16], [0.05, 0, -0.38]);
-    // Signature M-shaped widow's peak
-    addPart(headGroup, GEO.cone, hairMat, [0, 0.28, 0.33], [0.1, 0.2, 0.08], [2.45, 0, 0]);
-    addPart(headGroup, GEO.cone, hairMat, [-0.26, 0.22, 0.28], [0.09, 0.22, 0.09], [2.2, 0, 0.3]);
-    addPart(headGroup, GEO.cone, hairMat, [0.26, 0.22, 0.28], [0.09, 0.22, 0.09], [2.2, 0, -0.3]);
-    addPart(headGroup, GEO.cone, hairMat, [0, 0.22, -0.34], [0.24, 0.42, 0.18], [-1.05, 0, 0]);
+    if (profile.charId === 'allmight') {
+      // All Might's unmistakable towering twin golden V-bangs + swept crown
+      addPart(headGroup, GEO.cone, hairMat, [-0.14, 0.5, 0.24], [0.11, 0.56, 0.11], [0.22, 0, 0.26]);
+      addPart(headGroup, GEO.cone, hairMat, [0.14, 0.5, 0.24], [0.11, 0.56, 0.11], [0.22, 0, -0.26]);
+      addPart(headGroup, GEO.cone, hairMat, [-0.26, 0.34, -0.02], [0.15, 0.4, 0.15], [-0.15, 0, 0.42]);
+      addPart(headGroup, GEO.cone, hairMat, [0.26, 0.34, -0.02], [0.15, 0.4, 0.15], [-0.15, 0, -0.42]);
+      addPart(headGroup, GEO.cone, hairMat, [0, 0.26, -0.34], [0.22, 0.38, 0.16], [-1.0, 0, 0]);
+    } else {
+      // Vegeta's unmistakable tall pointed flame cone + M-shaped widow's peak hairline
+      addPart(headGroup, GEO.cone, hairMat, [0, 0.54, -0.02], [0.3, 0.72, 0.27], [-0.12, 0, 0]);
+      addPart(headGroup, GEO.cone, hairMat, [-0.18, 0.38, 0.02], [0.16, 0.44, 0.16], [0.05, 0, 0.38]);
+      addPart(headGroup, GEO.cone, hairMat, [0.18, 0.38, 0.02], [0.16, 0.44, 0.16], [0.05, 0, -0.38]);
+      // Signature M-shaped widow's peak
+      addPart(headGroup, GEO.cone, hairMat, [0, 0.28, 0.33], [0.1, 0.2, 0.08], [2.45, 0, 0]);
+      addPart(headGroup, GEO.cone, hairMat, [-0.26, 0.22, 0.28], [0.09, 0.22, 0.09], [2.2, 0, 0.3]);
+      addPart(headGroup, GEO.cone, hairMat, [0.26, 0.22, 0.28], [0.09, 0.22, 0.09], [2.2, 0, -0.3]);
+      addPart(headGroup, GEO.cone, hairMat, [0, 0.22, -0.34], [0.24, 0.42, 0.18], [-1.05, 0, 0]);
+    }
   } else if (style === 'spiky_saiyan') {
     // Goku's iconic asymmetrical side-sweeping giant spikes (3 left, 4 right + crown + front bangs)
     const gokuSpikes: Array<[number, number, number, number, number, number, number, number]> = [
@@ -753,6 +762,14 @@ function buildHair3D(
     addPart(headGroup, GEO.cone, hairMat, [-0.12, 0.22, 0.34], [0.1, 0.2, 0.08], [2.5, 0, 0.18]);
     addPart(headGroup, GEO.cone, hairMat, [0.12, 0.22, 0.34], [0.1, 0.2, 0.08], [2.5, 0, -0.18]);
   }
+
+  // Denji forehead chainsaw crest when transformed or active chainsaw profile
+  if (profile.backGear === 'chainsaw' && stageIndex > 0) {
+    const steelMat = makeMat('#E2E8F0', { roughness: 0.18, metalness: 0.9 });
+    const darkJawMat = makeMat('#DC2626', { roughness: 0.3, metalness: 0.4 });
+    addPart(headGroup, GEO.box, darkJawMat, [0, 0.18, 0.28], [0.24, 0.18, 0.32]);
+    addPart(headGroup, GEO.box, steelMat, [0, 0.24, 0.62], [0.08, 0.24, 0.64], [0.15, 0, 0]);
+  }
 }
 
 function buildHeadgear3D(
@@ -831,7 +848,20 @@ function buildHeadgear3D(
     addPart(headGroup, GEO.box, capMat, [0, 0.28, 0.36], [0.42, 0.04, 0.26], [0.18, 0, 0]);
   } else if (hg === 'bandana') {
     const clothMat = makeMat(profile.secondaryColor || '#F8FAFC', { roughness: 0.65 });
-    addPart(headGroup, GEO.sphere, clothMat, [0, 0.26, 0], [0.45, 0.26, 0.45]);
+    const isNamekian =
+      profile.charId === 'piccolo' ||
+      profile.skinColor === '#4ADE80' ||
+      profile.skinColor === '#FB923C';
+    if (isNamekian) {
+      // Namekian wrapped white turban + twin antennae
+      addPart(headGroup, GEO.torus, clothMat, [0, 0.22, 0], [0.38, 0.38, 0.26], [Math.PI / 2, 0, 0]);
+      addPart(headGroup, GEO.sphere, clothMat, [0, 0.34, -0.02], [0.42, 0.26, 0.42]);
+      const antMat = makeMat(profile.skinColor, { roughness: 0.42 });
+      addPart(headGroup, GEO.capsule, antMat, [-0.14, 0.34, 0.32], [0.032, 0.22, 0.032], [0.55, 0, 0.22]);
+      addPart(headGroup, GEO.capsule, antMat, [0.14, 0.34, 0.32], [0.032, 0.22, 0.032], [0.55, 0, -0.22]);
+    } else {
+      addPart(headGroup, GEO.sphere, clothMat, [0, 0.26, 0], [0.45, 0.26, 0.45]);
+    }
   } else if (hg === 'eyepatch') {
     const patchMat = makeMat('#0F172A', { roughness: 0.55 });
     addPart(headGroup, GEO.box, patchMat, [0.15, 0.04, 0.4], [0.16, 0.11, 0.05]);
@@ -1047,7 +1077,7 @@ export function buildChibiRig3D(opts: {
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const baseScale = isBoss ? 1.64 : profile.bulky ? 1.18 : 1.08;
+  const baseScale = isBoss ? 1.82 : profile.bulky ? 1.32 : 1.22;
   bodyPivot.scale.setScalar(baseScale);
 
   // 1. Crisp grounded contact shadow on floor (y = 0.02)
@@ -1060,7 +1090,7 @@ export function buildChibiRig3D(opts: {
   const shadowDisc = new THREE.Mesh(GEO.plane, shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.022;
-  shadowDisc.scale.setScalar(isBoss ? 2.9 : 1.78);
+  shadowDisc.scale.setScalar(isBoss ? 3.1 : 1.98);
   root.add(shadowDisc);
 
   // 2. Rotating glowing ground aura ring (clear player/boss/enemy ground contrast)
@@ -1076,7 +1106,7 @@ export function buildChibiRig3D(opts: {
   const auraRing = new THREE.Mesh(GEO.plane, auraRingMat);
   auraRing.rotation.x = -Math.PI / 2;
   auraRing.position.y = 0.036;
-  auraRing.scale.setScalar(isBoss ? 3.15 : stageIndex > 0 ? 2.02 : 1.88);
+  auraRing.scale.setScalar(isBoss ? 3.35 : stageIndex > 0 ? 2.18 : 2.02);
   root.add(auraRing);
 
   // 3. Translucent vertical 3D Aura flame shell + phase flame blades
@@ -1249,10 +1279,35 @@ export function buildChibiRig3D(opts: {
     profile.outfitStyle === 'akatsuki_cloak' ||
     profile.outfitStyle === 'captain_haori' ||
     profile.outfitStyle === 'shadow_coat' ||
+    profile.outfitStyle === 'alchemist_coat' ||
     profile.outfitStyle === 'sage_robe'
   ) {
-    // Open lower coat skirt
-    addPart(torsoGroup, GEO.cylinder, primaryMat, [0, -0.22, -0.02], [torsoW * 1.15, 0.32, 0.28]);
+    // Open lower coat skirt + sculpted 3D standing collar & side lapels
+    addPart(torsoGroup, GEO.cylinder, primaryMat, [0, -0.22, -0.02], [torsoW * 1.18, 0.34, 0.29]);
+    addPart(torsoGroup, GEO.cylinder, primaryMat, [0, 0.27, -0.04], [0.26, 0.14, 0.24]);
+    addPart(torsoGroup, GEO.box, primaryMat, [-torsoW * 0.62, -0.02, 0.18], [0.14, 0.44, 0.09], [0.06, 0.18, 0.06]);
+    addPart(torsoGroup, GEO.box, primaryMat, [torsoW * 0.62, -0.02, 0.18], [0.14, 0.44, 0.09], [0.06, -0.18, -0.06]);
+  } else if (
+    profile.outfitStyle === 'haori_checker' ||
+    profile.outfitStyle === 'haori_triangle' ||
+    profile.outfitStyle === 'haori_flame' ||
+    profile.outfitStyle === 'haori_split' ||
+    profile.outfitStyle === 'pirate_vest'
+  ) {
+    // Iconic 3D open haori / pirate vest side panels framing inner chest
+    addPart(torsoGroup, GEO.box, primaryMat, [-torsoW * 0.66, -0.04, 0.16], [0.16, 0.42, 0.12], [0.04, 0.16, 0.08]);
+    addPart(torsoGroup, GEO.box, primaryMat, [torsoW * 0.66, -0.04, 0.16], [0.16, 0.42, 0.12], [0.04, -0.16, -0.08]);
+    addPart(torsoGroup, GEO.cylinder, primaryMat, [0, -0.2, -0.04], [torsoW * 1.1, 0.24, 0.26]);
+  } else if (
+    profile.outfitStyle === 'gi_orange' ||
+    profile.outfitStyle === 'gi_purple'
+  ) {
+    // Martial arts obi knot & flowing belt tails
+    addPart(torsoGroup, GEO.box, secondaryMat, [0.1, -0.24, 0.22], [0.08, 0.22, 0.04], [-0.15, 0, -0.2]);
+    addPart(torsoGroup, GEO.box, secondaryMat, [-0.04, -0.25, 0.22], [0.08, 0.2, 0.04], [-0.12, 0, 0.24]);
+  } else if (profile.outfitStyle === 'jujutsu_uniform') {
+    // Standing dark Jujutsu high collar
+    addPart(torsoGroup, GEO.cylinder, primaryMat, [0, 0.26, -0.02], [0.24, 0.12, 0.22]);
   }
   buildBackGear3D(torsoGroup, profile);
   proceduralGroup.add(torsoGroup);
@@ -1530,6 +1585,9 @@ export function disposeGroup3D(group: THREE.Object3D): void {
         const std = mat as THREE.MeshStandardMaterial;
         if (std.map && !sharedTex.has(std.map)) {
           std.map.dispose();
+        }
+        if (std.bumpMap && !sharedTex.has(std.bumpMap)) {
+          std.bumpMap.dispose();
         }
         mat.dispose();
       }

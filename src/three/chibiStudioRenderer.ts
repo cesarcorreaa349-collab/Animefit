@@ -129,7 +129,8 @@ function renderChibiImmediate(
     skipSpriteOverride: true,
   });
 
-  // Heroic 3/4 Chibi figurine pose
+  // Heroic 3/4 Chibi figurine pose (normalized studio scale for clean portrait framing)
+  rig.bodyPivot.scale.setScalar(profile.bulky ? 1.16 : 1.08);
   rig.bodyPivot.rotation.y = 0.34;
   rig.leftArm.rotation.set(0.32, 0, -0.18);
   rig.rightArm.rotation.set(-0.42, 0, 0.22);

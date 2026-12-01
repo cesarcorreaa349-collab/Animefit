@@ -910,7 +910,7 @@ export function RoomTowerMode({
 
       if (isRespiteRoom) {
         rs.bannerText = `Santuario · Sala ${roomNum}/${TOTAL_WAVES_PER_SAGA}`;
-        rs.bannerTimer = 2.4;
+        rs.bannerTimer = 1.45;
         lastRenderedEnemyIdsRef.current = '';
         lastRenderedPortalOpenRef.current = false;
         resetPooledDomLayers();
@@ -1011,8 +1011,8 @@ export function RoomTowerMode({
           poisonDps: 0,
         });
 
-        rs.bannerText = `👑 JEFE ${roomNum}/100: ${bossChar.name.toUpperCase()} · ${signature.moveName}`;
-        rs.bannerTimer = 3.2;
+        rs.bannerText = `👑 JEFE ${roomNum}/100 · ${bossChar.name}`;
+        rs.bannerTimer = 1.9;
         playRoomTowerSound('boss_warn', {
           charId: bossChar.id,
           anime: bossChar.anime,
@@ -1113,7 +1113,7 @@ export function RoomTowerMode({
         }
 
         rs.bannerText = `Sala ${roomNum}/100 · ${theme.name}`;
-        rs.bannerTimer = 2.0;
+        rs.bannerTimer = 1.15;
       }
 
       resetPooledDomLayers();
@@ -2227,8 +2227,8 @@ export function RoomTowerMode({
           e.hp <= e.maxHp * 0.5
         ) {
           e.bossPhase2Triggered = true;
-          rs.bannerText = `⚡ ${e.name.toUpperCase()} FASE 2: ¡${e.signature.moveName}!`;
-          rs.bannerTimer = 2.6;
+          rs.bannerText = `⚡ ${e.name} Fase 2 · ${e.signature.moveName}`;
+          rs.bannerTimer = 1.65;
           rs.shakeTimer = 0.28;
           spawnParticles(e.x, e.y, '#EF4444', 20, 185);
           playRoomTowerSound('boss_phase2', { charId: e.charId, anime: e.anime });
@@ -2723,8 +2723,8 @@ export function RoomTowerMode({
         rs.portalOpen = true;
         rs.projectiles = [];
         rs.antiCampStrikes = [];
-        rs.bannerText = '¡Sala Limpia! Cruza el portal superior';
-        rs.bannerTimer = 3.0;
+        rs.bannerText = 'Portal superior abierto ▲';
+        rs.bannerTimer = 1.75;
         playRoomTowerSound('room_clear', actorMeta);
       }
 
@@ -3701,8 +3701,12 @@ export function RoomTowerMode({
       {hudState.bannerText && screen === 'PLAYING' && (
         <div
           key={`banner_${hudState.bannerText}`}
-          className="salas-banner-enter pointer-events-none fixed top-[98px] left-1/2 z-20 max-w-[90%] truncate px-3 py-1 rounded-lg bg-[#05080F]/88 border text-[11px] font-black text-[#F1F5F9] shadow-lg"
-          style={{ borderColor: `${activeTier.accentColor}66` }}
+          className={`salas-banner-enter pointer-events-none fixed left-1/2 z-20 max-w-[82%] truncate px-2.5 py-0.5 rounded-md bg-[#05080F]/68 backdrop-blur-sm border text-[10px] font-bold tracking-wide text-slate-200 ${
+            hudState.bossName && hudState.bossMaxHp > 0
+              ? 'top-[108px]'
+              : 'top-[76px]'
+          }`}
+          style={{ borderColor: `${activeTier.accentColor}44` }}
         >
           {hudState.bannerText}
         </div>

@@ -182,7 +182,7 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = theme.floorAlt;
+    ctx.fillStyle = theme.tileCrack || '#0B1120';
     ctx.fillRect(0, 0, 512, 512);
 
     const cols = 4;
@@ -192,43 +192,48 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
 
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
-        const x = c * cw + 3;
-        const y = r * ch + 3;
-        const w = cw - 6;
-        const h = ch - 6;
+        const x = c * cw + 4;
+        const y = r * ch + 4;
+        const w = cw - 8;
+        const h = ch - 8;
         const parity = (r + c) % 2 === 0;
-        const shade = ((r * 7 + c * 13) % 3) === 0 ? theme.floorBase : theme.floorAlt;
-        ctx.fillStyle = shade;
+        const baseColor = ((r * 7 + c * 13) % 3) === 0 ? theme.floorBase : theme.floorAlt;
+
+        // Subtle sculpted bevel gradient across each flagstone
+        const tileGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+        tileGrad.addColorStop(0, baseColor);
+        tileGrad.addColorStop(0.55, parity ? theme.floorHighlight : baseColor);
+        tileGrad.addColorStop(1, theme.floorAlt);
+        ctx.fillStyle = tileGrad;
         ctx.fillRect(x, y, w, h);
 
-        if (parity) {
-          ctx.fillStyle = 'rgba(255,255,255,0.045)';
-          ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
-        }
-
-        // Top bevel gleam
-        ctx.fillStyle = 'rgba(255,255,255,0.11)';
+        // Chiseled top/left catchlight + deep bottom/right grout shadow
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
         ctx.fillRect(x, y, w, 4);
         ctx.fillRect(x, y, 4, h);
+        ctx.fillStyle = 'rgba(2,6,23,0.58)';
+        ctx.fillRect(x, y + h - 5, w, 5);
+        ctx.fillRect(x + w - 5, y, 5, h);
 
-        // Bottom mortar shadow
-        ctx.fillStyle = 'rgba(2,6,23,0.42)';
-        ctx.fillRect(x, y + h - 4, w, 4);
-        ctx.fillRect(x + w - 4, y, 4, h);
+        // Weathered mineral speckles
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(x + ((c * 29 + 14) % (w - 22)), y + ((r * 37 + 16) % (h - 22)), 8, 5);
+        ctx.fillStyle = 'rgba(2,6,23,0.18)';
+        ctx.fillRect(x + ((r * 41 + 22) % (w - 22)), y + ((c * 19 + 28) % (h - 22)), 10, 6);
 
-        // Subtle stone cracks + biome rune corner fleck
-        ctx.strokeStyle = 'rgba(15,23,42,0.3)';
+        // Carved stone fissure + biome inset fleck
+        ctx.strokeStyle = 'rgba(2,6,23,0.42)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x + w * 0.25, y + h * 0.2);
-        ctx.lineTo(x + w * 0.48, y + h * 0.55);
-        ctx.lineTo(x + w * 0.65, y + h * 0.72);
+        ctx.moveTo(x + w * 0.22, y + h * 0.18);
+        ctx.lineTo(x + w * 0.46, y + h * 0.52);
+        ctx.lineTo(x + w * 0.68, y + h * 0.72);
         ctx.stroke();
 
-        if ((r * 3 + c) % 5 === 0) {
+        if ((r * 3 + c) % 4 === 0) {
           ctx.fillStyle = theme.accentColor;
-          ctx.globalAlpha = 0.14;
-          ctx.fillRect(x + w * 0.45, y + h * 0.45, 10, 10);
+          ctx.globalAlpha = 0.18;
+          ctx.fillRect(x + w * 0.44, y + h * 0.44, 12, 12);
           ctx.globalAlpha = 1;
         }
       }
@@ -236,6 +241,49 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3.2, 5.0);
+  return tex;
+}
+
+function buildFloorBumpTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    // Deep mortar seams
+    ctx.fillStyle = '#141414';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const cols = 4;
+    const rows = 4;
+    const cw = 512 / cols;
+    const ch = 512 / rows;
+
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const x = c * cw + 4;
+        const y = r * ch + 4;
+        const w = cw - 8;
+        const h = ch - 8;
+        ctx.fillStyle = '#B8B8B8';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#E5E5E5';
+        ctx.fillRect(x + 6, y + 6, w - 12, h - 12);
+        // Carved fissure recess
+        ctx.strokeStyle = '#404040';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.22, y + h * 0.18);
+        ctx.lineTo(x + w * 0.46, y + h * 0.52);
+        ctx.lineTo(x + w * 0.68, y + h * 0.72);
+        ctx.stroke();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3.2, 5.0);
@@ -693,12 +741,15 @@ export class ArenaScene3DController {
     extGround.receiveShadow = true;
     this.arenaGroup.add(extGround);
 
-    // 2. Courtyard Stone Floor with procedural PBR Flagstone Texture (+ optional textured floor PNG)
+    // 2. Courtyard Stone Floor with procedural PBR Flagstone + Bump Relief (+ optional textured floor PNG)
     const stoneTex = buildFlagstoneFloorTexture(theme);
+    const bumpTex = buildFloorBumpTexture();
     const floorMat = new THREE.MeshStandardMaterial({
       map: stoneTex,
-      roughness: 0.78,
-      metalness: 0.08,
+      bumpMap: bumpTex,
+      bumpScale: 0.14,
+      roughness: 0.74,
+      metalness: 0.1,
     });
     const floorMesh = new THREE.Mesh(
       new THREE.BoxGeometry(innerW + 0.6, 0.5, innerH + 0.6),
@@ -785,6 +836,15 @@ export class ArenaScene3DController {
       cap.castShadow = true;
       this.arenaGroup.add(cap);
 
+      // Stepped inner plinth along North Wall
+      const plinth = new THREE.Mesh(
+        new THREE.BoxGeometry(northSegW, 0.28, 0.34),
+        trimMat
+      );
+      plinth.position.set(seg.position.x, 0.14, minZ + 0.12);
+      plinth.receiveShadow = true;
+      this.arenaGroup.add(plinth);
+
       // Clan Emblem Crest Plaque on North Wall
       const plaque = new THREE.Mesh(
         new THREE.CylinderGeometry(0.75, 0.75, 0.16, 18),
@@ -795,7 +855,7 @@ export class ArenaScene3DController {
       this.arenaGroup.add(plaque);
     }
 
-    // Left & Right Courtyard Walls
+    // Left & Right Courtyard Walls + Stepped Plinths & Stone Buttresses
     for (const side of [-1, 1]) {
       const wallX = side < 0 ? minX - wallThick * 0.5 : maxX + wallThick * 0.5;
       const sideWall = new THREE.Mesh(
@@ -807,6 +867,14 @@ export class ArenaScene3DController {
       sideWall.receiveShadow = true;
       this.arenaGroup.add(sideWall);
 
+      const plinth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.28, innerH),
+        trimMat
+      );
+      plinth.position.set(side < 0 ? minX + 0.12 : maxX - 0.12, 0.14, midZ);
+      plinth.receiveShadow = true;
+      this.arenaGroup.add(plinth);
+
       const cap = new THREE.Mesh(
         new THREE.BoxGeometry(wallThick + 0.2, 0.28, innerH + wallThick * 2 + 0.15),
         trimMat
@@ -814,9 +882,18 @@ export class ArenaScene3DController {
       cap.position.set(wallX, wallH - 0.02, midZ);
       this.arenaGroup.add(cap);
 
-      // Wall torch / banner posts
+      // Wall stone buttresses + sculpted iron lantern housings
       for (let i = 0; i < 3; i += 1) {
         const bz = minZ + 4.5 + i * 7.8;
+        const buttress = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, wallH + 0.22, 0.85),
+          trimMat
+        );
+        buttress.position.set(wallX - side * 0.24, wallH * 0.5, bz);
+        buttress.castShadow = true;
+        buttress.receiveShadow = true;
+        this.arenaGroup.add(buttress);
+
         const post = new THREE.Mesh(
           new THREE.BoxGeometry(0.32, 3.1, 0.32),
           trimMat
@@ -825,11 +902,19 @@ export class ArenaScene3DController {
         post.castShadow = true;
         this.arenaGroup.add(post);
 
+        const lanternCap = new THREE.Mesh(
+          new THREE.ConeGeometry(0.34, 0.24, 4),
+          wallMat
+        );
+        lanternCap.rotation.y = Math.PI / 4;
+        lanternCap.position.set(wallX - side * 0.36, 3.02, bz);
+        this.arenaGroup.add(lanternCap);
+
         const lantern = new THREE.Mesh(
-          new THREE.SphereGeometry(0.24, 10, 8),
+          new THREE.SphereGeometry(0.22, 10, 8),
           accentMat
         );
-        lantern.position.set(wallX - side * 0.35, 2.75, bz);
+        lantern.position.set(wallX - side * 0.36, 2.74, bz);
         this.arenaGroup.add(lantern);
       }
     }
@@ -843,45 +928,92 @@ export class ArenaScene3DController {
     southWall.receiveShadow = true;
     this.arenaGroup.add(southWall);
 
-    // 4 Corner Stone Pillars
+    // 4 Corner Stone Pillars with Pyramid Finial Caps
     for (const cx of [minX - wallThick * 0.5, maxX + wallThick * 0.5]) {
       for (const cz of [minZ - wallThick * 0.5, maxZ + wallThick * 0.5]) {
         const pillar = new THREE.Mesh(
-          new THREE.BoxGeometry(1.5, 3.1, 1.5),
+          new THREE.BoxGeometry(1.55, 3.15, 1.55),
           trimMat
         );
         pillar.position.set(cx, 1.45, cz);
         pillar.castShadow = true;
         pillar.receiveShadow = true;
         this.arenaGroup.add(pillar);
+
+        const capFinial = new THREE.Mesh(
+          new THREE.ConeGeometry(1.08, 0.65, 4),
+          wallMat
+        );
+        capFinial.rotation.y = Math.PI / 4;
+        capFinial.position.set(cx, 3.35, cz);
+        this.arenaGroup.add(capFinial);
       }
     }
 
-    // 4. Grand North Portal Archway Gate
+    // 4. Grand North Portal Archway Gate (stylized by biome gateStyle)
     const gateZ = minZ - 0.55;
     for (const side of [-1, 1]) {
       const tower = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 3.8, 1.35),
+        new THREE.BoxGeometry(1.24, 3.85, 1.4),
         trimMat
       );
-      tower.position.set(side * (gateHalfGap + 0.3), 1.8, gateZ);
+      tower.position.set(side * (gateHalfGap + 0.32), 1.8, gateZ);
       tower.castShadow = true;
       this.arenaGroup.add(tower);
 
-      const battlement = new THREE.Mesh(
-        new THREE.BoxGeometry(1.45, 0.42, 1.55),
+      const towerPlinth = new THREE.Mesh(
+        new THREE.BoxGeometry(1.52, 0.42, 1.68),
         wallMat
       );
-      battlement.position.set(tower.position.x, 3.8, gateZ);
+      towerPlinth.position.set(tower.position.x, 0.21, gateZ);
+      this.arenaGroup.add(towerPlinth);
+
+      const battlement = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.44, 1.6),
+        wallMat
+      );
+      battlement.position.set(tower.position.x, 3.84, gateZ);
       this.arenaGroup.add(battlement);
     }
     const archLintel = new THREE.Mesh(
-      new THREE.BoxGeometry(gateHalfGap * 2 + 0.8, 0.85, 1.25),
+      new THREE.BoxGeometry(gateHalfGap * 2 + 0.85, 0.85, 1.3),
       trimMat
     );
     archLintel.position.set(midX, 3.2, gateZ);
     archLintel.castShadow = true;
     this.arenaGroup.add(archLintel);
+
+    if (theme.gateStyle === 'torii' || theme.gateStyle === 'shoji_demon') {
+      const kasagiMat = new THREE.MeshStandardMaterial({
+        color: theme.gateStyle === 'torii' ? '#B91C1C' : '#1E1B4B',
+        roughness: 0.45,
+      });
+      const kasagi = new THREE.Mesh(new THREE.BoxGeometry(gateHalfGap * 2 + 2.5, 0.36, 1.5), kasagiMat);
+      kasagi.position.set(midX, 4.18, gateZ);
+      kasagi.castShadow = true;
+      this.arenaGroup.add(kasagi);
+      for (const side of [-1, 1]) {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.26, 1.4), kasagiMat);
+        wing.position.set(side * (gateHalfGap + 1.55), 4.3, gateZ);
+        wing.rotation.z = side * 0.22;
+        this.arenaGroup.add(wing);
+      }
+    } else if (theme.gateStyle === 'cell_tech' || theme.gateStyle === 'monarch_arch') {
+      const glowBar = new THREE.Mesh(new THREE.BoxGeometry(gateHalfGap * 2 + 1.2, 0.22, 1.38), accentMat);
+      glowBar.position.set(midX, 3.72, gateZ);
+      this.arenaGroup.add(glowBar);
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.25, 4), accentMat);
+        horn.position.set(side * (gateHalfGap + 0.42), 4.45, gateZ);
+        horn.rotation.z = -side * 0.24;
+        this.arenaGroup.add(horn);
+      }
+    } else {
+      // marine_fort keystone crest
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), accentMat);
+      crest.position.set(midX, 3.92, gateZ + 0.45);
+      this.arenaGroup.add(crest);
+    }
 
     // Portal Door & Glowing Vortex
     const vortexMat = new THREE.MeshBasicMaterial({
@@ -1192,96 +1324,185 @@ export class ArenaScene3DController {
       if (obs.kind === 'stone') {
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(ww * 1.28, wh * 1.28),
+          new THREE.MeshBasicMaterial({
+            map: getSoftShadowTexture(),
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false,
+          })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.015;
+        g.add(shadow);
+
+        const darkPlinthMat = new THREE.MeshStandardMaterial({
+          color: '#334155',
+          roughness: 0.88,
+          metalness: 0.08,
+        });
         const stoneMat = new THREE.MeshStandardMaterial({
           color: '#64748B',
-          roughness: 0.82,
-          metalness: 0.08,
+          roughness: 0.78,
+          metalness: 0.1,
         });
         const capMat = new THREE.MeshStandardMaterial({
           color: '#94A3B8',
-          roughness: 0.74,
-          metalness: 0.08,
+          roughness: 0.7,
+          metalness: 0.1,
         });
-        const base = new THREE.Mesh(
-          new THREE.BoxGeometry(ww * 0.94, 0.85, wh * 0.94),
+
+        const plinth = new THREE.Mesh(
+          new THREE.BoxGeometry(ww * 1.02, 0.28, wh * 1.02),
+          darkPlinthMat
+        );
+        plinth.position.y = 0.14;
+        plinth.castShadow = true;
+        plinth.receiveShadow = true;
+        g.add(plinth);
+
+        const column = new THREE.Mesh(
+          new THREE.CylinderGeometry(
+            Math.min(ww, wh) * 0.42,
+            Math.min(ww, wh) * 0.5,
+            0.78,
+            8
+          ),
           stoneMat
         );
-        base.position.y = 0.42;
-        base.castShadow = true;
-        base.receiveShadow = true;
-        g.add(base);
+        column.position.y = 0.62;
+        column.scale.set(
+          ww / Math.max(0.1, Math.min(ww, wh)),
+          1,
+          wh / Math.max(0.1, Math.min(ww, wh))
+        );
+        column.castShadow = true;
+        column.receiveShadow = true;
+        g.add(column);
 
         const cap = new THREE.Mesh(
           new THREE.DodecahedronGeometry(Math.min(ww, wh) * 0.48, 0),
           capMat
         );
-        cap.position.y = 0.85;
-        cap.scale.set(1.15, 0.65, 1.15);
+        cap.position.y = 1.06;
+        cap.rotation.set(0.2, 0.45, 0.12);
+        cap.scale.set(1.16, 0.62, 1.16);
         cap.castShadow = true;
         g.add(cap);
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'water') {
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
-        const rimMat = new THREE.MeshStandardMaterial({
-          color: '#334155',
-          roughness: 0.78,
+        const bankMat = new THREE.MeshStandardMaterial({
+          color: '#1E293B',
+          roughness: 0.85,
         });
+        const rimMat = new THREE.MeshStandardMaterial({
+          color: '#475569',
+          roughness: 0.74,
+        });
+        const outerBank = new THREE.Mesh(
+          new THREE.CylinderGeometry(ww * 0.56, ww * 0.6, 0.1, 20),
+          bankMat
+        );
+        outerBank.scale.set(1, 1, wh / Math.max(0.1, ww));
+        outerBank.position.y = 0.02;
+        outerBank.receiveShadow = true;
+        g.add(outerBank);
+
         const rim = new THREE.Mesh(
-          new THREE.CylinderGeometry(ww * 0.52, ww * 0.56, 0.14, 20),
+          new THREE.CylinderGeometry(ww * 0.5, ww * 0.54, 0.15, 20),
           rimMat
         );
         rim.scale.set(1, 1, wh / Math.max(0.1, ww));
-        rim.position.y = 0.03;
+        rim.position.y = 0.04;
         g.add(rim);
 
         const waterMat = new THREE.MeshStandardMaterial({
           color: '#0EA5E9',
-          roughness: 0.12,
-          metalness: 0.35,
+          roughness: 0.08,
+          metalness: 0.45,
           emissive: '#0284C7',
-          emissiveIntensity: 0.3,
+          emissiveIntensity: 0.36,
           transparent: true,
-          opacity: 0.88,
+          opacity: 0.86,
         });
         const pool = new THREE.Mesh(
-          new THREE.CylinderGeometry(ww * 0.46, ww * 0.46, 0.16, 20),
+          new THREE.CylinderGeometry(ww * 0.44, ww * 0.44, 0.17, 20),
           waterMat
         );
         pool.scale.set(1, 1, wh / Math.max(0.1, ww));
-        pool.position.y = 0.04;
+        pool.position.y = 0.05;
         g.add(pool);
+
+        const ripple = new THREE.Mesh(
+          new THREE.RingGeometry(ww * 0.18, ww * 0.24, 20),
+          new THREE.MeshBasicMaterial({
+            color: '#BAE6FD',
+            transparent: true,
+            opacity: 0.52,
+            side: THREE.DoubleSide,
+          })
+        );
+        ripple.rotation.x = -Math.PI / 2;
+        ripple.scale.set(1, wh / Math.max(0.1, ww), 1);
+        ripple.position.y = 0.145;
+        g.add(ripple);
+
         this.waterMeshes.push(pool);
         this.obstaclesGroup.add(g);
       } else {
-        // LAVA CRATER
+        // LAVA CRATER: Basalt rim + glowing magma + floating obsidian crust
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
         const crustMat = new THREE.MeshStandardMaterial({
           color: '#1C1917',
-          roughness: 0.9,
+          roughness: 0.92,
+        });
+        const basaltRimMat = new THREE.MeshStandardMaterial({
+          color: '#44403C',
+          roughness: 0.86,
         });
         const crust = new THREE.Mesh(
-          new THREE.CylinderGeometry(ww * 0.54, ww * 0.58, 0.16, 18),
+          new THREE.CylinderGeometry(ww * 0.56, ww * 0.6, 0.16, 16),
           crustMat
         );
         crust.scale.set(1, 1, wh / Math.max(0.1, ww));
         crust.position.y = 0.04;
+        crust.receiveShadow = true;
         g.add(crust);
+
+        const rimRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(ww * 0.48, ww * 0.54, 0.2, 16),
+          basaltRimMat
+        );
+        rimRing.scale.set(1, 1, wh / Math.max(0.1, ww));
+        rimRing.position.y = 0.05;
+        g.add(rimRing);
 
         const magmaMat = new THREE.MeshStandardMaterial({
           color: '#FACC15',
-          roughness: 0.35,
+          roughness: 0.28,
           emissive: '#F97316',
-          emissiveIntensity: 1.35,
+          emissiveIntensity: 1.45,
         });
         const magma = new THREE.Mesh(
-          new THREE.CylinderGeometry(ww * 0.44, ww * 0.44, 0.18, 18),
+          new THREE.CylinderGeometry(ww * 0.42, ww * 0.42, 0.22, 18),
           magmaMat
         );
         magma.scale.set(1, 1, wh / Math.max(0.1, ww));
-        magma.position.y = 0.05;
+        magma.position.y = 0.06;
         g.add(magma);
+
+        const emberRock = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(Math.min(ww, wh) * 0.16, 0),
+          crustMat
+        );
+        emberRock.position.set(ww * 0.1, 0.15, -wh * 0.08);
+        emberRock.scale.set(1.2, 0.55, 1.0);
+        g.add(emberRock);
+
         this.lavaMeshes.push(magma);
         this.obstaclesGroup.add(g);
       }
@@ -1570,7 +1791,7 @@ export class ArenaScene3DController {
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 2.22, pWZ);
+        const scr = this.projectToScreen(pWX, 2.48, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -1639,7 +1860,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.45 : 2.18;
+        const headY = e.isBoss ? 3.84 : 2.44;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
@@ -1765,7 +1986,7 @@ export class ArenaScene3DController {
       for (let i = 0; i < fCount; i += 1) {
         const fl = payload.floats[i];
         const el = children[i] as HTMLElement;
-        const scr = this.projectToScreen(this.toWorldX(fl.x), 1.9, this.toWorldZ(fl.y));
+        const scr = this.projectToScreen(this.toWorldX(fl.x), 2.12, this.toWorldZ(fl.y));
         if (scr.visible) {
           el.style.display = 'block';
           if (el.textContent !== fl.text) el.textContent = fl.text;
