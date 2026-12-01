@@ -1931,156 +1931,182 @@ export function getChibiVisualProfile(
   // Phase evolution transformations!
   if (charId === 'goku') {
     if (st.includes('ultra instinto dominado')) {
-      spec.hairColor = '#E2E8F0';
-      spec.eyeColor = '#CBD5E1';
-      spec.trimColor = '#E2E8F0';
+      spec.hairColor = '#F1F5F9';
+      spec.eyeColor = '#E2E8F0';
+      spec.trimColor = '#E0F2FE';
+      spec.auraColor = '#E0F2FE';
       spec.hover = true;
     } else if (st.includes('ultra instinto')) {
-      spec.hairColor = '#1F2937';
-      spec.eyeColor = '#CBD5E1';
-      spec.trimColor = '#93C5FD';
+      spec.hairColor = '#1E293B';
+      spec.eyeColor = '#E2E8F0';
+      spec.trimColor = '#60A5FA';
+      spec.auraColor = '#60A5FA';
       spec.hover = true;
     } else if (st.includes('blue')) {
-      spec.hairColor = '#38BDF8';
+      spec.hairColor = '#00D4FF';
       spec.eyeColor = '#38BDF8';
-      spec.trimColor = '#38BDF8';
+      spec.trimColor = '#00D4FF';
+      spec.auraColor = '#00D4FF';
       spec.hover = true;
     } else if (st.includes('dios')) {
-      spec.hairColor = '#EF4444';
-      spec.eyeColor = '#EF4444';
-      spec.trimColor = '#EF4444';
+      spec.hairColor = '#FF2E54';
+      spec.eyeColor = '#FF2E54';
+      spec.trimColor = '#FF2E54';
+      spec.auraColor = '#FF2E54';
       spec.hover = true;
     } else if (st.includes('super saiyajin')) {
-      spec.hairColor = '#FACC15';
-      spec.eyeColor = '#2DD4BF';
-      spec.trimColor = '#FACC15';
+      spec.hairColor = '#FFE033';
+      spec.eyeColor = '#10B981';
+      spec.trimColor = '#FFE033';
+      spec.auraColor = '#FFE033';
       if (st.includes('3')) {
         spec.hairStyle = 'madara_mane';
         spec.hover = true;
       }
     } else if (st.includes('kaioken')) {
-      spec.trimColor = '#EF4444';
+      spec.trimColor = '#FF3B30';
+      spec.auraColor = '#FF3B30';
     }
   } else if (charId === 'vegeta') {
     if (st.includes('ultra ego')) {
-      spec.hairColor = '#A855F7';
-      spec.eyeColor = '#A855F7';
+      spec.hairColor = '#C04CFF';
+      spec.eyeColor = '#C04CFF';
       spec.trimColor = '#A855F7';
+      spec.auraColor = '#A855F7';
       spec.hover = true;
     } else if (st.includes('blue')) {
-      spec.hairColor = '#38BDF8';
+      spec.hairColor = '#00D4FF';
       spec.eyeColor = '#38BDF8';
-      spec.trimColor = '#38BDF8';
+      spec.trimColor = '#00D4FF';
+      spec.auraColor = '#00D4FF';
       spec.hover = true;
     } else if (st.includes('super') || st.includes('majin') || st.includes('ssj')) {
-      spec.hairColor = '#FACC15';
-      spec.eyeColor = '#2DD4BF';
-      spec.trimColor = '#FACC15';
+      spec.hairColor = '#FFE033';
+      spec.eyeColor = '#10B981';
+      spec.trimColor = '#FFE033';
+      spec.auraColor = '#FFE033';
     }
   } else if (charId === 'gohan') {
     if (st.includes('beast')) {
-      spec.hairColor = '#E2E8F0';
-      spec.eyeColor = '#EF4444';
-      spec.trimColor = '#C084FC';
+      spec.hairColor = '#F1F5F9';
+      spec.eyeColor = '#FF2E54';
+      spec.trimColor = '#D946EF';
+      spec.auraColor = '#D946EF';
       spec.hover = true;
     } else if (st.includes('ssj')) {
-      spec.hairColor = '#FACC15';
-      spec.eyeColor = '#2DD4BF';
-      spec.trimColor = '#FACC15';
+      spec.hairColor = '#FFE033';
+      spec.eyeColor = '#10B981';
+      spec.trimColor = '#FFE033';
+      spec.auraColor = '#FFE033';
     }
   } else if (charId === 'piccolo' && st.includes('orange')) {
-    spec.skinColor = '#FB923C';
-    spec.hairColor = '#FB923C';
-    spec.trimColor = '#FB923C';
+    spec.skinColor = '#FF8A2B';
+    spec.hairColor = '#FF8A2B';
+    spec.trimColor = '#FF7A00';
+    spec.auraColor = '#FF7A00';
   } else if (charId === 'trunks' && (st.includes('saiyajin') || st.includes('rage'))) {
-    spec.hairColor = '#FACC15';
-    spec.eyeColor = '#2DD4BF';
-    spec.trimColor = '#FACC15';
+    spec.hairColor = '#FFE033';
+    spec.eyeColor = '#10B981';
+    spec.trimColor = '#FFE033';
+    spec.auraColor = st.includes('rage') ? '#38BDF8' : '#FFE033';
   } else if (charId === 'freezer') {
     if (st.includes('black')) {
       spec.skinColor = '#334155';
       spec.hairColor = '#0F172A';
-      spec.primaryColor = '#0F172A';
-      spec.trimColor = '#A855F7';
+      spec.primaryColor = '#1E1B4B';
+      spec.trimColor = '#C04CFF';
+      spec.auraColor = '#C04CFF';
     } else if (st.includes('golden')) {
-      spec.skinColor = '#FDE047';
-      spec.hairColor = '#D97706';
-      spec.primaryColor = '#EAB308';
-      spec.trimColor = '#FACC15';
+      spec.skinColor = '#FFE033';
+      spec.hairColor = '#F59E0B';
+      spec.primaryColor = '#FACC15';
+      spec.trimColor = '#FFE033';
+      spec.auraColor = '#FFE033';
     }
   } else if (charId === 'broly' && st.includes('saiyajin')) {
     spec.hairColor = '#4ADE80';
     spec.eyeColor = '#F8FAFC';
-    spec.trimColor = '#4ADE80';
+    spec.trimColor = '#22C55E';
+    spec.auraColor = '#22C55E';
   } else if (charId === 'naruto') {
     if (st.includes('seis') || st.includes('baryon')) {
       spec.outfitStyle = 'sage_robe';
-      spec.primaryColor = st.includes('baryon') ? '#EF4444' : '#FACC15';
+      spec.primaryColor = st.includes('baryon') ? '#FF3B30' : '#FFE033';
       spec.secondaryColor = '#111827';
       spec.backGear = 'orbs_truth';
-      spec.trimColor = '#F97316';
+      spec.trimColor = '#FF7A00';
+      spec.auraColor = st.includes('baryon') ? '#FF3B30' : '#FFE033';
       spec.hover = true;
     } else if (st.includes('sabio')) {
       spec.outfitStyle = 'sage_robe';
-      spec.primaryColor = '#DC2626';
+      spec.primaryColor = '#EF4444';
       spec.secondaryColor = '#111827';
       spec.backGear = 'scroll';
+      spec.auraColor = '#FF7A00';
     } else if (st.includes('kurama') || st.includes('chakra')) {
-      spec.primaryColor = '#F59E0B';
-      spec.trimColor = '#FACC15';
+      spec.primaryColor = '#FF9E00';
+      spec.trimColor = '#FFE033';
+      spec.auraColor = '#FF9E00';
     }
   } else if (charId === 'madara' && (st.includes('diez colas') || st.includes('jinchuriki'))) {
-    spec.hairColor = '#E2E8F0';
-    spec.skinColor = '#CBD5E1';
+    spec.hairColor = '#F1F5F9';
+    spec.skinColor = '#E2E8F0';
     spec.outfitStyle = 'sage_robe';
     spec.primaryColor = '#F8FAFC';
-    spec.secondaryColor = '#1E1B4B';
+    spec.secondaryColor = '#312E81';
     spec.backGear = 'orbs_truth';
     spec.headgear = 'horns';
+    spec.auraColor = '#C084FC';
     spec.hover = true;
   } else if (charId === 'luffy') {
     if (st.includes('fifth') || st.includes('nika')) {
       spec.hairStyle = 'cloud_nika';
-      spec.hairColor = '#F8FAFC';
-      spec.primaryColor = '#F8FAFC';
-      spec.secondaryColor = '#A855F7';
+      spec.hairColor = '#FFFFFF';
+      spec.primaryColor = '#FFFFFF';
+      spec.secondaryColor = '#C084FC';
       spec.headgear = 'none';
       spec.backGear = 'nika_cloud';
       spec.trimColor = '#F8FAFC';
+      spec.auraColor = '#E9D5FF';
       spec.hover = true;
     } else if (st.includes('gear fourth')) {
-      spec.trimColor = '#EF4444';
+      spec.trimColor = '#FF2E54';
+      spec.auraColor = '#FF2E54';
       spec.bulky = true;
       spec.hover = true;
     }
   } else if (charId === 'zoro' && (st.includes('rey') || st.includes('asura'))) {
     spec.headgear = 'bandana';
     spec.trimColor = '#22C55E';
+    spec.auraColor = '#22C55E';
   } else if (charId === 'ichigo') {
     if (st.includes('vasto')) {
       spec.headgear = 'horns';
       spec.skinColor = '#F8FAFC';
       spec.hairStyle = 'long_wild';
       spec.facialMark = 'hollow_mask';
-      spec.eyeColor = '#FACC15';
-      spec.trimColor = '#EF4444';
+      spec.eyeColor = '#FFE033';
+      spec.trimColor = '#FF2E54';
+      spec.auraColor = '#FF2E54';
       spec.hover = true;
     } else if (st.includes('mugetsu')) {
       spec.hairStyle = 'long_wild';
       spec.hairColor = '#0F172A';
       spec.outfitStyle = 'shadow_coat';
       spec.primaryColor = '#1E293B';
-      spec.secondaryColor = '#EF4444';
-      spec.trimColor = '#EF4444';
+      spec.secondaryColor = '#FF2E54';
+      spec.trimColor = '#FF2E54';
+      spec.auraColor = '#FF2E54';
       spec.hover = true;
     } else if (st.includes('bankai') || st.includes('horn')) {
       spec.outfitStyle = 'shadow_coat';
-      spec.primaryColor = '#0F172A';
-      spec.secondaryColor = '#DC2626';
-      spec.trimColor = '#EF4444';
+      spec.primaryColor = '#111827';
+      spec.secondaryColor = '#EF4444';
+      spec.trimColor = '#FF2E54';
+      spec.auraColor = '#FF2E54';
       if (st.includes('hollow') || st.includes('mascara')) {
         spec.facialMark = 'hollow_mask';
-        spec.eyeColor = '#FACC15';
+        spec.eyeColor = '#FFE033';
       }
       if (st.includes('cuerno') || st.includes('horn')) {
         spec.headgear = 'horns';
@@ -2098,84 +2124,98 @@ export function getChibiVisualProfile(
       // Unseals blindfold to reveal glowing cyan Six Eyes
       spec.headgear = 'none';
       spec.hairStyle = 'gojo_tall';
-      spec.eyeColor = '#38BDF8';
-      spec.trimColor = st.includes('purpura') ? '#C084FC' : '#38BDF8';
+      spec.eyeColor = '#00D4FF';
+      spec.trimColor = st.includes('purpura') ? '#C04CFF' : '#00D4FF';
+      spec.auraColor = spec.trimColor;
       spec.hover = true;
     }
   } else if (charId === 'sasuke') {
     if (st.includes('maldicion') || st.includes('sello')) {
       spec.backGear = 'wings_devil';
-      spec.eyeColor = '#FACC15';
+      spec.eyeColor = '#FFE033';
       spec.trimColor = '#A855F7';
+      spec.auraColor = '#A855F7';
       spec.hover = true;
     } else if (st.includes('rinnegan') || st.includes('susanoo')) {
       spec.eyeColor = '#C084FC';
       spec.outfitStyle = 'shadow_coat';
-      spec.primaryColor = '#1E1B4B';
-      spec.secondaryColor = '#A855F7';
-      spec.trimColor = '#A855F7';
+      spec.primaryColor = '#312E81';
+      spec.secondaryColor = '#C04CFF';
+      spec.trimColor = '#C04CFF';
+      spec.auraColor = '#C04CFF';
       spec.hover = true;
     }
   } else if (charId === 'jinwoo') {
     if (st.includes('monarca') || st.includes('sombra') || st.includes('ashborn')) {
       spec.eyeColor = '#C084FC';
-      spec.trimColor = '#A855F7';
-      spec.primaryColor = '#0F0A1E';
+      spec.trimColor = '#C04CFF';
+      spec.auraColor = '#C04CFF';
+      spec.primaryColor = '#1E1B4B';
       spec.secondaryColor = '#A855F7';
       spec.hover = true;
     }
   } else if (charId === 'deku') {
     if (st.includes('vigilante') || st.includes('dark') || st.includes('blackwhip')) {
-      spec.primaryColor = '#0F172A';
+      spec.primaryColor = '#134E4A';
       spec.secondaryColor = '#2DD4BF';
       spec.trimColor = '#2DD4BF';
       spec.eyeColor = '#2DD4BF';
+      spec.auraColor = '#2DD4BF';
       spec.hover = true;
     } else if (st.includes('full cowl') || st.includes('100')) {
       spec.trimColor = '#2DD4BF';
       spec.eyeColor = '#2DD4BF';
+      spec.auraColor = '#2DD4BF';
       spec.hover = true;
     }
   } else if (charId === 'tanjiro' && (st.includes('hinokami') || st.includes('marca') || st.includes('sol'))) {
-    spec.trimColor = '#F97316';
-    spec.eyeColor = '#EF4444';
-    spec.secondaryColor = '#F97316';
+    spec.trimColor = '#FF7A00';
+    spec.eyeColor = '#FF2E54';
+    spec.secondaryColor = '#FF7A00';
+    spec.auraColor = '#FF7A00';
   } else if (charId === 'seiya' && (st.includes('sagitario') || st.includes('divina'))) {
-    spec.primaryColor = '#FACC15';
+    spec.primaryColor = '#FFE033';
     spec.secondaryColor = '#F59E0B';
     spec.backGear = 'wings_crimson';
+    spec.auraColor = '#FFE033';
     spec.hover = true;
   } else if (st && char && char.stages[0] && normalizeStage(char.stages[0].phase) !== st) {
     // Universal phase visual evolution across all 108 characters when beyond Phase 1
     if (/(ultra instinto|nika|divin|dios del trueno|cosmico|blanco|angel|serio)/i.test(st)) {
-      spec.hairColor = '#F1F5F9';
-      spec.eyeColor = '#38BDF8';
-      spec.trimColor = auraOverride || '#E2E8F0';
+      spec.hairColor = '#F8FAFC';
+      spec.eyeColor = '#00D4FF';
+      spec.trimColor = auraOverride || '#E0F2FE';
+      spec.auraColor = spec.trimColor;
       spec.hover = true;
     } else if (/(blue|azul|rayo|relampago|tormenta|agua|niebla|hielo|infinito|kanmuru)/i.test(st)) {
-      spec.eyeColor = '#38BDF8';
-      spec.trimColor = auraOverride || '#38BDF8';
+      spec.eyeColor = '#00D4FF';
+      spec.trimColor = auraOverride || '#00D4FF';
+      spec.auraColor = spec.trimColor;
       if (/(super|blue|kanmuru|infinito|rayo)/i.test(st)) {
-        spec.hairColor = '#38BDF8';
+        spec.hairColor = '#00D4FF';
       }
       spec.hover = true;
     } else if (/(monarca|sombra|vacio|rinnegan|oscur|abyss|hogyoku|demonio|demon|antithesis)/i.test(st)) {
-      spec.eyeColor = '#C084FC';
-      spec.trimColor = auraOverride || '#A855F7';
-      spec.secondaryColor = '#A855F7';
+      spec.eyeColor = '#C04CFF';
+      spec.trimColor = auraOverride || '#C04CFF';
+      spec.auraColor = spec.trimColor;
+      spec.secondaryColor = '#C04CFF';
       spec.hover = true;
     } else if (/(bankai|sharingan|amaterasu|llama|fuego|infernal|carmes|red|kaioken|ifrit|hellflame|purgatorio)/i.test(st)) {
-      spec.eyeColor = '#EF4444';
-      spec.trimColor = auraOverride || '#F97316';
+      spec.eyeColor = '#FF2E54';
+      spec.trimColor = auraOverride || '#FF6B00';
+      spec.auraColor = spec.trimColor;
       spec.hover = /(bankai|ifrit|hellflame|purgatorio|carmes)/i.test(st);
     } else if (/(super|golden|dorad|solar|kurama|kyubi|overdrive|united states|sabio|seis)/i.test(st)) {
-      spec.hairColor = '#FACC15';
-      spec.eyeColor = '#2DD4BF';
-      spec.trimColor = auraOverride || '#FACC15';
+      spec.hairColor = '#FFE033';
+      spec.eyeColor = '#10B981';
+      spec.trimColor = auraOverride || '#FFE033';
+      spec.auraColor = spec.trimColor;
       spec.hover = true;
     } else {
       spec.trimColor = aura;
       spec.eyeColor = aura;
+      spec.auraColor = aura;
     }
   }
 

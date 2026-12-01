@@ -623,7 +623,9 @@ export class ArenaScene3DController {
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
+  private fillLight: THREE.DirectionalLight;
   private momentFlashLight: THREE.PointLight;
+  private playerAuraLight: THREE.PointLight;
   private portalVortexMesh: THREE.Mesh | null = null;
   private portalLight: THREE.PointLight | null = null;
   private portalBannerRing: THREE.Mesh | null = null;
@@ -664,6 +666,8 @@ export class ArenaScene3DController {
     group: THREE.Group;
     core: THREE.Mesh;
     glow: THREE.Mesh;
+    ring: THREE.Mesh;
+    slash: THREE.Mesh;
     coreMat: THREE.MeshBasicMaterial;
     glowMat: THREE.MeshBasicMaterial;
   }> = [];
@@ -704,7 +708,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.2;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -736,11 +740,11 @@ export class ArenaScene3DController {
     // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
 
-    // Three-point + outdoor biome-responsive atmosphere lighting
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x161d2b, 0.96);
+    // Three-point + bright front-fill lighting so mini 3D anime colors pop crisply
+    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 1.18);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff3de, 1.85);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 2.05);
     this.keyLight.position.set(11, 24, 13);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -754,13 +758,25 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.88);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 1.18);
     this.rimLight.position.set(-12, 13, -18);
     this.scene.add(this.rimLight);
+
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.65);
+    this.fillLight.position.set(0, 11, 17);
+    this.scene.add(this.fillLight);
 
     this.momentFlashLight = new THREE.PointLight('#FACC15', 0, 22);
     this.momentFlashLight.position.set(0, 4.5, -2);
     this.scene.add(this.momentFlashLight);
+
+    this.playerAuraLight = new THREE.PointLight(
+      config.playerMeta.profile.auraColor || '#38BDF8',
+      config.playerMeta.stageIndex > 0 ? 2.8 : 1.5,
+      8.5
+    );
+    this.playerAuraLight.position.set(0, 1.35, 0);
+    this.scene.add(this.playerAuraLight);
 
     this.scene.add(this.arenaGroup);
     this.scene.add(this.obstaclesGroup);
@@ -798,7 +814,11 @@ export class ArenaScene3DController {
   }
 
   private initPools(): void {
-    const sphereGeo = new THREE.SphereGeometry(1, 12, 10);
+    const sphereGeo = new THREE.SphereGeometry(1, 14, 10);
+    const orbRingGeo = new THREE.TorusGeometry(1.38, 0.14, 8, 22);
+    const crescentGeo = new THREE.TorusGeometry(1.05, 0.24, 8, 18, Math.PI * 1.15);
+    crescentGeo.rotateX(Math.PI / 2);
+    crescentGeo.rotateY(-Math.PI * 0.575);
     const ringGeo = new THREE.RingGeometry(0.75, 1, 28);
     const planeGeo = new THREE.PlaneGeometry(1, 1);
 
@@ -808,18 +828,24 @@ export class ArenaScene3DController {
       const glowMat = new THREE.MeshBasicMaterial({
         color: '#38BDF8',
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.78,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const core = new THREE.Mesh(sphereGeo, coreMat);
       const glow = new THREE.Mesh(sphereGeo, glowMat);
-      glow.scale.setScalar(1.65);
+      glow.scale.setScalar(1.75);
+      const ring = new THREE.Mesh(orbRingGeo, glowMat);
+      ring.visible = false;
+      const slash = new THREE.Mesh(crescentGeo, glowMat);
+      slash.visible = false;
       group.add(core);
       group.add(glow);
+      group.add(ring);
+      group.add(slash);
       group.visible = false;
       this.vfxGroup.add(group);
-      this.projectilePool.push({ group, core, glow, coreMat, glowMat });
+      this.projectilePool.push({ group, core, glow, ring, slash, coreMat, glowMat });
     }
 
     for (let i = 0; i < 14; i += 1) {
@@ -1915,6 +1941,8 @@ export class ArenaScene3DController {
       equippedAccessories: playerMeta.equippedAccessories,
     });
     this.entitiesGroup.add(this.playerRig.root);
+    this.playerAuraLight.color.set(playerMeta.profile.auraColor || '#38BDF8');
+    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 2.8 : 1.5;
 
     if (this.petRig) {
       this.entitiesGroup.remove(this.petRig.root);
@@ -2160,7 +2188,8 @@ export class ArenaScene3DController {
       this.waterMeshes[i].position.y = 0.04 + Math.sin(payload.animTime * 3 + i) * 0.012;
     }
 
-    // 1. Player Rig + projected HP bar
+    // 1. Player Rig + phase aura light + projected HP bar
+    this.playerAuraLight.position.set(pWX, 1.35, pWZ);
     if (this.playerRig) {
       this.animateRig(this.playerRig, {
         worldX: pWX,
@@ -2325,7 +2354,7 @@ export class ArenaScene3DController {
       this.telegraphPool[i].mesh.visible = false;
     }
 
-    // 6. Pooled 3D Projectiles
+    // 6. Pooled 3D Anime Projectiles (curved slashes, spinning chakra orbs, ki lances)
     const pCount = Math.min(payload.projectiles.length, this.projectilePool.length);
     for (let i = 0; i < pCount; i += 1) {
       const pr = payload.projectiles[i];
@@ -2336,12 +2365,35 @@ export class ArenaScene3DController {
       slot.group.rotation.set(0, -ang + Math.PI * 0.5, 0);
       const rW = pr.radius * WORLD_SCALE;
 
-      if (pr.style === 'ki_beam' || pr.style === 'lightning_spear' || pr.style === 'shadow_dagger') {
-        slot.group.scale.set(rW * 1.15, rW * 1.05, rW * 2.55);
-      } else if (pr.style === 'sword_crescent' || pr.style === 'flame_arc') {
-        slot.group.scale.set(rW * 2.35, rW * 0.85, rW * 1.2);
+      if (pr.style === 'sword_crescent' || pr.style === 'flame_arc') {
+        slot.core.visible = true;
+        slot.glow.visible = true;
+        slot.ring.visible = false;
+        slot.slash.visible = true;
+        slot.group.scale.set(rW * 1.95, rW * 0.95, rW * 1.35);
+      } else if (pr.style === 'rasengan_kunai' || pr.style === 'meteor_orb') {
+        slot.core.visible = true;
+        slot.glow.visible = true;
+        slot.ring.visible = true;
+        slot.ring.rotation.set(payload.animTime * 8 + i, payload.animTime * 6, 0);
+        slot.slash.visible = false;
+        slot.group.scale.set(rW * 1.4, rW * 1.4, rW * 1.4);
+      } else if (
+        pr.style === 'ki_beam' ||
+        pr.style === 'lightning_spear' ||
+        pr.style === 'shadow_dagger'
+      ) {
+        slot.core.visible = true;
+        slot.glow.visible = true;
+        slot.ring.visible = false;
+        slot.slash.visible = false;
+        slot.group.scale.set(rW * 1.18, rW * 1.08, rW * 2.65);
       } else {
-        slot.group.scale.set(rW * 1.35, rW * 1.35, rW * 1.35);
+        slot.core.visible = true;
+        slot.glow.visible = true;
+        slot.ring.visible = false;
+        slot.slash.visible = false;
+        slot.group.scale.set(rW * 1.42, rW * 1.42, rW * 1.42);
       }
       slot.coreMat.color.set(pr.coreColor);
       slot.glowMat.color.set(pr.color);

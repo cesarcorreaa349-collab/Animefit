@@ -491,6 +491,43 @@ function shiftHex(hex: string, delta: number): string {
 }
 
 /**
+ * Pushes any hex color toward vivid, saturated anime figurine tones so
+ * characters never look muddy, washed-out, or gray under 3D lighting.
+ */
+function boostAnimeHex(
+  hex: string,
+  opts?: { minSat?: number; minLight?: number; maxLight?: number }
+): string {
+  const c = new THREE.Color(hex || '#38BDF8');
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+
+  const isNearNeutral = hsl.s < 0.14;
+  if (isNearNeutral) {
+    // Keep crisp white / ink black clean without tinting gray
+    const l =
+      hsl.l > 0.72
+        ? Math.min(0.98, hsl.l + 0.06)
+        : hsl.l < 0.14
+        ? Math.max(0.08, hsl.l)
+        : hsl.l;
+    c.setHSL(hsl.h, hsl.s, l);
+    return `#${c.getHexString()}`;
+  }
+
+  const boostedSat = Math.max(opts?.minSat ?? 0.78, Math.min(1.0, hsl.s * 1.28 + 0.12));
+  const minL = opts?.minLight ?? 0.38;
+  const maxL = opts?.maxLight ?? 0.68;
+  const boostedLight = THREE.MathUtils.clamp(
+    hsl.l < 0.45 ? hsl.l * 0.72 + 0.18 : hsl.l,
+    minL,
+    maxL
+  );
+  c.setHSL(hsl.h, boostedSat, boostedLight);
+  return `#${c.getHexString()}`;
+}
+
+/**
  * 512x512 High-Detail Anime Face Texture mapped onto the sculpted chibi head.
  * Corner (0,0) holds clean base skin tone for back/sides of head.
  */
@@ -585,10 +622,11 @@ function getChibiFaceTexture(
 
     // Expressive Anime Eyes (unless blindfold/tobi_mask)
     if (profile.headgear !== 'blindfold' && profile.headgear !== 'tobi_mask') {
-      const irisDark = shiftHex(profile.eyeColor, -55);
-      const irisLight = shiftHex(profile.eyeColor, 48);
+      const vividEye = boostAnimeHex(profile.eyeColor, { minSat: 0.88, minLight: 0.48, maxLight: 0.68 });
+      const irisDark = shiftHex(vividEye, -42);
+      const irisLight = shiftHex(vividEye, 64);
       const browColor =
-        mark === 'bushy_brows' ? '#090D16' : shiftHex(profile.hairColor, -20);
+        mark === 'bushy_brows' ? '#090D16' : shiftHex(boostAnimeHex(profile.hairColor), -14);
 
       for (const side of [-1, 1]) {
         if (side === 1 && profile.headgear === 'eyepatch') {
@@ -612,34 +650,34 @@ function getChibiFaceTexture(
         // Sclera white (slightly darkened at top from upper lid shadow)
         ctx.save();
         ctx.beginPath();
-        ctx.ellipse(cx, cy, 40, 44, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, 42, 46, 0, 0, Math.PI * 2);
         ctx.fillStyle = mark === 'cyborg_eyes' ? '#111827' : '#FFFFFF';
         ctx.fill();
         ctx.clip();
 
         // Upper lid drop shadow over sclera
-        const lidGrad = ctx.createLinearGradient(cx, cy - 44, cx, cy + 10);
-        lidGrad.addColorStop(0, 'rgba(15, 23, 42, 0.24)');
+        const lidGrad = ctx.createLinearGradient(cx, cy - 46, cx, cy + 10);
+        lidGrad.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
         lidGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
         ctx.fillStyle = lidGrad;
-        ctx.fillRect(cx - 44, cy - 46, 88, 56);
+        ctx.fillRect(cx - 46, cy - 48, 92, 58);
 
-        // Multi-tone Anime Iris
+        // Multi-tone Vivid Anime Iris
         const ix = cx - side * 4;
         const iy = cy + 2;
-        const irisGrad = ctx.createLinearGradient(ix, iy - 32, ix, iy + 32);
+        const irisGrad = ctx.createLinearGradient(ix, iy - 34, ix, iy + 34);
         irisGrad.addColorStop(0, irisDark);
-        irisGrad.addColorStop(0.55, profile.eyeColor);
+        irisGrad.addColorStop(0.5, vividEye);
         irisGrad.addColorStop(1, irisLight);
         ctx.fillStyle = irisGrad;
         ctx.beginPath();
-        ctx.ellipse(ix, iy, 27, 33, 0, 0, Math.PI * 2);
+        ctx.ellipse(ix, iy, 29, 35, 0, 0, Math.PI * 2);
         ctx.fill();
 
         // Glowing lower iris crescent
-        ctx.fillStyle = 'rgba(255,255,255,0.34)';
+        ctx.fillStyle = 'rgba(255,255,255,0.44)';
         ctx.beginPath();
-        ctx.ellipse(ix, iy + 16, 17, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(ix, iy + 16, 18, 10, 0, 0, Math.PI * 2);
         ctx.fill();
 
         // Crisp dark pupil
@@ -838,10 +876,14 @@ function getChibiFaceTexture(
 }
 
 /**
- * Hair strand gradient texture with iconic anime specular angel-ring sheen.
+ * Hair strand gradient texture with vibrant anime color & luminous angel-ring sheen.
  */
 function getHairSheenTexture(hairHex: string, secHex?: string): THREE.CanvasTexture {
-  const key = `${hairHex}:${secHex || hairHex}`;
+  const vividHair = boostAnimeHex(hairHex, { minSat: 0.8, minLight: 0.36, maxLight: 0.72 });
+  const vividSec = secHex
+    ? boostAnimeHex(secHex, { minSat: 0.82, minLight: 0.4, maxLight: 0.74 })
+    : vividHair;
+  const key = `v2:${vividHair}:${vividSec}`;
   const cached = HAIR_TEXTURE_CACHE.get(key);
   if (cached) return cached;
 
@@ -851,20 +893,20 @@ function getHairSheenTexture(hairHex: string, secHex?: string): THREE.CanvasText
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, shiftHex(hairHex, -26));
-    grad.addColorStop(0.45, hairHex);
-    grad.addColorStop(0.62, shiftHex(hairHex, 42));
-    grad.addColorStop(0.75, hairHex);
-    grad.addColorStop(1, secHex || shiftHex(hairHex, 18));
+    grad.addColorStop(0, shiftHex(vividHair, -10));
+    grad.addColorStop(0.36, vividHair);
+    grad.addColorStop(0.56, shiftHex(vividHair, 58)); // luminous anime angel-ring band
+    grad.addColorStop(0.7, vividHair);
+    grad.addColorStop(1, vividSec);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Subtle vertical hair strand striations
+    // Subtle glossy hair strand highlights
     for (let x = 8; x < 256; x += 14) {
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
       ctx.fillRect(x, 0, 3, 256);
-      ctx.fillStyle = 'rgba(0,0,0,0.09)';
-      ctx.fillRect(x + 6, 0, 3, 256);
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.fillRect(x + 7, 0, 2, 256);
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -881,7 +923,9 @@ function getGarmentTexture(
   outfitStyle: string,
   skinHex = '#FDE2C4'
 ): THREE.CanvasTexture {
-  const key = `${outfitStyle}:${primaryHex}:${secondaryHex}:${skinHex}`;
+  const vividPrimary = boostAnimeHex(primaryHex, { minSat: 0.8, minLight: 0.36, maxLight: 0.68 });
+  const vividSecondary = boostAnimeHex(secondaryHex, { minSat: 0.84, minLight: 0.4, maxLight: 0.7 });
+  const key = `v2:${outfitStyle}:${vividPrimary}:${vividSecondary}:${skinHex}`;
   const cached = GARMENT_TEXTURE_CACHE.get(key);
   if (cached) return cached;
 
@@ -891,9 +935,9 @@ function getGarmentTexture(
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, shiftHex(primaryHex, 26));
-    grad.addColorStop(0.55, primaryHex);
-    grad.addColorStop(1, shiftHex(primaryHex, -34));
+    grad.addColorStop(0, shiftHex(vividPrimary, 34));
+    grad.addColorStop(0.52, vividPrimary);
+    grad.addColorStop(1, shiftHex(vividPrimary, -14));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
@@ -1276,19 +1320,36 @@ function makeMat(
     opacity?: number;
     side?: THREE.Side;
     map?: THREE.Texture;
+    bounceHex?: string;
+    bounceIntensity?: number;
   }
-): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial({
+): THREE.MeshStandardMaterial {
+  // Crisp vibrant anime figurine shading: avoids muddy metal/clearcoat washouts and
+  // keeps shadows richly colored via subtle self-luminous bounce fill.
+  const emissiveCol =
+    opts?.emissive !== undefined
+      ? new THREE.Color(opts.emissive)
+      : opts?.bounceHex
+      ? new THREE.Color(opts.bounceHex)
+      : typeof colorHex === 'string' && !opts?.map
+      ? new THREE.Color(colorHex)
+      : new THREE.Color(0x000000);
+
+  const emissiveInt =
+    opts?.emissive !== undefined
+      ? opts.emissiveIntensity ?? 0.24
+      : opts?.bounceHex
+      ? opts.bounceIntensity ?? 0.24
+      : typeof colorHex === 'string' && !opts?.map
+      ? opts?.bounceIntensity ?? 0.22
+      : 0;
+
+  return new THREE.MeshStandardMaterial({
     color: colorHex,
     roughness: opts?.roughness ?? 0.44,
-    metalness: opts?.metalness ?? 0.08,
-    clearcoat: opts?.clearcoat ?? 0.14,
-    clearcoatRoughness: 0.28,
-    emissive:
-      opts?.emissive !== undefined
-        ? new THREE.Color(opts.emissive)
-        : new THREE.Color(0x000000),
-    emissiveIntensity: opts?.emissiveIntensity ?? 0,
+    metalness: opts?.metalness ?? 0.04,
+    emissive: emissiveCol,
+    emissiveIntensity: emissiveInt,
     transparent: opts?.transparent ?? false,
     opacity: opts?.opacity ?? 1,
     side: opts?.side ?? THREE.FrontSide,
@@ -1320,14 +1381,17 @@ function buildHair3D(
   profile: ChibiVisualProfile,
   stageIndex = 0
 ): void {
-  const glowBoost = stageIndex > 0 ? 0.14 + Math.min(0.22, stageIndex * 0.04) : 0;
+  const vividHair = boostAnimeHex(profile.hairColor, { minSat: 0.8, minLight: 0.36, maxLight: 0.72 });
+  const vividSecHair = profile.hairSecondaryColor
+    ? boostAnimeHex(profile.hairSecondaryColor, { minSat: 0.82, minLight: 0.4, maxLight: 0.74 })
+    : vividHair;
+  const glowBoost = stageIndex > 0 ? 0.34 + Math.min(0.28, stageIndex * 0.05) : 0.22;
   const hairTex = getHairSheenTexture(profile.hairColor, profile.hairSecondaryColor);
   const hairMat = makeMat('#FFFFFF', {
     map: hairTex,
-    roughness: 0.34,
-    metalness: 0.14,
-    clearcoat: stageIndex > 0 ? 0.55 : 0.28,
-    emissive: stageIndex > 0 ? profile.hairColor : '#000000',
+    roughness: 0.38,
+    metalness: 0.05,
+    emissive: vividHair,
     emissiveIntensity: glowBoost,
   });
   const secTex = profile.hairSecondaryColor
@@ -1336,10 +1400,9 @@ function buildHair3D(
   const secHairMat = profile.hairSecondaryColor
     ? makeMat('#FFFFFF', {
         map: secTex,
-        roughness: 0.34,
-        metalness: 0.14,
-        clearcoat: stageIndex > 0 ? 0.55 : 0.28,
-        emissive: stageIndex > 0 ? profile.hairSecondaryColor : '#000000',
+        roughness: 0.38,
+        metalness: 0.05,
+        emissive: vividSecHair,
         emissiveIntensity: glowBoost,
       })
     : hairMat;
@@ -1870,81 +1933,91 @@ export function buildChibiRig3D(opts: {
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const baseScale = isBoss ? 1.82 : profile.bulky ? 1.32 : 1.22;
+  // Compact, punchy mini-3D proportions (vivid toy-like anime presence on arena)
+  const baseScale = isBoss ? 1.66 : profile.bulky ? 1.18 : 1.12;
   bodyPivot.scale.setScalar(baseScale);
 
   // 1. Soft contact grounding shadow on floor (y = 0.022)
   const shadowMat = new THREE.MeshBasicMaterial({
     map: getSoftShadowTexture(),
     transparent: true,
-    opacity: isBoss ? 0.94 : 0.9,
+    opacity: isBoss ? 0.92 : 0.86,
     depthWrite: false,
   });
   const shadowDisc = new THREE.Mesh(GEO.plane, shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.022;
-  shadowDisc.scale.setScalar(isBoss ? 3.1 : 1.98);
+  shadowDisc.scale.setScalar(isBoss ? 2.95 : 1.88);
   root.add(shadowDisc);
 
-  // 2. Glowing ground aura ring
-  const auraColorHex = profile.auraColor || '#38BDF8';
+  // 2. Vivid glowing ground aura ring (brighter & color-coded by character/phase)
+  const auraColorHex = boostAnimeHex(profile.auraColor || '#38BDF8', {
+    minSat: 0.9,
+    minLight: 0.52,
+    maxLight: 0.74,
+  });
+  const trimColorHex = boostAnimeHex(profile.trimColor || auraColorHex, {
+    minSat: 0.9,
+    minLight: 0.52,
+    maxLight: 0.74,
+  });
   const auraRingMat = new THREE.MeshBasicMaterial({
     map: getAuraRingTexture(),
     color: auraColorHex,
     transparent: true,
-    opacity: stageIndex > 0 ? Math.min(0.98, 0.78 + stageIndex * 0.05) : isPlayer || isBoss ? 0.9 : 0.62,
+    opacity: stageIndex > 0 ? 0.98 : isPlayer || isBoss ? 0.94 : 0.78,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const auraRing = new THREE.Mesh(GEO.plane, auraRingMat);
   auraRing.rotation.x = -Math.PI / 2;
   auraRing.position.y = 0.036;
-  auraRing.scale.setScalar(isBoss ? 3.35 : stageIndex > 0 ? 2.18 : 2.02);
+  auraRing.scale.setScalar(isBoss ? 3.2 : stageIndex > 0 ? 2.15 : 1.94);
   root.add(auraRing);
 
-  // 3. Curved sculpted 3D Aura flame veil + curved Ki blades
+  // 3. Luminous 3D Aura flame veil + curved Ki blades
   const auraShellMat = new THREE.MeshBasicMaterial({
     color: auraColorHex,
     transparent: true,
-    opacity: stageIndex > 0 ? Math.min(0.32, 0.14 + stageIndex * 0.04) : isPlayer || isBoss ? 0.14 : 0.07,
+    opacity: stageIndex > 0 ? Math.min(0.4, 0.2 + stageIndex * 0.04) : isPlayer || isBoss ? 0.2 : 0.12,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   const auraShell = new THREE.Mesh(GEO.sphereLow, auraShellMat);
   auraShell.position.y = 0.95;
-  auraShell.scale.set(stageIndex > 0 ? 0.86 : 0.76, stageIndex > 0 ? 1.55 : 1.4, stageIndex > 0 ? 0.86 : 0.76);
+  auraShell.scale.set(stageIndex > 0 ? 0.88 : 0.78, stageIndex > 0 ? 1.56 : 1.42, stageIndex > 0 ? 0.88 : 0.78);
   bodyPivot.add(auraShell);
 
-  if (stageIndex > 0 || isBoss) {
+  if (stageIndex > 0 || isBoss || isPlayer) {
     const flameMat = new THREE.MeshBasicMaterial({
-      color: profile.trimColor || auraColorHex,
+      color: trimColorHex,
       transparent: true,
-      opacity: stageIndex > 0 ? Math.min(0.55, 0.26 + stageIndex * 0.045) : 0.28,
+      opacity: stageIndex > 0 ? Math.min(0.68, 0.36 + stageIndex * 0.05) : isBoss ? 0.42 : 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const spireCount = Math.min(8, 4 + stageIndex);
+    const spireCount = stageIndex > 0 ? Math.min(8, 4 + stageIndex) : isBoss ? 6 : 4;
     for (let i = 0; i < spireCount; i += 1) {
       const ang = (i / spireCount) * Math.PI * 2;
-      const rad = 0.56 + (i % 2) * 0.1;
-      const h = 0.88 + (i % 2) * 0.35 + stageIndex * 0.1;
+      const rad = 0.54 + (i % 2) * 0.1;
+      const h = (stageIndex > 0 ? 0.92 + stageIndex * 0.1 : 0.74) + (i % 2) * 0.28;
       const spire = new THREE.Mesh(GEO.auraFlame, flameMat);
-      spire.position.set(Math.cos(ang) * rad, h * 0.5 + 0.1, Math.sin(ang) * rad);
+      spire.position.set(Math.cos(ang) * rad, h * 0.5 + 0.08, Math.sin(ang) * rad);
       spire.scale.set(1.0, h, 1.0);
       spire.rotation.set(0, -ang + Math.PI * 0.5, 0);
       bodyPivot.add(spire);
     }
     if (stageIndex >= 2) {
-      const phaseHaloMat = makeMat(profile.trimColor || auraColorHex, {
+      const phaseHaloMat = makeMat(trimColorHex, {
         roughness: 0.15,
-        emissive: profile.trimColor || auraColorHex,
-        emissiveIntensity: 0.95,
+        emissive: trimColorHex,
+        emissiveIntensity: 1.05,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.8,
       });
-      addPart(bodyPivot, GEO.torus, phaseHaloMat, [0, 1.38, -0.34], [0.52, 0.52, 0.12], [0.25, 0, 0], false);
+      addPart(bodyPivot, GEO.torus, phaseHaloMat, [0, 1.38, -0.34], [0.54, 0.54, 0.12], [0.25, 0, 0], false);
     }
   }
 
@@ -1965,9 +2038,12 @@ export function buildChibiRig3D(opts: {
     bodyPivot.add(shieldDome);
   }
 
-  // 5. Sculpted Stylized 3D Chibi Body & Head
+  // 5. Sculpted Stylized Mini-3D Anime Body & Head
   const proceduralGroup = new THREE.Group();
   bodyPivot.add(proceduralGroup);
+
+  const vividPrimary = boostAnimeHex(profile.primaryColor, { minSat: 0.8, minLight: 0.36, maxLight: 0.68 });
+  const vividSecondary = boostAnimeHex(profile.secondaryColor, { minSat: 0.84, minLight: 0.4, maxLight: 0.72 });
 
   const garmentTex = getGarmentTexture(
     profile.primaryColor,
@@ -1979,42 +2055,42 @@ export function buildChibiRig3D(opts: {
 
   const headSkinMat = makeMat('#FFFFFF', {
     map: faceTex,
-    roughness: 0.44,
-    metalness: 0.02,
-    clearcoat: 0.16,
+    roughness: 0.48,
+    metalness: 0.0,
     emissive: profile.skinColor,
-    emissiveIntensity: 0.04,
+    emissiveIntensity: 0.2,
   });
   const skinMat = makeMat(profile.skinColor, {
-    roughness: 0.44,
-    metalness: 0.02,
-    clearcoat: 0.16,
+    roughness: 0.48,
+    metalness: 0.0,
     emissive: profile.skinColor,
-    emissiveIntensity: 0.04,
+    emissiveIntensity: 0.2,
   });
   const primaryMat = makeMat('#FFFFFF', {
     map: garmentTex,
-    roughness: 0.38,
+    roughness: 0.42,
+    metalness: 0.04,
+    emissive: vividPrimary,
+    emissiveIntensity: isPlayer || isBoss ? 0.28 : 0.22,
+  });
+  const secondaryMat = makeMat(vividSecondary, {
+    roughness: 0.34,
     metalness: 0.14,
-    clearcoat: 0.22,
-    emissive: profile.primaryColor,
-    emissiveIntensity: isPlayer || isBoss ? 0.08 : 0.04,
+    emissive: vividSecondary,
+    emissiveIntensity: 0.28,
   });
-  const secondaryMat = makeMat(profile.secondaryColor, {
-    roughness: 0.28,
-    metalness: 0.32,
-    clearcoat: 0.42,
-    emissive: profile.secondaryColor,
-    emissiveIntensity: 0.05,
+  const trimGlowMat = makeMat(trimColorHex, {
+    roughness: 0.22,
+    metalness: 0.28,
+    emissive: trimColorHex,
+    emissiveIntensity: stageIndex > 0 ? 0.82 : isPlayer || isBoss ? 0.45 : 0.34,
   });
-  const trimGlowMat = makeMat(profile.trimColor || auraColorHex, {
-    roughness: 0.2,
-    metalness: 0.42,
-    clearcoat: 0.65,
-    emissive: profile.trimColor || auraColorHex,
-    emissiveIntensity: stageIndex > 0 ? 0.65 : isPlayer || isBoss ? 0.28 : 0.2,
+  const bootMat = makeMat(shiftHex(vividSecondary, -24), {
+    roughness: 0.38,
+    metalness: 0.12,
+    emissive: vividSecondary,
+    emissiveIntensity: 0.12,
   });
-  const bootMat = makeMat('#0F172A', { roughness: 0.32, metalness: 0.24, clearcoat: 0.32 });
 
   // Sculpted Legs + Rounded Anime Boots (pivot at hip y = 0.42)
   const legGeo = profile.bulky ? GEO.legBulky : GEO.leg;
@@ -2022,14 +2098,14 @@ export function buildChibiRig3D(opts: {
   leftLeg.position.set(-0.135, 0.42, 0);
   addPart(leftLeg, legGeo, primaryMat, [0, 0, 0], [1, 1, 1]);
   addPart(leftLeg, GEO.boot, bootMat, [0, -0.35, 0.04], [1, 1, 1]);
-  addPart(leftLeg, GEO.torus, secondaryMat, [0, -0.27, 0.0], [0.115, 0.115, 0.09], [Math.PI / 2, 0, 0]);
+  addPart(leftLeg, GEO.torus, trimGlowMat, [0, -0.27, 0.0], [0.115, 0.115, 0.09], [Math.PI / 2, 0, 0]);
   proceduralGroup.add(leftLeg);
 
   const rightLeg = new THREE.Group();
   rightLeg.position.set(0.135, 0.42, 0);
   addPart(rightLeg, legGeo, primaryMat, [0, 0, 0], [1, 1, 1]);
   addPart(rightLeg, GEO.boot, bootMat, [0, -0.35, 0.04], [1, 1, 1]);
-  addPart(rightLeg, GEO.torus, secondaryMat, [0, -0.27, 0.0], [0.115, 0.115, 0.09], [Math.PI / 2, 0, 0]);
+  addPart(rightLeg, GEO.torus, trimGlowMat, [0, -0.27, 0.0], [0.115, 0.115, 0.09], [Math.PI / 2, 0, 0]);
   proceduralGroup.add(rightLeg);
 
   // Sculpted Contoured Torso + Clothes Layers (y = 0.66 center)
@@ -2108,9 +2184,10 @@ export function buildChibiRig3D(opts: {
   buildHandItem3D(rightArm, leftArm, profile);
   proceduralGroup.add(rightArm);
 
-  // Sculpted Chibi Head (with UV-painted high-res Anime Eyes/Expressions + 3D Ears & Nose)
+  // Sculpted Mini-Chibi Head (slightly oversized cute collectible figurine ratio + bright UV anime eyes)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.3, 0);
+  headGroup.position.set(0, 1.31, 0);
+  headGroup.scale.setScalar(1.06);
   addPart(headGroup, GEO.head, headSkinMat, [0, 0, 0], [1, 1, 1]);
   // Sculpted 3D Anime Ears
   addPart(headGroup, GEO.ear, skinMat, [-0.43, -0.03, 0.0], [1, 1, 1], [0, Math.PI / 2, 0]);
@@ -2125,16 +2202,16 @@ export function buildChibiRig3D(opts: {
   // Facial 3D accessories (Hanafuda earrings, beards, chin visor)
   if (profile.facialMark === 'tanjiro_mark') {
     const hanaMat = makeMat('#F8FAFC', { roughness: 0.28 });
-    const sunMat = makeMat('#EF4444', { roughness: 0.3, emissive: '#EF4444', emissiveIntensity: 0.25 });
+    const sunMat = makeMat('#EF4444', { roughness: 0.3, emissive: '#EF4444', emissiveIntensity: 0.4 });
     for (const side of [-1, 1]) {
       addPart(headGroup, GEO.lapel, hanaMat, [side * 0.44, -0.18, 0.02], [0.35, 0.22, 0.7], [0, Math.PI / 2, 0], false);
       addPart(headGroup, GEO.sphereLow, sunMat, [side * 0.455, -0.16, 0.02], [0.018, 0.024, 0.024], undefined, false);
     }
   } else if (profile.facialMark === 'beard_white' || profile.facialMark === 'beard_flame') {
-    const beardMat = makeMat(profile.facialMark === 'beard_flame' ? '#F97316' : '#F8FAFC', {
+    const beardMat = makeMat(profile.facialMark === 'beard_flame' ? '#FF7A00' : '#F8FAFC', {
       roughness: 0.5,
-      emissive: profile.facialMark === 'beard_flame' ? '#EA580C' : '#000000',
-      emissiveIntensity: profile.facialMark === 'beard_flame' ? 0.5 : 0,
+      emissive: profile.facialMark === 'beard_flame' ? '#FF6B00' : '#E2E8F0',
+      emissiveIntensity: profile.facialMark === 'beard_flame' ? 0.55 : 0.2,
     });
     addPart(headGroup, GEO.lockBangForehead, beardMat, [0, -0.16, 0.24], [1.65, 1.0, 1.2], [0.22, 0, 0]);
   }
