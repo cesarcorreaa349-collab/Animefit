@@ -39,9 +39,11 @@ export function ChibiHudBadge({
     >
       <div className="flex items-center gap-1 whitespace-nowrap">
         <span
-          className="text-[9.5px] font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] tabular-nums"
+          className="text-[10px] font-black leading-none tracking-tight tabular-nums"
           style={{
-            color: isBoss ? '#FCA5A5' : isPlayer ? '#FEF08A' : '#E2E8F0',
+            color: isBoss ? '#FCA5A5' : isPlayer ? '#FEF08A' : '#F8FAFC',
+            textShadow:
+              '0 1px 2px #020617, 0 -1px 2px #020617, 1px 0 2px #020617, -1px 0 2px #020617',
           }}
         >
           {isBoss ? `👑 ${levelLabel}` : levelLabel}
@@ -49,8 +51,11 @@ export function ChibiHudBadge({
         {isBoss && (
           <span
             ref={phase2BadgeRef}
-            className="text-[8px] font-black text-rose-300 uppercase tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
-            style={{ display: bossPhase2 ? 'inline' : 'none' }}
+            className="text-[8px] font-black text-rose-300 uppercase tracking-tight"
+            style={{
+              display: bossPhase2 ? 'inline' : 'none',
+              textShadow: '0 1px 2px #020617, 0 0 6px rgba(239,68,68,0.8)',
+            }}
           >
             FASE 2
           </span>
@@ -58,12 +63,16 @@ export function ChibiHudBadge({
       </div>
 
       <div
-        className="rounded-full overflow-hidden shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+        className="rounded-full overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         style={{
-          width: isBoss ? 66 : isPlayer ? 44 : 36,
-          height: isBoss ? 6 : 5,
-          backgroundColor: '#05070C',
-          border: '1px solid rgba(15,23,42,0.95)',
+          width: isBoss ? 68 : isPlayer ? 46 : 38,
+          height: isBoss ? 6.5 : 5,
+          backgroundColor: '#030509',
+          border: isPlayer
+            ? '1px solid rgba(52,211,153,0.55)'
+            : isBoss
+            ? '1px solid rgba(248,113,113,0.7)'
+            : '1px solid rgba(15,23,42,0.95)',
         }}
       >
         <div
@@ -72,10 +81,10 @@ export function ChibiHudBadge({
           style={{
             width: `${clampedHp}%`,
             background: isPlayer
-              ? 'linear-gradient(90deg, #10B981, #34D399)'
+              ? 'linear-gradient(90deg, #059669, #34D399)'
               : isBoss
-              ? 'linear-gradient(90deg, #DC2626, #F97316)'
-              : 'linear-gradient(90deg, #EF4444, #FB7185)',
+              ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15)'
+              : 'linear-gradient(90deg, #E11D48, #FB7185)',
           }}
         />
       </div>

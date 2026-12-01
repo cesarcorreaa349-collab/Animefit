@@ -1,8 +1,8 @@
 import { CHARACTERS } from './characters';
-import { getKnownChibiAssetForPhase } from './characterImages';
 import {
   getSagaById,
   getSagaTierVisual,
+  type ArenaPropStyle,
   type SagaArenaBackdropKey,
 } from './sagasCatalog';
 import type { CharacterDef, PhaseMoveset } from '../types/animefit';
@@ -43,7 +43,15 @@ export type ChibiHairStyle =
   | 'cloud_nika'
   | 'buu_tentacle'
   | 'blindfold'
-  | 'topknot';
+  | 'topknot'
+  | 'luffy_bangs'
+  | 'sasuke_duckbutt'
+  | 'gojo_tall'
+  | 'jinwoo_monarch'
+  | 'deku_curls'
+  | 'tanjiro_swept'
+  | 'ichigo_spiky'
+  | 'levi_undercut';
 
 export type ChibiOutfitStyle =
   | 'gi_orange'
@@ -132,6 +140,10 @@ export type ChibiFacialMark =
   | 'whiskers'
   | 'scar'
   | 'eye_scar'
+  | 'luffy_scar'
+  | 'tanjiro_mark'
+  | 'todoroki_burn'
+  | 'hollow_mask'
   | 'sukuna'
   | 'visor'
   | 'third_eye'
@@ -221,6 +233,8 @@ export type ArenaBiomeId =
 export interface ArenaBiomeTheme {
   id: ArenaBiomeId;
   backdropKey?: SagaArenaBackdropKey;
+  propStyle?: ArenaPropStyle;
+  waveBand?: number;
   isTexturedFloor?: boolean;
   tintOverlay?: string;
   hazardBias?: 'balanced' | 'water' | 'lava' | 'stone';
@@ -235,6 +249,11 @@ export interface ArenaBiomeTheme {
   wallTop: string;
   wallSide: string;
   wallTrim: string;
+  horizonColor?: string;
+  ambientColor?: string;
+  keyLightColor?: string;
+  rimLightColor?: string;
+  moteColor?: string;
   accentColor: string;
   portalColor: string;
   portalGlow: string;
@@ -521,9 +540,9 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     facialMark: 'whiskers',
   },
   sasuke: {
-    hairStyle: 'spiky_naruto',
-    hairColor: '#18181B',
-    skinColor: '#FDE2C4',
+    hairStyle: 'sasuke_duckbutt',
+    hairColor: '#111827',
+    skinColor: '#FCE7D6',
     eyeColor: '#EF4444',
     outfitStyle: 'konoha_vest',
     primaryColor: '#312E81',
@@ -721,18 +740,18 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
 
   // === ONE PIECE (13) ===
   luffy: {
-    hairStyle: 'short_crop',
-    hairColor: '#18181B',
+    hairStyle: 'luffy_bangs',
+    hairColor: '#111827',
     skinColor: '#FDE2C4',
     eyeColor: '#0F172A',
     outfitStyle: 'pirate_vest',
     primaryColor: '#DC2626',
-    secondaryColor: '#1D4ED8',
+    secondaryColor: '#FACC15',
     headgear: 'straw_hat',
     backGear: 'none',
     handItem: 'aura_fist',
     hover: false,
-    facialMark: 'scar',
+    facialMark: 'luffy_scar',
   },
   zoro: {
     hairStyle: 'moss_crop',
@@ -907,8 +926,9 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
 
   // === DEMON SLAYER (12) ===
   tanjiro: {
-    hairStyle: 'spiky_saiyan',
-    hairColor: '#7F1D1D',
+    hairStyle: 'tanjiro_swept',
+    hairColor: '#5B1117',
+    hairSecondaryColor: '#18181B',
     skinColor: '#FDE2C4',
     eyeColor: '#991B1B',
     outfitStyle: 'haori_checker',
@@ -918,7 +938,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     backGear: 'none',
     handItem: 'katana',
     hover: false,
-    facialMark: 'scar',
+    facialMark: 'tanjiro_mark',
   },
   nezuko: {
     hairStyle: 'long_wild',
@@ -1126,7 +1146,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     facialMark: 'none',
   },
   gojo: {
-    hairStyle: 'blindfold',
+    hairStyle: 'gojo_tall',
     hairColor: '#F8FAFC',
     skinColor: '#FCE7D6',
     eyeColor: '#38BDF8',
@@ -1227,8 +1247,9 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
 
   // === MY HERO ACADEMIA (9) ===
   deku: {
-    hairStyle: 'spiky_saiyan',
-    hairColor: '#166534',
+    hairStyle: 'deku_curls',
+    hairColor: '#14532D',
+    hairSecondaryColor: '#0F172A',
     skinColor: '#FDE2C4',
     eyeColor: '#22C55E',
     outfitStyle: 'hero_suit',
@@ -1267,7 +1288,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     backGear: 'none',
     handItem: 'aura_fist',
     hover: false,
-    facialMark: 'eye_scar',
+    facialMark: 'todoroki_burn',
   },
   allmight: {
     hairStyle: 'vegeta_flame',
@@ -1401,7 +1422,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     facialMark: 'none',
   },
   levi: {
-    hairStyle: 'short_crop',
+    hairStyle: 'levi_undercut',
     hairColor: '#0F172A',
     skinColor: '#FCE7D6',
     eyeColor: '#475569',
@@ -1474,7 +1495,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
 
   // === BLEACH (8) ===
   ichigo: {
-    hairStyle: 'spiky_saiyan',
+    hairStyle: 'ichigo_spiky',
     hairColor: '#F97316',
     skinColor: '#FDE2C4',
     eyeColor: '#78350F',
@@ -1675,10 +1696,10 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
 
   // === OTROS SHONEN Y ANIME FAMOSOS (13) ===
   jinwoo: {
-    hairStyle: 'short_crop',
+    hairStyle: 'jinwoo_monarch',
     hairColor: '#0F172A',
     skinColor: '#FCE7D6',
-    eyeColor: '#A855F7',
+    eyeColor: '#38BDF8',
     outfitStyle: 'shadow_coat',
     primaryColor: '#1E1B4B',
     secondaryColor: '#A855F7',
@@ -2035,15 +2056,90 @@ export function getChibiVisualProfile(
   } else if (charId === 'zoro' && (st.includes('rey') || st.includes('asura'))) {
     spec.headgear = 'bandana';
     spec.trimColor = '#22C55E';
-  } else if (charId === 'ichigo' && (st.includes('vasto') || st.includes('mugetsu'))) {
+  } else if (charId === 'ichigo') {
     if (st.includes('vasto')) {
       spec.headgear = 'horns';
       spec.skinColor = '#F8FAFC';
-    }
-    if (st.includes('mugetsu')) {
+      spec.hairStyle = 'long_wild';
+      spec.facialMark = 'hollow_mask';
+      spec.eyeColor = '#FACC15';
+      spec.trimColor = '#EF4444';
+      spec.hover = true;
+    } else if (st.includes('mugetsu')) {
       spec.hairStyle = 'long_wild';
       spec.hairColor = '#0F172A';
+      spec.outfitStyle = 'shadow_coat';
+      spec.primaryColor = '#1E293B';
+      spec.secondaryColor = '#EF4444';
+      spec.trimColor = '#EF4444';
+      spec.hover = true;
+    } else if (st.includes('bankai') || st.includes('horn')) {
+      spec.outfitStyle = 'shadow_coat';
+      spec.primaryColor = '#0F172A';
+      spec.secondaryColor = '#DC2626';
+      spec.trimColor = '#EF4444';
+      if (st.includes('hollow') || st.includes('mascara')) {
+        spec.facialMark = 'hollow_mask';
+        spec.eyeColor = '#FACC15';
+      }
+      if (st.includes('cuerno') || st.includes('horn')) {
+        spec.headgear = 'horns';
+      }
     }
+  } else if (charId === 'gojo') {
+    if (
+      st.includes('purpura') ||
+      st.includes('vacio') ||
+      st.includes('infinit') ||
+      st.includes('ilimitad') ||
+      st.includes('seis ojos') ||
+      st.includes('dominio')
+    ) {
+      // Unseals blindfold to reveal glowing cyan Six Eyes
+      spec.headgear = 'none';
+      spec.hairStyle = 'gojo_tall';
+      spec.eyeColor = '#38BDF8';
+      spec.trimColor = st.includes('purpura') ? '#C084FC' : '#38BDF8';
+      spec.hover = true;
+    }
+  } else if (charId === 'sasuke') {
+    if (st.includes('maldicion') || st.includes('sello')) {
+      spec.backGear = 'wings_devil';
+      spec.eyeColor = '#FACC15';
+      spec.trimColor = '#A855F7';
+      spec.hover = true;
+    } else if (st.includes('rinnegan') || st.includes('susanoo')) {
+      spec.eyeColor = '#C084FC';
+      spec.outfitStyle = 'shadow_coat';
+      spec.primaryColor = '#1E1B4B';
+      spec.secondaryColor = '#A855F7';
+      spec.trimColor = '#A855F7';
+      spec.hover = true;
+    }
+  } else if (charId === 'jinwoo') {
+    if (st.includes('monarca') || st.includes('sombra') || st.includes('ashborn')) {
+      spec.eyeColor = '#C084FC';
+      spec.trimColor = '#A855F7';
+      spec.primaryColor = '#0F0A1E';
+      spec.secondaryColor = '#A855F7';
+      spec.hover = true;
+    }
+  } else if (charId === 'deku') {
+    if (st.includes('vigilante') || st.includes('dark') || st.includes('blackwhip')) {
+      spec.primaryColor = '#0F172A';
+      spec.secondaryColor = '#2DD4BF';
+      spec.trimColor = '#2DD4BF';
+      spec.eyeColor = '#2DD4BF';
+      spec.hover = true;
+    } else if (st.includes('full cowl') || st.includes('100')) {
+      spec.trimColor = '#2DD4BF';
+      spec.eyeColor = '#2DD4BF';
+      spec.hover = true;
+    }
+  } else if (charId === 'tanjiro' && (st.includes('hinokami') || st.includes('marca') || st.includes('sol'))) {
+    spec.trimColor = '#F97316';
+    spec.eyeColor = '#EF4444';
+    spec.secondaryColor = '#F97316';
   } else if (charId === 'seiya' && (st.includes('sagitario') || st.includes('divina'))) {
     spec.primaryColor = '#FACC15';
     spec.secondaryColor = '#F59E0B';
@@ -2513,6 +2609,8 @@ export function getTowerBiomeTheme(
   return {
     id: mapped.id,
     backdropKey: tier.backdropKey,
+    propStyle: tier.propStyle,
+    waveBand: tier.waveBand,
     isTexturedFloor: tier.isTexturedFloor,
     tintOverlay: tier.tintOverlay,
     hazardBias: tier.hazardBias,
@@ -2527,6 +2625,11 @@ export function getTowerBiomeTheme(
     wallTop: tier.wallTop,
     wallSide: tier.wallSide,
     wallTrim: tier.accentColor,
+    horizonColor: tier.horizonColor,
+    ambientColor: tier.ambientColor,
+    keyLightColor: tier.keyLightColor,
+    rimLightColor: tier.rimLightColor,
+    moteColor: tier.moteColor,
     accentColor: tier.accentColor,
     portalColor: tier.portalColor,
     portalGlow: tier.portalGlow,

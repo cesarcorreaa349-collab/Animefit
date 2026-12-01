@@ -5,6 +5,7 @@ interface PetAvatarProps {
   pet: MiniPetDef;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
+  force3DOnly?: boolean;
 }
 
 const PET_SIZE_MAP = {
@@ -14,11 +15,34 @@ const PET_SIZE_MAP = {
   lg: 72,
 };
 
-export function PetAvatar({ pet, size = 'md', className = '' }: PetAvatarProps) {
-  const hasPng = KNOWN_PET_PNGS.has(pet.id);
-  const studioUrl = usePet3DSnapshot(!hasPng, pet);
-  const src = hasPng ? pet.spritePath : studioUrl || pet.spritePath;
+export function PetAvatar({
+  pet,
+  size = 'md',
+  className = '',
+  force3DOnly = false,
+}: PetAvatarProps) {
+  const hasPng = !force3DOnly && KNOWN_PET_PNGS.has(pet.id);
+  const studioUrl = usePet3DSnapshot(force3DOnly || !hasPng, pet);
+  const src = hasPng ? pet.spritePath : studioUrl || (force3DOnly ? null : pet.spritePath);
   const px = PET_SIZE_MAP[size];
+
+  if (!src) {
+    return (
+      <div
+        className={`rounded-lg shrink-0 flex items-center justify-center ${className}`}
+        style={{
+          width: px,
+          height: px,
+          background: `radial-gradient(circle, ${pet.accentColor}44 0%, transparent 72%)`,
+        }}
+      >
+        <div
+          className="w-2.5 h-2.5 rounded-full"
+          style={{ backgroundColor: pet.accentColor }}
+        />
+      </div>
+    );
+  }
 
   return (
     <img

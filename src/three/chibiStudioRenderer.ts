@@ -146,15 +146,15 @@ function renderChibiImmediate(
   }
 
   if (preset === 'bust') {
-    studioCamera.fov = 30;
+    studioCamera.fov = 32;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.16, 1.34, 2.72);
-    studioCamera.lookAt(0, 1.12, 0);
+    studioCamera.position.set(0.2, 1.38, 3.08);
+    studioCamera.lookAt(0, 1.18, 0);
   } else {
-    studioCamera.fov = 33;
+    studioCamera.fov = 34;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.24, 1.36, 3.62);
-    studioCamera.lookAt(0, 0.96, 0);
+    studioCamera.position.set(0.24, 1.38, 3.72);
+    studioCamera.lookAt(0, 0.98, 0);
   }
 
   studioScene.add(rig.root);

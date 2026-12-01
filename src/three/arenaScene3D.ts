@@ -196,28 +196,41 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
         const y = r * ch + 3;
         const w = cw - 6;
         const h = ch - 6;
+        const parity = (r + c) % 2 === 0;
         const shade = ((r * 7 + c * 13) % 3) === 0 ? theme.floorBase : theme.floorAlt;
         ctx.fillStyle = shade;
         ctx.fillRect(x, y, w, h);
 
+        if (parity) {
+          ctx.fillStyle = 'rgba(255,255,255,0.045)';
+          ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+        }
+
         // Top bevel gleam
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        ctx.fillStyle = 'rgba(255,255,255,0.11)';
         ctx.fillRect(x, y, w, 4);
         ctx.fillRect(x, y, 4, h);
 
         // Bottom mortar shadow
-        ctx.fillStyle = 'rgba(2,6,23,0.34)';
+        ctx.fillStyle = 'rgba(2,6,23,0.42)';
         ctx.fillRect(x, y + h - 4, w, 4);
         ctx.fillRect(x + w - 4, y, 4, h);
 
-        // Subtle stone cracks
-        ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+        // Subtle stone cracks + biome rune corner fleck
+        ctx.strokeStyle = 'rgba(15,23,42,0.3)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(x + w * 0.25, y + h * 0.2);
         ctx.lineTo(x + w * 0.48, y + h * 0.55);
         ctx.lineTo(x + w * 0.65, y + h * 0.72);
         ctx.stroke();
+
+        if ((r * 3 + c) % 5 === 0) {
+          ctx.fillStyle = theme.accentColor;
+          ctx.globalAlpha = 0.14;
+          ctx.fillRect(x + w * 0.45, y + h * 0.45, 10, 10);
+          ctx.globalAlpha = 1;
+        }
       }
     }
   }
@@ -326,12 +339,42 @@ export class ArenaScene3DController {
   private petRig: PetRig3D | null = null;
   private enemyRigs = new Map<number, ChibiRig3D>();
 
-  // Portal & animated obstacles references
+  // Dynamic Scene Lighting & Key-Moment Emphasis
+  private hemiLight: THREE.HemisphereLight;
+  private keyLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
+  private momentFlashLight: THREE.PointLight;
   private portalVortexMesh: THREE.Mesh | null = null;
   private portalLight: THREE.PointLight | null = null;
   private portalBannerRing: THREE.Mesh | null = null;
   private waterMeshes: THREE.Mesh[] = [];
   private lavaMeshes: THREE.Mesh[] = [];
+  private ambientMotes: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseY: number;
+    baseZ: number;
+    speed: number;
+    phase: number;
+    drift: number;
+  }> = [];
+
+  // Camera framing & key-moment kinetic focus timers
+  private camDist = 34;
+  private camCenterZ = 0.45;
+  private smoothCamTargetX = 0;
+  private smoothCamTargetZ = 0.45;
+  private smoothCamZoom = 1;
+  private roomEnterTimer = 0;
+  private bossIntroTimer = 0;
+  private portalFocusTimer = 0;
+  private celebrationFlashTimer = 0;
+  private prevPortalOpen = false;
+  private prevBossPhase2 = false;
+  private lastSyncAnimTime = 0;
+  private vpW = 420;
+  private vpH = 740;
+  private lastThemeKey = '';
 
   // Target reticle
   private reticleMesh: THREE.Mesh;
@@ -352,14 +395,6 @@ export class ArenaScene3DController {
     mesh: THREE.Mesh;
     mat: THREE.MeshBasicMaterial;
   }> = [];
-
-  private camDist = 34;
-  private camCenterZ = 0.45;
-  private smoothCamTargetX = 0;
-  private smoothCamTargetZ = 0.45;
-  private vpW = 420;
-  private vpH = 740;
-  private lastThemeKey = '';
 
   constructor(config: ArenaSceneInitConfig) {
     this.mountEl = config.mountEl;
@@ -389,7 +424,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.1;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -418,29 +453,34 @@ export class ArenaScene3DController {
       // Safe fallback lighting still illuminates PBR cleanly
     }
 
-    this.camera = new THREE.PerspectiveCamera(54, 1, 0.5, 220);
+    // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
+    this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
 
-    // Three-point + outdoor atmosphere lighting
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92);
-    this.scene.add(hemi);
+    // Three-point + outdoor biome-responsive atmosphere lighting
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x161d2b, 0.96);
+    this.scene.add(this.hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff3de, 1.75);
-    keyLight.position.set(11, 24, 14);
-    keyLight.castShadow = !this.isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 4;
-    keyLight.shadow.camera.far = 60;
-    keyLight.shadow.camera.left = -14;
-    keyLight.shadow.camera.right = 14;
-    keyLight.shadow.camera.top = 18;
-    keyLight.shadow.camera.bottom = -18;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.02;
-    this.scene.add(keyLight);
+    this.keyLight = new THREE.DirectionalLight(0xfff3de, 1.85);
+    this.keyLight.position.set(11, 24, 13);
+    this.keyLight.castShadow = !this.isSoftwareGl;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.near = 4;
+    this.keyLight.shadow.camera.far = 60;
+    this.keyLight.shadow.camera.left = -14;
+    this.keyLight.shadow.camera.right = 14;
+    this.keyLight.shadow.camera.top = 18;
+    this.keyLight.shadow.camera.bottom = -18;
+    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.normalBias = 0.02;
+    this.scene.add(this.keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.68);
-    rimLight.position.set(-12, 12, -18);
-    this.scene.add(rimLight);
+    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.88);
+    this.rimLight.position.set(-12, 13, -18);
+    this.scene.add(this.rimLight);
+
+    this.momentFlashLight = new THREE.PointLight('#FACC15', 0, 22);
+    this.momentFlashLight.position.set(0, 4.5, -2);
+    this.scene.add(this.momentFlashLight);
 
     this.scene.add(this.arenaGroup);
     this.scene.add(this.obstaclesGroup);
@@ -452,7 +492,7 @@ export class ArenaScene3DController {
       map: getAuraRingTexture(),
       color: '#FACC15',
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -546,18 +586,50 @@ export class ArenaScene3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Responsive Archero framing: ensures entire width fits on portrait phones AND landscape
+    // Responsive Archero framing: keeps full width readable on portrait phones + deeper 3D perspective
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = 10.35;
-    const neededHalfH = 15.2;
+    const neededHalfW = 10.45;
+    const neededHalfH = 14.85;
     const distW = neededHalfW / (tanHalfY * Math.max(0.36, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
   }
 
+  public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
+    this.roomEnterTimer = 0.62;
+    this.prevBossPhase2 = false;
+    if (isBossRoom) {
+      this.triggerBossIntro(accentColor);
+    } else {
+      this.momentFlashLight.color.set(accentColor);
+      this.momentFlashLight.position.set(0, 5.5, -2.5);
+      this.celebrationFlashTimer = 0.45;
+    }
+  }
+
+  public triggerBossIntro(accentColor = '#EF4444'): void {
+    this.bossIntroTimer = 1.25;
+    this.momentFlashLight.color.set(accentColor);
+    this.momentFlashLight.position.set(0, 4.2, -5.8);
+    this.celebrationFlashTimer = 0.95;
+  }
+
+  public triggerPortalFocus(portalColor = '#2DD4BF'): void {
+    this.portalFocusTimer = 1.15;
+    this.momentFlashLight.color.set(portalColor);
+    this.momentFlashLight.position.set(0, 3.8, -10.5);
+    this.celebrationFlashTimer = 0.85;
+  }
+
+  public triggerCelebrationFlash(accentColor = '#FACC15'): void {
+    this.momentFlashLight.color.set(accentColor);
+    this.momentFlashLight.position.set(0, 4.8, 0);
+    this.celebrationFlashTimer = 0.9;
+  }
+
   public rebuildBiomeEnvironment(theme: ArenaBiomeTheme, portalOpen: boolean): void {
-    const themeKey = `${theme.id}_${theme.backdropKey}_${theme.accentColor}_${theme.floorBase}`;
+    const themeKey = `${theme.id}_${theme.backdropKey}_${theme.propStyle || ''}_${theme.waveBand ?? 0}_${theme.accentColor}_${theme.floorBase}`;
     if (this.lastThemeKey === themeKey) {
       this.setPortalState(portalOpen, theme);
       return;
@@ -569,17 +641,24 @@ export class ArenaScene3DController {
       this.arenaGroup.remove(child);
       disposeGroup3D(child);
     }
+    this.ambientMotes = [];
 
     const horizonMap: Record<ArenaBiomeTheme['backdropType'], string> = {
-      konoha_cliff: '#132419',
-      city_cranes: '#1B2838',
-      ocean_ships: '#102A43',
-      wisteria_night: '#1A1128',
-      storm_valley: '#141826',
+      konoha_cliff: '#102318',
+      city_cranes: '#162030',
+      ocean_ships: '#0D253C',
+      wisteria_night: '#170E28',
+      storm_valley: '#101222',
     };
-    const horizonHex = horizonMap[theme.backdropType] || '#141A24';
+    const horizonHex = theme.horizonColor || horizonMap[theme.backdropType] || '#141A24';
     this.scene.background = new THREE.Color(horizonHex);
-    this.scene.fog = new THREE.FogExp2(horizonHex, 0.0155);
+    this.scene.fog = new THREE.FogExp2(horizonHex, 0.0138);
+
+    // Shift scene lighting temperature to match current saga/tier biome
+    this.hemiLight.color.set(theme.ambientColor || '#E0F2FE');
+    this.hemiLight.groundColor.set(horizonHex);
+    this.keyLight.color.set(theme.keyLightColor || '#FFF3DE');
+    this.rimLight.color.set(theme.rimLightColor || '#93C5FD');
 
     const innerW = (this.arenaW - this.wallPad * 2) * WORLD_SCALE;
     const innerH = (this.arenaH - this.wallPad - this.wallTop) * WORLD_SCALE;
@@ -594,14 +673,16 @@ export class ArenaScene3DController {
     const extGroundMat = new THREE.MeshStandardMaterial({
       color:
         theme.backdropType === 'ocean_ships'
-          ? '#0C4A6E'
+          ? '#0A3E63'
           : theme.backdropType === 'konoha_cliff'
-          ? '#1B3320'
+          ? '#182E1D'
           : theme.backdropType === 'wisteria_night'
-          ? '#1E1630'
-          : '#1E293B',
-      roughness: theme.backdropType === 'ocean_ships' ? 0.25 : 0.9,
-      metalness: theme.backdropType === 'ocean_ships' ? 0.3 : 0.05,
+          ? '#1A132B'
+          : theme.propStyle === 'desert_spires'
+          ? '#3E2A1A'
+          : '#192232',
+      roughness: theme.backdropType === 'ocean_ships' ? 0.22 : 0.9,
+      metalness: theme.backdropType === 'ocean_ships' ? 0.34 : 0.06,
     });
     const extGround = new THREE.Mesh(
       new THREE.PlaneGeometry(160, 160),
@@ -833,52 +914,127 @@ export class ArenaScene3DController {
     this.arenaGroup.add(pLight);
     this.portalLight = pLight;
 
-    // 5. Exterior 3D World Scenery Beyond Walls (City / Ocean / Forest / Monoliths)
-    this.buildExteriorScenery(theme, midX, minZ);
+    // 5. Inner Perimeter Stone Runner + Exterior 3D Scenery + Ambient Floating Motes
+    const borderStripMat = new THREE.MeshStandardMaterial({
+      color: theme.accentColor,
+      roughness: 0.45,
+      metalness: 0.35,
+      emissive: theme.accentColor,
+      emissiveIntensity: 0.16,
+    });
+    for (const side of [-1, 1]) {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.04, innerH - 0.8),
+        borderStripMat
+      );
+      strip.position.set(side < 0 ? minX + 0.18 : maxX - 0.18, 0.02, midZ);
+      this.arenaGroup.add(strip);
+    }
+
+    this.buildExteriorScenery(theme, midX, minZ, minX, maxX, midZ);
+    this.buildAmbientMotes(theme, minX, maxX, minZ, maxZ);
     this.setPortalState(portalOpen, theme);
+  }
+
+  private buildAmbientMotes(
+    theme: ArenaBiomeTheme,
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number
+  ): void {
+    const moteColor = theme.moteColor || theme.accentColor;
+    const moteMat = new THREE.MeshBasicMaterial({
+      color: moteColor,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const moteGeo = new THREE.OctahedronGeometry(0.11, 0);
+    for (let i = 0; i < 20; i += 1) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const baseX =
+        side < 0
+          ? minX - 1.2 - (i % 4) * 1.4
+          : maxX + 1.2 + (i % 4) * 1.4;
+      const baseZ = minZ + ((i * 1.9) % Math.max(4, maxZ - minZ + 3));
+      const baseY = 1.2 + (i % 5) * 0.75;
+      const mesh = new THREE.Mesh(moteGeo, moteMat);
+      mesh.position.set(baseX, baseY, baseZ);
+      this.arenaGroup.add(mesh);
+      this.ambientMotes.push({
+        mesh,
+        baseX,
+        baseY,
+        baseZ,
+        speed: 0.9 + (i % 4) * 0.35,
+        phase: i * 0.85,
+        drift: 0.45 + (i % 3) * 0.25,
+      });
+    }
   }
 
   private buildExteriorScenery(
     theme: ArenaBiomeTheme,
     midX: number,
-    minZ: number
+    minZ: number,
+    minX: number,
+    maxX: number,
+    midZ: number
   ): void {
-    const bType = theme.backdropType;
-    if (bType === 'city_cranes') {
-      // Distant ruined skyscrapers + construction cranes (Screenshot 1 aesthetic)
-      const bldgMat = new THREE.MeshStandardMaterial({
-        color: '#334155',
-        roughness: 0.85,
-        metalness: 0.15,
-      });
-      const craneMat = new THREE.MeshStandardMaterial({
-        color: '#D97706',
-        roughness: 0.55,
-        metalness: 0.4,
-      });
-      for (let i = -7; i <= 7; i += 1) {
-        if (Math.abs(i) <= 1) continue;
-        const h = 7 + ((Math.abs(i * 13) % 7) * 2.2);
-        const bx = i * 4.2 + (i % 2) * 1.1;
-        const bz = minZ - 14 - (Math.abs(i) % 3) * 6;
-        const bldg = new THREE.Mesh(new THREE.BoxGeometry(3.2, h, 3.2), bldgMat);
-        bldg.position.set(bx, h * 0.5 - 1.1, bz);
-        this.arenaGroup.add(bldg);
+    const pStyle = theme.propStyle || (
+      theme.backdropType === 'konoha_cliff'
+        ? 'konoha_trees'
+        : theme.backdropType === 'ocean_ships'
+        ? 'marine_fortress'
+        : theme.backdropType === 'city_cranes'
+        ? 'tournament_lights'
+        : theme.backdropType === 'wisteria_night'
+        ? 'wisteria_lanterns'
+        : 'monarch_obelisks'
+    );
+
+    if (pStyle === 'konoha_trees') {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.86 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.72 });
+      const bambooMat = new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.55 });
+      for (let i = -6; i <= 6; i += 1) {
+        const tx = i * 4.3;
+        const tz = minZ - 7 - (Math.abs(i) % 3) * 4.2;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.82, 5.6, 8), trunkMat);
+        trunk.position.set(tx, 1.8, tz);
+        this.arenaGroup.add(trunk);
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(2.7, 10, 8), leafMat);
+        crown.position.set(tx, 5.2, tz);
+        this.arenaGroup.add(crown);
       }
-      for (const cx of [-11, 12]) {
-        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.45, 16, 0.45), craneMat);
-        mast.position.set(cx, 7, minZ - 18);
-        this.arenaGroup.add(mast);
-        const jib = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.38, 0.38), craneMat);
-        jib.position.set(cx - Math.sign(cx) * 2.5, 14.2, minZ - 18);
-        this.arenaGroup.add(jib);
+      // Side bamboo stalks flanking courtyard
+      for (const side of [-1, 1]) {
+        const bxBase = side < 0 ? minX - 2.3 : maxX + 2.3;
+        for (let j = -2; j <= 2; j += 1) {
+          const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 6.2, 6), bambooMat);
+          stalk.position.set(bxBase + (j % 2) * 0.4 * side, 2.2, midZ + j * 4.2);
+          stalk.rotation.z = side * 0.06;
+          this.arenaGroup.add(stalk);
+        }
       }
-    } else if (bType === 'ocean_ships') {
-      // Marineford tiered curved amphitheater behind north gate (Screenshot 2 aesthetic)
-      const stoneMat = new THREE.MeshStandardMaterial({
-        color: '#94A3B8',
-        roughness: 0.72,
-      });
+    } else if (pStyle === 'desert_spires') {
+      const rockMat = new THREE.MeshStandardMaterial({ color: '#9A6B44', roughness: 0.88 });
+      const mesaMat = new THREE.MeshStandardMaterial({ color: '#784F2D', roughness: 0.9 });
+      for (let i = -6; i <= 6; i += 1) {
+        if (i === 0) continue;
+        const h = 6.5 + ((Math.abs(i) * 3) % 5) * 2.1;
+        const rx = i * 4.5;
+        const rz = minZ - 9 - (Math.abs(i) % 3) * 5;
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.6, h, 7), i % 2 === 0 ? rockMat : mesaMat);
+        spire.position.set(rx, h * 0.5 - 1.1, rz);
+        this.arenaGroup.add(spire);
+      }
+    } else if (pStyle === 'marine_fortress') {
+      const stoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.72 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.8 });
+      const sailMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.65, side: THREE.DoubleSide });
       const arc = new THREE.Mesh(
         new THREE.CylinderGeometry(17, 19, 6.2, 24, 1, true, Math.PI * 0.68, Math.PI * 0.64),
         stoneMat
@@ -886,47 +1042,116 @@ export class ArenaScene3DController {
       arc.material.side = THREE.DoubleSide;
       arc.position.set(midX, 2.0, minZ - 8);
       this.arenaGroup.add(arc);
-      // Distant sea pillars
-      for (const sx of [-14, -9, 9, 14]) {
-        const rock = new THREE.Mesh(new THREE.ConeGeometry(2.4, 8, 7), stoneMat);
-        rock.position.set(sx, 2.5, minZ - 16);
-        this.arenaGroup.add(rock);
+      for (const sx of [-13.5, 13.5]) {
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 7.2), woodMat);
+        hull.position.set(sx, -0.3, minZ - 12);
+        this.arenaGroup.add(hull);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 9.5, 8), woodMat);
+        mast.position.set(sx, 4.4, minZ - 12);
+        this.arenaGroup.add(mast);
+        const sail = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 4.4), sailMat);
+        sail.position.set(sx, 5.1, minZ - 11.4);
+        this.arenaGroup.add(sail);
       }
-    } else if (bType === 'konoha_cliff') {
-      // Lush Konoha giant forest trees & Hokage cliff wall
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.85 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.75 });
-      for (let i = -6; i <= 6; i += 1) {
-        const tx = i * 4.4;
-        const tz = minZ - 7 - (Math.abs(i) % 3) * 4.5;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.8, 5.5, 8), trunkMat);
-        trunk.position.set(tx, 1.8, tz);
+    } else if (pStyle === 'wisteria_lanterns') {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#3B234A', roughness: 0.85 });
+      const wisteriaMat = new THREE.MeshStandardMaterial({
+        color: '#C084FC',
+        emissive: '#A855F7',
+        emissiveIntensity: 0.35,
+        roughness: 0.55,
+      });
+      for (let i = -5; i <= 5; i += 1) {
+        if (i === 0) continue;
+        const tx = i * 4.6;
+        const tz = minZ - 7 - (Math.abs(i) % 2) * 4.5;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.7, 5.2, 7), trunkMat);
+        trunk.position.set(tx, 1.7, tz);
         this.arenaGroup.add(trunk);
-        const crown = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8), leafMat);
-        crown.position.set(tx, 5.1, tz);
-        this.arenaGroup.add(crown);
+        const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.5, 10, 8), wisteriaMat);
+        canopy.scale.set(1.25, 0.72, 1.1);
+        canopy.position.set(tx, 4.8, tz);
+        this.arenaGroup.add(canopy);
+      }
+    } else if (pStyle === 'domain_shrines') {
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#450A0A', roughness: 0.68 });
+      const crimsonMat = new THREE.MeshStandardMaterial({
+        color: '#EF4444',
+        emissive: '#DC2626',
+        emissiveIntensity: 0.55,
+        roughness: 0.4,
+      });
+      for (const sx of [-9, 9]) {
+        for (const px of [-1.8, 1.8]) {
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 7.5, 8), darkWoodMat);
+          pillar.position.set(sx + px, 2.8, minZ - 9);
+          this.arenaGroup.add(pillar);
+        }
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 0.65), crimsonMat);
+        beam.position.set(sx, 6.2, minZ - 9);
+        this.arenaGroup.add(beam);
+      }
+    } else if (pStyle === 'tournament_lights') {
+      const bldgMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.78, metalness: 0.2 });
+      const glowBarMat = new THREE.MeshBasicMaterial({ color: theme.accentColor });
+      for (let i = -6; i <= 6; i += 1) {
+        if (Math.abs(i) <= 1) continue;
+        const h = 7 + ((Math.abs(i * 11) % 6) * 2.2);
+        const bx = i * 4.3;
+        const bz = minZ - 13 - (Math.abs(i) % 3) * 5.5;
+        const bldg = new THREE.Mesh(new THREE.BoxGeometry(3.0, h, 3.0), bldgMat);
+        bldg.position.set(bx, h * 0.5 - 1.1, bz);
+        this.arenaGroup.add(bldg);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(3.08, 0.25, 3.08), glowBarMat);
+        strip.position.set(bx, h - 1.7, bz);
+        this.arenaGroup.add(strip);
+      }
+      for (const lx of [-10, 10]) {
+        const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 13, 8), bldgMat);
+        pylon.position.set(lx, 5.5, minZ - 10);
+        this.arenaGroup.add(pylon);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.75, 0.6), glowBarMat);
+        lamp.position.set(lx, 12.1, minZ - 9.6);
+        this.arenaGroup.add(lamp);
+      }
+    } else if (pStyle === 'soul_torii') {
+      const whiteWallMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.68 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.75 });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: '#FACC15',
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.32,
+        roughness: 0.35,
+      });
+      for (let i = -5; i <= 5; i += 1) {
+        if (i === 0) continue;
+        const x = i * 4.8;
+        const z = minZ - 10 - (Math.abs(i) % 2) * 4.5;
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(2.6, 6.2, 2.6), whiteWallMat);
+        tower.position.set(x, 2.2, z);
+        this.arenaGroup.add(tower);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.8, 4), roofMat);
+        roof.rotation.y = Math.PI / 4;
+        roof.position.set(x, 6.1, z);
+        this.arenaGroup.add(roof);
+        const fin = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), goldMat);
+        fin.position.set(x, 7.2, z);
+        this.arenaGroup.add(fin);
       }
     } else {
-      // Wisteria / Domain / Monarch mystical towering monoliths & glowing pillars
-      const monoMat = new THREE.MeshStandardMaterial({
-        color: '#1E1B4B',
-        roughness: 0.6,
-        metalness: 0.25,
-      });
-      const runeMat = new THREE.MeshBasicMaterial({
-        color: theme.accentColor,
-      });
+      // monarch_obelisks: obsidian floating monoliths & glowing mana crystals
+      const monoMat = new THREE.MeshStandardMaterial({ color: '#1E1B4B', roughness: 0.55, metalness: 0.32 });
+      const runeMat = new THREE.MeshBasicMaterial({ color: theme.accentColor });
       for (let i = -5; i <= 5; i += 1) {
         if (i === 0) continue;
         const h = 9 + (Math.abs(i * 5) % 6) * 2.2;
         const mx = i * 4.8;
         const mz = minZ - 10 - (Math.abs(i) % 3) * 5;
-        const mono = new THREE.Mesh(new THREE.BoxGeometry(1.8, h, 1.8), monoMat);
+        const mono = new THREE.Mesh(new THREE.BoxGeometry(1.75, h, 1.75), monoMat);
         mono.position.set(mx, h * 0.5 - 1.1, mz);
         mono.rotation.z = i * 0.04;
         this.arenaGroup.add(mono);
-
-        const band = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.28, 1.9), runeMat);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.32, 1.88), runeMat);
         band.position.set(mx, h * 0.65, mz);
         band.rotation.z = i * 0.04;
         this.arenaGroup.add(band);
@@ -1147,15 +1372,7 @@ export class ArenaScene3DController {
     // Rotate 3D figurine cleanly toward movement / target
     // In Three.js XZ plane: facingAngle=0 (+X), facingAngle=-PI/2 (-Z north)
     // Character front faces +Z in local space, so yaw = Math.PI / 2 - facingAngle
-    if (rig.spriteMesh) {
-      // Dedicated sprite stays upright facing camera tilt, flips X only on left/right aim
-      const facingLeft = Math.cos(opts.facingAngle) < -0.15;
-      rig.spriteMesh.rotation.x = -0.32;
-      const sx = Math.abs(rig.spriteMesh.scale.x);
-      rig.spriteMesh.scale.x = facingLeft ? -sx : sx;
-    } else {
-      rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
-    }
+    rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
 
     const bob = opts.isMoving
       ? Math.abs(Math.sin(opts.walkPhase)) * 0.14
@@ -1171,15 +1388,13 @@ export class ArenaScene3DController {
       rig.baseScale * lunge
     );
 
-    // Limb swing animation for procedural 3D chibi
-    if (!rig.spriteMesh) {
-      const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.55 : 0;
-      rig.leftLeg.rotation.x = swing;
-      rig.rightLeg.rotation.x = -swing;
-      rig.leftArm.rotation.x = -swing * 0.7;
-      rig.rightArm.rotation.x =
-        opts.attackAnimTimer > 0 ? -1.15 : swing * 0.7;
-    }
+    // Limb swing animation for sculpted 3D chibi
+    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.55 : 0;
+    rig.leftLeg.rotation.x = swing;
+    rig.rightLeg.rotation.x = -swing;
+    rig.leftArm.rotation.x = -swing * 0.7;
+    rig.rightArm.rotation.x =
+      opts.attackAnimTimer > 0 ? -1.15 : swing * 0.7;
 
     // Orbiting accessory gems
     if (rig.accessoryNodes.length > 0) {
@@ -1242,30 +1457,91 @@ export class ArenaScene3DController {
     const pWX = this.toWorldX(payload.player.x);
     const pWZ = this.toWorldZ(payload.player.y);
 
-    // Smooth camera tracking + screen shake
+    const dt =
+      this.lastSyncAnimTime > 0 && payload.animTime > this.lastSyncAnimTime
+        ? Math.min(0.05, payload.animTime - this.lastSyncAnimTime)
+        : 0.016;
+    this.lastSyncAnimTime = payload.animTime;
+
+    // Detect Portal open transition & Boss Phase 2 transitions automatically
+    if (payload.portalOpen && !this.prevPortalOpen) {
+      this.triggerPortalFocus();
+    }
+    this.prevPortalOpen = payload.portalOpen;
+
+    const anyBossPhase2 = payload.enemies.some((e) => e.isBoss && e.bossPhase2);
+    if (anyBossPhase2 && !this.prevBossPhase2) {
+      this.triggerBossIntro('#EF4444');
+    }
+    this.prevBossPhase2 = anyBossPhase2;
+
+    if (this.roomEnterTimer > 0) this.roomEnterTimer = Math.max(0, this.roomEnterTimer - dt);
+    if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
+    if (this.portalFocusTimer > 0) this.portalFocusTimer = Math.max(0, this.portalFocusTimer - dt);
+    if (this.celebrationFlashTimer > 0) {
+      this.celebrationFlashTimer = Math.max(0, this.celebrationFlashTimer - dt);
+      this.momentFlashLight.intensity = (this.celebrationFlashTimer / 0.95) * 4.2;
+    } else {
+      this.momentFlashLight.intensity = 0;
+    }
+
+    // Animate exterior ambient motes cleanly
+    for (let i = 0; i < this.ambientMotes.length; i += 1) {
+      const m = this.ambientMotes[i];
+      const t = payload.animTime * m.speed + m.phase;
+      m.mesh.position.set(
+        m.baseX + Math.sin(t * 0.7) * m.drift,
+        m.baseY + Math.sin(t) * 0.45,
+        m.baseZ + Math.cos(t * 0.6) * m.drift
+      );
+      m.mesh.rotation.y = t;
+    }
+
+    // Smooth camera tracking + key-moment zoom/focus + screen shake
+    const focusZShift =
+      this.portalFocusTimer > 0
+        ? -1.65 * Math.sin((this.portalFocusTimer / 1.15) * Math.PI)
+        : this.bossIntroTimer > 0
+        ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
+        : 0;
     const targetLeadX = pWX * 0.16;
-    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.18;
+    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.18 + focusZShift;
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.12;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
+
+    const desiredZoom =
+      this.bossIntroTimer > 0
+        ? 0.91
+        : this.portalFocusTimer > 0
+        ? 0.93
+        : this.roomEnterTimer > 0
+        ? 1.04 - (1 - this.roomEnterTimer / 0.62) * 0.04
+        : 1.0;
+    this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.1;
 
     const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
     const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
 
-    const elevRad = THREE.MathUtils.degToRad(53);
-    const camY = this.camDist * Math.sin(elevRad);
-    const camZOffset = this.camDist * Math.cos(elevRad);
+    const elevRad = THREE.MathUtils.degToRad(50.5);
+    const activeDist = this.camDist * this.smoothCamZoom;
+    const camY = activeDist * Math.sin(elevRad);
+    const camZOffset = activeDist * Math.cos(elevRad);
     this.camera.position.set(
       this.smoothCamTargetX + shakeX,
       camY,
       this.smoothCamTargetZ + camZOffset + shakeZ
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.4, this.smoothCamTargetZ - 0.9);
+    this.camera.lookAt(this.smoothCamTargetX, 0.48, this.smoothCamTargetZ - 1.1);
 
     // Animate portal & water/lava shaders
     if (this.portalBannerRing && payload.portalOpen) {
-      this.portalBannerRing.rotation.z = payload.animTime * 2.4;
-      const ps = 0.95 + Math.sin(payload.animTime * 4) * 0.08;
+      this.portalBannerRing.rotation.z = payload.animTime * 2.6;
+      const ps = 0.98 + Math.sin(payload.animTime * 4.6) * 0.1;
       this.portalBannerRing.scale.set(ps, ps, 1);
+    }
+    if (this.portalLight && payload.portalOpen) {
+      this.portalLight.intensity =
+        (this.portalFocusTimer > 0 ? 5.6 : 3.4) + Math.sin(payload.animTime * 5) * 0.45;
     }
     for (let i = 0; i < this.lavaMeshes.length; i += 1) {
       const m = this.lavaMeshes[i].material as THREE.MeshStandardMaterial;
@@ -1313,10 +1589,6 @@ export class ArenaScene3DController {
       this.petRig.root.position.set(petWX, 0, petWZ);
       this.petRig.bodyPivot.position.y = Math.sin(payload.animTime * 5.2) * 0.14;
       this.petRig.bodyPivot.rotation.y = -payload.pet.angle + Math.PI * 0.5;
-      if (this.petRig.spriteMesh) {
-        this.petRig.spriteMesh.rotation.y = -this.petRig.bodyPivot.rotation.y;
-        this.petRig.spriteMesh.rotation.x = -0.32;
-      }
       const pScale = payload.pet.castFlashTimer > 0 ? 1.24 : 1.0;
       this.petRig.bodyPivot.scale.setScalar(pScale);
 

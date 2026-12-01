@@ -25,16 +25,12 @@ import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
-import {
-  getCharacterImageCandidates,
-  getPhaseVisualProfile,
-} from '../data/characterImages';
+import { getPhaseVisualProfile } from '../data/characterImages';
 import { CHARACTERS } from '../data/characters';
 import { getCharacterPhaseMoveset } from '../data/movesets';
 import {
   getEquippedPet,
   getOwnedPetIds,
-  KNOWN_PET_PNGS,
   MINI_PETS_CATALOG,
   type MiniPetDef,
   type PetElementEffect,
@@ -53,7 +49,6 @@ import {
 import {
   buildWaveObstacles,
   computeWaveEnemyStats,
-  getCharacterSpriteCandidates,
   getChibiVisualProfile,
   getEnemySignatureAttack,
   getTowerBiomeTheme,
@@ -67,7 +62,6 @@ import {
 } from '../data/roomVisualCatalog';
 import {
   ANIME_SAGAS,
-  getArenaAssetPath,
   getSagaById,
   SAGA_CHECKPOINTS,
   TOTAL_WAVES_PER_SAGA,
@@ -86,8 +80,8 @@ import {
   unlockPvpAudio,
 } from '../utils/animefit';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
-import { CharacterAvatar } from './CharacterAvatar';
 import { ChestRewardCard } from './ChestRewardCard';
+import { ChibiPortrait3D } from './ChibiPortrait3D';
 import { PetAvatar } from './PetAvatar';
 import {
   ChibiArenaStage,
@@ -597,6 +591,7 @@ export function RoomTowerMode({
   } | null>(null);
   const [victoryMilestoneChest, setVictoryMilestoneChest] =
     useState<ChestRewardSummary | null>(null);
+  const [milestoneFlashKey, setMilestoneFlashKey] = useState(0);
   const [activeWaveMeta, setActiveWaveMeta] = useState<{
     waveKey: number;
     enemies: ArenaFighterSnapshot[];
@@ -631,7 +626,6 @@ export function RoomTowerMode({
   const screenRef = useRef<TowerScreenState>('LOBBY');
   screenRef.current = screen;
 
-  const preloadedUrlsRef = useRef<Set<string>>(new Set());
   const nextEnemyIdRef = useRef(1);
 
   const playerRef = useRef<PlayerRunState>(createInitialPlayerRunState(200, 28));
@@ -728,59 +722,7 @@ export function RoomTowerMode({
     []
   );
 
-  const preloadImageUrls = useCallback((urls: string[]) => {
-    if (typeof Image === 'undefined') return;
-    for (const src of urls) {
-      if (!src || preloadedUrlsRef.current.has(src)) continue;
-      preloadedUrlsRef.current.add(src);
-      const img = new Image();
-      img.referrerPolicy = 'no-referrer';
-      img.src = src;
-    }
-  }, []);
-
-  const preloadBaseAssets = useCallback(
-    (sagaIdArg?: string, roomNum = 1) => {
-      const theme = getTowerBiomeTheme(roomNum, sagaIdArg || selectedSagaId);
-      const arenaAsset = getArenaAssetPath(theme.backdropKey || 'konoha');
-      const playerCands = getCharacterSpriteCandidates(
-        activeStageRef.current.char.id,
-        playerChibiRef.current,
-        false,
-        activeStageRef.current.stageIndex,
-        activeStageRef.current.stageName,
-        activeStageRef.current.effectiveLevel
-      );
-      const portraitCands = getCharacterImageCandidates(
-        activeStageRef.current.char.id,
-        activeStageRef.current.stageName,
-        activeStageRef.current.effectiveLevel
-      );
-      preloadImageUrls([
-        '/assets/chibi/obstacles/stone.png',
-        '/assets/chibi/obstacles/water.png',
-        '/assets/chibi/obstacles/lava.png',
-        arenaAsset.src,
-        ...(equippedPetRef.current && KNOWN_PET_PNGS.has(equippedPetRef.current.id)
-          ? [equippedPetRef.current.spritePath]
-          : []),
-        ...playerCands.slice(0, 2),
-        ...portraitCands.slice(0, 1),
-      ]);
-    },
-    [preloadImageUrls, selectedSagaId]
-  );
-
-  // Preload active player chibi sprite, arena backdrop & 3D obstacle PNGs
-  useEffect(() => {
-    preloadBaseAssets(selectedSagaId, 1);
-  }, [
-    warrior.id,
-    activeStage.stageName,
-    activeStage.effectiveLevel,
-    selectedSagaId,
-    preloadBaseAssets,
-  ]);
+  // All Salas fighters & pets render procedurally in 3D Chibi (no 2D asset preloading needed)
 
   const clearInputs = useCallback(() => {
     keysRef.current.clear();
@@ -1174,20 +1116,6 @@ export function RoomTowerMode({
         rs.bannerTimer = 2.0;
       }
 
-      preloadBaseAssets(saga.id, roomNum);
-      preloadImageUrls(
-        rs.enemies.flatMap((e) =>
-          getCharacterSpriteCandidates(
-            e.charId,
-            e.profile,
-            e.behavior === 'boss',
-            e.stageIndex,
-            e.stageName,
-            e.effectiveLevel
-          ).slice(0, 2)
-        )
-      );
-
       resetPooledDomLayers();
       waveKeyCounterRef.current += 1;
       lastRenderedEnemyIdsRef.current = rs.enemies.map((e) => e.id).join(',');
@@ -1219,7 +1147,7 @@ export function RoomTowerMode({
         bannerText: rs.bannerText,
       }));
     },
-    [preloadBaseAssets, preloadImageUrls, resetPooledDomLayers]
+    [resetPooledDomLayers]
   );
 
   // IMPORTANT CHECKPOINT RULE:
@@ -1232,7 +1160,6 @@ export function RoomTowerMode({
       const startWave = Math.max(1, Math.min(TOTAL_WAVES_PER_SAGA, Math.floor(startWaveArg)));
 
       unlockPvpAudio();
-      preloadBaseAssets(saga.id, startWave);
       clearInputs();
       enterImmersiveFullscreen(
         fullscreenRootRef.current ||
@@ -1277,7 +1204,7 @@ export function RoomTowerMode({
       setScreen('PLAYING');
       spawnRoom(startWave, saga.id);
     },
-    [clearInputs, enterImmersiveFullscreen, preloadBaseAssets, selectedSagaId, spawnRoom]
+    [clearInputs, enterImmersiveFullscreen, selectedSagaId, spawnRoom]
   );
 
   const handleRoomClearedTransition = useCallback(() => {
@@ -1328,6 +1255,7 @@ export function RoomTowerMode({
 
     setUpgradeChoices(rollRunUpgradeChoices(playerRef.current, 3));
     if (reward.milestoneChest) {
+      setMilestoneFlashKey((k) => k + 1);
       setMilestoneChestModal({
         chest: reward.milestoneChest,
         resumeTo: 'UPGRADE_PICK',
@@ -1379,6 +1307,7 @@ export function RoomTowerMode({
         anime: activeStageRef.current.char.anime,
       });
       if (reward.milestoneChest) {
+        setMilestoneFlashKey((k) => k + 1);
         setMilestoneChestModal({
           chest: reward.milestoneChest,
           resumeTo: 'NEXT_ROOM',
@@ -3094,10 +3023,12 @@ export function RoomTowerMode({
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <CharacterAvatar
+              <ChibiPortrait3D
                 charId={warrior.id}
+                stageIndex={activeStage.stageIndex}
                 stageName={activeStage.stageName}
                 level={activeStage.effectiveLevel}
+                auraColor={playerChibiProfile.trimColor || warrior.auraColor}
                 size="md"
               />
               <div className="min-w-0">
@@ -3364,6 +3295,7 @@ export function RoomTowerMode({
                     pet={equippedPet}
                     size="sm"
                     className="w-9 h-9"
+                    force3DOnly
                   />
                 ) : (
                   <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
@@ -3508,6 +3440,7 @@ export function RoomTowerMode({
                           pet={pet}
                           size="md"
                           className="w-full h-full"
+                          force3DOnly
                         />
                       </div>
                       <div className="min-w-0">
@@ -3607,6 +3540,9 @@ export function RoomTowerMode({
         theme={activeTier}
         obstacles={activeWaveMeta.obstacles}
         portalOpen={activeWaveMeta.portalOpen}
+        waveKey={activeWaveMeta.waveKey}
+        isBossRoom={hudState.room % 10 === 0}
+        milestoneFlashKey={milestoneFlashKey}
         playerMeta={activePlayerSnapshot}
         enemies={activeWaveMeta.enemies}
         equippedPet={equippedPet}
@@ -3617,9 +3553,20 @@ export function RoomTowerMode({
         onPointerCancel={handlePointerEnd}
       />
 
-      {/* Slim Floating Top HUD Overlay (Pause Top-Left + Status + Sound Top-Right; no backdrop-blur over WebGL) */}
+      {/* Smooth Compositor Room Transition Veil */}
+      {activeWaveMeta.waveKey > 0 && screen === 'PLAYING' && (
+        <div
+          key={`veil_${activeWaveMeta.waveKey}`}
+          className="salas-room-veil pointer-events-none fixed inset-0 z-[15]"
+          style={{
+            background: `radial-gradient(circle at 50% 42%, ${activeTier.accentColor}22 0%, #030408 82%)`,
+          }}
+        />
+      )}
+
+      {/* Slim Floating Top HUD Overlay (Pause Top-Left + Clean Typographic Status + Sound Top-Right; no backdrop-blur over WebGL) */}
       <header
-        className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1.5"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -3635,7 +3582,7 @@ export function RoomTowerMode({
                 }
               }}
               aria-label={screen === 'PAUSED' ? 'Reanudar juego' : 'Pausar juego'}
-              className="pointer-events-auto min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#0A0E17]/92 border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
+              className="pointer-events-auto min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#070A12]/90 border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
             >
               {screen === 'PAUSED' ? (
                 <Play className="w-5 h-5 text-[#2DD4BF]" />
@@ -3644,40 +3591,38 @@ export function RoomTowerMode({
               )}
             </button>
 
-            <CharacterAvatar
+            <ChibiPortrait3D
               charId={warrior.id}
+              stageIndex={activeStage.stageIndex}
               stageName={activeStage.stageName}
               level={activeStage.effectiveLevel}
+              auraColor={playerChibiProfile.trimColor || warrior.auraColor}
               size="sm"
             />
 
-            <div className="min-w-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="text-[11px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded bg-[#0A0E17]/92 border tabular-nums shrink-0"
-                  style={{
-                    borderColor: `${activeTier.accentColor}66`,
-                    color: activeTier.accentColor,
-                  }}
-                >
+            <div
+              className="min-w-0"
+              style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
+            >
+              <div className="flex items-center gap-1.5 text-xs font-black tracking-tight tabular-nums truncate">
+                <span style={{ color: activeTier.accentColor }}>
                   Sala {hudState.room}/100
                 </span>
-                <span className="text-xs font-extrabold text-white truncate">
-                  {activeSagaObj.shortTitle} · {activeTier.name}
-                </span>
+                <span className="text-slate-500">·</span>
+                <span className="text-white truncate">{activeSagaObj.shortTitle}</span>
               </div>
-              <div className="text-[10px] text-slate-300 truncate">
-                {playerProjVisual.skillName} · {activeTier.modifierLabel}
+              <div className="text-[10.5px] font-semibold text-slate-300 truncate">
+                {activeTier.name} · {playerProjVisual.skillName}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
             <span
-              className="min-h-[40px] px-2 rounded-xl border bg-[#0A0E17]/92 text-xs font-black inline-flex items-center gap-1"
+              className="text-xs font-black px-1.5 inline-flex items-center gap-1"
               style={{
-                borderColor: `${SECONDARY_CURRENCY_COLOR}55`,
                 color: SECONDARY_CURRENCY_COLOR,
+                textShadow: '0 1px 3px rgba(0,0,0,0.95)',
               }}
             >
               {SECONDARY_CURRENCY_ICON} +{hudState.runSecondaryEarned}
@@ -3686,7 +3631,7 @@ export function RoomTowerMode({
               type="button"
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
-              className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#0A0E17]/92 border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
+              className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#070A12]/90 border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
@@ -3697,21 +3642,25 @@ export function RoomTowerMode({
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#1B2130]/90 bg-[#0A0D14]/92 px-2.5 py-1 flex flex-col gap-1 tabular-nums">
+        <div className="rounded-xl border border-[#1E2638]/90 bg-[#070A12]/88 px-2.5 py-1.5 flex flex-col gap-1 tabular-nums shadow-md">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="text-emerald-300">
               HP {hudState.hp}/{hudState.maxHp}
               {hudState.shield > 0 ? ` · 🛡️×${hudState.shield}` : ''}
             </span>
-            <span className="text-slate-300">
+            <span
+              className={
+                hudState.portalOpen ? 'text-teal-300 font-black' : 'text-slate-300'
+              }
+            >
               {hudState.portalOpen
-                ? '✅ Portal abierto'
+                ? 'Portal abierto ▲'
                 : `Enemigos: ${hudState.enemiesLeft}`}
             </span>
           </div>
           <div className="h-2 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-[#10B981] to-[#2DD4BF] transition-all duration-100"
+              className="h-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#2DD4BF] transition-[width] duration-150"
               style={{
                 width: `${Math.max(
                   0,
@@ -3722,8 +3671,8 @@ export function RoomTowerMode({
           </div>
 
           {hudState.bossName && hudState.bossMaxHp > 0 && (
-            <div className="pt-0.5 border-t border-[#1B2130]">
-              <div className="flex items-center justify-between text-[10px] font-black">
+            <div className="pt-1 border-t border-[#1B2130]">
+              <div className="flex items-center justify-between text-[10.5px] font-black">
                 <span className="text-rose-400 truncate">
                   👑 {hudState.bossName.toUpperCase()} ({hudState.bossStage})
                   {hudState.bossMove ? ` · ${hudState.bossMove}` : ''}
@@ -3735,7 +3684,7 @@ export function RoomTowerMode({
               </div>
               <div className="h-2 rounded-full bg-[#030406] border border-rose-900/60 overflow-hidden mt-0.5">
                 <div
-                  className="h-full bg-gradient-to-r from-[#DC2626] to-[#F97316] transition-all duration-100"
+                  className="h-full bg-gradient-to-r from-[#DC2626] via-[#F97316] to-[#FACC15] transition-[width] duration-150"
                   style={{
                     width: `${Math.max(
                       0,
@@ -3750,7 +3699,11 @@ export function RoomTowerMode({
       </header>
 
       {hudState.bannerText && screen === 'PLAYING' && (
-        <div className="pointer-events-none fixed top-[96px] left-1/2 -translate-x-1/2 z-20 max-w-[92%] truncate px-3 py-1 rounded-lg bg-[#030406]/85 border border-[#2DD4BF]/50 text-[11px] font-black text-[#F1F5F9]">
+        <div
+          key={`banner_${hudState.bannerText}`}
+          className="salas-banner-enter pointer-events-none fixed top-[98px] left-1/2 z-20 max-w-[90%] truncate px-3 py-1 rounded-lg bg-[#05080F]/88 border text-[11px] font-black text-[#F1F5F9] shadow-lg"
+          style={{ borderColor: `${activeTier.accentColor}66` }}
+        >
           {hudState.bannerText}
         </div>
       )}
@@ -3791,6 +3744,7 @@ export function RoomTowerMode({
               pet={equippedPet}
               size="xs"
               className="w-5 h-5"
+              force3DOnly
             />
           )}
           {equippedAccessories.map((a) => (
@@ -3804,7 +3758,7 @@ export function RoomTowerMode({
       {/* PAUSED OVERLAY */}
       {screen === 'PAUSED' && !exitChestSummary && (
         <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
+          <div className="salas-modal-enter w-full max-w-xs rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
             <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider">
               Combate en Pausa
             </div>
@@ -3845,7 +3799,7 @@ export function RoomTowerMode({
       {/* EXIT CHEST OVERLAY (cuando el jugador sale limpiamente tras limpiar salas) */}
       {exitChestSummary && (
         <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-sm rounded-2xl border border-amber-400/55 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl">
+          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-amber-400/55 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl">
             <ChestRewardCard chest={exitChestSummary} />
             <button
               type="button"
@@ -3862,7 +3816,7 @@ export function RoomTowerMode({
       {/* MILESTONE CHEST OVERLAY (cada 25 niveles: Salas 25, 50, 75) */}
       {milestoneChestModal && !exitChestSummary && (
         <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl my-auto">
+          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl my-auto">
             <ChestRewardCard chest={milestoneChestModal.chest} />
             <button
               type="button"
@@ -3890,7 +3844,7 @@ export function RoomTowerMode({
       {/* UPGRADE PICK OVERLAY */}
       {screen === 'UPGRADE_PICK' && (
         <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-sm rounded-2xl border border-[#2DD4BF]/50 bg-[#0A0B0F] p-4 space-y-3">
+          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-[#2DD4BF]/50 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl">
             <div className="text-center">
               <div className="text-xs font-black uppercase tracking-wider text-teal-300">
                 Sala {hudState.room}/100 Completada
@@ -3958,7 +3912,7 @@ export function RoomTowerMode({
       {/* RESPITE SANCTUARY OVERLAY */}
       {screen === 'RESPITE' && (
         <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-sm rounded-2xl border border-emerald-400/50 bg-[#0A0B0F] p-5 text-center space-y-3.5">
+          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-emerald-400/50 bg-[#0A0B0F] p-5 text-center space-y-3.5 shadow-2xl">
             <div className="text-xs font-black uppercase tracking-wider text-emerald-300">
               Santuario · Sala {hudState.room}/100
             </div>
@@ -4010,7 +3964,7 @@ export function RoomTowerMode({
       {/* SAGA VICTORY OVERLAY (WAVE 100 CLEARED) */}
       {screen === 'SAGA_VICTORY' && (
         <div className="fixed inset-0 z-30 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-5 text-center space-y-3.5 shadow-2xl my-auto">
+          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-5 text-center space-y-3.5 shadow-2xl my-auto">
             <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center justify-center gap-1.5">
               <Trophy className="w-4 h-4" />
               ¡SAGA 100/100 COMPLETADA!
@@ -4073,7 +4027,7 @@ export function RoomTowerMode({
       {/* GAME OVER OVERLAY */}
       {screen === 'GAME_OVER' && (
         <div className="fixed inset-0 z-30 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-sm rounded-2xl border border-rose-500/45 bg-[#0A0B0F] p-5 text-center space-y-3.5 my-auto">
+          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-rose-500/45 bg-[#0A0B0F] p-5 text-center space-y-3.5 my-auto shadow-2xl">
             <div className="text-xs font-black uppercase tracking-wider text-rose-400">
               Fin de Incursión
             </div>

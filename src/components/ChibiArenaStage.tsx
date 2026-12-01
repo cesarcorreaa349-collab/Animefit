@@ -61,6 +61,9 @@ export interface ChibiArenaStageProps {
   theme: ArenaBiomeTheme;
   obstacles: ArenaObstacle[];
   portalOpen: boolean;
+  waveKey?: number;
+  isBossRoom?: boolean;
+  milestoneFlashKey?: number;
   playerMeta: {
     charId: string;
     name: string;
@@ -91,6 +94,9 @@ export function ChibiArenaStage({
   theme,
   obstacles,
   portalOpen,
+  waveKey = 0,
+  isBossRoom = false,
+  milestoneFlashKey = 0,
   playerMeta,
   enemies,
   equippedPet,
@@ -165,6 +171,19 @@ export function ChibiArenaStage({
   useEffect(() => {
     controllerRef.current?.rebuildBiomeEnvironment(theme, portalOpen);
   }, [theme, portalOpen]);
+
+  // Smooth camera & lighting emphasis on new room / boss entrance / chest milestone
+  useEffect(() => {
+    if (waveKey > 0) {
+      controllerRef.current?.triggerRoomEnter(isBossRoom, theme.accentColor);
+    }
+  }, [waveKey, isBossRoom, theme.accentColor]);
+
+  useEffect(() => {
+    if (milestoneFlashKey > 0) {
+      controllerRef.current?.triggerCelebrationFlash('#FACC15');
+    }
+  }, [milestoneFlashKey]);
 
   // Sync 3D obstacles when wave changes
   useEffect(() => {

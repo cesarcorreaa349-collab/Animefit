@@ -612,6 +612,50 @@
   animation: chibiTargetSpin 2.6s linear infinite;
 }
 
+/* Smooth Modo Salas Room Transitions & Modal Entrances (Compositor-Only) */
+@keyframes salasRoomVeil {
+  0% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes salasModalEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes salasBannerEnter {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.salas-room-veil {
+  animation: salasRoomVeil 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.salas-modal-enter {
+  animation: salasModalEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.salas-banner-enter {
+  animation: salasBannerEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aura-pulse,
   .levelup-flash,
@@ -643,7 +687,10 @@
   .chibi-lava-core,
   .chibi-ember-rise,
   .chibi-portal-swirl,
-  .chibi-target-spin {
+  .chibi-target-spin,
+  .salas-room-veil,
+  .salas-modal-enter,
+  .salas-banner-enter {
     animation: none;
   }
 }

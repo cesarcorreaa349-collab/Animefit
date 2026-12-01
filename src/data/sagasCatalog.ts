@@ -8,19 +8,36 @@ export type SagaArenaBackdropKey =
   | 'soulsociety'
   | 'monarch';
 
+export type ArenaPropStyle =
+  | 'konoha_trees'
+  | 'desert_spires'
+  | 'marine_fortress'
+  | 'wisteria_lanterns'
+  | 'domain_shrines'
+  | 'tournament_lights'
+  | 'soul_torii'
+  | 'monarch_obelisks';
+
 export interface SagaTierVisual {
   tierIndex: number; // 0..9 (Salas 1-10 .. 91-100)
+  waveBand: number; // 0..19 (cambia sutilmente cada 5 salas)
   waveStart: number;
   waveEnd: number;
   title: string;
   modifierLabel: string;
   backdropKey: SagaArenaBackdropKey;
+  propStyle: ArenaPropStyle;
   isTexturedFloor: boolean;
   tintOverlay: string;
   floorBase: string;
   floorAlt: string;
   wallTop: string;
   wallSide: string;
+  horizonColor: string;
+  ambientColor: string;
+  keyLightColor: string;
+  rimLightColor: string;
+  moteColor: string;
   accentColor: string;
   portalColor: string;
   portalGlow: string;
@@ -439,42 +456,203 @@ export function getArenaAssetPath(backdropKey: SagaArenaBackdropKey): {
   }
 }
 
+function modulateHexColor(hex: string, deltaR: number, deltaG: number, deltaB: number): string {
+  const clean = (hex || '#334155').replace('#', '');
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  if (Number.isNaN(num)) return hex;
+  const r = Math.max(12, Math.min(242, ((num >> 16) & 0xff) + deltaR));
+  const g = Math.max(12, Math.min(242, ((num >> 8) & 0xff) + deltaG));
+  const b = Math.max(12, Math.min(242, (num & 0xff) + deltaB));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
 export function getSagaTierVisual(sagaId: string, waveNumber: number): SagaTierVisual {
   const saga = getSagaById(sagaId);
   const clampedWave = Math.max(1, Math.min(TOTAL_WAVES_PER_SAGA, Math.floor(waveNumber)));
   const tierIdx = Math.min(9, Math.floor((clampedWave - 1) / 10));
+  const waveBand = Math.min(19, Math.floor((clampedWave - 1) / 5));
   const cfg = saga.tierConfigs[tierIdx] || saga.tierConfigs[0];
   const asset = getArenaAssetPath(cfg.backdropKey);
 
   const colorMap: Record<
     SagaArenaBackdropKey,
-    { floorBase: string; floorAlt: string; wallTop: string; wallSide: string; portalColor: string; portalGlow: string }
+    {
+      propStyle: ArenaPropStyle;
+      floorBase: string;
+      floorAlt: string;
+      wallTop: string;
+      wallSide: string;
+      horizonColor: string;
+      ambientColor: string;
+      keyLightColor: string;
+      rimLightColor: string;
+      moteColor: string;
+      portalColor: string;
+      portalGlow: string;
+    }
   > = {
-    konoha: { floorBase: '#5F6C4B', floorAlt: '#4F5C3D', wallTop: '#8A836E', wallSide: '#4E4A3B', portalColor: '#22C55E', portalGlow: '#86EFAC' },
-    wastelands: { floorBase: '#876B4B', floorAlt: '#755A3D', wallTop: '#B5966F', wallSide: '#6F5438', portalColor: '#F59E0B', portalGlow: '#FEF08A' },
-    grandline: { floorBase: '#69665B', floorAlt: '#57544A', wallTop: '#94A3B8', wallSide: '#475569', portalColor: '#38BDF8', portalGlow: '#BAE6FD' },
-    wisteria: { floorBase: '#3A324E', floorAlt: '#2D263E', wallTop: '#5E4B7A', wallSide: '#322546', portalColor: '#EC4899', portalGlow: '#FBCFE8' },
-    domain: { floorBase: '#3D2426', floorAlt: '#2E1A1C', wallTop: '#7F1D1D', wallSide: '#450A0A', portalColor: '#EF4444', portalGlow: '#FCA5A5' },
-    stadium: { floorBase: '#475569', floorAlt: '#334155', wallTop: '#94A3B8', wallSide: '#1E293B', portalColor: '#22D3EE', portalGlow: '#CFFAFE' },
-    soulsociety: { floorBase: '#786D5F', floorAlt: '#645A4E', wallTop: '#CBD5E1', wallSide: '#475569', portalColor: '#F59E0B', portalGlow: '#FEF08A' },
-    monarch: { floorBase: '#2A253B', floorAlt: '#1E1A2B', wallTop: '#5B4C7D', wallSide: '#281F3D', portalColor: '#A855F7', portalGlow: '#E9D5FF' },
+    konoha: {
+      propStyle: 'konoha_trees',
+      floorBase: '#4B5D3F',
+      floorAlt: '#3D4D33',
+      wallTop: '#8C846B',
+      wallSide: '#494435',
+      horizonColor: '#102318',
+      ambientColor: '#D9F99D',
+      keyLightColor: '#FFF7E0',
+      rimLightColor: '#4ADE80',
+      moteColor: '#A7F3D0',
+      portalColor: '#22C55E',
+      portalGlow: '#86EFAC',
+    },
+    wastelands: {
+      propStyle: 'desert_spires',
+      floorBase: '#7D6040',
+      floorAlt: '#694F33',
+      wallTop: '#BC996B',
+      wallSide: '#63482E',
+      horizonColor: '#231710',
+      ambientColor: '#FDE68A',
+      keyLightColor: '#FFE8B8',
+      rimLightColor: '#F59E0B',
+      moteColor: '#FCD34D',
+      portalColor: '#F59E0B',
+      portalGlow: '#FEF08A',
+    },
+    grandline: {
+      propStyle: 'marine_fortress',
+      floorBase: '#58626B',
+      floorAlt: '#454F58',
+      wallTop: '#9BB0C4',
+      wallSide: '#3B4A5B',
+      horizonColor: '#0D253C',
+      ambientColor: '#BAE6FD',
+      keyLightColor: '#F8FAFC',
+      rimLightColor: '#38BDF8',
+      moteColor: '#7DD3FC',
+      portalColor: '#38BDF8',
+      portalGlow: '#BAE6FD',
+    },
+    wisteria: {
+      propStyle: 'wisteria_lanterns',
+      floorBase: '#382E4D',
+      floorAlt: '#2A223B',
+      wallTop: '#6A538C',
+      wallSide: '#2F2145',
+      horizonColor: '#170E28',
+      ambientColor: '#E9D5FF',
+      keyLightColor: '#FCE7F3',
+      rimLightColor: '#EC4899',
+      moteColor: '#F5D0FE',
+      portalColor: '#EC4899',
+      portalGlow: '#FBCFE8',
+    },
+    domain: {
+      propStyle: 'domain_shrines',
+      floorBase: '#3A2125',
+      floorAlt: '#2A1619',
+      wallTop: '#881D27',
+      wallSide: '#420B12',
+      horizonColor: '#1B0A0E',
+      ambientColor: '#FECACA',
+      keyLightColor: '#FFE4E6',
+      rimLightColor: '#EF4444',
+      moteColor: '#FDA4AF',
+      portalColor: '#EF4444',
+      portalGlow: '#FCA5A5',
+    },
+    stadium: {
+      propStyle: 'tournament_lights',
+      floorBase: '#425066',
+      floorAlt: '#313D4F',
+      wallTop: '#94A3B8',
+      wallSide: '#1E293B',
+      horizonColor: '#111C2E',
+      ambientColor: '#CFFAFE',
+      keyLightColor: '#F0F9FF',
+      rimLightColor: '#22D3EE',
+      moteColor: '#67E8F9',
+      portalColor: '#22D3EE',
+      portalGlow: '#CFFAFE',
+    },
+    soulsociety: {
+      propStyle: 'soul_torii',
+      floorBase: '#6C6052',
+      floorAlt: '#564C41',
+      wallTop: '#CBD5E1',
+      wallSide: '#475569',
+      horizonColor: '#1A1822',
+      ambientColor: '#FEF3C7',
+      keyLightColor: '#FFFBEB',
+      rimLightColor: '#F59E0B',
+      moteColor: '#FDE68A',
+      portalColor: '#F59E0B',
+      portalGlow: '#FEF08A',
+    },
+    monarch: {
+      propStyle: 'monarch_obelisks',
+      floorBase: '#28223A',
+      floorAlt: '#1C1729',
+      wallTop: '#64528F',
+      wallSide: '#271C3D',
+      horizonColor: '#0E0B1D',
+      ambientColor: '#DDD6FE',
+      keyLightColor: '#EDE9FE',
+      rimLightColor: '#A855F7',
+      moteColor: '#C084FC',
+      portalColor: '#A855F7',
+      portalGlow: '#E9D5FF',
+    },
   };
   const pal = colorMap[cfg.backdropKey];
+
+  // Subtle room-band atmospheric modulation (every 5 waves + saga order) so consecutive tiers stay fresh
+  const isEveningBand = waveBand % 2 === 1;
+  const tierShift = ((tierIdx % 4) - 1.5) * 6;
+  const sagaShift = ((saga.order % 3) - 1) * 7;
+  const floorBase = modulateHexColor(
+    pal.floorBase,
+    Math.round(tierShift + (isEveningBand ? -6 : 4)),
+    Math.round(sagaShift * 0.6 + (isEveningBand ? -4 : 5)),
+    Math.round(-tierShift * 0.5 + (isEveningBand ? 8 : -2))
+  );
+  const floorAlt = modulateHexColor(
+    pal.floorAlt,
+    Math.round(tierShift - 3),
+    Math.round(sagaShift * 0.5 - 2),
+    Math.round(-tierShift * 0.4 + (isEveningBand ? 6 : 0))
+  );
+  const wallTop = modulateHexColor(pal.wallTop, Math.round(sagaShift), Math.round(tierShift * 0.5), isEveningBand ? 8 : -4);
+  const wallSide = modulateHexColor(pal.wallSide, Math.round(sagaShift * 0.5), Math.round(tierShift * 0.4), isEveningBand ? 6 : -2);
+  const horizonColor = modulateHexColor(
+    pal.horizonColor,
+    isEveningBand ? -3 : 3,
+    isEveningBand ? -2 : 2,
+    isEveningBand ? 7 : -2
+  );
 
   const sagaFactor = (saga.order - 1) * 0.04;
   return {
     tierIndex: tierIdx,
+    waveBand,
     waveStart: tierIdx * 10 + 1,
     waveEnd: (tierIdx + 1) * 10,
     title: cfg.title,
     modifierLabel: cfg.modifierLabel,
     backdropKey: cfg.backdropKey,
+    propStyle: pal.propStyle,
     isTexturedFloor: asset.isTexturedFloor,
     tintOverlay: cfg.tintOverlay,
-    floorBase: pal.floorBase,
-    floorAlt: pal.floorAlt,
-    wallTop: pal.wallTop,
-    wallSide: pal.wallSide,
+    floorBase,
+    floorAlt,
+    wallTop,
+    wallSide,
+    horizonColor,
+    ambientColor: pal.ambientColor,
+    keyLightColor: pal.keyLightColor,
+    rimLightColor: pal.rimLightColor,
+    moteColor: cfg.accentColor || pal.moteColor,
     accentColor: cfg.accentColor,
     portalColor: pal.portalColor,
     portalGlow: pal.portalGlow,
