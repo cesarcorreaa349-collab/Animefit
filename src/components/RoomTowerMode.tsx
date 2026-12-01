@@ -3701,7 +3701,7 @@ export function RoomTowerMode({
       {hudState.bannerText && screen === 'PLAYING' && (
         <div
           key={`banner_${hudState.bannerText}`}
-          className={`salas-banner-enter pointer-events-none fixed left-1/2 z-20 max-w-[82%] truncate px-2.5 py-0.5 rounded-md bg-[#05080F]/68 backdrop-blur-sm border text-[10px] font-bold tracking-wide text-slate-200 ${
+          className={`salas-banner-enter pointer-events-none fixed left-1/2 z-20 max-w-[82%] truncate px-2.5 py-0.5 rounded-md bg-[#05080F]/82 border text-[10px] font-bold tracking-wide text-slate-200 ${
             hudState.bossName && hudState.bossMaxHp > 0
               ? 'top-[108px]'
               : 'top-[76px]'
