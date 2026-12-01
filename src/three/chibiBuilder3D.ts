@@ -66,10 +66,12 @@ function getGarmentTexture(
           if (((x + y) / 32) % 2 === 0) ctx.fillRect(x, y, 32, 32);
         }
       }
+      ctx.fillStyle = secondaryHex;
+      ctx.fillRect(56, 0, 16, 128);
     } else if (outfitStyle === 'haori_triangle') {
       ctx.fillStyle = '#FFFBEB';
-      for (let y = 12; y < 128; y += 36) {
-        for (let x = 8; x < 128; x += 36) {
+      for (let y = 10; y < 128; y += 34) {
+        for (let x = 8; x < 128; x += 34) {
           ctx.beginPath();
           ctx.moveTo(x + 12, y);
           ctx.lineTo(x + 24, y + 20);
@@ -79,21 +81,24 @@ function getGarmentTexture(
         }
       }
     } else if (outfitStyle === 'akatsuki_cloak') {
+      ctx.fillStyle = '#0B0F19';
+      ctx.fillRect(0, 0, 128, 128);
       ctx.fillStyle = '#EF4444';
       ctx.strokeStyle = '#F8FAFC';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.5;
       for (const [cx, cy] of [
-        [34, 42],
-        [94, 88],
+        [32, 38],
+        [92, 86],
+        [36, 104],
       ]) {
         ctx.beginPath();
-        ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 13, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
     } else {
-      // Subtle cloth weave + lapel V trim
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      // Crisp cloth weave + diagonal sash + lapel V trim
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
       ctx.lineWidth = 1.5;
       for (let y = 16; y < 128; y += 22) {
         ctx.beginPath();
@@ -101,12 +106,16 @@ function getGarmentTexture(
         ctx.lineTo(128, y);
         ctx.stroke();
       }
+      ctx.fillStyle = shiftHex(secondaryHex, -10);
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(0, 82, 128, 16);
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = secondaryHex;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(42, 0);
-      ctx.lineTo(64, 52);
-      ctx.lineTo(86, 0);
+      ctx.moveTo(38, 0);
+      ctx.lineTo(64, 56);
+      ctx.lineTo(90, 0);
       ctx.stroke();
     }
   }
@@ -349,31 +358,44 @@ function buildHair3D(
   if (style === 'spiky_saiyan' || style === 'spiky_naruto' || style === 'vegeta_flame') {
     const spikeCount = style === 'vegeta_flame' ? 5 : 7;
     for (let i = 0; i < spikeCount; i += 1) {
-      const ang = ((i / (spikeCount - 1)) - 0.5) * 2.1;
-      const len = style === 'vegeta_flame' ? 0.46 : 0.38 + (i % 2) * 0.12;
-      const sx = Math.sin(ang) * 0.26;
-      const sy = 0.36 + (1 - Math.abs(ang) * 0.35) * 0.14;
-      const sz = -0.08 - Math.cos(ang) * 0.12;
+      const ang = ((i / (spikeCount - 1)) - 0.5) * 2.25;
+      const len = style === 'vegeta_flame' ? 0.5 : 0.42 + (i % 2) * 0.14;
+      const sx = Math.sin(ang) * 0.28;
+      const sy = 0.37 + (1 - Math.abs(ang) * 0.32) * 0.16;
+      const sz = -0.06 - Math.cos(ang) * 0.14;
       const mat = i % 2 === 1 ? secHairMat : hairMat;
-      addPart(headGroup, GEO.cone, mat, [sx, sy, sz], [0.13, len, 0.13], [-0.35, 0, -ang * 0.72]);
+      addPart(headGroup, GEO.cone, mat, [sx, sy, sz], [0.14, len, 0.14], [-0.36, 0, -ang * 0.74]);
+    }
+    // Rear & crown silhouette spikes (clearly visible when player faces north)
+    for (let b = -1; b <= 1; b += 1) {
+      addPart(
+        headGroup,
+        GEO.cone,
+        hairMat,
+        [b * 0.22, 0.2, -0.32],
+        [0.14, 0.36, 0.14],
+        [-1.12, 0, -b * 0.38]
+      );
     }
     // Front bangs
-    addPart(headGroup, GEO.cone, hairMat, [-0.12, 0.22, 0.34], [0.09, 0.22, 0.08], [2.45, 0, 0.22]);
-    addPart(headGroup, GEO.cone, hairMat, [0.12, 0.22, 0.34], [0.09, 0.22, 0.08], [2.45, 0, -0.22]);
+    addPart(headGroup, GEO.cone, hairMat, [-0.12, 0.22, 0.35], [0.095, 0.24, 0.085], [2.45, 0, 0.22]);
+    addPart(headGroup, GEO.cone, hairMat, [0.12, 0.22, 0.35], [0.095, 0.24, 0.085], [2.45, 0, -0.22]);
   } else if (style === 'tall_gon') {
-    addPart(headGroup, GEO.cone, hairMat, [0, 0.62, -0.02], [0.26, 0.85, 0.24]);
-    addPart(headGroup, GEO.cone, hairMat, [-0.18, 0.42, 0.08], [0.13, 0.4, 0.12], [0.2, 0, 0.45]);
-    addPart(headGroup, GEO.cone, hairMat, [0.18, 0.42, 0.08], [0.13, 0.4, 0.12], [0.2, 0, -0.45]);
+    addPart(headGroup, GEO.cone, hairMat, [0, 0.65, -0.02], [0.27, 0.9, 0.25]);
+    addPart(headGroup, GEO.cone, hairMat, [-0.19, 0.44, 0.06], [0.14, 0.44, 0.13], [0.18, 0, 0.48]);
+    addPart(headGroup, GEO.cone, hairMat, [0.19, 0.44, 0.06], [0.14, 0.44, 0.13], [0.18, 0, -0.48]);
+    addPart(headGroup, GEO.cone, hairMat, [0, 0.34, -0.26], [0.17, 0.42, 0.15], [-0.7, 0, 0]);
   } else if (style === 'madara_mane' || style === 'long_wild') {
-    addPart(headGroup, GEO.sphere, hairMat, [0, -0.08, -0.26], [0.46, 0.56, 0.34]);
-    addPart(headGroup, GEO.cone, hairMat, [-0.26, 0.06, -0.34], [0.18, 0.58, 0.16], [2.7, 0, 0.35]);
-    addPart(headGroup, GEO.cone, hairMat, [0.26, 0.06, -0.34], [0.18, 0.58, 0.16], [2.7, 0, -0.35]);
-    addPart(headGroup, GEO.cone, secHairMat, [0, 0.34, -0.1], [0.22, 0.4, 0.18], [-0.45, 0, 0]);
+    addPart(headGroup, GEO.sphere, hairMat, [0, -0.08, -0.27], [0.48, 0.58, 0.36]);
+    addPart(headGroup, GEO.cone, hairMat, [-0.27, 0.08, -0.35], [0.19, 0.6, 0.17], [2.7, 0, 0.36]);
+    addPart(headGroup, GEO.cone, hairMat, [0.27, 0.08, -0.35], [0.19, 0.6, 0.17], [2.7, 0, -0.36]);
+    addPart(headGroup, GEO.cone, secHairMat, [0, 0.36, -0.12], [0.24, 0.44, 0.19], [-0.45, 0, 0]);
   } else if (style === 'kakashi_slant' || style === 'blindfold') {
-    for (let i = 0; i < 6; i += 1) {
-      const ang = (i - 2.5) * 0.35;
-      addPart(headGroup, GEO.cone, hairMat, [ang * 0.18, 0.42, -0.06], [0.12, 0.36, 0.12], [-0.22, 0, -ang * 0.55 - 0.25]);
+    for (let i = 0; i < 7; i += 1) {
+      const ang = (i - 3) * 0.32;
+      addPart(headGroup, GEO.cone, hairMat, [ang * 0.19, 0.44, -0.06], [0.13, 0.39, 0.13], [-0.25, 0, -ang * 0.52 - 0.22]);
     }
+    addPart(headGroup, GEO.cone, hairMat, [0, 0.25, -0.31], [0.15, 0.34, 0.14], [-1.05, 0, 0]);
   } else if (style === 'twintails') {
     addPart(headGroup, GEO.capsule, secHairMat, [-0.46, 0.02, -0.14], [0.18, 0.38, 0.18], [0.2, 0, 0.42]);
     addPart(headGroup, GEO.capsule, secHairMat, [0.46, 0.02, -0.14], [0.18, 0.38, 0.18], [0.2, 0, -0.42]);
@@ -680,33 +702,31 @@ export function buildChibiRig3D(opts: {
   skipSpriteOverride?: boolean;
 }): ChibiRig3D {
   const {
-    charId,
     stageIndex,
     profile,
     isPlayer,
     isBoss,
     equippedAccessories = [],
-    skipSpriteOverride = false,
   } = opts;
 
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  const baseScale = isBoss ? 1.56 : profile.bulky ? 1.14 : 1.02;
+  const baseScale = isBoss ? 1.64 : profile.bulky ? 1.18 : 1.08;
   bodyPivot.scale.setScalar(baseScale);
 
-  // 1. Soft dark contact shadow on ground (y = 0.015)
+  // 1. Soft dark contact shadow on ground (y = 0.02)
   const shadowMat = new THREE.MeshBasicMaterial({
     map: getSoftShadowTexture(),
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     depthWrite: false,
   });
   const shadowDisc = new THREE.Mesh(GEO.plane, shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.02;
-  shadowDisc.scale.setScalar(isBoss ? 2.55 : 1.55);
+  shadowDisc.scale.setScalar(isBoss ? 2.65 : 1.64);
   root.add(shadowDisc);
 
   // 2. Rotating glowing ground aura ring
@@ -715,35 +735,35 @@ export function buildChibiRig3D(opts: {
     map: getAuraRingTexture(),
     color: auraColorHex,
     transparent: true,
-    opacity: isPlayer || isBoss || stageIndex > 0 ? 0.82 : 0.45,
+    opacity: stageIndex > 0 ? Math.min(0.95, 0.72 + stageIndex * 0.05) : isPlayer || isBoss ? 0.82 : 0.48,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const auraRing = new THREE.Mesh(GEO.plane, auraRingMat);
   auraRing.rotation.x = -Math.PI / 2;
   auraRing.position.y = 0.035;
-  auraRing.scale.setScalar(isBoss ? 2.85 : 1.75);
+  auraRing.scale.setScalar(isBoss ? 2.95 : stageIndex > 0 ? 1.92 : 1.78);
   root.add(auraRing);
 
   // 3. Translucent vertical 3D Aura flame shell + phase flame blades
   const auraShellMat = new THREE.MeshBasicMaterial({
     color: auraColorHex,
     transparent: true,
-    opacity: stageIndex > 0 ? Math.min(0.32, 0.14 + stageIndex * 0.03) : isPlayer || isBoss ? 0.16 : 0.07,
+    opacity: stageIndex > 0 ? Math.min(0.36, 0.16 + stageIndex * 0.04) : isPlayer || isBoss ? 0.16 : 0.08,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   const auraShell = new THREE.Mesh(GEO.cone, auraShellMat);
-  auraShell.position.y = 0.95;
-  auraShell.scale.set(0.85, 1.9, 0.85);
+  auraShell.position.y = 0.98;
+  auraShell.scale.set(stageIndex > 0 ? 0.94 : 0.85, stageIndex > 0 ? 2.05 : 1.9, stageIndex > 0 ? 0.94 : 0.85);
   bodyPivot.add(auraShell);
 
   if (stageIndex > 0 || isBoss) {
     const flameMat = new THREE.MeshBasicMaterial({
       color: profile.trimColor || auraColorHex,
       transparent: true,
-      opacity: stageIndex > 0 ? Math.min(0.45, 0.22 + stageIndex * 0.04) : 0.26,
+      opacity: stageIndex > 0 ? Math.min(0.5, 0.24 + stageIndex * 0.045) : 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -751,30 +771,48 @@ export function buildChibiRig3D(opts: {
     const spireCount = Math.min(8, 4 + stageIndex);
     for (let i = 0; i < spireCount; i += 1) {
       const ang = (i / spireCount) * Math.PI * 2;
-      const rad = 0.52 + (i % 2) * 0.12;
-      const h = 0.8 + (i % 2) * 0.38 + stageIndex * 0.08;
+      const rad = 0.54 + (i % 2) * 0.12;
+      const h = 0.86 + (i % 2) * 0.42 + stageIndex * 0.1;
       const spire = new THREE.Mesh(GEO.cone, flameMat);
       spire.position.set(Math.cos(ang) * rad, h * 0.52 + 0.1, Math.sin(ang) * rad);
-      spire.scale.set(0.14, h, 0.14);
+      spire.scale.set(0.15, h, 0.15);
       spire.rotation.set(Math.sin(ang) * 0.16, 0, -Math.cos(ang) * 0.16);
       bodyPivot.add(spire);
+    }
+    if (stageIndex >= 2) {
+      const phaseHaloMat = makeMat(profile.trimColor || auraColorHex, {
+        roughness: 0.15,
+        emissive: profile.trimColor || auraColorHex,
+        emissiveIntensity: 0.95,
+        transparent: true,
+        opacity: 0.72,
+      });
+      addPart(
+        bodyPivot,
+        GEO.torus,
+        phaseHaloMat,
+        [0, 1.38, -0.34],
+        [0.52, 0.52, 0.12],
+        [0.25, 0, 0],
+        false
+      );
     }
     const moteMat = makeMat(profile.trimColor || auraColorHex, {
       roughness: 0.15,
       emissive: profile.trimColor || auraColorHex,
-      emissiveIntensity: 1.1,
+      emissiveIntensity: 1.15,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
     });
-    const moteCount = Math.min(6, 2 + stageIndex);
+    const moteCount = Math.min(7, 2 + stageIndex);
     for (let i = 0; i < moteCount; i += 1) {
       const ang = (i / moteCount) * Math.PI * 2 + 0.5;
       addPart(
         bodyPivot,
         GEO.octa,
         moteMat,
-        [Math.cos(ang) * 0.66, 0.45 + (i % 3) * 0.45, Math.sin(ang) * 0.52],
-        [0.055, 0.075, 0.055],
+        [Math.cos(ang) * 0.68, 0.45 + (i % 3) * 0.46, Math.sin(ang) * 0.54],
+        [0.062, 0.084, 0.062],
         [0.4, ang, 0.2],
         false
       );
@@ -1013,7 +1051,7 @@ export function buildChibiRig3D(opts: {
     }
   });
 
-  // 7. Verified Local Chibi PNG sprite if exact phase asset exists (ZERO 404 probes!)
+  // 7. Cohesive 100% 3D Sculpted Chibi Rig (no flat PNG billboard cutouts)
   const rig: ChibiRig3D = {
     root,
     bodyPivot,
@@ -1033,44 +1071,6 @@ export function buildChibiRig3D(opts: {
     isBoss,
     baseScale,
   };
-
-  let disposed = false;
-  root.userData.markDisposed = () => {
-    disposed = true;
-  };
-
-  const knownUrl = skipSpriteOverride
-    ? null
-    : getKnownDedicatedChibiUrl(charId, isBoss, stageIndex);
-  if (knownUrl) {
-    void loadValidImageTexture(knownUrl).then((tex) => {
-      if (tex && !disposed) {
-        const aspect =
-          tex.image && (tex.image as HTMLImageElement).naturalHeight > 0
-            ? (tex.image as HTMLImageElement).naturalWidth /
-              (tex.image as HTMLImageElement).naturalHeight
-            : 0.85;
-        const h = 1.92;
-        const w = Math.max(1.2, h * aspect);
-        const mat = new THREE.MeshBasicMaterial({
-          map: tex,
-          transparent: true,
-          alphaTest: 0.14,
-          side: THREE.DoubleSide,
-        });
-        const mesh = new THREE.Mesh(GEO.plane, mat);
-        mesh.position.set(0, h * 0.48, 0);
-        mesh.scale.set(w, h, 1);
-        mesh.castShadow = false;
-        bodyPivot.add(mesh);
-
-        // Hide procedural mesh once dedicated crisp chibi PNG is mounted!
-        proceduralGroup.visible = false;
-        rig.spriteMesh = mesh;
-        rig.spriteMat = mat;
-      }
-    });
-  }
 
   return rig;
 }

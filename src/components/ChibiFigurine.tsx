@@ -39,7 +39,7 @@ export function ChibiHudBadge({
     >
       <div className="flex items-center gap-1 whitespace-nowrap">
         <span
-          className="text-[10px] font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] tabular-nums"
+          className="text-[9.5px] font-black leading-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] tabular-nums"
           style={{
             color: isBoss ? '#FCA5A5' : isPlayer ? '#FEF08A' : '#E2E8F0',
           }}
@@ -60,8 +60,8 @@ export function ChibiHudBadge({
       <div
         className="rounded-full overflow-hidden shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
         style={{
-          width: isBoss ? 72 : isPlayer ? 46 : 38,
-          height: isBoss ? 7 : 5,
+          width: isBoss ? 66 : isPlayer ? 44 : 36,
+          height: isBoss ? 6 : 5,
           backgroundColor: '#05070C',
           border: '1px solid rgba(15,23,42,0.95)',
         }}

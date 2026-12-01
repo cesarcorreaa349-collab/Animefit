@@ -2054,28 +2054,28 @@ export function getChibiVisualProfile(
     if (/(ultra instinto|nika|divin|dios del trueno|cosmico|blanco|angel|serio)/i.test(st)) {
       spec.hairColor = '#F1F5F9';
       spec.eyeColor = '#38BDF8';
-      spec.trimColor = '#E2E8F0';
+      spec.trimColor = auraOverride || '#E2E8F0';
       spec.hover = true;
     } else if (/(blue|azul|rayo|relampago|tormenta|agua|niebla|hielo|infinito|kanmuru)/i.test(st)) {
       spec.eyeColor = '#38BDF8';
-      spec.trimColor = '#38BDF8';
+      spec.trimColor = auraOverride || '#38BDF8';
       if (/(super|blue|kanmuru|infinito|rayo)/i.test(st)) {
         spec.hairColor = '#38BDF8';
       }
       spec.hover = true;
     } else if (/(monarca|sombra|vacio|rinnegan|oscur|abyss|hogyoku|demonio|demon|antithesis)/i.test(st)) {
       spec.eyeColor = '#C084FC';
-      spec.trimColor = '#A855F7';
+      spec.trimColor = auraOverride || '#A855F7';
       spec.secondaryColor = '#A855F7';
       spec.hover = true;
     } else if (/(bankai|sharingan|amaterasu|llama|fuego|infernal|carmes|red|kaioken|ifrit|hellflame|purgatorio)/i.test(st)) {
       spec.eyeColor = '#EF4444';
-      spec.trimColor = '#F97316';
+      spec.trimColor = auraOverride || '#F97316';
       spec.hover = /(bankai|ifrit|hellflame|purgatorio|carmes)/i.test(st);
     } else if (/(super|golden|dorad|solar|kurama|kyubi|overdrive|united states|sabio|seis)/i.test(st)) {
       spec.hairColor = '#FACC15';
       spec.eyeColor = '#2DD4BF';
-      spec.trimColor = '#FACC15';
+      spec.trimColor = auraOverride || '#FACC15';
       spec.hover = true;
     } else {
       spec.trimColor = aura;
@@ -2431,15 +2431,15 @@ export function isDedicatedChibiAssetUrl(url?: string): boolean {
 }
 
 export function getCharacterSpriteCandidates(
-  charId: string,
+  _charId: string,
   _profile: ChibiVisualProfile,
-  isBoss: boolean,
-  stageIndex = 0,
+  _isBoss: boolean,
+  _stageIndex = 0,
   _stageName = '',
   _effectiveLevel = 1
 ): string[] {
-  const exactAsset = getKnownChibiAssetForPhase(charId, stageIndex, isBoss);
-  return exactAsset ? [exactAsset] : [];
+  // All Salas fighters render directly via unified sculpted 3D Chibi PBR rigs
+  return [];
 }
 
 export function getTowerBiomeTheme(
@@ -2640,17 +2640,21 @@ export function computeWaveEnemyStats(
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
+  // Stepped progression every 5 waves: waves 1–5 start approachable, then scale in 5-wave tiers
+  const stepTier = Math.floor((room - 1) / 5);
+  const subWaveOffset = (room - 1) % 5;
   const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.32;
   const normalHp = Math.round(
-    (105 + room * 32 + Math.pow(room, 1.44) * 6.5) * sagaMult
+    (85 + stepTier * 135 + Math.pow(stepTier, 1.38) * 38 + subWaveOffset * 6) *
+      sagaMult
   );
   const normalAtk = Math.round(
-    (17 + room * 1.85 + Math.pow(room, 1.08) * 0.48) *
+    (14 + stepTier * 8.5 + Math.pow(stepTier, 1.08) * 2.4 + subWaveOffset * 0.6) *
       (1 + Math.max(0, sagaOrder - 1) * 0.18)
   );
-  const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor(room / 2));
+  const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor(stepTier * 0.7));
   const speedScale =
-    1 + Math.min(1.0, (room - 1) * 0.026) + Math.max(0, sagaOrder - 1) * 0.05;
+    0.94 + Math.min(0.86, stepTier * 0.045) + Math.max(0, sagaOrder - 1) * 0.05;
 
   if (!isBoss) {
     return {
@@ -2664,12 +2668,12 @@ export function computeWaveEnemyStats(
 
   // Bosses are strictly 11.5x tougher than normal wave enemies of the same room
   const bossHp = Math.round(normalHp * 11.5);
-  const bossAtk = Math.round(normalAtk * 2.3);
+  const bossAtk = Math.round(normalAtk * 2.25);
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: speedScale * 1.2,
+    speedScale: Math.min(1.85, speedScale * 1.15),
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }

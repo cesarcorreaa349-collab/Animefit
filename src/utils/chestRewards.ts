@@ -411,6 +411,111 @@ export function rollStorySagaChest(
   };
 }
 
+/**
+ * Generous special chest awarded every 25 levels completed in Modo Salas (25, 50, 75, 100).
+ * Balances rich Coins, XP, exclusive unlock chance, accessories & rare items while respecting Berry progression.
+ */
+export function rollRoomMilestoneChest(
+  milestoneWave: number,
+  sagaName: string,
+  user: UserProfile,
+  rng: () => number = Math.random
+): ChestRewardSummary {
+  const wave = Math.max(25, Math.floor(milestoneWave));
+  const tierIdx = Math.max(1, Math.min(4, Math.round(wave / 25)));
+  const unlockedSet = new Set(getUnlockedCharacterIds(user));
+  const ownedAccSet = new Set(getOwnedAccessoryIds(user));
+  const ownedPetSet = new Set(getOwnedPetIds(user));
+  const ownedSingleCosmetics = new Set<string>(
+    (user.inventory || [])
+      .filter((r) => {
+        const def = getShopItemById(r.itemId);
+        return Boolean(def && isSingleOwnershipCosmetic(def.category) && r.quantity > 0);
+      })
+      .map((r) => r.itemId)
+  );
+
+  const newlyUnlockedNames: string[] = [];
+
+  // 1. Exclusive Milestone Prize (50% Mini Pet with higher rarity bias on later milestones, 50% Warrior)
+  const unownedPets = MINI_PETS_CATALOG.filter((p) => !ownedPetSet.has(p.id));
+  const unownedChars = CHARACTERS.filter((c) => !unlockedSet.has(c.id));
+  const preferPet =
+    unownedPets.length > 0 && (unownedChars.length === 0 || rng() < 0.55);
+
+  let exclusivePrize: ChestRewardEntry;
+  if (preferPet) {
+    const highPets = unownedPets.filter((p) =>
+      tierIdx >= 3
+        ? p.rarity === 'épico' || p.rarity === 'legendario' || p.rarity === 'mítico'
+        : p.rarity === 'raro' || p.rarity === 'épico' || p.rarity === 'legendario'
+    );
+    const pool = highPets.length > 0 ? highPets : unownedPets.length > 0 ? unownedPets : MINI_PETS_CATALOG;
+    const pickedPet = pickRandom(pool, rng);
+    exclusivePrize = buildPetChestEntry(pickedPet.id, ownedPetSet);
+  } else {
+    const pickedChar =
+      unownedChars.length > 0
+        ? pickRandom(unownedChars, rng)
+        : pickRandom(CHARACTERS, rng);
+    exclusivePrize = buildCharacterChestEntry(pickedChar.id, unlockedSet);
+  }
+  if (!exclusivePrize.isDuplicateCompensation) {
+    newlyUnlockedNames.push(exclusivePrize.name);
+  }
+
+  // 2. Generous Coins + controlled Berry boost + XP milestone reward
+  const coinsEarned = 180 + tierIdx * 90 + Math.floor(rng() * 75);
+  const secondaryEarned = 18 + tierIdx * 10 + Math.floor(rng() * 8);
+  const xpEarned = 65 + tierIdx * 40;
+
+  // 3. Accessories + Rare/Epic Shop Items (6 to 9 rewards depending on 25/50/75/100 tier)
+  const itemCount = 5 + tierIdx;
+  const items: ChestRewardEntry[] = [];
+  const accRolls = tierIdx >= 3 ? 3 : 2;
+
+  for (let i = 0; i < itemCount; i += 1) {
+    if (i < accRolls) {
+      const unownedAcc = ANIME_ACCESSORIES.filter((a) => !ownedAccSet.has(a.id));
+      const pool = unownedAcc.length > 0 ? unownedAcc : ANIME_ACCESSORIES;
+      const pickedAcc = pickRandom(pool, rng);
+      const entry = buildAccessoryChestEntry(pickedAcc.id, ownedAccSet);
+      if (!entry.isDuplicateCompensation) {
+        ownedAccSet.add(pickedAcc.id);
+        newlyUnlockedNames.push(entry.name);
+      }
+      items.push(entry);
+    } else {
+      const pool =
+        tierIdx >= 3 && EPIC_PLUS_CHEST_ITEMS.length > 0
+          ? EPIC_PLUS_CHEST_ITEMS
+          : RARE_CHEST_ITEMS.length > 0
+          ? RARE_CHEST_ITEMS
+          : SHOP_ITEMS;
+      const pickedItem = pickRandom(pool, rng);
+      const isSingle = isSingleOwnershipCosmetic(pickedItem.category);
+      const qty = isSingle ? 1 : tierIdx >= 2 && rng() < 0.45 ? 2 : 1;
+      items.push(buildShopItemChestEntry(pickedItem.id, qty, ownedSingleCosmetics));
+    }
+  }
+
+  const tierAccents = ['#2DD4BF', '#38BDF8', '#A855F7', '#FACC15'];
+
+  return {
+    chestId: `tower_milestone_${wave}_${Date.now()}_${Math.floor(rng() * 10000)}`,
+    source: 'tower_milestone',
+    title: `Cofre Especial Hito Sala ${wave}`,
+    tierLabel: `${sagaName} · Nivel ${wave}/100`,
+    accentColor: tierAccents[tierIdx - 1] || '#FACC15',
+    coinsEarned,
+    secondaryEarned,
+    xpEarned,
+    exclusivePrize,
+    items,
+    newlyUnlockedNames,
+  };
+}
+
 export function applyChestRewardsToUser(
   user: UserProfile,
   chests: ChestRewardSummary[]
@@ -486,6 +591,7 @@ export function applyChestRewardsToUser(
   for (const chest of chests) {
     nextCoins += Math.max(0, Math.floor(chest.coinsEarned || 0));
     nextSecondary += Math.max(0, Math.floor(chest.secondaryEarned || 0));
+    nextXp += Math.max(0, Math.floor(chest.xpEarned || 0));
     applyEntry(chest.exclusivePrize);
     for (const item of chest.items) {
       applyEntry(item);

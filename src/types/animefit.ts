@@ -365,7 +365,11 @@ export interface SagaRoomProgressEntry {
   bossMilestones: number[];
 }
 
-export type ChestRewardSource = 'tower_run' | 'story_stage' | 'story_saga';
+export type ChestRewardSource =
+  | 'tower_run'
+  | 'tower_milestone'
+  | 'story_stage'
+  | 'story_saga';
 export type ChestItemSourceKind =
   | 'shop_item'
   | 'accessory'
@@ -395,6 +399,7 @@ export interface ChestRewardSummary {
   accentColor: string;
   coinsEarned: number;
   secondaryEarned: number;
+  xpEarned?: number;
   exclusivePrize?: ChestRewardEntry | null;
   items: ChestRewardEntry[];
   newlyUnlockedNames: string[];

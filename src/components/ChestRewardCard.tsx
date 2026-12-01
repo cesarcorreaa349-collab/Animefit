@@ -9,6 +9,7 @@ interface ChestRewardCardProps {
 
 export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps) {
   const isSaga = chest.source === 'story_saga';
+  const isMilestone = chest.source === 'tower_milestone';
 
   return (
     <div
@@ -17,6 +18,8 @@ export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps
         borderColor: `${chest.accentColor}66`,
         background: isSaga
           ? 'radial-gradient(circle at 15% 10%, rgba(168,85,247,0.16), #07080B 72%)'
+          : isMilestone
+          ? `radial-gradient(circle at 15% 10%, ${chest.accentColor}26, #07080B 72%)`
           : 'radial-gradient(circle at 15% 10%, rgba(250,204,21,0.10), #07080B 72%)',
       }}
     >
@@ -30,13 +33,15 @@ export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps
             <span className="truncate">{chest.tierLabel}</span>
           </div>
           <h5 className="text-sm font-black text-[#F1F5F9] truncate mt-0.5">
-            {isSaga ? '👑 ' : '🧰 '}
+            {isSaga ? '👑 ' : isMilestone ? '🏆 ' : '🧰 '}
             {chest.title}
           </h5>
         </div>
 
-        {(chest.coinsEarned > 0 || chest.secondaryEarned > 0) && (
-          <div className="shrink-0 flex items-center gap-1.5 tabular-nums">
+        {(chest.coinsEarned > 0 ||
+          chest.secondaryEarned > 0 ||
+          (chest.xpEarned ?? 0) > 0) && (
+          <div className="shrink-0 flex flex-wrap justify-end items-center gap-1.5 tabular-nums">
             {chest.coinsEarned > 0 && (
               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-400/45 text-xs font-black text-amber-300">
                 <Coins className="w-3.5 h-3.5" />+{chest.coinsEarned}
@@ -46,6 +51,11 @@ export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps
               <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-500/15 border border-teal-400/45 text-xs font-black text-teal-300">
                 <span>{SECONDARY_CURRENCY_ICON}</span>+{chest.secondaryEarned}{' '}
                 {SECONDARY_CURRENCY_NAME}
+              </span>
+            )}
+            {(chest.xpEarned ?? 0) > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-400/45 text-xs font-black text-sky-300">
+                ⚡+{chest.xpEarned} XP
               </span>
             )}
           </div>

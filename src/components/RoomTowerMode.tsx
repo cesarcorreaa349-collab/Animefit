@@ -25,7 +25,10 @@ import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
-import { getCharacterImageCandidates } from '../data/characterImages';
+import {
+  getCharacterImageCandidates,
+  getPhaseVisualProfile,
+} from '../data/characterImages';
 import { CHARACTERS } from '../data/characters';
 import { getCharacterPhaseMoveset } from '../data/movesets';
 import {
@@ -108,6 +111,7 @@ export interface RoomClearRewardResult {
   sagaCompletedNow?: boolean;
   unlockedNextSagaId?: string | null;
   unlockedNextSagaTitle?: string | null;
+  milestoneChest?: ChestRewardSummary | null;
 }
 
 interface RoomTowerModeProps {
@@ -146,6 +150,9 @@ const WALL_TOP = WALL_PAD + 22;
 const PLAYER_RADIUS = 17;
 const HARD_MIN_SHOT_COOLDOWN = 0.46;
 const MAX_PROJECTILES_PER_BURST = 3;
+const ENEMY_MIN_ACTION_CD = 0.88;
+const BOSS_MIN_ACTION_CD = 0.72;
+const ENEMY_MAX_PROJ_SPEED = 315;
 
 interface PlayerRunState extends PlayerRunUpgradeStats {
   x: number;
@@ -500,18 +507,28 @@ export function RoomTowerMode({
       warriorMoveset,
     ]
   );
+  const playerPhaseVisual = useMemo(
+    () =>
+      getPhaseVisualProfile(
+        warrior.id,
+        activeStage.stageName,
+        activeStage.effectiveLevel
+      ),
+    [warrior.id, activeStage.stageName, activeStage.effectiveLevel]
+  );
   const playerChibiProfile = useMemo(
     () =>
       getChibiVisualProfile(
         warrior.id,
         activeStage.stageName,
         activeStage.effectiveLevel,
-        warriorMoveset.accentColor || warrior.auraColor
+        playerPhaseVisual.auraColor || warriorMoveset.accentColor || warrior.auraColor
       ),
     [
       warrior.id,
       activeStage.stageName,
       activeStage.effectiveLevel,
+      playerPhaseVisual.auraColor,
       warriorMoveset.accentColor,
       warrior.auraColor,
     ]
@@ -573,6 +590,12 @@ export function RoomTowerMode({
   });
   const [runChest, setRunChest] = useState<ChestRewardSummary | null>(null);
   const [exitChestSummary, setExitChestSummary] =
+    useState<ChestRewardSummary | null>(null);
+  const [milestoneChestModal, setMilestoneChestModal] = useState<{
+    chest: ChestRewardSummary;
+    resumeTo: 'UPGRADE_PICK' | 'NEXT_ROOM';
+  } | null>(null);
+  const [victoryMilestoneChest, setVictoryMilestoneChest] =
     useState<ChestRewardSummary | null>(null);
   const [activeWaveMeta, setActiveWaveMeta] = useState<{
     waveKey: number;
@@ -852,6 +875,8 @@ export function RoomTowerMode({
       portalOpen: false,
     }));
     setExitChestSummary(null);
+    setMilestoneChestModal(null);
+    setVictoryMilestoneChest(null);
     exitImmersiveFullscreen();
     setScreen('LOBBY');
   }, [clearInputs, exitImmersiveFullscreen, resetPooledDomLayers]);
@@ -1244,6 +1269,8 @@ export function RoomTowerMode({
       runChestAwardedRef.current = false;
       setRunChest(null);
       setExitChestSummary(null);
+      setMilestoneChestModal(null);
+      setVictoryMilestoneChest(null);
       setSelectedSagaId(saga.id);
       setLastClearSummary(null);
       setLobbyDrawer('none');
@@ -1286,6 +1313,7 @@ export function RoomTowerMode({
 
     if (clearedRoom >= TOTAL_WAVES_PER_SAGA) {
       grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'end');
+      setVictoryMilestoneChest(reward.milestoneChest || null);
       setRunReport({
         sagaId: rs.sagaId,
         startWave: rs.startWave,
@@ -1299,6 +1327,12 @@ export function RoomTowerMode({
     }
 
     setUpgradeChoices(rollRunUpgradeChoices(playerRef.current, 3));
+    if (reward.milestoneChest) {
+      setMilestoneChestModal({
+        chest: reward.milestoneChest,
+        resumeTo: 'UPGRADE_PICK',
+      });
+    }
     setScreen('UPGRADE_PICK');
   }, [clearInputs, grantRunChestOnce]);
 
@@ -1344,6 +1378,13 @@ export function RoomTowerMode({
         charId: activeStageRef.current.char.id,
         anime: activeStageRef.current.char.anime,
       });
+      if (reward.milestoneChest) {
+        setMilestoneChestModal({
+          chest: reward.milestoneChest,
+          resumeTo: 'NEXT_ROOM',
+        });
+        return;
+      }
       const nextRoom = Math.min(TOTAL_WAVES_PER_SAGA, rs.room + 1);
       setScreen('PLAYING');
       spawnRoom(nextRoom, rs.sagaId);
@@ -1803,6 +1844,8 @@ export function RoomTowerMode({
         p.stationaryTimer += dt;
       }
 
+      const stepTier = Math.floor((rs.room - 1) / 5);
+
       // 1b. Anti-Camping Tactical Hazard Strikes (>1.5s stationary triggers direct strike)
       if (
         rs.enemies.length > 0 &&
@@ -1812,19 +1855,19 @@ export function RoomTowerMode({
       ) {
         const refAtk =
           rs.enemies[0]?.atk ||
-          Math.round(17 + rs.room * 1.85 + Math.pow(rs.room, 1.08) * 0.48);
-        const strikeDmg = Math.max(14, Math.round(refAtk * 1.25));
+          Math.round(14 + stepTier * 8.5 + Math.pow(stepTier, 1.08) * 2.4);
+        const strikeDmg = Math.max(12, Math.round(refAtk * 1.25));
         rs.antiCampStrikes.push({
           id: nextEnemyIdRef.current++,
           x: p.x,
           y: p.y,
           r: 44,
-          timer: 0.55,
-          maxTimer: 0.55,
+          timer: 0.58,
+          maxTimer: 0.58,
           damage: strikeDmg,
           color: '#F43F5E',
         });
-        if (rs.room >= 10) {
+        if (stepTier >= 2) {
           const flankX = Math.max(
             WALL_PAD + 36,
             Math.min(ARENA_W - WALL_PAD - 36, p.x + (Math.random() > 0.5 ? 52 : -52))
@@ -1838,14 +1881,14 @@ export function RoomTowerMode({
             x: flankX,
             y: flankY,
             r: 36,
-            timer: 0.6,
-            maxTimer: 0.6,
+            timer: 0.62,
+            maxTimer: 0.62,
             damage: Math.round(strikeDmg * 0.92),
             color: '#FB923C',
           });
         }
         p.stationaryTimer = 0.45;
-        rs.antiCampCooldown = Math.max(0.75, 1.25 - rs.room * 0.01);
+        rs.antiCampCooldown = Math.max(0.85, 1.4 - stepTier * 0.05);
         spawnParticles(p.x, p.y, '#F43F5E', 6, 75);
       }
 
@@ -2269,13 +2312,16 @@ export function RoomTowerMode({
             const sig = e.signature;
             if (e.telegraphKind === 'dash_strike') {
               const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
-              const dashSpd = (e.behavior === 'boss' ? 350 : 310) * chillMult;
+              const dashSpd = (e.behavior === 'boss' ? 340 : 295) * chillMult;
               e.vx = Math.cos(ang) * dashSpd;
               e.vy = Math.sin(ang) * dashSpd;
-              if (e.behavior === 'dasher' && rs.room >= 10) {
+              if (e.behavior === 'dasher' && stepTier >= 2) {
                 for (const dAng of [-0.28, 0, 0.28]) {
                   const a = ang + dAng;
-                  const spdSpark = 185 * theme.projSpeedMult;
+                  const spdSpark = Math.min(
+                    ENEMY_MAX_PROJ_SPEED,
+                    (175 + Math.min(60, stepTier * 6)) * theme.projSpeedMult
+                  );
                   rs.projectiles.push({
                     fromPlayer: false,
                     x: e.x,
@@ -2295,11 +2341,17 @@ export function RoomTowerMode({
                 }
               }
               e.actionTimer =
-                e.behavior === 'boss' ? (e.bossPhase2Triggered ? 0.78 : 1.05) : 1.25;
+                e.behavior === 'boss'
+                  ? Math.max(BOSS_MIN_ACTION_CD, e.bossPhase2Triggered ? 0.84 : 1.12)
+                  : Math.max(ENEMY_MIN_ACTION_CD + 0.25, 1.45 - stepTier * 0.04);
             } else if (e.telegraphKind === 'beam_line') {
               const baseAng = Math.atan2(e.targetY - e.y, e.targetX - e.x);
               const burstCount = e.behavior === 'boss' ? (e.bossPhase2Triggered ? 5 : 3) : 1;
-              const spd = (e.behavior === 'boss' ? 275 : 225) * theme.projSpeedMult;
+              const spd = Math.min(
+                ENEMY_MAX_PROJ_SPEED,
+                (e.behavior === 'boss' ? 255 : 210 + Math.min(55, stepTier * 5)) *
+                  theme.projSpeedMult
+              );
               for (let b = 0; b < burstCount; b += 1) {
                 const a = baseAng + (b - (burstCount - 1) / 2) * 0.14;
                 rs.projectiles.push({
@@ -2325,7 +2377,9 @@ export function RoomTowerMode({
                 skillName: sig.moveName,
               });
               e.actionTimer =
-                e.behavior === 'boss' ? (e.bossPhase2Triggered ? 0.82 : 1.1) : 1.5;
+                e.behavior === 'boss'
+                  ? Math.max(BOSS_MIN_ACTION_CD, e.bossPhase2Triggered ? 0.88 : 1.15)
+                  : Math.max(ENEMY_MIN_ACTION_CD, 1.6 - stepTier * 0.05);
             } else if (e.telegraphKind === 'radial_orbs' || e.telegraphKind === 'slash_fan') {
               const isFan = e.telegraphKind === 'slash_fan';
               const count = isFan
@@ -2336,7 +2390,10 @@ export function RoomTowerMode({
                 ? 12
                 : 8;
               const baseAng = Math.atan2(e.targetY - e.y, e.targetX - e.x);
-              const spd = (e.bossPhase2Triggered ? 235 : 200) * theme.projSpeedMult;
+              const spd = Math.min(
+                ENEMY_MAX_PROJ_SPEED,
+                (e.bossPhase2Triggered ? 230 : 195) * theme.projSpeedMult
+              );
               for (let k = 0; k < count; k += 1) {
                 const a = isFan
                   ? baseAng + (k - (count - 1) / 2) * 0.21
@@ -2363,7 +2420,10 @@ export function RoomTowerMode({
                 anime: e.anime,
                 skillName: sig.moveName,
               });
-              e.actionTimer = e.bossPhase2Triggered ? 0.82 : 1.15;
+              e.actionTimer = Math.max(
+                BOSS_MIN_ACTION_CD,
+                e.bossPhase2Triggered ? 0.88 : 1.18
+              );
             } else if (e.telegraphKind === 'aoe_blast') {
               for (const zone of e.aoePoints) {
                 spawnParticles(zone.x, zone.y, sig.primaryColor, 14, 140);
@@ -2379,7 +2439,10 @@ export function RoomTowerMode({
                 anime: e.anime,
                 skillName: sig.moveName,
               });
-              e.actionTimer = e.bossPhase2Triggered ? 0.88 : 1.15;
+              e.actionTimer = Math.max(
+                BOSS_MIN_ACTION_CD,
+                e.bossPhase2Triggered ? 0.92 : 1.18
+              );
             }
             e.telegraphKind = 'none';
             e.aoePoints = [];
@@ -2391,14 +2454,20 @@ export function RoomTowerMode({
           const campPressure = p.stationaryTimer >= 1.0 ? 1.35 : 1.0;
           e.actionTimer -= dt * campPressure;
           if (e.behavior === 'chaser') {
-            const spd = (82 + Math.min(58, rs.room * 1.5)) * theme.enemySpeedMult * chillMult;
+            const spd = (76 + Math.min(54, stepTier * 6)) * theme.enemySpeedMult * chillMult;
             const weave = Math.sin(rs.animTime * 3.2 + e.id) * 0.32;
             e.vx = (dirX - dirY * weave) * spd;
             e.vy = (dirY + dirX * weave) * spd;
-            if (rs.room >= 3 && e.actionTimer <= 0 && distToPlayer < 245) {
-              e.actionTimer = Math.max(1.35, 2.5 - rs.room * 0.02);
+            if (stepTier >= 1 && e.actionTimer <= 0 && distToPlayer < 245) {
+              e.actionTimer = Math.max(
+                ENEMY_MIN_ACTION_CD + 0.55,
+                2.55 - stepTier * 0.14
+              );
               e.attackAnimTimer = 0.14;
-              const spdBolt = (182 + Math.min(55, rs.room * 1.2)) * theme.projSpeedMult;
+              const spdBolt = Math.min(
+                ENEMY_MAX_PROJ_SPEED,
+                (175 + Math.min(75, stepTier * 7)) * theme.projSpeedMult
+              );
               const ang = Math.atan2(p.y - e.y, p.x - e.x);
               rs.projectiles.push({
                 fromPlayer: false,
@@ -2431,14 +2500,17 @@ export function RoomTowerMode({
               e.vy = dirX * spd * 0.72;
             }
             if (e.actionTimer <= 0) {
-              e.actionTimer = Math.max(0.85, 1.58 - rs.room * 0.015);
+              e.actionTimer = Math.max(ENEMY_MIN_ACTION_CD, 1.75 - stepTier * 0.08);
               e.attackAnimTimer = 0.16;
-              const spdProj = (205 + Math.min(82, rs.room * 1.55)) * theme.projSpeedMult;
+              const spdProj = Math.min(
+                ENEMY_MAX_PROJ_SPEED,
+                (195 + Math.min(95, stepTier * 8)) * theme.projSpeedMult
+              );
               const leadT = Math.min(0.45, (distToPlayer / Math.max(80, spdProj)) * 0.55);
               const aimX = p.x + p.vx * leadT;
               const aimY = p.y + p.vy * leadT;
               const ang = Math.atan2(aimY - e.y, aimX - e.x);
-              const shots = rs.room >= 24 ? 3 : rs.room >= 8 ? 2 : 1;
+              const shots = stepTier >= 5 ? 3 : stepTier >= 2 ? 2 : 1;
               for (let s = 0; s < shots; s += 1) {
                 const a = ang + (s - (shots - 1) / 2) * 0.18;
                 rs.projectiles.push({
@@ -2462,8 +2534,8 @@ export function RoomTowerMode({
           } else if (e.behavior === 'dasher') {
             if (e.actionTimer <= 0) {
               e.telegraphKind = 'dash_strike';
-              e.telegraphMax = 0.48;
-              e.telegraphTimer = 0.48;
+              e.telegraphMax = 0.5;
+              e.telegraphTimer = 0.5;
               e.targetX = p.x + p.vx * 0.2;
               e.targetY = p.y + p.vy * 0.2;
             } else {
@@ -3787,6 +3859,34 @@ export function RoomTowerMode({
         </div>
       )}
 
+      {/* MILESTONE CHEST OVERLAY (cada 25 niveles: Salas 25, 50, 75) */}
+      {milestoneChestModal && !exitChestSummary && (
+        <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl my-auto">
+            <ChestRewardCard chest={milestoneChestModal.chest} />
+            <button
+              type="button"
+              onClick={() => {
+                const resumeTo = milestoneChestModal.resumeTo;
+                setMilestoneChestModal(null);
+                if (resumeTo === 'NEXT_ROOM') {
+                  const rs = roomStateRef.current;
+                  const nextRoom = Math.min(TOTAL_WAVES_PER_SAGA, rs.room + 1);
+                  setScreen('PLAYING');
+                  spawnRoom(nextRoom, rs.sagaId);
+                }
+              }}
+              className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            >
+              <Sparkles className="w-4 h-4" />
+              {milestoneChestModal.resumeTo === 'NEXT_ROOM'
+                ? 'Recoger Recompensas y Avanzar'
+                : 'Recoger Recompensas y Elegir Mejora'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* UPGRADE PICK OVERLAY */}
       {screen === 'UPGRADE_PICK' && (
         <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
@@ -3939,6 +4039,9 @@ export function RoomTowerMode({
               </div>
             </div>
 
+            {victoryMilestoneChest && (
+              <ChestRewardCard chest={victoryMilestoneChest} compact />
+            )}
             {runChest && <ChestRewardCard chest={runChest} compact />}
 
             <div className="flex flex-col gap-2">

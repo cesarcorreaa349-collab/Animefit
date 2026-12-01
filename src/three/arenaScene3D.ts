@@ -421,10 +421,10 @@ export class ArenaScene3DController {
     this.camera = new THREE.PerspectiveCamera(54, 1, 0.5, 220);
 
     // Three-point + outdoor atmosphere lighting
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.86);
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.6);
+    const keyLight = new THREE.DirectionalLight(0xfff3de, 1.75);
     keyLight.position.set(11, 24, 14);
     keyLight.castShadow = !this.isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -438,7 +438,7 @@ export class ArenaScene3DController {
     keyLight.shadow.normalBias = 0.02;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.68);
     rimLight.position.set(-12, 12, -18);
     this.scene.add(rimLight);
 
@@ -1161,8 +1161,10 @@ export class ArenaScene3DController {
       ? Math.abs(Math.sin(opts.walkPhase)) * 0.14
       : Math.abs(Math.sin(opts.animTime * 3.4 + opts.worldX)) * 0.05;
     const lunge = opts.attackAnimTimer > 0 ? 1.12 : 1.0;
-    const dashStretch = (opts.dashTimer || 0) > 0 ? 1.16 : 1.0;
+    const isDashing = (opts.dashTimer || 0) > 0;
+    const dashStretch = isDashing ? 1.16 : 1.0;
     rig.bodyPivot.position.y = bob;
+    rig.proceduralGroup.rotation.x = isDashing ? 0.18 : opts.isMoving ? 0.06 : 0;
     rig.bodyPivot.scale.set(
       rig.baseScale * lunge,
       rig.baseScale * lunge * dashStretch,
@@ -1292,7 +1294,7 @@ export class ArenaScene3DController {
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 2.08, pWZ);
+        const scr = this.projectToScreen(pWX, 2.22, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -1365,7 +1367,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.2 : 2.02;
+        const headY = e.isBoss ? 3.45 : 2.18;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';

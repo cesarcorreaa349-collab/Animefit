@@ -281,17 +281,16 @@ export function getKnownChibiAssetForPhase(
 }
 
 /**
- * Specific per-phase image override map pointing to expected phase asset paths.
+ * Optional per-phase real anime image overrides (for transformed anime artwork URLs).
  */
-const PHASE_IMAGE_OVERRIDES: Record<string, Record<string, string>> = {};
+const ANIME_PHASE_IMAGE_OVERRIDES: Record<string, Record<string, string>> = {};
 
 export const CHARACTER_PHASE_IMAGES: Record<string, Record<string, string>> =
   CHARACTERS.reduce<Record<string, Record<string, string>>>((acc, char) => {
-    const overrides = PHASE_IMAGE_OVERRIDES[char.id] || {};
+    const overrides = ANIME_PHASE_IMAGE_OVERRIDES[char.id] || {};
     const stageMap: Record<string, string> = {};
-    char.stages.forEach((st, idx) => {
-      stageMap[st.phase] =
-        overrides[st.phase] || `/assets/chibi/phases/${char.id}_f${idx + 1}.png`;
+    char.stages.forEach((st) => {
+      stageMap[st.phase] = overrides[st.phase] || CHARACTER_IMAGES[char.id] || '';
     });
     acc[char.id] = stageMap;
     return acc;
@@ -305,7 +304,8 @@ export function getCharacterImageCandidates(
   const char = CHARACTERS.find((c) => c.id === charId);
   const resolvedId = char ? char.id : charId;
   const profile = getPhaseVisualProfile(resolvedId, stageName, level);
-  const exactAsset = getKnownChibiAssetForPhase(resolvedId, profile.stageIndex, false);
-  return exactAsset ? [exactAsset] : [];
+  const phaseSpecific = ANIME_PHASE_IMAGE_OVERRIDES[resolvedId]?.[profile.stageName];
+  const baseAnimeUrl = CHARACTER_IMAGES[resolvedId];
+  return Array.from(new Set([phaseSpecific, baseAnimeUrl].filter(Boolean) as string[]));
 }
 

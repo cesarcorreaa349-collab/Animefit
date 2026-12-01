@@ -43,6 +43,7 @@ import {
   SECONDARY_CURRENCY_NAME,
 } from './data/accessoriesCatalog';
 import { getMiniPetById } from './data/petsCatalog';
+import { getSagaById } from './data/sagasCatalog';
 import {
   getShopItemById,
   getUnlockedCharacterIds,
@@ -74,6 +75,7 @@ import {
 } from './types/animefit';
 import {
   applyChestRewardsToUser,
+  rollRoomMilestoneChest,
   rollStandardChest,
   rollStorySagaChest,
 } from './utils/chestRewards';
@@ -1648,37 +1650,55 @@ export default function App() {
           isNewBestFloor: false,
           nextBestFloor: 0,
           nextBossMilestones: [],
+          milestoneChest: null,
         };
       }
       const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
       const calc = computeRoomClearSecondaryReward(latestUser, clearedRoom, sagaId);
+      const sagaObj = getSagaById(sagaId);
+      const milestoneChest =
+        clearedRoom > 0 && clearedRoom % 25 === 0
+          ? rollRoomMilestoneChest(clearedRoom, sagaObj.shortTitle, latestUser)
+          : null;
 
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
         const freshCalc = computeRoomClearSecondaryReward(u, clearedRoom, sagaId);
+        let nextUser: UserProfile = {
+          ...u,
+          secondaryCoins:
+            Math.max(0, Number(u.secondaryCoins || 0)) +
+            freshCalc.totalSecondaryEarned,
+          roomBestFloor: freshCalc.nextBestFloor,
+          roomBossMilestonesDefeated: freshCalc.nextBossMilestones,
+          roomSagaProgress: freshCalc.nextSagaProgress,
+        };
+        if (milestoneChest) {
+          nextUser = applyChestRewardsToUser(nextUser, [milestoneChest]);
+        }
         return {
           ...prev,
           users: {
             ...prev.users,
-            [currentUser.username]: {
-              ...u,
-              secondaryCoins:
-                Math.max(0, Number(u.secondaryCoins || 0)) +
-                freshCalc.totalSecondaryEarned,
-              roomBestFloor: freshCalc.nextBestFloor,
-              roomBossMilestonesDefeated: freshCalc.nextBossMilestones,
-              roomSagaProgress: freshCalc.nextSagaProgress,
-            },
+            [currentUser.username]: nextUser,
           },
         };
       }, true);
+
+      if (milestoneChest) {
+        playShopCoinSound('buy');
+      }
 
       if (calc.sagaCompletedNow) {
         pushToast(
           calc.unlockedNextSagaTitle
             ? `🏆 ¡Saga 100/100 completada! Desbloqueaste ${calc.unlockedNextSagaTitle} (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
             : `👑 ¡Completaste la Saga Final al 100%! (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
+        );
+      } else if (milestoneChest) {
+        pushToast(
+          `🎁 ¡Cofre Especial Sala ${clearedRoom} abierto! +${milestoneChest.coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${milestoneChest.secondaryEarned} · +${milestoneChest.xpEarned || 0} XP.`
         );
       } else if (calc.newlyUnlockedCheckpoint) {
         pushToast(
@@ -1694,7 +1714,7 @@ export default function App() {
         );
       }
 
-      return calc;
+      return { ...calc, milestoneChest };
     },
     [currentUser, pushToast, updateDb]
   );
