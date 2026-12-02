@@ -162,6 +162,57 @@ export function applyDetectedStepsToWellness(
   };
 }
 
+export function buildSleepHoursUpdate(
+  user: UserProfile,
+  nextHours: number
+): { nextWellness: DailyWellnessState; bonusXp: number; toastMsg?: string } {
+  const todayKey = getLocalDateKey();
+  const baseState = getDefaultWellnessState(user.wellness);
+  const baseLog = getTodayWellnessLog(user, todayKey);
+  const cleanHours = Math.max(
+    0,
+    Math.min(24, Math.round(nextHours * 10) / 10)
+  );
+  const stepGoal = Math.max(
+    MIN_STEP_GOAL,
+    Math.min(50000, Math.round(baseState.stepGoal))
+  );
+  const sleepGoal = Math.max(
+    4,
+    Math.min(14, Math.round(baseState.sleepGoal * 10) / 10)
+  );
+
+  const updatedLog: DailyWellnessLog = {
+    ...baseLog,
+    date: todayKey,
+    stepGoal,
+    sleepGoal,
+    sleepHours: cleanHours,
+  };
+
+  let bonusXp = 0;
+  let toastMsg: string | undefined;
+  const sleepTargetForXp = Math.min(sleepGoal, 7);
+  if (!updatedLog.sleepXpAwarded && updatedLog.sleepHours >= sleepTargetForXp) {
+    updatedLog.sleepXpAwarded = true;
+    bonusXp = 20;
+    toastMsg = '🌙 ¡Buen descanso registrado! +20 XP';
+  }
+
+  return {
+    nextWellness: {
+      stepGoal,
+      sleepGoal,
+      logs: pruneRecentLogs({
+        ...baseState.logs,
+        [todayKey]: updatedLog,
+      }),
+    },
+    bonusXp,
+    toastMsg,
+  };
+}
+
 interface WellnessTrackerSectionProps {
   user: UserProfile;
   pedometerStatus: PedometerStatus;

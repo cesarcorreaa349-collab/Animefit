@@ -15,6 +15,7 @@ import {
   FolderPlus,
   Gift,
   Link2,
+  Minus,
   Moon,
   Pause,
   Pencil,
@@ -65,7 +66,10 @@ import { DraggableExerciseStrip } from './DraggableExerciseStrip';
 import { ExerciseSvg } from './ExerciseSvg';
 import { Modal } from './Modal';
 import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
-import { WellnessTrackerSection } from './WellnessTrackerSection';
+import {
+  buildSleepHoursUpdate,
+  WellnessTrackerSection,
+} from './WellnessTrackerSection';
 import {
   computeProgressiveOverloadSuggestion,
   evaluateSleepRirReadiness,
@@ -648,7 +652,11 @@ export function TrainTab({
     })();
 
     return (
-      <div className={`flex flex-col gap-3.5 ${showFloatingRestBar ? 'pb-16' : ''}`}>
+      <div
+        className={`flex flex-col gap-3.5 min-w-0 ${
+          showFloatingRestBar ? 'pb-16' : ''
+        }`}
+      >
         <div
           ref={restHeaderRef}
           className="bg-gradient-to-r from-[#0A0B0F] to-[#0E1016] border border-[#38BDF8]/45 rounded-2xl p-3.5 shadow-xl flex flex-wrap items-center justify-between gap-3"
@@ -735,7 +743,7 @@ export function TrainTab({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 min-w-0">
           <div className="min-w-0">
             <h2 className="text-lg font-black text-[#F1F5F9] truncate">
               {activeWorkout.name}
@@ -746,7 +754,7 @@ export function TrainTab({
               </p>
             )}
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -763,13 +771,13 @@ export function TrainTab({
                 );
               }}
               title="Activar modo circuito / superserie"
-              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                 activeWorkout.circuitMode
                   ? 'bg-[#A855F7]/18 border-[#A855F7]/60 text-[#D8B4FE]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
-              <Repeat className="w-3.5 h-3.5" />
+              <Repeat className="w-3.5 h-3.5 shrink-0" />
               <span>{activeWorkout.circuitMode ? 'Circuito ON' : 'Circuito'}</span>
             </button>
             <button
@@ -780,13 +788,13 @@ export function TrainTab({
                   ? 'Cambiar a vista completa con todos los detalles'
                   : 'Cambiar a vista limpia sin distracciones'
               }
-              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                 cleanWorkoutMode
                   ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
+              <Eye className="w-3.5 h-3.5 shrink-0" />
               <span>{cleanWorkoutMode ? 'Vista limpia' : 'Vista completa'}</span>
             </button>
             <button
@@ -801,15 +809,15 @@ export function TrainTab({
                 onToast('Sesión pausada. Te recordaremos retomarla al volver a Entrenar.');
               }}
               title="Dejar la rutina en pausa para continuar más tarde"
-              className="min-h-[38px] px-2.5 rounded-xl bg-[#F59E0B]/12 border border-[#F59E0B]/40 text-[#FCD34D] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[38px] px-2.5 rounded-xl bg-[#F59E0B]/12 border border-[#F59E0B]/40 text-[#FCD34D] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
             >
-              <Pause className="w-3.5 h-3.5" />
+              <Pause className="w-3.5 h-3.5 shrink-0" />
               <span>Seguir luego</span>
             </button>
             <button
               type="button"
               onClick={() => setConfirmCancelOpen(true)}
-              className="min-h-[38px] px-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold whitespace-nowrap"
+              className="min-h-[38px] px-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold whitespace-nowrap shrink-0"
             >
               Cancelar
             </button>
@@ -824,46 +832,110 @@ export function TrainTab({
                 setFinishSecondsInput(String(elapsedSec % 60));
                 setFinishModalOpen(true);
               }}
-              className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black whitespace-nowrap shadow-[0_0_14px_rgba(29,78,216,0.26)]"
+              className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black whitespace-nowrap shrink-0 shadow-[0_0_14px_rgba(29,78,216,0.26)]"
             >
               🏁 Terminar
             </button>
           </div>
         </div>
 
-        {/* Semáforo Sueño vs RIR durante el entrenamiento */}
-        <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{
-                backgroundColor: sleepReadiness.color,
-                boxShadow: `0 0 8px ${sleepReadiness.color}`,
-              }}
-            />
-            <Moon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs font-extrabold text-[#F1F5F9] truncate">
-                {sleepReadiness.hoursLogged > 0
-                  ? `Sueño hoy: ${sleepReadiness.hoursLogged} h`
-                  : 'Sueño hoy: sin registro'}{' '}
-                <span className="text-[#8A92A2] font-semibold">
-                  (rec. {sleepReadiness.recommendedRangeLabel})
-                </span>
+        {/* Semáforo Sueño vs RIR durante el entrenamiento con selector rápido de horas */}
+        <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] px-3.5 py-2.5 flex flex-col gap-2 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0 mt-1 sm:mt-0"
+                style={{
+                  backgroundColor: sleepReadiness.color,
+                  boxShadow: `0 0 8px ${sleepReadiness.color}`,
+                }}
+              />
+              <Moon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-extrabold text-[#F1F5F9] leading-snug">
+                  {sleepReadiness.hoursLogged > 0
+                    ? `Sueño hoy: ${sleepReadiness.hoursLogged} h`
+                    : 'Sueño hoy: sin registro'}{' '}
+                  <span className="text-[#8A92A2] font-semibold">
+                    (rec. {sleepReadiness.recommendedRangeLabel})
+                  </span>
+                </div>
+                {!cleanWorkoutMode && (
+                  <p className="text-[11px] text-[#94A3B8] leading-snug mt-0.5">
+                    {sleepReadiness.advice}
+                  </p>
+                )}
               </div>
-              {!cleanWorkoutMode && (
-                <p className="text-[11px] text-[#94A3B8] leading-snug">
-                  {sleepReadiness.advice}
-                </p>
-              )}
+            </div>
+            <span
+              className="text-xs font-black tabular-nums whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#07080B] border border-[#1B1E26] shrink-0"
+              style={{ color: sleepReadiness.color }}
+            >
+              RIR hoy: {sleepReadiness.targetRirLabel}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1B1E26]/70">
+            <span className="text-[11px] font-bold text-[#8A92A2] shrink-0">
+              Ajuste rápido:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                aria-label="Restar 0.5 horas de sueño"
+                onClick={() => {
+                  const next = Math.max(0, sleepReadiness.hoursLogged - 0.5);
+                  const res = buildSleepHoursUpdate(user, next);
+                  onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
+                }}
+                className="min-h-[32px] min-w-[34px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-xs font-black inline-flex items-center justify-center shrink-0"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              {[5, 6, 7, 7.5, 8, 9].map((presetH) => {
+                const isSelected =
+                  Math.abs(sleepReadiness.hoursLogged - presetH) < 0.05;
+                return (
+                  <button
+                    key={presetH}
+                    type="button"
+                    aria-label={`Registrar ${presetH} horas de sueño`}
+                    onClick={() => {
+                      const res = buildSleepHoursUpdate(user, presetH);
+                      onUpdateWellness(
+                        res.nextWellness,
+                        res.bonusXp,
+                        res.toastMsg
+                      );
+                    }}
+                    className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0 transition-colors ${
+                      isSelected
+                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
+                        : 'bg-[#07080B] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/60'
+                    }`}
+                  >
+                    {presetH}h
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-label="Sumar 0.5 horas de sueño"
+                onClick={() => {
+                  const base =
+                    sleepReadiness.hoursLogged > 0
+                      ? sleepReadiness.hoursLogged
+                      : 6.5;
+                  const next = Math.min(16, base + 0.5);
+                  const res = buildSleepHoursUpdate(user, next);
+                  onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
+                }}
+                className="min-h-[32px] min-w-[34px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-xs font-black inline-flex items-center justify-center shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
-          <span
-            className="text-xs font-black tabular-nums whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#07080B] border border-[#1B1E26]"
-            style={{ color: sleepReadiness.color }}
-          >
-            RIR hoy: {sleepReadiness.targetRirLabel}
-          </span>
         </div>
 
         {/* Conteo simple de series y volumen por grupo muscular en la sesión */}
@@ -1050,7 +1122,7 @@ export function TrainTab({
                   id={`workout-ex-card-${exIdx}`}
                   key={`${item.exId}_${exIdx}`}
                   onClick={() => setActiveSelectedIdx(exIdx)}
-                  className={`bg-[#0A0B0F] border rounded-2xl p-4 transition-colors ${
+                  className={`min-w-0 w-full bg-[#0A0B0F] border rounded-2xl p-3.5 sm:p-4 transition-colors ${
                     groupStyle ? groupStyle.border : ''
                   } ${
                     activeSelectedIdx === exIdx
@@ -1266,49 +1338,51 @@ export function TrainTab({
 
                   {/* Historial de las últimas 2-3 sesiones en un vistazo */}
                   {recentSessions.length > 0 && (
-                    <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
-                      <span className="text-[#8A92A2] font-bold shrink-0">
-                        Últimas {recentSessions.length}:
+                    <div className="mt-2 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-col gap-1.5 min-w-0 w-full text-[11px] tabular-nums">
+                      <span className="text-[#8A92A2] font-bold">
+                        Últimas sesiones ({recentSessions.length}):
                       </span>
-                      {recentSessions.map((sess, rIdx) => {
-                        const topSet =
-                          [...sess.sets].sort(
-                            (a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0)
-                          )[0] || sess.sets[0];
-                        const dateLabel = new Date(sess.date).toLocaleDateString(
-                          'es-ES',
-                          { day: '2-digit', month: '2-digit' }
-                        );
-                        const wPart =
-                          topSet && topSet.weight !== ''
-                            ? `${topSet.weight}${ex.isCardio ? 'm' : 'kg'}`
-                            : ex.isBodyweight
-                            ? 'PC'
-                            : '—';
-                        const rPart =
-                          topSet && topSet.reps !== '' ? `×${topSet.reps}` : '';
-                        const rirPart =
-                          !cleanWorkoutMode &&
-                          topSet &&
-                          topSet.rir !== undefined &&
-                          topSet.rir !== ''
-                            ? ` · RIR ${topSet.rir}`
-                            : '';
-                        return (
-                          <span
-                            key={`${sess.date}_${rIdx}`}
-                            className={`px-2 py-0.5 rounded-md border ${
-                              rIdx === 0
-                                ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/40 text-[#E0F2FE] font-bold'
-                                : 'bg-[#0A0B0F] border-[#1B1E26] text-[#94A3B8] font-semibold'
-                            }`}
-                          >
-                            {dateLabel}: {wPart}
-                            {rPart}
-                            {rirPart}
-                          </span>
-                        );
-                      })}
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        {recentSessions.map((sess, rIdx) => {
+                          const topSet =
+                            [...sess.sets].sort(
+                              (a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0)
+                            )[0] || sess.sets[0];
+                          const dateLabel = new Date(sess.date).toLocaleDateString(
+                            'es-ES',
+                            { day: '2-digit', month: '2-digit' }
+                          );
+                          const wPart =
+                            topSet && topSet.weight !== ''
+                              ? `${topSet.weight}${ex.isCardio ? ' m' : ' kg'}`
+                              : ex.isBodyweight
+                              ? 'PC'
+                              : '—';
+                          const rPart =
+                            topSet && topSet.reps !== '' ? ` × ${topSet.reps}` : '';
+                          const rirPart =
+                            !cleanWorkoutMode &&
+                            topSet &&
+                            topSet.rir !== undefined &&
+                            topSet.rir !== ''
+                              ? ` · RIR ${topSet.rir}`
+                              : '';
+                          return (
+                            <span
+                              key={`${sess.date}_${rIdx}`}
+                              className={`px-2.5 py-1 rounded-lg border leading-snug whitespace-nowrap max-w-full ${
+                                rIdx === 0
+                                  ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/40 text-[#E0F2FE] font-bold'
+                                  : 'bg-[#0A0B0F] border-[#1B1E26] text-[#94A3B8] font-semibold'
+                              }`}
+                            >
+                              {dateLabel}: {wPart}
+                              {rPart}
+                              {rirPart}
+                            </span>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
 
