@@ -57,6 +57,7 @@ import { ChestRewardCard } from './ChestRewardCard';
 import {
   RoomClearRewardResult,
   RoomTowerMode,
+  type RunMissionRewardPayload,
 } from './RoomTowerMode';
 import {
   SurvivalModeView,
@@ -91,7 +92,11 @@ interface StoryTabProps {
   onStartMissionWorkout: (chapter: StoryChapter, routineId?: string) => void;
   onSetStoryRoutine: (routineId: string) => void;
   onSurvivalWaveCleared: (clearedWave: number) => SurvivalWaveClearResult;
-  onRoomCleared: (clearedRoom: number, sagaId?: string) => RoomClearRewardResult;
+  onRoomCleared: (
+    clearedRoom: number,
+    sagaId?: string,
+    rewardMult?: number
+  ) => RoomClearRewardResult;
   onAwardRunChest?: (
     clearedRooms: number,
     sagaId: string,
@@ -107,6 +112,9 @@ interface StoryTabProps {
   onEquipPet?: (petId: string | null) => void;
   onConsumeItem?: (itemId: string) => boolean;
   onOpenShop?: () => void;
+  onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
+  onAwardRunMissionReward?: (reward: RunMissionRewardPayload) => void;
+  onConsumeSalasWorkoutBoost?: () => boolean;
 }
 
 const DEFAULT_STORY: StoryProgress = {
@@ -137,6 +145,9 @@ export function StoryTab({
   onEquipPet,
   onConsumeItem,
   onOpenShop,
+  onDiscoverRoomCodex,
+  onAwardRunMissionReward,
+  onConsumeSalasWorkoutBoost,
 }: StoryTabProps) {
   const [combatSubMode, setCombatSubMode] = useState<'story' | 'survival' | 'tower'>('story');
   const story: StoryProgress = user.story || DEFAULT_STORY;
@@ -1185,6 +1196,7 @@ export function StoryTab({
                 charId={warrior.id}
                 stageName={activeDisplayStageName}
                 level={activeDisplayLevel}
+                frameId={user.equippedCosmetics?.frameId}
                 size="lg"
               />
               <div className="text-xs font-extrabold text-[#F1F5F9] mt-2 truncate max-w-full">
@@ -1815,6 +1827,9 @@ export function StoryTab({
           onEquipAccessory={onEquipAccessory}
           onBuyPet={onBuyPet}
           onEquipPet={onEquipPet}
+          onDiscoverRoomCodex={onDiscoverRoomCodex}
+          onAwardRunMissionReward={onAwardRunMissionReward}
+          onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
         />
       ) : (
         <>
@@ -1829,6 +1844,7 @@ export function StoryTab({
                   charId={warrior.id}
                   stageName={st.stageName}
                   level={st.effectiveLevel}
+                  frameId={user.equippedCosmetics?.frameId}
                   size="md"
                 />
                 <div className="min-w-0">

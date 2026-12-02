@@ -130,6 +130,7 @@ export function RankingTab({
                       charId={charId}
                       stageName={getCharacterStage(charId, level).stageName}
                       level={level}
+                      frameId={senderUser?.equippedCosmetics?.frameId}
                       size="sm"
                     />
                     <div className="min-w-0">
@@ -251,6 +252,7 @@ export function RankingTab({
                       charId={st.char.id}
                       stageName={st.stageName}
                       level={st.effectiveLevel}
+                      frameId={u.equippedCosmetics?.frameId}
                       size="sm"
                     />
                     <div className="min-w-0 flex-1">
@@ -345,6 +347,7 @@ export function RankingTab({
                               charId={ch.id}
                               stageName={getActiveCharacterStage(user).stageName}
                               level={getActiveCharacterStage(user).effectiveLevel}
+                              frameId={user.equippedCosmetics?.frameId}
                               size="xs"
                             />
                             <span>
@@ -425,6 +428,7 @@ export function RankingTab({
                           charId={st.char.id}
                           stageName={st.stageName}
                           level={st.effectiveLevel}
+                          frameId={fu.equippedCosmetics?.frameId}
                           size="sm"
                         />
                         <div className="min-w-0">

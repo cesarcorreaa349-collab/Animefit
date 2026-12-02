@@ -10,6 +10,7 @@ interface ChestRewardCardProps {
 export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps) {
   const isSaga = chest.source === 'story_saga';
   const isMilestone = chest.source === 'tower_milestone';
+  const isStreak = chest.source === 'training_streak';
 
   return (
     <div
@@ -18,7 +19,7 @@ export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps
         borderColor: `${chest.accentColor}66`,
         background: isSaga
           ? 'radial-gradient(circle at 15% 10%, rgba(168,85,247,0.16), #07080B 72%)'
-          : isMilestone
+          : isMilestone || isStreak
           ? `radial-gradient(circle at 15% 10%, ${chest.accentColor}26, #07080B 72%)`
           : 'radial-gradient(circle at 15% 10%, rgba(250,204,21,0.10), #07080B 72%)',
       }}
@@ -33,7 +34,7 @@ export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps
             <span className="truncate">{chest.tierLabel}</span>
           </div>
           <h5 className="text-sm font-black text-[#F1F5F9] truncate mt-0.5">
-            {isSaga ? '👑 ' : isMilestone ? '🏆 ' : '🧰 '}
+            {isSaga ? '👑 ' : isMilestone ? '🏆 ' : isStreak ? '🎁 ' : '🧰 '}
             {chest.title}
           </h5>
         </div>

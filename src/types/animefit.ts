@@ -54,6 +54,7 @@ export interface RoutineExerciseItem {
   targetReps: string;
   plannedSets?: RoutineSetTemplate[];
   notes?: string;
+  supersetGroup?: string;
 }
 
 export interface RoutineFolder {
@@ -75,6 +76,7 @@ export interface Routine {
 export interface WorkoutSet {
   weight: number | '';
   reps: number | '';
+  rir?: number | '';
   done: boolean;
   isPR: boolean;
   isOneRmPR?: boolean;
@@ -85,6 +87,7 @@ export interface ActiveWorkoutExercise {
   exName?: string;
   targetReps: string;
   notes?: string;
+  supersetGroup?: string;
   baselinePr?: number;
   baselineHasPrior?: boolean;
   sets: WorkoutSet[];
@@ -96,6 +99,9 @@ export interface ActiveWorkout {
   restEndAt: number | null;
   restDuration: number;
   exercises: ActiveWorkoutExercise[];
+  pausedForLater?: boolean;
+  pausedAt?: number;
+  circuitMode?: boolean;
 }
 
 export interface WorkoutHistoryEntry {
@@ -273,6 +279,9 @@ export interface EquippedCosmetics {
   emblemId?: string | null;
   pvpIntroId?: string | null;
   pvpFinisherId?: string | null;
+  frameId?: string | null;
+  streakAuraId?: string | null;
+  streakTitleId?: string | null;
 }
 
 export interface DailyShopPurchaseTracker {
@@ -369,7 +378,8 @@ export type ChestRewardSource =
   | 'tower_run'
   | 'tower_milestone'
   | 'story_stage'
-  | 'story_saga';
+  | 'story_saga'
+  | 'training_streak';
 export type ChestItemSourceKind =
   | 'shop_item'
   | 'accessory'
@@ -412,6 +422,12 @@ export interface NewContentIndicators {
   items?: string[];
 }
 
+export interface SalasWorkoutBoost {
+  charges: number;
+  lastWorkoutDate: string;
+  lastWorkoutName?: string;
+}
+
 export interface UserProfile {
   username: string;
   email: string;
@@ -442,6 +458,7 @@ export interface UserProfile {
   customExercises: ExerciseDef[];
   routines: Routine[];
   routineFolders?: RoutineFolder[];
+  exerciseNotes?: Record<string, string>;
   storyRoutineId?: string;
   pvpWins?: number;
   pvpLosses?: number;
@@ -449,11 +466,15 @@ export interface UserProfile {
   roomBestFloor?: number;
   roomBossMilestonesDefeated?: number[];
   roomSagaProgress?: Record<string, SagaRoomProgressEntry>;
+  discoveredRoomUpgrades?: string[];
+  discoveredRoomSynergies?: string[];
   claimedStorySagaChests?: string[];
   newContentIndicators?: NewContentIndicators;
   dailyStreakCount?: number;
   dailyStreakBest?: number;
   dailyStreakLastDate?: string | null;
+  lastStreakChestDate?: string | null;
+  salasWorkoutBoost?: SalasWorkoutBoost;
   story?: StoryProgress;
   profileSetup?: AthleteProfileSetup;
   wellness?: DailyWellnessState;
@@ -626,6 +647,7 @@ export interface WorkoutSummaryInfo {
   prBonusXp: number;
   surpassedExerciseCount: number;
   completedSets: number;
+  durationMs?: number;
   prCount: number;
   oneRmRecordCount?: number;
   totalVolume: number;
@@ -638,4 +660,7 @@ export interface WorkoutSummaryInfo {
   streakCount: number;
   prevStreakCount: number;
   pausedSundayToday: boolean;
+  streakChest?: ChestRewardSummary | null;
+  salasBoostGranted?: boolean;
+  totalSalasBoostCharges?: number;
 }

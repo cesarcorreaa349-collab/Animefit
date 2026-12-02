@@ -49,6 +49,10 @@ export interface SyncEnemyInput {
   targetY: number;
   aoePoints: Array<{ x: number; y: number; r: number }>;
   telegraphColor: string;
+  sweepAngle?: number;
+  sweepEndAngle?: number;
+  sweepActive?: boolean;
+  punishWindow?: boolean;
 }
 
 export interface SyncProjectileInput {
@@ -120,7 +124,7 @@ export interface ArenaFrameSyncPayload {
   } | null;
   enemies: SyncEnemyInput[];
   projectiles: SyncProjectileInput[];
-  antiCampStrikes: SyncHazardInput[];
+  meteorStrikes: SyncHazardInput[];
   particles: SyncParticleInput[];
   floats: SyncFloatInput[];
   lockTargetId: number | null;
@@ -674,6 +678,7 @@ export class ArenaScene3DController {
   private vpW = 420;
   private vpH = 740;
   private lastThemeKey = '';
+  private finisherFlashTimer = 0;
 
   // Target reticle
   private reticleMesh: THREE.Mesh;
@@ -692,9 +697,38 @@ export class ArenaScene3DController {
     mesh: THREE.Mesh;
     mat: THREE.MeshBasicMaterial;
   }> = [];
+  private laneTelegraphPool: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+  }> = [];
+  private sweepBeamPool: Array<{
+    group: THREE.Group;
+    coreMat: THREE.MeshBasicMaterial;
+    glowMat: THREE.MeshBasicMaterial;
+  }> = [];
   private particlePool: Array<{
     mesh: THREE.Mesh;
     mat: THREE.MeshBasicMaterial;
+  }> = [];
+  private dashTrailTimer = 0;
+  private dashTrailCursor = 0;
+  private dashTrailPool: Array<{
+    group: THREE.Group;
+    bodyMat: THREE.MeshBasicMaterial;
+    ringMat: THREE.MeshBasicMaterial;
+    life: number;
+    maxLife: number;
+  }> = [];
+  private meteorPool: Array<{
+    group: THREE.Group;
+    outerRing: THREE.Mesh;
+    innerDisc: THREE.Mesh;
+    crossA: THREE.Mesh;
+    crossB: THREE.Mesh;
+    boulder: THREE.Group;
+    outerMat: THREE.MeshBasicMaterial;
+    innerMat: THREE.MeshBasicMaterial;
+    flameMat: THREE.MeshBasicMaterial;
   }> = [];
 
   constructor(config: ArenaSceneInitConfig) {
@@ -881,6 +915,52 @@ export class ArenaScene3DController {
       this.telegraphPool.push({ mesh, mat });
     }
 
+    const laneGeo = new THREE.PlaneGeometry(1, 1);
+    laneGeo.rotateX(-Math.PI / 2);
+    laneGeo.translate(0.5, 0, 0);
+    for (let i = 0; i < 12; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(laneGeo, mat);
+      mesh.position.y = 0.065;
+      mesh.visible = false;
+      this.vfxGroup.add(mesh);
+      this.laneTelegraphPool.push({ mesh, mat });
+    }
+
+    const beamCoreGeo = new THREE.CylinderGeometry(0.14, 0.14, 1, 10);
+    beamCoreGeo.rotateZ(-Math.PI / 2);
+    beamCoreGeo.translate(0.5, 0, 0);
+    const beamGlowGeo = new THREE.CylinderGeometry(0.32, 0.32, 1, 10);
+    beamGlowGeo.rotateZ(-Math.PI / 2);
+    beamGlowGeo.translate(0.5, 0, 0);
+    for (let i = 0; i < 2; i += 1) {
+      const group = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.96,
+      });
+      const glowMat = new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const core = new THREE.Mesh(beamCoreGeo, coreMat);
+      const glow = new THREE.Mesh(beamGlowGeo, glowMat);
+      group.add(glow, core);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.sweepBeamPool.push({ group, coreMat, glowMat });
+    }
+
     for (let i = 0; i < 84; i += 1) {
       const mat = new THREE.MeshBasicMaterial({
         color: '#FACC15',
@@ -893,6 +973,118 @@ export class ArenaScene3DController {
       mesh.visible = false;
       this.vfxGroup.add(mesh);
       this.particlePool.push({ mesh, mat });
+    }
+
+    // Pooled 3D Dash Afterimage Trail (zero GC)
+    const ghostHeadGeo = new THREE.SphereGeometry(0.42, 12, 10);
+    const ghostBodyGeo = new THREE.CapsuleGeometry(0.24, 0.28, 6, 10);
+    const ghostRingGeo = new THREE.RingGeometry(0.55, 0.78, 20);
+    for (let i = 0; i < 10; i += 1) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const gHead = new THREE.Mesh(ghostHeadGeo, bodyMat);
+      gHead.position.y = 1.15;
+      const gBody = new THREE.Mesh(ghostBodyGeo, bodyMat);
+      gBody.position.y = 0.56;
+      const gRing = new THREE.Mesh(ghostRingGeo, ringMat);
+      gRing.rotation.x = -Math.PI / 2;
+      gRing.position.y = 0.05;
+      group.add(gHead, gBody, gRing);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.dashTrailPool.push({ group, bodyMat, ringMat, life: 0, maxLife: 0.24 });
+    }
+
+    // Pooled 3D Falling Meteorites + Clear Ground Target Telegraph
+    const meteorCoreGeo = createOrganicBoulderGeo(0.52, 0.56, 0.52, 3.1, 1);
+    const meteorAuraGeo = createOrganicBoulderGeo(0.66, 0.76, 0.66, 5.4, 1);
+    const meteorTailGeo = new THREE.ConeGeometry(0.48, 1.8, 12, 1, true);
+    const meteorDiscGeo = new THREE.CircleGeometry(1, 28);
+    const meteorRingGeo = new THREE.RingGeometry(0.84, 1.0, 32);
+    const crossGeo = new THREE.PlaneGeometry(1.78, 0.075);
+    const coreRockMat = new THREE.MeshStandardMaterial({
+      color: '#292524',
+      roughness: 0.85,
+      metalness: 0.12,
+      emissive: '#9A3412',
+      emissiveIntensity: 0.75,
+    });
+    for (let i = 0; i < 8; i += 1) {
+      const group = new THREE.Group();
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: '#F97316',
+        transparent: true,
+        opacity: 0.26,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const flameMat = new THREE.MeshBasicMaterial({
+        color: '#FACC15',
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+
+      const outerRing = new THREE.Mesh(meteorRingGeo, outerMat);
+      outerRing.rotation.x = -Math.PI / 2;
+      outerRing.position.y = 0.06;
+
+      const innerDisc = new THREE.Mesh(meteorDiscGeo, innerMat);
+      innerDisc.rotation.x = -Math.PI / 2;
+      innerDisc.position.y = 0.055;
+
+      const crossA = new THREE.Mesh(crossGeo, outerMat);
+      crossA.rotation.x = -Math.PI / 2;
+      crossA.position.y = 0.065;
+
+      const crossB = new THREE.Mesh(crossGeo, outerMat);
+      crossB.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+      crossB.position.y = 0.065;
+
+      const boulder = new THREE.Group();
+      const rockMesh = new THREE.Mesh(meteorCoreGeo, coreRockMat);
+      const auraMesh = new THREE.Mesh(meteorAuraGeo, flameMat);
+      const tailMesh = new THREE.Mesh(meteorTailGeo, flameMat);
+      tailMesh.position.y = 1.05;
+      boulder.add(rockMesh, auraMesh, tailMesh);
+
+      group.add(outerRing, innerDisc, crossA, crossB, boulder);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.meteorPool.push({
+        group,
+        outerRing,
+        innerDisc,
+        crossA,
+        crossB,
+        boulder,
+        outerMat,
+        innerMat,
+        flameMat,
+      });
     }
   }
 
@@ -953,6 +1145,13 @@ export class ArenaScene3DController {
     this.momentFlashLight.color.set(accentColor);
     this.momentFlashLight.position.set(0, 4.8, 0);
     this.celebrationFlashTimer = 0.9;
+  }
+
+  public triggerFinisherFlash(accentColor = '#FACC15', isBoss = false): void {
+    this.finisherFlashTimer = isBoss ? 0.95 : 0.72;
+    this.momentFlashLight.color.set(isBoss ? '#FACC15' : accentColor);
+    this.momentFlashLight.position.set(0, 5.2, -1.2);
+    this.celebrationFlashTimer = isBoss ? 0.95 : 0.72;
   }
 
   public rebuildBiomeEnvironment(theme: ArenaBiomeTheme, portalOpen: boolean): void {
@@ -2071,26 +2270,51 @@ export class ArenaScene3DController {
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
 
     const bob = opts.isMoving
-      ? Math.abs(Math.sin(opts.walkPhase)) * 0.14
-      : Math.abs(Math.sin(opts.animTime * 3.4 + opts.worldX)) * 0.05;
+      ? Math.abs(Math.sin(opts.walkPhase)) * 0.13
+      : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.045;
+    const hitRatio = opts.hitFlashTimer > 0 ? Math.min(1, opts.hitFlashTimer / 0.14) : 0;
     const lunge = opts.attackAnimTimer > 0 ? 1.12 : 1.0;
     const isDashing = (opts.dashTimer || 0) > 0;
-    const dashStretch = isDashing ? 1.16 : 1.0;
+    const dashStretch = isDashing ? 1.18 : 1.0;
+    const recoilTilt = hitRatio > 0 ? -0.26 * hitRatio : 0;
+    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.1 : 1;
+    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.09 : 1;
+
     rig.bodyPivot.position.y = bob;
-    rig.proceduralGroup.rotation.x = isDashing ? 0.18 : opts.isMoving ? 0.06 : 0;
+    rig.proceduralGroup.rotation.x =
+      (isDashing ? 0.22 : opts.isMoving ? 0.08 : 0.04) + recoilTilt;
     rig.bodyPivot.scale.set(
-      rig.baseScale * lunge,
-      rig.baseScale * lunge * dashStretch,
-      rig.baseScale * lunge
+      rig.baseScale * lunge * squashX,
+      rig.baseScale * lunge * dashStretch * squashY,
+      rig.baseScale * lunge * squashX
     );
 
-    // Limb swing animation for sculpted 3D chibi
-    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.55 : 0;
-    rig.leftLeg.rotation.x = swing;
-    rig.rightLeg.rotation.x = -swing;
-    rig.leftArm.rotation.x = -swing * 0.7;
-    rig.rightArm.rotation.x =
-      opts.attackAnimTimer > 0 ? -1.15 : swing * 0.7;
+    // Archero combat-ready stance: twisted torso/guard + weapon cocked forward, head locked on target
+    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.56 : 0;
+    const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.04;
+    if (opts.isMoving) {
+      rig.leftLeg.rotation.set(swing, 0, -0.05);
+      rig.rightLeg.rotation.set(-swing, 0, 0.05);
+      rig.torsoGroup.rotation.y = 0.12;
+      rig.headGroup.rotation.y = -0.1;
+      rig.leftArm.rotation.set(-0.42 - swing * 0.55, 0.22, -0.2);
+      rig.rightArm.rotation.set(
+        opts.attackAnimTimer > 0 ? -1.55 : -0.62 + swing * 0.55,
+        -0.18,
+        0.24
+      );
+    } else {
+      rig.leftLeg.rotation.set(-0.18, 0, -0.07);
+      rig.rightLeg.rotation.set(0.22, 0, 0.07);
+      rig.torsoGroup.rotation.y = opts.attackAnimTimer > 0 ? -0.26 : 0.18;
+      rig.headGroup.rotation.y = opts.attackAnimTimer > 0 ? 0.22 : -0.15;
+      rig.leftArm.rotation.set(-0.56 + idleGuard, 0.28, -0.24);
+      rig.rightArm.rotation.set(
+        opts.attackAnimTimer > 0 ? -1.62 : -0.84 - idleGuard,
+        -0.2,
+        0.26
+      );
+    }
 
     // Orbiting accessory gems
     if (rig.accessoryNodes.length > 0) {
@@ -2112,7 +2336,7 @@ export class ArenaScene3DController {
       (rig.auraShell.material as THREE.MeshBasicMaterial).color.set('#EF4444');
       (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.14;
     }
-    rig.auraShell.scale.y = 1.52 + Math.sin(opts.animTime * 6) * 0.12;
+    rig.auraShell.scale.y = 1.42 + Math.sin(opts.animTime * 6) * 0.1;
 
     if (rig.shieldDome) {
       rig.shieldDome.visible = (opts.shieldCharges || 0) > 0;
@@ -2129,7 +2353,7 @@ export class ArenaScene3DController {
       const mat = rig.flashMaterials[i];
       if (flashing) {
         mat.emissive.copy(_flashColor);
-        mat.emissiveIntensity = 0.85;
+        mat.emissiveIntensity = 0.88;
       } else if (invulnPulse) {
         mat.emissive.set('#38BDF8');
         mat.emissiveIntensity = 0.45;
@@ -2177,6 +2401,7 @@ export class ArenaScene3DController {
     if (this.roomEnterTimer > 0) this.roomEnterTimer = Math.max(0, this.roomEnterTimer - dt);
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
     if (this.portalFocusTimer > 0) this.portalFocusTimer = Math.max(0, this.portalFocusTimer - dt);
+    if (this.finisherFlashTimer > 0) this.finisherFlashTimer = Math.max(0, this.finisherFlashTimer - dt);
     if (this.celebrationFlashTimer > 0) {
       this.celebrationFlashTimer = Math.max(0, this.celebrationFlashTimer - dt);
       this.momentFlashLight.intensity = (this.celebrationFlashTimer / 0.95) * 4.2;
@@ -2209,7 +2434,9 @@ export class ArenaScene3DController {
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
 
     const desiredZoom =
-      this.bossIntroTimer > 0
+      this.finisherFlashTimer > 0
+        ? 0.88
+        : this.bossIntroTimer > 0
         ? 0.91
         : this.portalFocusTimer > 0
         ? 0.93
@@ -2270,7 +2497,7 @@ export class ArenaScene3DController {
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 2.48, pWZ);
+        const scr = this.projectToScreen(pWX, 2.32, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -2279,6 +2506,40 @@ export class ArenaScene3DController {
           0,
           Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
         ).toFixed(1)}%`;
+      }
+    }
+
+    // 1b. Dash Afterimage Trail (spawns translucent chibi echoes while dashing)
+    if (payload.player.dashTimer > 0) {
+      this.dashTrailTimer -= dt;
+      if (this.dashTrailTimer <= 0) {
+        this.dashTrailTimer = 0.032;
+        const ghost = this.dashTrailPool[this.dashTrailCursor];
+        this.dashTrailCursor = (this.dashTrailCursor + 1) % this.dashTrailPool.length;
+        ghost.life = ghost.maxLife;
+        ghost.group.visible = true;
+        ghost.group.position.set(pWX, 0, pWZ);
+        ghost.group.rotation.y = Math.PI * 0.5 - payload.player.facingAngle;
+        const baseScale = this.playerRig ? this.playerRig.baseScale : 1;
+        ghost.group.scale.setScalar(baseScale);
+        ghost.bodyMat.color.copy(this.playerAuraLight.color);
+        ghost.ringMat.color.copy(this.playerAuraLight.color);
+      }
+    } else {
+      this.dashTrailTimer = 0;
+    }
+    for (let i = 0; i < this.dashTrailPool.length; i += 1) {
+      const ghost = this.dashTrailPool[i];
+      if (ghost.life > 0) {
+        ghost.life = Math.max(0, ghost.life - dt);
+        const t = ghost.life / ghost.maxLife;
+        ghost.group.visible = t > 0.01;
+        ghost.bodyMat.opacity = t * 0.46;
+        ghost.ringMat.opacity = t * 0.65;
+        const baseScale = this.playerRig ? this.playerRig.baseScale : 1;
+        ghost.group.scale.setScalar(baseScale * (0.76 + t * 0.28));
+      } else {
+        ghost.group.visible = false;
       }
     }
 
@@ -2339,7 +2600,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.84 : 2.44;
+        const headY = e.isBoss ? 3.65 : 2.32;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
@@ -2368,14 +2629,58 @@ export class ArenaScene3DController {
       this.reticleMesh.visible = false;
     }
 
-    // 5. Pooled Telegraphs & Anti-Camping Strikes
+    // 5. Pooled Enemy Telegraphs, Sweeping Beams & 3D Falling Meteorites
     let telSlot = 0;
+    let laneSlot = 0;
+    let beamSlot = 0;
+    const placeLane = (
+      sx: number,
+      sy: number,
+      ang: number,
+      lengthPx: number,
+      widthPx: number,
+      color: string,
+      opacity: number
+    ) => {
+      if (laneSlot >= this.laneTelegraphPool.length) return;
+      const lane = this.laneTelegraphPool[laneSlot++];
+      lane.mesh.visible = true;
+      lane.mesh.position.set(this.toWorldX(sx), 0.068, this.toWorldZ(sy));
+      lane.mesh.rotation.set(0, -ang, 0);
+      lane.mesh.scale.set(lengthPx * WORLD_SCALE, 1, widthPx * WORLD_SCALE);
+      lane.mat.color.set(color);
+      lane.mat.opacity = opacity;
+    };
+
     for (const e of payload.enemies) {
-      if (e.telegraphKind === 'none' || telSlot >= this.telegraphPool.length) continue;
+      // Punish-window visual ring around recovering boss
+      if (e.punishWindow && telSlot < 10) {
+        const slot = this.telegraphPool[telSlot++];
+        const pulseR = (e.radius * WORLD_SCALE + 0.55) * (1.05 + Math.sin(payload.animTime * 10) * 0.1);
+        slot.mesh.visible = true;
+        slot.mesh.position.set(this.toWorldX(e.x), 0.072, this.toWorldZ(e.y));
+        slot.mesh.rotation.set(-Math.PI / 2, 0, payload.animTime * 2.5);
+        slot.mesh.scale.set(pulseR, pulseR, 1);
+        slot.mat.color.set('#2DD4BF');
+        slot.mat.opacity = 0.72;
+      }
+
+      if (e.sweepActive && e.sweepAngle !== undefined && beamSlot < this.sweepBeamPool.length) {
+        const beam = this.sweepBeamPool[beamSlot++];
+        beam.group.visible = true;
+        beam.group.position.set(this.toWorldX(e.x), 0.72, this.toWorldZ(e.y));
+        beam.group.rotation.set(0, -e.sweepAngle, 0);
+        const pulseScale = 1 + Math.sin(payload.animTime * 28) * 0.16;
+        beam.group.scale.set(380 * WORLD_SCALE, pulseScale, pulseScale);
+        beam.glowMat.color.set(e.telegraphColor || '#EF4444');
+        placeLane(e.x, e.y, e.sweepAngle, 380, 26, e.telegraphColor || '#EF4444', 0.42);
+      }
+
+      if (e.telegraphKind === 'none' || telSlot >= 10) continue;
       const prog = 1 - Math.max(0, e.telegraphTimer / Math.max(0.1, e.telegraphMax));
       if (e.telegraphKind === 'aoe_blast') {
         for (const z of e.aoePoints) {
-          if (telSlot >= this.telegraphPool.length) break;
+          if (telSlot >= 10) break;
           const slot = this.telegraphPool[telSlot++];
           const rW = z.r * WORLD_SCALE * (0.45 + prog * 0.55);
           slot.mesh.visible = true;
@@ -2385,35 +2690,113 @@ export class ArenaScene3DController {
           slot.mat.color.set(e.telegraphColor);
           slot.mat.opacity = 0.45 + prog * 0.5;
         }
-      } else {
+      } else if (e.telegraphKind === 'sweep_beam') {
+        const startAng = e.sweepAngle ?? Math.atan2(e.targetY - e.y, e.targetX - e.x);
+        const endAng = e.sweepEndAngle ?? startAng + 1.4;
+        const previewAng = startAng + (endAng - startAng) * Math.min(1, prog * 0.35);
+        placeLane(e.x, e.y, startAng, 380, 22, e.telegraphColor, 0.36 + prog * 0.48);
+        placeLane(e.x, e.y, endAng, 380, 12, '#FACC15', 0.25 + prog * 0.35);
+        placeLane(e.x, e.y, previewAng, 380, 10, '#FFFFFF', 0.35);
+        const slot = this.telegraphPool[telSlot++];
+        const rW = (e.isBoss ? 2.4 : 1.55) * (0.7 + prog * 0.35);
+        slot.mesh.visible = true;
+        slot.mesh.position.set(this.toWorldX(e.x), 0.07, this.toWorldZ(e.y));
+        slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
+        slot.mesh.scale.set(rW, rW, 1);
+        slot.mat.color.set(e.telegraphColor);
+        slot.mat.opacity = 0.5 + prog * 0.45;
+      } else if (e.telegraphKind === 'beam_line') {
+        const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
+        placeLane(e.x, e.y, ang, 360, e.isBoss ? 24 : 16, e.telegraphColor, 0.35 + prog * 0.5);
+        if (e.isBoss) {
+          placeLane(e.x, e.y, ang - 0.16, 330, 12, e.telegraphColor, 0.22 + prog * 0.35);
+          placeLane(e.x, e.y, ang + 0.16, 330, 12, e.telegraphColor, 0.22 + prog * 0.35);
+        }
         const slot = this.telegraphPool[telSlot++];
         const rW = (e.isBoss ? 2.2 : 1.55) * (0.65 + prog * 0.4);
-        const tx =
-          e.telegraphKind === 'dash_strike' ? e.targetX : e.x;
-        const ty =
-          e.telegraphKind === 'dash_strike' ? e.targetY : e.y;
         slot.mesh.visible = true;
-        slot.mesh.position.set(this.toWorldX(tx), 0.07, this.toWorldZ(ty));
+        slot.mesh.position.set(this.toWorldX(e.x), 0.07, this.toWorldZ(e.y));
         slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
         slot.mesh.scale.set(rW, rW, 1);
         slot.mat.color.set(e.telegraphColor);
         slot.mat.opacity = 0.45 + prog * 0.5;
+      } else if (e.telegraphKind === 'slash_fan') {
+        const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
+        placeLane(e.x, e.y, ang, 300, 14, e.telegraphColor, 0.3 + prog * 0.4);
+        placeLane(e.x, e.y, ang - 0.42, 280, 11, e.telegraphColor, 0.25 + prog * 0.35);
+        placeLane(e.x, e.y, ang + 0.42, 280, 11, e.telegraphColor, 0.25 + prog * 0.35);
+        const slot = this.telegraphPool[telSlot++];
+        const rW = (e.isBoss ? 2.2 : 1.55) * (0.65 + prog * 0.4);
+        slot.mesh.visible = true;
+        slot.mesh.position.set(this.toWorldX(e.x), 0.07, this.toWorldZ(e.y));
+        slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
+        slot.mesh.scale.set(rW, rW, 1);
+        slot.mat.color.set(e.telegraphColor);
+        slot.mat.opacity = 0.45 + prog * 0.5;
+      } else if (e.telegraphKind === 'dash_strike') {
+        const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
+        const dist = Math.max(40, Math.min(240, Math.hypot(e.targetX - e.x, e.targetY - e.y)));
+        placeLane(e.x, e.y, ang, dist, e.isBoss ? 26 : 18, e.telegraphColor, 0.32 + prog * 0.45);
+        const slot = this.telegraphPool[telSlot++];
+        const rW = (e.isBoss ? 2.2 : 1.55) * (0.65 + prog * 0.4);
+        slot.mesh.visible = true;
+        slot.mesh.position.set(this.toWorldX(e.targetX), 0.07, this.toWorldZ(e.targetY));
+        slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
+        slot.mesh.scale.set(rW, rW, 1);
+        slot.mat.color.set(e.telegraphColor);
+        slot.mat.opacity = 0.45 + prog * 0.5;
+      } else {
+        const slot = this.telegraphPool[telSlot++];
+        const rW = (e.isBoss ? 2.4 : 1.55) * (0.65 + prog * 0.45);
+        slot.mesh.visible = true;
+        slot.mesh.position.set(this.toWorldX(e.x), 0.07, this.toWorldZ(e.y));
+        slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
+        slot.mesh.scale.set(rW, rW, 1);
+        slot.mat.color.set(e.telegraphKind === 'meteor_combo' ? '#F97316' : e.telegraphColor);
+        slot.mat.opacity = 0.48 + prog * 0.5;
       }
-    }
-    for (const st of payload.antiCampStrikes) {
-      if (telSlot >= this.telegraphPool.length) break;
-      const slot = this.telegraphPool[telSlot++];
-      const prog = 1 - Math.max(0, st.timer / Math.max(0.1, st.maxTimer));
-      const rW = st.r * WORLD_SCALE * (0.4 + prog * 0.6);
-      slot.mesh.visible = true;
-      slot.mesh.position.set(this.toWorldX(st.x), 0.08, this.toWorldZ(st.y));
-      slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
-      slot.mesh.scale.set(rW, rW, 1);
-      slot.mat.color.set(st.color);
-      slot.mat.opacity = 0.55 + prog * 0.45;
     }
     for (let i = telSlot; i < this.telegraphPool.length; i += 1) {
       this.telegraphPool[i].mesh.visible = false;
+    }
+    for (let i = laneSlot; i < this.laneTelegraphPool.length; i += 1) {
+      this.laneTelegraphPool[i].mesh.visible = false;
+    }
+    for (let i = beamSlot; i < this.sweepBeamPool.length; i += 1) {
+      this.sweepBeamPool[i].group.visible = false;
+    }
+
+    const mCount = Math.min(payload.meteorStrikes.length, this.meteorPool.length);
+    for (let i = 0; i < mCount; i += 1) {
+      const st = payload.meteorStrikes[i];
+      const slot = this.meteorPool[i];
+      const remRatio = Math.max(0, Math.min(1, st.timer / Math.max(0.1, st.maxTimer)));
+      const prog = 1 - remRatio;
+      const rW = st.r * WORLD_SCALE;
+      slot.group.visible = true;
+      slot.group.position.set(this.toWorldX(st.x), 0, this.toWorldZ(st.y));
+
+      const pulse = 0.96 + Math.sin(payload.animTime * 16 + i) * 0.06;
+      slot.outerRing.scale.set(rW * pulse, rW * pulse, 1);
+      slot.crossA.scale.set(rW, rW, 1);
+      slot.crossB.scale.set(rW, rW, 1);
+      slot.innerDisc.scale.set(rW * Math.max(0.12, prog), rW * Math.max(0.12, prog), 1);
+
+      slot.outerMat.color.set(prog > 0.72 ? '#EF4444' : st.color || '#F97316');
+      slot.outerMat.opacity = 0.6 + prog * 0.38;
+      slot.innerMat.color.set(prog > 0.78 ? '#EF4444' : '#FB923C');
+      slot.innerMat.opacity = 0.16 + prog * 0.42;
+
+      // 3D Meteorite falls from sky only after warning appears, accelerating gracefully toward impact
+      const dropY = 0.45 + Math.pow(remRatio, 1.35) * 16.5;
+      slot.boulder.position.y = dropY;
+      slot.boulder.rotation.set(payload.animTime * 5.2 + i, payload.animTime * 4.1, 0);
+      const bScale = 0.78 + prog * 0.35;
+      slot.boulder.scale.setScalar(bScale);
+      slot.flameMat.opacity = 0.55 + prog * 0.4;
+    }
+    for (let i = mCount; i < this.meteorPool.length; i += 1) {
+      this.meteorPool[i].group.visible = false;
     }
 
     // 6. Pooled 3D Anime Projectiles (curved slashes, spinning chakra orbs, ki lances)

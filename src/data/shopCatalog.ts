@@ -1,4 +1,5 @@
 import { CHARACTERS } from './characters.ts';
+import { getStreakRewardById } from './streakRewards.ts';
 import type {
   CharacterDef,
   PvpCosmeticLoadout,
@@ -742,14 +743,16 @@ export function buildUserPvpCosmeticLoadout(
     eq.pvpFinisherId && ownedIds.has(eq.pvpFinisherId)
       ? getShopItemById(eq.pvpFinisherId)
       : undefined;
+  const streakAuraDef = getStreakRewardById(eq.streakAuraId);
+  const streakTitleDef = getStreakRewardById(eq.streakTitleId);
 
   return {
-    title: titleDef?.cosmeticLabel || null,
-    titleName: titleDef?.cosmeticLabel || null,
+    title: titleDef?.cosmeticLabel || streakTitleDef?.label || null,
+    titleName: titleDef?.cosmeticLabel || streakTitleDef?.label || null,
     emblem: emblemDef?.cosmeticLabel || null,
     emblemIcon: emblemDef?.icon || null,
-    auraColor: auraDef?.accentColor || null,
-    auraLabel: auraDef?.cosmeticLabel || null,
+    auraColor: auraDef?.accentColor || streakAuraDef?.accentColor || null,
+    auraLabel: auraDef?.cosmeticLabel || streakAuraDef?.label || null,
     introBanner: introDef?.cosmeticLabel || null,
     introColor: introDef?.accentColor || null,
     pvpIntro: introDef

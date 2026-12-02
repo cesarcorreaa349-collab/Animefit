@@ -27,6 +27,14 @@ import { getPhaseVisualProfile } from '../data/characterImages';
 import { computeTrainingPvpBonus, getCharacterPhaseMoveset } from '../data/movesets';
 import { getShopItemById, getUnlockedCharacterIds } from '../data/shopCatalog';
 import {
+  getProfileFrameVisual,
+  getStreakProgressStats,
+  getStreakRewardById,
+  isStreakRewardUnlocked,
+  STREAK_REWARDS_CATALOG,
+  type StreakRewardCategory,
+} from '../data/streakRewards';
+import {
   TRAINING_STYLE_OPTIONS,
   computeDailyStreakSummary,
   formatDuration,
@@ -53,6 +61,10 @@ interface CharacterTabProps {
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onEquipStreakCosmetic?: (
+    slot: 'frameId' | 'streakAuraId' | 'streakTitleId',
+    rewardId: string | null
+  ) => void;
 }
 
 export function CharacterTab({
@@ -62,6 +74,7 @@ export function CharacterTab({
   onEditProfile,
   onOpenShop,
   onEquipAccessory,
+  onEquipStreakCosmetic,
 }: CharacterTabProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -74,6 +87,9 @@ export function CharacterTab({
   const [recordsSearch, setRecordsSearch] = useState('');
   const [activeSection, setActiveSection] = useState<
     'all' | 'combat' | 'progress' | 'profile'
+  >('all');
+  const [streakRewardFilter, setStreakRewardFilter] = useState<
+    'all' | StreakRewardCategory
   >('all');
 
   const openPasswordModal = () => {
@@ -155,8 +171,26 @@ export function CharacterTab({
   const equippedEmblem = user.equippedCosmetics?.emblemId
     ? getShopItemById(user.equippedCosmetics.emblemId)
     : undefined;
+  const equippedFrame = getStreakRewardById(user.equippedCosmetics?.frameId);
+  const equippedStreakAura = getStreakRewardById(user.equippedCosmetics?.streakAuraId);
+  const equippedStreakTitle = getStreakRewardById(user.equippedCosmetics?.streakTitleId);
+  const heroFrameVisual = getProfileFrameVisual(user.equippedCosmetics?.frameId);
+  const streakStats = getStreakProgressStats(user);
+  const unlockedStreakRewardsCount = STREAK_REWARDS_CATALOG.filter((r) =>
+    isStreakRewardUnlocked(r, user)
+  ).length;
   const phaseVisual = getPhaseVisualProfile(ch.id, st.stageName, st.effectiveLevel);
-  const ringAccent = equippedAura?.accentColor || phaseVisual.auraColor || ch.auraColor;
+  const ringAccent =
+    equippedAura?.accentColor ||
+    equippedStreakAura?.accentColor ||
+    phaseVisual.auraColor ||
+    ch.auraColor;
+  const activeAuraLabel = equippedAura
+    ? `${equippedAura.icon} ${equippedAura.name}`
+    : equippedStreakAura
+    ? `${equippedStreakAura.icon} ${equippedStreakAura.label}`
+    : null;
+  const heroGlowShadow = `0 0 ${st.stageIndex > 0 ? 36 : 24}px ${phaseVisual.glowRgba}`;
 
   return (
     <div className="flex flex-col gap-5">
@@ -167,8 +201,11 @@ export function CharacterTab({
         <div
           className="relative w-36 h-36 mx-auto mb-3 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
           style={{
-            borderColor: ringAccent,
-            boxShadow: `0 0 ${st.stageIndex > 0 ? 36 : 24}px ${phaseVisual.glowRgba}`,
+            border: heroFrameVisual ? heroFrameVisual.borderStyle : undefined,
+            borderColor: heroFrameVisual ? undefined : ringAccent,
+            boxShadow: heroFrameVisual
+              ? `${heroFrameVisual.boxShadow}, ${heroGlowShadow}`
+              : heroGlowShadow,
           }}
         >
           {st.stageIndex > 0 && (
@@ -179,6 +216,16 @@ export function CharacterTab({
                 background: `radial-gradient(circle, ${ringAccent}66 0%, transparent 70%)`,
               }}
             />
+          )}
+          {heroFrameVisual?.badgeIcon && (
+            <span
+              aria-hidden="true"
+              title={equippedFrame?.name}
+              className="pointer-events-none absolute -top-2 -left-2 z-20 px-1.5 py-0.5 rounded-lg bg-[#05070B] border text-xs leading-none shadow-md"
+              style={{ borderColor: `${heroFrameVisual.badgeColor || '#FACC15'}AA` }}
+            >
+              {heroFrameVisual.badgeIcon}
+            </span>
           )}
           <CharacterAvatar
             charId={ch.id}
@@ -194,9 +241,9 @@ export function CharacterTab({
           <span className="font-bold" style={{ color: activeMoveset.energy.color }}>
             {activeMoveset.energy.name}
           </span>
-          {equippedAura && (
+          {activeAuraLabel && (
             <span className="ml-1.5" style={{ color: ringAccent }}>
-              · {equippedAura.icon} {equippedAura.name}
+              · {activeAuraLabel}
             </span>
           )}
         </div>
@@ -204,9 +251,24 @@ export function CharacterTab({
           {equippedEmblem && <span title={equippedEmblem.name}>{equippedEmblem.icon}</span>}
           <span>{ch.name}</span>
         </h2>
-        {equippedTitle && (
-          <div className="text-xs font-bold text-amber-300 mt-0.5">
-            {equippedTitle.icon} {equippedTitle.name}
+        {(equippedTitle || equippedStreakTitle) && (
+          <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1">
+            {equippedTitle && (
+              <span className="text-xs font-bold text-amber-300">
+                {equippedTitle.icon} {equippedTitle.name}
+              </span>
+            )}
+            {equippedStreakTitle && (
+              <span
+                className="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold bg-[#07080B]"
+                style={{
+                  borderColor: `${equippedStreakTitle.accentColor}66`,
+                  color: equippedStreakTitle.accentColor,
+                }}
+              >
+                {equippedStreakTitle.icon} {equippedStreakTitle.label}
+              </span>
+            )}
           </div>
         )}
         <div
@@ -689,6 +751,132 @@ export function CharacterTab({
 
             {(activeSection === 'all' || activeSection === 'profile') && (
               <>
+                <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-base font-extrabold text-[#F1F5F9]">
+                        🏅 Recompensas por Constancia (Racha y Entrenos)
+                      </h3>
+                      <p className="text-xs text-[#8A92A2] tabular-nums">
+                        Mejor racha: <strong className="text-[#F97316]">{streakStats.bestStreak}d</strong> ·
+                        Entrenos: <strong className="text-[#38BDF8]">{streakStats.workoutsDone}</strong> ·
+                        Desbloqueadas: <strong className="text-[#22C55E]">{unlockedStreakRewardsCount}/{STREAK_REWARDS_CATALOG.length}</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'all', label: 'Todas' },
+                        { id: 'frame', label: 'Marcos' },
+                        { id: 'aura', label: 'Auras' },
+                        { id: 'title', label: 'Títulos' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setStreakRewardFilter(tab.id)}
+                        className={`min-h-[34px] px-2 rounded-lg border text-[11px] font-bold transition-colors ${
+                          streakRewardFilter === tab.id
+                            ? 'bg-[#1E40AF] border-[#3B82F6] text-white'
+                            : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:text-white'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
+                    {STREAK_REWARDS_CATALOG.filter(
+                      (r) => streakRewardFilter === 'all' || r.category === streakRewardFilter
+                    ).map((reward) => {
+                      const unlocked = isStreakRewardUnlocked(reward, user);
+                      const slot: 'frameId' | 'streakAuraId' | 'streakTitleId' =
+                        reward.category === 'frame'
+                          ? 'frameId'
+                          : reward.category === 'aura'
+                          ? 'streakAuraId'
+                          : 'streakTitleId';
+                      const isEquipped = user.equippedCosmetics?.[slot] === reward.id;
+                      const catLabel =
+                        reward.category === 'frame'
+                          ? 'Marco'
+                          : reward.category === 'aura'
+                          ? 'Aura'
+                          : 'Título';
+
+                      return (
+                        <div
+                          key={reward.id}
+                          className={`rounded-xl border p-3 flex flex-col justify-between gap-2 ${
+                            unlocked ? 'bg-[#07080B]' : 'bg-[#050608] opacity-65'
+                          }`}
+                          style={{
+                            borderColor: isEquipped
+                              ? reward.accentColor
+                              : unlocked
+                              ? `${reward.accentColor}44`
+                              : '#1B1E26',
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8A92A2]">
+                                {catLabel}
+                              </div>
+                              <div
+                                className="text-xs font-black truncate mt-0.5"
+                                style={{ color: unlocked ? reward.accentColor : '#94A3B8' }}
+                              >
+                                {reward.icon} {reward.name}
+                              </div>
+                            </div>
+                            <span
+                              className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded border shrink-0 ${
+                                isEquipped
+                                  ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                                  : unlocked
+                                  ? 'bg-[#101218] border-[#22C55E]/40 text-[#22C55E]'
+                                  : 'bg-[#101218] border-[#1B1E26] text-[#64748B]'
+                              }`}
+                            >
+                              {isEquipped ? 'Equipada' : unlocked ? 'Lista' : 'Bloqueada'}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-[#94A3B8] leading-snug">
+                            {reward.description}
+                          </p>
+
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#1B1E26]/70">
+                            <span className="text-[10px] font-bold text-[#FACC15]">
+                              {reward.requirementLabel}
+                            </span>
+                            {unlocked && onEquipStreakCosmetic && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onEquipStreakCosmetic(slot, isEquipped ? null : reward.id)
+                                }
+                                className={`min-h-[28px] px-2.5 rounded-lg text-[10px] font-black shrink-0 transition-colors ${
+                                  isEquipped
+                                    ? 'bg-[#101218] border border-[#1B1E26] text-slate-300 hover:text-white'
+                                    : 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406]'
+                                }`}
+                              >
+                                {isEquipped ? 'Quitar' : 'Equipar'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
                 {user.profileSetup && (
                   <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">

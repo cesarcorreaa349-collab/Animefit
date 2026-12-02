@@ -129,13 +129,15 @@ function renderChibiImmediate(
     skipSpriteOverride: true,
   });
 
-  // Heroic 3/4 Chibi figurine pose (normalized studio scale for clean portrait framing)
-  rig.bodyPivot.scale.setScalar(profile.bulky ? 1.16 : 1.08);
+  // Archero-style combat-ready 3/4 Chibi figurine pose (strict 2-heads-tall framing)
+  rig.bodyPivot.scale.setScalar(profile.bulky ? 1.14 : 1.06);
   rig.bodyPivot.rotation.y = 0.34;
-  rig.leftArm.rotation.set(0.32, 0, -0.18);
-  rig.rightArm.rotation.set(-0.42, 0, 0.22);
-  rig.leftLeg.rotation.x = 0.14;
-  rig.rightLeg.rotation.x = -0.14;
+  rig.torsoGroup.rotation.y = -0.18;
+  rig.headGroup.rotation.y = 0.14;
+  rig.leftArm.rotation.set(-0.52, 0.25, -0.2);
+  rig.rightArm.rotation.set(-0.82, -0.2, 0.24);
+  rig.leftLeg.rotation.set(-0.14, 0, -0.05);
+  rig.rightLeg.rotation.set(0.18, 0, 0.05);
 
   if (studioRimLight) {
     studioRimLight.color.set(profile.trimColor || profile.auraColor || '#38BDF8');
@@ -147,15 +149,15 @@ function renderChibiImmediate(
   }
 
   if (preset === 'bust') {
-    studioCamera.fov = 32;
+    studioCamera.fov = 31;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.2, 1.38, 3.08);
-    studioCamera.lookAt(0, 1.18, 0);
+    studioCamera.position.set(0.22, 1.24, 2.86);
+    studioCamera.lookAt(0, 1.08, 0);
   } else {
-    studioCamera.fov = 34;
+    studioCamera.fov = 33;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.24, 1.38, 3.72);
-    studioCamera.lookAt(0, 0.98, 0);
+    studioCamera.position.set(0.26, 1.22, 3.46);
+    studioCamera.lookAt(0, 0.88, 0);
   }
 
   studioScene.add(rig.root);

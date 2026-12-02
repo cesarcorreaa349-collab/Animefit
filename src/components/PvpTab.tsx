@@ -809,6 +809,7 @@ export function PvpTab({
                   charId={me.charId}
                   stageName={me.stageName}
                   level={me.level}
+                  frameId={currentUser.equippedCosmetics?.frameId}
                   size="lg"
                 />
                 <div className="text-xs font-extrabold text-[#FACC15] mt-2 truncate max-w-full">
@@ -1683,6 +1684,7 @@ export function PvpTab({
                         charId={fCharId}
                         stageName={fStage}
                         level={fLv}
+                        frameId={fu?.equippedCosmetics?.frameId}
                         size="sm"
                       />
                       <div className="min-w-0">

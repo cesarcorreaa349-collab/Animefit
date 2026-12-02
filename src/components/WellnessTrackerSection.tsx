@@ -24,6 +24,7 @@ import {
 } from '../types/animefit';
 import { Modal } from './Modal';
 import { NotificationSettingsCard } from './NotificationSettingsCard';
+import { evaluateSleepRirReadiness } from '../utils/trainingIntelligence';
 
 export const MIN_STEP_GOAL = 3000;
 
@@ -232,6 +233,21 @@ export function WellnessTrackerSection({
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [pedometerInfoOpen, setPedometerInfoOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+
+  const sleepRirReadiness = useMemo(
+    () => evaluateSleepRirReadiness(user),
+    [user]
+  );
+
+  const modalSleepRirPreview = useMemo(
+    () =>
+      evaluateSleepRirReadiness(user, {
+        sleepHours: Number(sleepHoursInput) || 0,
+        sleepGoal: Number(sleepGoalInput) || state.sleepGoal,
+        sleepQuality: sleepQualityInput,
+      }),
+    [user, sleepHoursInput, sleepGoalInput, sleepQualityInput, state.sleepGoal]
+  );
 
   const commitTodayUpdate = (
     patch: Partial<DailyWellnessLog>,
@@ -837,7 +853,41 @@ export function WellnessTrackerSection({
                   <span className="text-[#22C55E] font-bold"> · +20 XP</span>
                 ) : null}
               </div>
+              <div className="text-[11px] text-[#94A3B8] mt-1 tabular-nums">
+                Recomendado:{' '}
+                <strong className="text-[#F1F5F9]">
+                  {sleepRirReadiness.recommendedRangeLabel}
+                </strong>{' '}
+                por noche
+              </div>
             </div>
+          </div>
+
+          {/* Semáforo Sueño vs RIR */}
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2 flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: sleepRirReadiness.color,
+                    boxShadow: `0 0 8px ${sleepRirReadiness.color}`,
+                  }}
+                />
+                <span className="text-[11px] font-extrabold text-[#F1F5F9] truncate">
+                  Semáforo Sueño / RIR · {sleepRirReadiness.badge}
+                </span>
+              </div>
+              <span
+                className="text-[11px] font-black tabular-nums whitespace-nowrap"
+                style={{ color: sleepRirReadiness.color }}
+              >
+                RIR sugerido: {sleepRirReadiness.targetRirLabel}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#94A3B8] leading-snug">
+              {sleepRirReadiness.advice}
+            </p>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -1009,6 +1059,32 @@ export function WellnessTrackerSection({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2.5 flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: modalSleepRirPreview.color,
+                    boxShadow: `0 0 8px ${modalSleepRirPreview.color}`,
+                  }}
+                />
+                <span className="text-xs font-extrabold text-[#F1F5F9]">
+                  {modalSleepRirPreview.badge}
+                </span>
+              </div>
+              <span
+                className="text-xs font-black tabular-nums"
+                style={{ color: modalSleepRirPreview.color }}
+              >
+                RIR sugerido hoy: {modalSleepRirPreview.targetRirLabel}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#94A3B8] leading-snug">
+              Recomendación general: <strong className="text-[#F1F5F9]">{modalSleepRirPreview.recommendedRangeLabel}</strong>. {modalSleepRirPreview.advice}
+            </p>
           </div>
 
           <button

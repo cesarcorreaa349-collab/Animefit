@@ -88,28 +88,28 @@ export interface RunUpgradeDef {
 }
 
 export const RUN_CAPS = {
-  maxDamageMult: 1.95,
-  maxAttackRate: 2.15,
+  maxDamageMult: 2.15,
+  maxAttackRate: 2.3,
   maxMultiShot: 2,
   maxSideShot: 1,
   maxRearShot: 1,
   maxTotalProjectilesPerBurst: 3,
   maxPierce: 1,
   maxBounce: 1,
-  maxProjSpeedMult: 1.45,
-  maxCritChance: 0.36,
-  maxCritMult: 2.0,
-  maxMoveSpeed: 242,
-  minDashCooldownMult: 0.6,
-  maxDashDistanceMult: 1.35,
-  maxDamageReduction: 0.28,
-  maxDodgeChance: 0.22,
+  maxProjSpeedMult: 1.55,
+  maxCritChance: 0.42,
+  maxCritMult: 2.15,
+  maxMoveSpeed: 254,
+  minDashCooldownMult: 0.55,
+  maxDashDistanceMult: 1.4,
+  maxDamageReduction: 0.32,
+  maxDodgeChance: 0.25,
   maxShieldPerRoomCap: 2,
-  maxVampiricHeal: 6,
-  maxPortalHealPct: 0.14,
-  maxLavaResist: 0.72,
-  maxPetPowerBonus: 0.75,
-  minPetCooldownMult: 0.68,
+  maxVampiricHeal: 8,
+  maxPortalHealPct: 0.16,
+  maxLavaResist: 0.78,
+  maxPetPowerBonus: 0.9,
+  minPetCooldownMult: 0.64,
 } as const;
 
 export function getTotalBurstProjectiles(p: PlayerRunUpgradeStats): number {
@@ -117,9 +117,9 @@ export function getTotalBurstProjectiles(p: PlayerRunUpgradeStats): number {
 }
 
 function addDamageMult(p: PlayerRunUpgradeStats, pct: number) {
-  // Strong diminishing returns above 1.4x so damage never snowballs into one-shots
+  // Moderate diminishing returns above 1.52x so damage scales satisfyingly without breaking balance
   const headroom = Math.max(0.08, RUN_CAPS.maxDamageMult - p.damageMult);
-  const effective = p.damageMult > 1.4 ? pct * 0.55 : pct;
+  const effective = p.damageMult > 1.52 ? pct * 0.6 : pct;
   p.damageMult = Math.min(
     RUN_CAPS.maxDamageMult,
     Number((p.damageMult + Math.min(headroom, p.damageMult * effective)).toFixed(3))
@@ -127,7 +127,7 @@ function addDamageMult(p: PlayerRunUpgradeStats, pct: number) {
 }
 
 function addAttackRate(p: PlayerRunUpgradeStats, pct: number) {
-  const effective = p.attackRate > 1.65 ? pct * 0.55 : pct;
+  const effective = p.attackRate > 1.78 ? pct * 0.6 : pct;
   p.attackRate = Math.min(
     RUN_CAPS.maxAttackRate,
     Number((p.attackRate * (1 + effective)).toFixed(2))
@@ -156,7 +156,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_multishot',
     icon: '⚡',
     title: 'Disparo Doble Controlado',
-    desc: '+1 proyectil frontal en abanico (máx. 2; -14% daño por proyectil).',
+    desc: '+1 proyectil frontal en abanico (máx. 2; -9% daño por proyectil).',
     category: 'ataque',
     rarity: 'épico',
     accent: '#38BDF8',
@@ -166,14 +166,14 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
       getTotalBurstProjectiles(p) < RUN_CAPS.maxTotalProjectilesPerBurst,
     apply: (p) => {
       p.multiShot = Math.min(RUN_CAPS.maxMultiShot, p.multiShot + 1);
-      p.damageMult = Math.max(0.78, Number((p.damageMult * 0.86).toFixed(3)));
+      p.damageMult = Math.max(0.84, Number((p.damageMult * 0.91).toFixed(3)));
     },
   },
   {
     id: 'upg_atk_sideshot',
     icon: '📐',
     title: 'Flanqueo Lateral',
-    desc: 'Dispara hasta 2 proyectiles laterales extra (45% daño; tope 3 por ráfaga).',
+    desc: 'Dispara 2 proyectiles laterales extra (55% daño; tope 3 por ráfaga).',
     category: 'ataque',
     rarity: 'épico',
     accent: '#22D3EE',
@@ -189,7 +189,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_rearshot',
     icon: '↩️',
     title: 'Disparo de Retaguardia',
-    desc: 'Lanza 1 proyectil hacia atrás al disparar (60% daño; máx. 3 por ráfaga).',
+    desc: 'Lanza 1 proyectil hacia atrás al disparar (72% daño; máx. 3 por ráfaga).',
     category: 'ataque',
     rarity: 'raro',
     accent: '#60A5FA',
@@ -205,56 +205,56 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_power_1',
     icon: '💥',
     title: 'Ki Concentrado',
-    desc: '+8% daño de técnica (con rendimientos decrecientes).',
+    desc: '+10% daño de técnica acumulado.',
     category: 'ataque',
     rarity: 'común',
     accent: '#EF4444',
     maxStacks: 3,
     canPick: (p) => p.damageMult < RUN_CAPS.maxDamageMult - 0.03,
-    apply: (p) => addDamageMult(p, 0.08),
+    apply: (p) => addDamageMult(p, 0.1),
   },
   {
     id: 'upg_atk_power_2',
     icon: '🔥',
     title: 'Impacto Pesado',
-    desc: '+12% daño de técnica, -6% cadencia de tiro.',
+    desc: '+15% daño de técnica, -5% cadencia de tiro.',
     category: 'ataque',
     rarity: 'raro',
     accent: '#F97316',
     maxStacks: 2,
     canPick: (p) => p.damageMult < RUN_CAPS.maxDamageMult - 0.04,
     apply: (p) => {
-      addDamageMult(p, 0.12);
-      p.attackRate = Math.max(1.05, Number((p.attackRate * 0.94).toFixed(2)));
+      addDamageMult(p, 0.15);
+      p.attackRate = Math.max(1.08, Number((p.attackRate * 0.95).toFixed(2)));
     },
   },
   {
     id: 'upg_atk_haste_1',
     icon: '💨',
     title: 'Cadencia Ninja',
-    desc: '+7% velocidad de ataque al detenerte (respeta cooldown mínimo).',
+    desc: '+9% velocidad de ataque al detenerte.',
     category: 'ataque',
     rarity: 'común',
     accent: '#F59E0B',
     maxStacks: 3,
     canPick: (p) => p.attackRate < RUN_CAPS.maxAttackRate - 0.04,
-    apply: (p) => addAttackRate(p, 0.07),
+    apply: (p) => addAttackRate(p, 0.09),
   },
   {
     id: 'upg_atk_haste_2',
     icon: '⚙️',
     title: 'Pulso Acelerado',
-    desc: '+10% velocidad de ataque y +8% velocidad de proyectil.',
+    desc: '+12% velocidad de ataque y +10% velocidad de proyectil.',
     category: 'ataque',
     rarity: 'raro',
     accent: '#FBBF24',
     maxStacks: 2,
     canPick: (p) => p.attackRate < RUN_CAPS.maxAttackRate - 0.04,
     apply: (p) => {
-      addAttackRate(p, 0.1);
+      addAttackRate(p, 0.12);
       p.projSpeedMult = Math.min(
         RUN_CAPS.maxProjSpeedMult,
-        Number((p.projSpeedMult + 0.08).toFixed(2))
+        Number((p.projSpeedMult + 0.1).toFixed(2))
       );
     },
   },
@@ -262,7 +262,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_pierce',
     icon: '🗡️',
     title: 'Hoja Perforante',
-    desc: 'Tus proyectiles frontales atraviesan +1 enemigo (máx. 1; 60% daño tras atravesar).',
+    desc: 'Tus proyectiles atraviesan +1 enemigo (75% daño tras atravesar).',
     category: 'ataque',
     rarity: 'épico',
     accent: '#A855F7',
@@ -276,7 +276,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_bounce',
     icon: '🌀',
     title: 'Rebote de Muro',
-    desc: 'Tus proyectiles frontales rebotan 1 vez en muros (máx. 1 rebote).',
+    desc: 'Tus proyectiles frontales rebotan 1 vez en muros.',
     category: 'ataque',
     rarity: 'raro',
     accent: '#2DD4BF',
@@ -290,13 +290,13 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_atk_boss_slayer',
     icon: '👑',
     title: 'Cazador de Jefes',
-    desc: '+12% daño adicional contra Jefes de cada 10 salas (máx. +24%).',
+    desc: '+15% daño adicional contra Jefes de cada 10 salas (máx. +30%).',
     category: 'ataque',
     rarity: 'legendario',
     accent: '#FACC15',
     maxStacks: 2,
     apply: (p) => {
-      p.bossSlayerBonus = Math.min(0.24, Number((p.bossSlayerBonus + 0.12).toFixed(2)));
+      p.bossSlayerBonus = Math.min(0.3, Number((p.bossSlayerBonus + 0.15).toFixed(2)));
     },
   },
 
@@ -305,19 +305,19 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_crit_eye',
     icon: '🎯',
     title: 'Ojo de Halcón',
-    desc: '+5% probabilidad crítica (tope 36%).',
+    desc: '+7% probabilidad crítica (tope 42%).',
     category: 'critico',
     rarity: 'común',
     accent: '#FACC15',
     maxStacks: 3,
     canPick: (p) => p.critChance < RUN_CAPS.maxCritChance,
-    apply: (p) => addCritChance(p, 0.05),
+    apply: (p) => addCritChance(p, 0.07),
   },
   {
     id: 'upg_crit_lethal',
     icon: '💎',
     title: 'Filo Letal',
-    desc: '+16% multiplicador de daño crítico (tope ×2.00).',
+    desc: '+20% multiplicador de daño crítico (tope ×2.15).',
     category: 'critico',
     rarity: 'raro',
     accent: '#FDE047',
@@ -326,7 +326,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.critMult = Math.min(
         RUN_CAPS.maxCritMult,
-        Number((p.critMult + 0.16).toFixed(2))
+        Number((p.critMult + 0.2).toFixed(2))
       );
     },
   },
@@ -334,7 +334,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_crit_ambush',
     icon: '🦅',
     title: 'Emboscada Letal',
-    desc: 'Crítico garantizado contra enemigos que tengan más del 85% de HP.',
+    desc: 'Crítico garantizado contra enemigos con más del 80% de HP.',
     category: 'critico',
     rarity: 'épico',
     accent: '#FB923C',
@@ -363,30 +363,30 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_crit_balance',
     icon: '⚖️',
     title: 'Precisión Marcial',
-    desc: '+4% crítico y +5% daño de técnica.',
+    desc: '+5% crítico y +7% daño de técnica.',
     category: 'critico',
     rarity: 'común',
     accent: '#F59E0B',
     maxStacks: 3,
     apply: (p) => {
-      addCritChance(p, 0.04);
-      addDamageMult(p, 0.05);
+      addCritChance(p, 0.05);
+      addDamageMult(p, 0.07);
     },
   },
   {
     id: 'upg_crit_overdrive',
     icon: '🌟',
     title: 'Instinto Maestro',
-    desc: '+7% crítico y +12% daño crítico.',
+    desc: '+9% crítico y +16% daño crítico.',
     category: 'critico',
     rarity: 'legendario',
     accent: '#EAB308',
     maxStacks: 1,
     apply: (p) => {
-      addCritChance(p, 0.07);
+      addCritChance(p, 0.09);
       p.critMult = Math.min(
         RUN_CAPS.maxCritMult,
-        Number((p.critMult + 0.12).toFixed(2))
+        Number((p.critMult + 0.16).toFixed(2))
       );
     },
   },
@@ -396,19 +396,19 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_mob_swift',
     icon: '👟',
     title: 'Zancada Ligera',
-    desc: '+8% velocidad de movimiento para esquivar mejor.',
+    desc: '+10% velocidad de movimiento para esquivar mejor.',
     category: 'movilidad',
     rarity: 'común',
     accent: '#2DD4BF',
     maxStacks: 3,
     canPick: (p) => p.moveSpeed < RUN_CAPS.maxMoveSpeed,
-    apply: (p) => addMoveSpeed(p, 0.08),
+    apply: (p) => addMoveSpeed(p, 0.1),
   },
   {
     id: 'upg_mob_shunpo',
     icon: '💨',
     title: 'Paso Flash (Shunpo)',
-    desc: '-15% tiempo de recarga del Dash.',
+    desc: '-18% tiempo de recarga del Dash.',
     category: 'movilidad',
     rarity: 'raro',
     accent: '#38BDF8',
@@ -417,7 +417,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.dashCooldownMult = Math.max(
         RUN_CAPS.minDashCooldownMult,
-        Number((p.dashCooldownMult * 0.85).toFixed(2))
+        Number((p.dashCooldownMult * 0.82).toFixed(2))
       );
     },
   },
@@ -425,7 +425,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_mob_dash_reach',
     icon: '🌪️',
     title: 'Impulso Aéreo',
-    desc: '+16% distancia de Dash y +5% velocidad de movimiento.',
+    desc: '+18% distancia de Dash y +6% velocidad de movimiento.',
     category: 'movilidad',
     rarity: 'raro',
     accent: '#22D3EE',
@@ -434,22 +434,22 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.dashDistanceMult = Math.min(
         RUN_CAPS.maxDashDistanceMult,
-        Number((p.dashDistanceMult + 0.16).toFixed(2))
+        Number((p.dashDistanceMult + 0.18).toFixed(2))
       );
-      addMoveSpeed(p, 0.05);
+      addMoveSpeed(p, 0.06);
     },
   },
   {
     id: 'upg_mob_dash_slash',
     icon: '⚔️',
     title: 'Dash Cortante',
-    desc: 'Al usar Dash cortas a los enemigos cercanos infligiendo daño.',
+    desc: 'Al usar Dash cortas a enemigos cercanos infligiendo daño.',
     category: 'movilidad',
     rarity: 'épico',
     accent: '#F43F5E',
     maxStacks: 2,
     apply: (p) => {
-      p.dashSlashDmg = Math.min(52, p.dashSlashDmg + 22);
+      p.dashSlashDmg = Math.min(64, p.dashSlashDmg + 28);
     },
   },
   {
@@ -510,13 +510,13 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_def_vitality',
     icon: '❤️',
     title: 'Coraza de Acero',
-    desc: '+14% HP máximo y recupera esa vida al instante.',
+    desc: '+17% HP máximo y recupera esa vida al instante.',
     category: 'defensa',
     rarity: 'común',
     accent: '#22C55E',
     maxStacks: 3,
     apply: (p) => {
-      const bonus = Math.round(p.maxHp * 0.14);
+      const bonus = Math.round(p.maxHp * 0.17);
       p.maxHp += bonus;
       p.hp = Math.min(p.maxHp, p.hp + bonus);
     },
@@ -525,7 +525,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_def_armor',
     icon: '🛡️',
     title: 'Armadura Espiritual',
-    desc: 'Reduce un +8% todo el daño recibido (tope 32%).',
+    desc: 'Reduce un +9% todo el daño recibido (tope 32%).',
     category: 'defensa',
     rarity: 'raro',
     accent: '#60A5FA',
@@ -534,7 +534,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.damageReduction = Math.min(
         RUN_CAPS.maxDamageReduction,
-        Number((p.damageReduction + 0.08).toFixed(2))
+        Number((p.damageReduction + 0.09).toFixed(2))
       );
     },
   },
@@ -542,7 +542,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_def_shield_orb',
     icon: '🔷',
     title: 'Barrera de Ki',
-    desc: 'Otorga +1 escudo ahora y regenera hasta 1 escudo al entrar en cada sala.',
+    desc: 'Otorga +1 escudo ahora y regenera hasta 1 escudo por sala.',
     category: 'defensa',
     rarity: 'épico',
     accent: '#38BDF8',
@@ -560,7 +560,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_def_dodge',
     icon: '🌫️',
     title: 'Reflejo Evasivo',
-    desc: '+8% probabilidad de esquivar impactos enemigos (tope 25%).',
+    desc: '+9% probabilidad de esquivar impactos enemigos (tope 25%).',
     category: 'defensa',
     rarity: 'raro',
     accent: '#94A3B8',
@@ -569,7 +569,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.dodgeChance = Math.min(
         RUN_CAPS.maxDodgeChance,
-        Number((p.dodgeChance + 0.08).toFixed(2))
+        Number((p.dodgeChance + 0.09).toFixed(2))
       );
     },
   },
@@ -583,14 +583,14 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     accent: '#EC4899',
     maxStacks: 2,
     apply: (p) => {
-      p.thornsPct = Math.min(1.4, Number((p.thornsPct + 0.65).toFixed(2)));
+      p.thornsPct = Math.min(1.5, Number((p.thornsPct + 0.72).toFixed(2)));
     },
   },
   {
     id: 'upg_def_emergency',
     icon: '🆘',
     title: 'Barrera de Emergencia',
-    desc: 'Una vez por sala, al bajar del 30% de HP activa +1 escudo e invulnerabilidad.',
+    desc: 'Una vez por sala, al bajar del 30% HP activa +1 escudo e invulnerabilidad.',
     category: 'defensa',
     rarity: 'épico',
     accent: '#F59E0B',
@@ -605,18 +605,18 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_def_bastion',
     icon: '🏰',
     title: 'Bastión Inquebrantable',
-    desc: '+18% HP máximo y +6% reducción de daño.',
+    desc: '+22% HP máximo y +7% reducción de daño.',
     category: 'defensa',
     rarity: 'épico',
     accent: '#10B981',
     maxStacks: 2,
     apply: (p) => {
-      const bonus = Math.round(p.maxHp * 0.18);
+      const bonus = Math.round(p.maxHp * 0.22);
       p.maxHp += bonus;
       p.hp = Math.min(p.maxHp, p.hp + bonus);
       p.damageReduction = Math.min(
         RUN_CAPS.maxDamageReduction,
-        Number((p.damageReduction + 0.06).toFixed(2))
+        Number((p.damageReduction + 0.07).toFixed(2))
       );
     },
   },
@@ -624,7 +624,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_def_aegis',
     icon: '🔱',
     title: 'Égida Legendaria',
-    desc: '+10% reducción de daño, +7% evasión y +1 escudo inmediato.',
+    desc: '+12% reducción de daño, +8% evasión y +1 escudo inmediato.',
     category: 'defensa',
     rarity: 'legendario',
     accent: '#A855F7',
@@ -632,11 +632,11 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.damageReduction = Math.min(
         RUN_CAPS.maxDamageReduction,
-        Number((p.damageReduction + 0.1).toFixed(2))
+        Number((p.damageReduction + 0.12).toFixed(2))
       );
       p.dodgeChance = Math.min(
         RUN_CAPS.maxDodgeChance,
-        Number((p.dodgeChance + 0.07).toFixed(2))
+        Number((p.dodgeChance + 0.08).toFixed(2))
       );
       p.shieldCharges = Math.min(RUN_CAPS.maxShieldPerRoomCap + 1, p.shieldCharges + 1);
     },
@@ -647,21 +647,21 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_surv_vamp',
     icon: '🩸',
     title: 'Sifón Moderado',
-    desc: 'Recuperas +2 HP por cada enemigo eliminado (máx. +8 HP por baja).',
+    desc: 'Recuperas +3 HP por cada enemigo eliminado (máx. +8 HP por baja).',
     category: 'supervivencia',
     rarity: 'raro',
     accent: '#22C55E',
     maxStacks: 3,
     canPick: (p) => p.vampiricHeal < RUN_CAPS.maxVampiricHeal,
     apply: (p) => {
-      p.vampiricHeal = Math.min(RUN_CAPS.maxVampiricHeal, p.vampiricHeal + 2);
+      p.vampiricHeal = Math.min(RUN_CAPS.maxVampiricHeal, p.vampiricHeal + 3);
     },
   },
   {
     id: 'upg_surv_portal_heal',
     icon: '🌿',
     title: 'Aliento del Portal',
-    desc: 'Curación de +6% HP al limpiar cada sala y entrar al portal.',
+    desc: 'Curación de +8% HP al limpiar cada sala y entrar al portal.',
     category: 'supervivencia',
     rarity: 'común',
     accent: '#34D399',
@@ -670,7 +670,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.portalHealPct = Math.min(
         RUN_CAPS.maxPortalHealPct,
-        Number((p.portalHealPct + 0.06).toFixed(2))
+        Number((p.portalHealPct + 0.08).toFixed(2))
       );
     },
   },
@@ -850,7 +850,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_pet_power',
     icon: '🐾',
     title: 'Vínculo de Mascota',
-    desc: '+28% potencia de ataque/curación de tu mascota equipada.',
+    desc: '+34% potencia de ataque/curación de tu mascota equipada.',
     category: 'mascota',
     rarity: 'raro',
     accent: '#FACC15',
@@ -859,7 +859,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.petPowerBonus = Math.min(
         RUN_CAPS.maxPetPowerBonus,
-        Number((p.petPowerBonus + 0.28).toFixed(2))
+        Number((p.petPowerBonus + 0.34).toFixed(2))
       );
     },
   },
@@ -867,7 +867,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_pet_haste',
     icon: '⏱️',
     title: 'Compañero Hiperactivo',
-    desc: 'Tu mascota activa su habilidad un 18% más rápido.',
+    desc: 'Tu mascota activa su habilidad un 22% más rápido.',
     category: 'mascota',
     rarity: 'raro',
     accent: '#2DD4BF',
@@ -876,7 +876,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.petCooldownMult = Math.max(
         RUN_CAPS.minPetCooldownMult,
-        Number((p.petCooldownMult * 0.82).toFixed(2))
+        Number((p.petCooldownMult * 0.78).toFixed(2))
       );
     },
   },
@@ -884,7 +884,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_pet_dash_sync',
     icon: '🔄',
     title: 'Sincronía de Dash',
-    desc: 'Cada vez que usas Dash, el enfriamiento de tu mascota se reduce en 0.7s.',
+    desc: 'Cada Dash reduce en 0.85s el enfriamiento de tu mascota.',
     category: 'mascota',
     rarity: 'épico',
     accent: '#38BDF8',
@@ -898,7 +898,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_tac_aura_pulse',
     icon: '💫',
     title: 'Aura de Presión',
-    desc: 'Cada 3.5s emites un pulso cercano que daña y aleja enemigos pegados a ti.',
+    desc: 'Cada 3.2s emites un pulso cercano que daña y aleja enemigos.',
     category: 'mascota',
     rarity: 'épico',
     accent: '#8B5CF6',
@@ -911,7 +911,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_tac_opening',
     icon: '🚀',
     title: 'Iniciativa de Sala',
-    desc: 'Los primeros 3.5s de cada sala tienes +18% velocidad y +15% cadencia.',
+    desc: 'Los primeros 4s de cada sala tienes +20% velocidad y +16% cadencia.',
     category: 'mascota',
     rarity: 'común',
     accent: '#4ADE80',
@@ -921,6 +921,135 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     },
   },
 ];
+
+// ================= SINERGIAS / COMBOS DE BOOSTS =================
+
+export type BoostSynergyId =
+  | 'syn_tormenta_voltaica'
+  | 'syn_fusion_termica'
+  | 'syn_corte_relampago'
+  | 'syn_rafaga_precisa'
+  | 'syn_vinculo_bestial'
+  | 'syn_plaga_explosiva'
+  | 'syn_voluntad_inmortal';
+
+export interface BoostSynergyDef {
+  id: BoostSynergyId;
+  icon: string;
+  title: string;
+  desc: string;
+  accent: string;
+  /** Player activates synergy when holding at least 1 upgrade from EACH required group */
+  requiredGroups: string[][];
+}
+
+export const BOOST_SYNERGIES: BoostSynergyDef[] = [
+  {
+    id: 'syn_tormenta_voltaica',
+    icon: '⛈️',
+    title: 'Tormenta Voltaica',
+    desc: 'El rayo salta cada 2 golpes con +25% de daño eléctrico.',
+    accent: '#FACC15',
+    requiredGroups: [
+      ['upg_elem_chain', 'upg_elem_storm'],
+      ['upg_atk_haste_1', 'upg_atk_haste_2', 'upg_elem_chill'],
+    ],
+  },
+  {
+    id: 'syn_fusion_termica',
+    icon: '💠',
+    title: 'Fusión Térmica',
+    desc: 'Enemigos quemados y ralentizados reciben +16% de daño total.',
+    accent: '#22D3EE',
+    requiredGroups: [
+      ['upg_elem_burn', 'upg_elem_frostburn'],
+      ['upg_elem_chill'],
+    ],
+  },
+  {
+    id: 'syn_corte_relampago',
+    icon: '⚡',
+    title: 'Corte Relámpago',
+    desc: 'Dash libera onda expansiva y +22% daño tras esquivar.',
+    accent: '#38BDF8',
+    requiredGroups: [
+      ['upg_crit_dash', 'upg_mob_dash_slash'],
+      ['upg_mob_shunpo', 'upg_mob_dash_reach', 'upg_mob_godspeed'],
+    ],
+  },
+  {
+    id: 'syn_rafaga_precisa',
+    icon: '🏹',
+    title: 'Ráfaga Precisa',
+    desc: '+12% velocidad de proyectil y +15% daño crítico adicional.',
+    accent: '#A855F7',
+    requiredGroups: [
+      ['upg_atk_multishot', 'upg_atk_sideshot', 'upg_atk_rearshot'],
+      ['upg_atk_pierce', 'upg_atk_bounce', 'upg_mob_proj_swift'],
+    ],
+  },
+  {
+    id: 'syn_vinculo_bestial',
+    icon: '🐾',
+    title: 'Resonancia Bestial',
+    desc: 'Tu mascota gana +20% potencia y te cura +2 HP al atacar.',
+    accent: '#FBBF24',
+    requiredGroups: [
+      ['upg_pet_power', 'upg_pet_haste'],
+      ['upg_pet_dash_sync', 'upg_tac_aura_pulse'],
+    ],
+  },
+  {
+    id: 'syn_plaga_explosiva',
+    icon: '☠️',
+    title: 'Cadena Maldita',
+    desc: 'Enemigos envenenados detonan con +38% radio y daño al caer.',
+    accent: '#C084FC',
+    requiredGroups: [
+      ['upg_elem_poison'],
+      ['upg_elem_blast', 'upg_elem_storm'],
+    ],
+  },
+  {
+    id: 'syn_voluntad_inmortal',
+    icon: '🛡️',
+    title: 'Voluntad Inmortal',
+    desc: '+6% reducción de daño extra y +2 HP por baja o portal.',
+    accent: '#34D399',
+    requiredGroups: [
+      ['upg_def_shield_orb', 'upg_def_emergency', 'upg_def_aegis'],
+      ['upg_surv_vamp', 'upg_surv_portal_heal', 'upg_def_bastion'],
+    ],
+  },
+];
+
+export function isSynergyActive(
+  synergy: BoostSynergyDef,
+  upgradeCounts: Record<string, number>
+): boolean {
+  return synergy.requiredGroups.every((group) =>
+    group.some((id) => (upgradeCounts[id] || 0) > 0)
+  );
+}
+
+export function getActiveBoostSynergies(
+  upgradeCounts: Record<string, number>
+): BoostSynergyDef[] {
+  return BOOST_SYNERGIES.filter((syn) => isSynergyActive(syn, upgradeCounts));
+}
+
+export function getSynergiesUnlockedBy(
+  upgradeCounts: Record<string, number>,
+  candidateUpgradeId: string
+): BoostSynergyDef[] {
+  const simulated = {
+    ...upgradeCounts,
+    [candidateUpgradeId]: (upgradeCounts[candidateUpgradeId] || 0) + 1,
+  };
+  return BOOST_SYNERGIES.filter(
+    (syn) => !isSynergyActive(syn, upgradeCounts) && isSynergyActive(syn, simulated)
+  );
+}
 
 export function rollRunUpgradeChoices(
   playerState: PlayerRunUpgradeStats,
@@ -936,9 +1065,9 @@ export function rollRunUpgradeChoices(
   const sourcePool = eligible.length >= count ? eligible : RUN_UPGRADES_CATALOG;
   const rarityWeight: Record<RunUpgradeRarity, number> = {
     común: 1.0,
-    raro: 0.78,
-    épico: 0.48,
-    legendario: 0.24,
+    raro: 0.8,
+    épico: 0.52,
+    legendario: 0.26,
   };
 
   const remaining = [...sourcePool];
@@ -949,7 +1078,10 @@ export function rollRunUpgradeChoices(
     let totalWeight = 0;
     const weights = remaining.map((u) => {
       const catBonus = usedCategories.has(u.category) ? 0.55 : 1.25;
-      const w = rarityWeight[u.rarity] * catBonus;
+      // Gently favor upgrades that complete an active synergy
+      const synBonus =
+        getSynergiesUnlockedBy(playerState.upgradeCounts, u.id).length > 0 ? 1.45 : 1.0;
+      const w = rarityWeight[u.rarity] * catBonus * synBonus;
       totalWeight += w;
       return w;
     });

@@ -213,7 +213,9 @@ export type EnemyTelegraphPattern =
   | 'slash_fan'
   | 'aoe_blast'
   | 'radial_orbs'
-  | 'dash_strike';
+  | 'dash_strike'
+  | 'sweep_beam'
+  | 'meteor_combo';
 
 export interface EnemySignatureAttack {
   moveName: string;

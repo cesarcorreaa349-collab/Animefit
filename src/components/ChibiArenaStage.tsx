@@ -64,6 +64,8 @@ export interface ChibiArenaStageProps {
   waveKey?: number;
   isBossRoom?: boolean;
   milestoneFlashKey?: number;
+  finisherFlashKey?: number;
+  finisherIsBoss?: boolean;
   playerMeta: {
     charId: string;
     name: string;
@@ -97,6 +99,8 @@ export function ChibiArenaStage({
   waveKey = 0,
   isBossRoom = false,
   milestoneFlashKey = 0,
+  finisherFlashKey = 0,
+  finisherIsBoss = false,
   playerMeta,
   enemies,
   equippedPet,
@@ -184,6 +188,12 @@ export function ChibiArenaStage({
       controllerRef.current?.triggerCelebrationFlash('#FACC15');
     }
   }, [milestoneFlashKey]);
+
+  useEffect(() => {
+    if (finisherFlashKey > 0) {
+      controllerRef.current?.triggerFinisherFlash(theme.accentColor, finisherIsBoss);
+    }
+  }, [finisherFlashKey, finisherIsBoss, theme.accentColor]);
 
   // Sync 3D obstacles when wave changes
   useEffect(() => {

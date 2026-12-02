@@ -3,6 +3,7 @@ import {
   getCharacterImageCandidates,
   getPhaseVisualProfile,
 } from '../data/characterImages';
+import { getProfileFrameVisual } from '../data/streakRewards';
 import { getCharacterById } from '../utils/animefit';
 
 interface CharacterAvatarProps {
@@ -10,6 +11,7 @@ interface CharacterAvatarProps {
   stageName?: string;
   level?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  frameId?: string | null;
   className?: string;
 }
 
@@ -26,6 +28,7 @@ export function CharacterAvatar({
   stageName,
   level,
   size = 'md',
+  frameId,
   className = '',
 }: CharacterAvatarProps) {
   const char = getCharacterById(charId);
@@ -48,22 +51,37 @@ export function CharacterAvatar({
   const px = SIZE_MAP[size];
   const ringColor = phaseVisual.auraColor || char.auraColor;
   const isTransformed = phaseVisual.stageIndex > 0;
+  const frameVisual = useMemo(() => getProfileFrameVisual(frameId), [frameId]);
   const cornerRadius = size === 'xs' || size === 'sm' ? 'rounded-xl' : 'rounded-2xl';
   const showPhaseBadge = isTransformed && (size === 'md' || size === 'lg' || size === 'xl');
+  const showFrameBadge =
+    Boolean(frameVisual?.badgeIcon) &&
+    (size === 'sm' || size === 'md' || size === 'lg' || size === 'xl');
 
-  const boxShadowValue =
+  const baseBoxShadowValue =
     size === 'xl' || size === 'lg'
       ? `0 0 ${isTransformed ? 26 : 16}px ${phaseVisual.glowRgba}`
       : isTransformed
       ? `0 0 ${size === 'md' ? 14 : 9}px ${phaseVisual.glowRgba}`
       : undefined;
 
+  const boxShadowValue = frameVisual
+    ? baseBoxShadowValue
+      ? `${frameVisual.boxShadow}, ${baseBoxShadowValue}`
+      : frameVisual.boxShadow
+    : baseBoxShadowValue;
+
   return (
     <div
       style={{
         width: px,
         height: px,
-        borderColor: isTransformed ? ringColor : `${ringColor}80`,
+        border: frameVisual ? frameVisual.borderStyle : undefined,
+        borderColor: frameVisual
+          ? undefined
+          : isTransformed
+          ? ringColor
+          : `${ringColor}80`,
         background: phaseVisual.backdropGradient,
         boxShadow: boxShadowValue,
       }}
@@ -106,6 +124,18 @@ export function CharacterAvatar({
           className={`pointer-events-none absolute inset-0 z-20 ${cornerRadius}`}
           style={{ background: phaseVisual.overlayGradient }}
         />
+      )}
+
+      {showFrameBadge && frameVisual?.badgeIcon && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1 left-1 z-30 px-1 py-0.5 rounded-md bg-[#05070B]/90 border text-[9px] leading-none"
+          style={{
+            borderColor: `${frameVisual.badgeColor || '#FACC15'}99`,
+          }}
+        >
+          {frameVisual.badgeIcon}
+        </span>
       )}
 
       {showPhaseBadge && (

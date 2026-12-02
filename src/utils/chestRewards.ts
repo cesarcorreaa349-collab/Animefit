@@ -516,6 +516,97 @@ export function rollRoomMilestoneChest(
   };
 }
 
+/**
+ * Good Chest ("Cofre Bueno") awarded upon completing 2 consecutive training days (and every 2-day streak milestone).
+ * Clearly superior to standard chests: generous coins, berries, bonus XP, 1 accessory, 2 rare/epic items,
+ * plus a 25% exclusive unlock roll (Mini Pet or Warrior).
+ */
+export function rollStreakGoodChest(
+  streakDays: number,
+  user: Pick<
+    UserProfile,
+    'charId' | 'unlockedChars' | 'inventory' | 'ownedAccessories' | 'ownedPets'
+  >,
+  rng: () => number = Math.random
+): ChestRewardSummary {
+  const safeStreak = Math.max(2, Math.floor(streakDays));
+  const unlockedSet = new Set(getUnlockedCharacterIds(user));
+  const ownedAccSet = new Set(getOwnedAccessoryIds(user));
+  const ownedPetSet = new Set(getOwnedPetIds(user));
+  const ownedSingleCosmetics = new Set<string>(
+    (user.inventory || [])
+      .filter((r) => {
+        const def = getShopItemById(r.itemId);
+        return Boolean(def && isSingleOwnershipCosmetic(def.category) && r.quantity > 0);
+      })
+      .map((r) => r.itemId)
+  );
+
+  const newlyUnlockedNames: string[] = [];
+  const coinsEarned = 135 + Math.floor(rng() * 86); // 135..220 coins
+  const secondaryEarned = 14 + Math.floor(rng() * 13); // 14..26 berries
+  const xpEarned = 55 + Math.min(45, Math.floor(safeStreak / 2) * 10);
+
+  let exclusivePrize: ChestRewardEntry | null = null;
+  if (rng() < 0.25) {
+    const unownedPets = MINI_PETS_CATALOG.filter((p) => !ownedPetSet.has(p.id));
+    const unownedChars = CHARACTERS.filter((c) => !unlockedSet.has(c.id));
+    if (unownedPets.length > 0 && (unownedChars.length === 0 || rng() < 0.5)) {
+      const pickedPet = pickRandom(unownedPets, rng);
+      exclusivePrize = buildPetChestEntry(pickedPet.id, ownedPetSet);
+    } else {
+      const pickedChar =
+        unownedChars.length > 0
+          ? pickRandom(unownedChars, rng)
+          : pickRandom(CHARACTERS, rng);
+      exclusivePrize = buildCharacterChestEntry(pickedChar.id, unlockedSet);
+    }
+    if (!exclusivePrize.isDuplicateCompensation) {
+      newlyUnlockedNames.push(exclusivePrize.name);
+    }
+  }
+
+  const items: ChestRewardEntry[] = [];
+
+  // 1. Guaranteed Anime Accessory
+  const unownedAcc = ANIME_ACCESSORIES.filter((a) => !ownedAccSet.has(a.id));
+  const accPool = unownedAcc.length > 0 ? unownedAcc : ANIME_ACCESSORIES;
+  const pickedAcc = pickRandom(accPool, rng);
+  const accEntry = buildAccessoryChestEntry(pickedAcc.id, ownedAccSet);
+  if (!accEntry.isDuplicateCompensation) {
+    newlyUnlockedNames.push(accEntry.name);
+  }
+  items.push(accEntry);
+
+  // 2. Two Rare / Epic Shop Items + 1 Bonus Shop Item
+  for (let i = 0; i < 3; i += 1) {
+    const pool =
+      i === 0 && EPIC_PLUS_CHEST_ITEMS.length > 0 && rng() < 0.45
+        ? EPIC_PLUS_CHEST_ITEMS
+        : RARE_CHEST_ITEMS.length > 0
+        ? RARE_CHEST_ITEMS
+        : SHOP_ITEMS;
+    const pickedItem = pickRandom(pool, rng);
+    const isSingle = isSingleOwnershipCosmetic(pickedItem.category);
+    const qty = isSingle ? 1 : i === 2 && rng() < 0.35 ? 2 : 1;
+    items.push(buildShopItemChestEntry(pickedItem.id, qty, ownedSingleCosmetics));
+  }
+
+  return {
+    chestId: `streak_good_${safeStreak}_${Date.now()}_${Math.floor(rng() * 10000)}`,
+    source: 'training_streak',
+    title: 'Cofre Bueno de Constancia',
+    tierLabel: `Racha de ${safeStreak} días seguidos`,
+    accentColor: '#22C55E',
+    coinsEarned,
+    secondaryEarned,
+    xpEarned,
+    exclusivePrize,
+    items,
+    newlyUnlockedNames,
+  };
+}
+
 export function applyChestRewardsToUser(
   user: UserProfile,
   chests: ChestRewardSummary[]

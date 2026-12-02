@@ -5,6 +5,7 @@ import {
   Dumbbell,
   FileText,
   Minus,
+  PlayCircle,
   Plus,
   RefreshCw,
   Trash2,
@@ -32,6 +33,7 @@ interface RoutineBuilderOverlayProps {
   onChangeDraft: (next: Routine) => void;
   onOpenAddExercise: () => void;
   onOpenReplaceExercise: (idx: number) => void;
+  onOpenTutorial?: (exId: string) => void;
   onClose: () => void;
   onSave: (routine: Routine) => void;
   onToast: (msg: string) => void;
@@ -57,6 +59,7 @@ export function RoutineBuilderOverlay({
   onChangeDraft,
   onOpenAddExercise,
   onOpenReplaceExercise,
+  onOpenTutorial,
   onClose,
   onSave,
   onToast,
@@ -268,6 +271,35 @@ export function RoutineBuilderOverlay({
           addLabel="Añadir"
         />
 
+        {draft.exercises.length > 0 && (() => {
+          const muscleCounts = new Map<string, number>();
+          let totalPlannedSets = 0;
+          draft.exercises.forEach((it) => {
+            const exDef = getExerciseById(it.exId, user);
+            const m = exDef?.muscle || 'Otros';
+            const cnt = normalizePlannedSets(it).length;
+            totalPlannedSets += cnt;
+            muscleCounts.set(m, (muscleCounts.get(m) || 0) + cnt);
+          });
+          const entries = Array.from(muscleCounts.entries());
+          return (
+            <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] px-3 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+              <span className="font-black text-[#38BDF8] uppercase tracking-wider">
+                Series ({totalPlannedSets}):
+              </span>
+              {entries.map(([muscle, cnt]) => (
+                <span
+                  key={muscle}
+                  className="text-[#CBD5E1] font-semibold tabular-nums"
+                >
+                  {muscle}{' '}
+                  <strong className="text-[#F1F5F9] font-black">{cnt}</strong>
+                </span>
+              ))}
+            </div>
+          );
+        })()}
+
         {/* Active Exercise Detail & Per-Set Table (No center anatomical image!) */}
         {!activeItem || !activeEx ? (
           <div className="rounded-2xl border border-dashed border-[#1B1E26] bg-[#0A0B0F]/60 p-8 text-center flex flex-col items-center gap-3">
@@ -314,6 +346,17 @@ export function RoutineBuilderOverlay({
 
             {/* Action Buttons Row */}
             <div className="flex flex-wrap items-center gap-2">
+              {onOpenTutorial && (
+                <button
+                  type="button"
+                  onClick={() => onOpenTutorial(activeEx.id)}
+                  aria-label={`Ver animación de cómo se hace ${activeEx.name}`}
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#38BDF8]/12 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-xs font-extrabold text-[#38BDF8] inline-flex items-center gap-1.5"
+                >
+                  <PlayCircle className="w-4 h-4" />
+                  Cómo se hace
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onOpenReplaceExercise(safeIdx)}
@@ -344,8 +387,41 @@ export function RoutineBuilderOverlay({
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-[#8A92A2]">
+                Agrupación:
+              </span>
+              {[
+                { val: '', label: 'Normal' },
+                { val: 'Sup. A', label: '🔗 Sup. A' },
+                { val: 'Sup. B', label: '🔗 Sup. B' },
+                { val: 'Circuito', label: '🔁 Circuito' },
+              ].map((opt) => {
+                const isSel = (activeItem.supersetGroup || '') === opt.val;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() =>
+                      updateActiveItem((it) => ({
+                        ...it,
+                        supersetGroup: opt.val || undefined,
+                      }))
+                    }
+                    className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                      isSel
+                        ? 'bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#38BDF8]'
+                        : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {(notesOpen || activeItem.notes) && (
-              <div>
+              <div className="flex flex-col gap-1.5">
                 <input
                   value={activeItem.notes || ''}
                   onChange={(e) =>
@@ -354,6 +430,22 @@ export function RoutineBuilderOverlay({
                   placeholder="Nota opcional (ej: pausa 1s abajo, altura del banco 4...)"
                   className="w-full min-h-[40px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
                 />
+                {user.exerciseNotes?.[activeEx.id] &&
+                  user.exerciseNotes[activeEx.id] !== (activeItem.notes || '') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateActiveItem((it) => ({
+                          ...it,
+                          notes: user.exerciseNotes?.[activeEx.id] || '',
+                        }))
+                      }
+                      className="self-start text-[11px] font-bold text-[#FACC15] hover:underline text-left"
+                    >
+                      Usar nota guardada del ejercicio: &ldquo;
+                      {user.exerciseNotes[activeEx.id]}&rdquo;
+                    </button>
+                  )}
               </div>
             )}
 

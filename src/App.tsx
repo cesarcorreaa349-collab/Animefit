@@ -25,7 +25,10 @@ import { PvpTab } from './components/PvpTab';
 import { RankingTab } from './components/RankingTab';
 import { ShopTab } from './components/ShopTab';
 import { StoryTab } from './components/StoryTab';
-import { RoomClearRewardResult } from './components/RoomTowerMode';
+import {
+  RoomClearRewardResult,
+  type RunMissionRewardPayload,
+} from './components/RoomTowerMode';
 import { SurvivalWaveClearResult } from './components/SurvivalModeView';
 import { TrainTab } from './components/TrainTab';
 import {
@@ -49,6 +52,11 @@ import {
   getUnlockedCharacterIds,
   toShopLocalDateKey,
 } from './data/shopCatalog';
+import {
+  getStreakRewardById,
+  getUnlockedStreakRewardIds,
+  isStreakRewardUnlocked,
+} from './data/streakRewards';
 import { STORY_CHAPTERS } from './data/storyCampaign';
 import { useAutoPedometer } from './hooks/useAutoPedometer';
 import { useInactivityNotifications } from './hooks/useInactivityNotifications';
@@ -78,6 +86,7 @@ import {
   rollRoomMilestoneChest,
   rollStandardChest,
   rollStorySagaChest,
+  rollStreakGoodChest,
 } from './utils/chestRewards';
 import {
   AuthSessionPayload,
@@ -786,7 +795,8 @@ export default function App() {
         exId: re.exId,
         exName: def?.name,
         targetReps: re.targetReps,
-        notes: re.notes,
+        supersetGroup: re.supersetGroup,
+        notes: re.notes || currentUser.exerciseNotes?.[re.exId] || undefined,
         baselinePr: baseline.bestPr,
         baselineHasPrior: baseline.hasPriorRecord,
         sets,
@@ -921,7 +931,9 @@ export default function App() {
     });
   };
 
-  const handleFinishActiveWorkout = (): WorkoutSummaryInfo | null => {
+  const handleFinishActiveWorkout = (options?: {
+    customDurationMs?: number;
+  }): WorkoutSummaryInfo | null => {
     if (!currentUser || !activeWorkout) return null;
 
     let completedSets = 0;
@@ -1012,50 +1024,120 @@ export default function App() {
       surpassedExerciseCount
     );
 
-    const nextXp = currentUser.xp + earnedXp;
+    const streakUpdate = computeNextDailyStreakOnWorkout(currentUser, new Date());
+    const streakGainedToday =
+      streakUpdate.nextStreak > streakUpdate.prevStreak ||
+      (streakUpdate.prevStreak === 0 && streakUpdate.nextStreak >= 1);
+    const alreadyClaimedStreakChestToday =
+      currentUser.lastStreakChestDate === streakUpdate.localDateKey;
+    const earnedTwoDayChest =
+      streakGainedToday &&
+      !alreadyClaimedStreakChestToday &&
+      streakUpdate.nextStreak >= 2 &&
+      streakUpdate.nextStreak % 2 === 0;
+
+    const streakChest = earnedTwoDayChest
+      ? rollStreakGoodChest(streakUpdate.nextStreak, currentUser)
+      : null;
+
+    const chestXp = streakChest?.xpEarned ?? 0;
+    const nextXp = currentUser.xp + earnedXp + chestXp;
     const newLevel = getLevelInfo(nextXp).level;
     const newStageObj = getActiveCharacterStage({ ...currentUser, xp: nextXp });
     const evolved = newStageObj.stageName !== prevStage;
 
-    const streakUpdate = computeNextDailyStreakOnWorkout(currentUser, new Date());
+    const finalDurationMs =
+      options?.customDurationMs !== undefined &&
+      Number.isFinite(options.customDurationMs) &&
+      options.customDurationMs > 0
+        ? Math.round(options.customDurationMs)
+        : Math.max(1000, Date.now() - activeWorkout.startedAt);
 
     const historyEntry = {
       date: new Date().toISOString(),
       name: activeWorkout.name,
-      durationMs: Date.now() - activeWorkout.startedAt,
+      durationMs: finalDurationMs,
       sets: completedSets,
       volume: roundedVolume,
       xp: earnedXp,
       exercises: activeWorkout.exercises,
     };
 
+    const prevSalasBoostCharges = Math.max(
+      0,
+      Number(currentUser.salasWorkoutBoost?.charges || 0)
+    );
+    const totalSalasBoostCharges = Math.min(3, prevSalasBoostCharges + 1);
+
     updateDb((prev) => {
       const u = prev.users[currentUser.username];
       const nextHistory = [...(u.history || []), historyEntry].slice(-60);
       const nextActive = { ...prev.activeWorkouts };
       delete nextActive[currentUser.username];
+      const uPrevCharges = Math.max(0, Number(u.salasWorkoutBoost?.charges || 0));
+      const uNextCharges = Math.min(3, uPrevCharges + 1);
+
+      const baseUpdatedUser: UserProfile = {
+        ...u,
+        xp: u.xp + earnedXp,
+        coins: Math.max(0, Number(u.coins || 0)) + earnedCoins,
+        workoutsDone: (u.workoutsDone || 0) + 1,
+        prs: updatedPrs,
+        oneRmRecords: updatedOneRm,
+        dailyStreakCount: streakUpdate.nextStreak,
+        dailyStreakBest: streakUpdate.bestStreak,
+        dailyStreakLastDate: streakUpdate.localDateKey,
+        lastStreakChestDate: streakChest
+          ? streakUpdate.localDateKey
+          : u.lastStreakChestDate ?? null,
+        salasWorkoutBoost: {
+          charges: uNextCharges,
+          lastWorkoutDate: new Date().toISOString(),
+          lastWorkoutName: activeWorkout.name,
+        },
+        history: nextHistory,
+      };
+
+      const finalUser = streakChest
+        ? applyChestRewardsToUser(baseUpdatedUser, [streakChest])
+        : baseUpdatedUser;
+
       return {
         ...prev,
         activeWorkouts: nextActive,
         users: {
           ...prev.users,
-          [currentUser.username]: {
-            ...u,
-            xp: nextXp,
-            coins: Math.max(0, Number(u.coins || 0)) + earnedCoins,
-            workoutsDone: (u.workoutsDone || 0) + 1,
-            prs: updatedPrs,
-            oneRmRecords: updatedOneRm,
-            dailyStreakCount: streakUpdate.nextStreak,
-            dailyStreakBest: streakUpdate.bestStreak,
-            dailyStreakLastDate: streakUpdate.localDateKey,
-            history: nextHistory,
-          },
+          [currentUser.username]: finalUser,
         },
       };
     });
 
     playStreakCelebrationSound();
+
+    pushToast(
+      `🔥 ¡Impulso inicial listo para tu próxima partida en Salas! (+25 HP, +12% daño y +1 🛡️ Escudo · Cargas: ${totalSalasBoostCharges}/3)`
+    );
+
+    if (streakChest) {
+      pushToast(
+        `🎁 ¡${streakUpdate.nextStreak} días seguidos! Ganaste un Cofre Bueno (+${streakChest.coinsEarned} monedas y ${streakChest.items.length} recompensas).`
+      );
+    }
+
+    const prevUnlockedCosmetics = new Set(getUnlockedStreakRewardIds(currentUser));
+    const nextUnlockedCosmetics = getUnlockedStreakRewardIds({
+      dailyStreakCount: streakUpdate.nextStreak,
+      dailyStreakBest: streakUpdate.bestStreak,
+      workoutsDone: (currentUser.workoutsDone || 0) + 1,
+    }).filter((id) => !prevUnlockedCosmetics.has(id));
+    if (nextUnlockedCosmetics.length > 0) {
+      const firstNew = getStreakRewardById(nextUnlockedCosmetics[0]);
+      if (firstNew) {
+        pushToast(
+          `🏅 ¡Nueva recompensa por constancia desbloqueada: ${firstNew.icon} ${firstNew.name}! Equípala en Guerrero.`
+        );
+      }
+    }
 
     if (newLevel > prevLevel || evolved) {
       triggerLevelUpCelebration(
@@ -1075,6 +1157,7 @@ export default function App() {
       prBonusXp,
       surpassedExerciseCount,
       completedSets,
+      durationMs: finalDurationMs,
       prCount,
       oneRmRecordCount,
       totalVolume: roundedVolume,
@@ -1087,6 +1170,9 @@ export default function App() {
       streakCount: streakUpdate.nextStreak,
       prevStreakCount: streakUpdate.prevStreak,
       pausedSundayToday: streakUpdate.pausedSundayToday,
+      streakChest,
+      salasBoostGranted: true,
+      totalSalasBoostCharges,
     };
   };
 
@@ -1317,6 +1403,33 @@ export default function App() {
     });
     pushToast(`✅ "${ex.name}" guardado en tu biblioteca.`);
   };
+
+  const handleSaveExerciseNote = useCallback(
+    (exId: string, rawNote: string) => {
+      if (!currentUser) return;
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const nextNotes: Record<string, string> = { ...(u.exerciseNotes || {}) };
+        if (rawNote.trim().length === 0) {
+          delete nextNotes[exId];
+        } else {
+          nextNotes[exId] = rawNote;
+        }
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: {
+              ...u,
+              exerciseNotes: nextNotes,
+            },
+          },
+        };
+      }, false);
+    },
+    [currentUser, updateDb]
+  );
 
 
   const handleToggleFriend = (targetUsername: string) => {
@@ -1639,7 +1752,11 @@ export default function App() {
   );
 
   const handleRoomTowerCleared = useCallback(
-    (clearedRoom: number, sagaId = 'saga_01_konoha'): RoomClearRewardResult => {
+    (
+      clearedRoom: number,
+      sagaId = 'saga_01_konoha',
+      rewardMult = 1
+    ): RoomClearRewardResult => {
       if (!currentUser) {
         return {
           totalSecondaryEarned: 0,
@@ -1654,7 +1771,12 @@ export default function App() {
         };
       }
       const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
-      const calc = computeRoomClearSecondaryReward(latestUser, clearedRoom, sagaId);
+      const calc = computeRoomClearSecondaryReward(
+        latestUser,
+        clearedRoom,
+        sagaId,
+        rewardMult
+      );
       const sagaObj = getSagaById(sagaId);
       const milestoneChest =
         clearedRoom > 0 && clearedRoom % 25 === 0
@@ -1664,7 +1786,12 @@ export default function App() {
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
-        const freshCalc = computeRoomClearSecondaryReward(u, clearedRoom, sagaId);
+        const freshCalc = computeRoomClearSecondaryReward(
+          u,
+          clearedRoom,
+          sagaId,
+          rewardMult
+        );
         let nextUser: UserProfile = {
           ...u,
           secondaryCoins:
@@ -1719,6 +1846,38 @@ export default function App() {
     [currentUser, pushToast, updateDb]
   );
 
+  const handleConsumeSalasWorkoutBoost = useCallback((): boolean => {
+    if (!currentUser) return false;
+    const latestUser =
+      latestDbRef.current.users[currentUser.username] || currentUser;
+    const charges = Math.max(0, Number(latestUser.salasWorkoutBoost?.charges || 0));
+    if (charges <= 0) return false;
+
+    updateDb((prev) => {
+      const u = prev.users[currentUser.username];
+      if (!u) return prev;
+      const curCharges = Math.max(0, Number(u.salasWorkoutBoost?.charges || 0));
+      if (curCharges <= 0) return prev;
+      return {
+        ...prev,
+        users: {
+          ...prev.users,
+          [currentUser.username]: {
+            ...u,
+            salasWorkoutBoost: {
+              ...(u.salasWorkoutBoost || {
+                charges: 0,
+                lastWorkoutDate: new Date().toISOString(),
+              }),
+              charges: Math.max(0, curCharges - 1),
+            },
+          },
+        },
+      };
+    }, true);
+    return true;
+  }, [currentUser, updateDb]);
+
   const handleAwardTowerRunChest = useCallback(
     (
       clearedRooms: number,
@@ -1751,6 +1910,94 @@ export default function App() {
       return chest;
     },
     [currentUser, pushToast, updateDb]
+  );
+
+  const handleDiscoverRoomCodex = useCallback(
+    (upgradeIds: string[], synergyIds: string[]) => {
+      if (!currentUser) return;
+      if (upgradeIds.length === 0 && synergyIds.length === 0) return;
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const prevUpgrades = new Set(u.discoveredRoomUpgrades || []);
+        const prevSynergies = new Set(u.discoveredRoomSynergies || []);
+        let changed = false;
+        for (const id of upgradeIds) {
+          if (id && !prevUpgrades.has(id)) {
+            prevUpgrades.add(id);
+            changed = true;
+          }
+        }
+        for (const id of synergyIds) {
+          if (id && !prevSynergies.has(id)) {
+            prevSynergies.add(id);
+            changed = true;
+          }
+        }
+        if (!changed) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: {
+              ...u,
+              discoveredRoomUpgrades: Array.from(prevUpgrades),
+              discoveredRoomSynergies: Array.from(prevSynergies),
+            },
+          },
+        };
+      }, true);
+    },
+    [currentUser, updateDb]
+  );
+
+  const handleAwardRunMissionReward = useCallback(
+    (reward: RunMissionRewardPayload) => {
+      if (!currentUser) return;
+      const latestUser =
+        latestDbRef.current.users[currentUser.username] || currentUser;
+      const prevLevel = getLevelInfo(latestUser.xp).level;
+      const prevStage = getActiveCharacterStage(latestUser);
+      const nextXp = (latestUser.xp || 0) + Math.max(0, reward.xp);
+      const newLevel = getLevelInfo(nextXp).level;
+      const newStageObj = getActiveCharacterStage({ ...latestUser, xp: nextXp });
+      const evolved = newStageObj.stageName !== prevStage.stageName;
+
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: {
+              ...u,
+              coins: Math.max(0, Number(u.coins || 0)) + Math.max(0, reward.coins),
+              secondaryCoins:
+                Math.max(0, Number(u.secondaryCoins || 0)) +
+                Math.max(0, reward.secondary),
+              xp: (u.xp || 0) + Math.max(0, reward.xp),
+            },
+          },
+        };
+      }, true);
+
+      playShopCoinSound('buy');
+      pushToast(
+        `🎯 ¡Misión "${reward.title}" cumplida! +${reward.coins} monedas · ${SECONDARY_CURRENCY_ICON} +${reward.secondary} · +${reward.xp} XP.`
+      );
+      if (newLevel > prevLevel || evolved) {
+        triggerLevelUpCelebration(
+          newLevel,
+          evolved,
+          newStageObj.stageName,
+          newStageObj.char.auraColor,
+          latestUser.charId,
+          prevStage.stageName
+        );
+      }
+    },
+    [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
   );
 
   const handleAcknowledgeNewContent = useCallback(
@@ -2049,6 +2296,48 @@ export default function App() {
     [currentUser, pushToast, updateDb]
   );
 
+  const handleEquipStreakCosmetic = useCallback(
+    (
+      slot: 'frameId' | 'streakAuraId' | 'streakTitleId',
+      rewardId: string | null
+    ) => {
+      if (!currentUser) return;
+      const latestUser =
+        latestDbRef.current.users[currentUser.username] || currentUser;
+      if (rewardId) {
+        const def = getStreakRewardById(rewardId);
+        if (!def || !isStreakRewardUnlocked(def, latestUser)) {
+          pushToast('Todavía no desbloqueaste esta recompensa de constancia.');
+          return;
+        }
+      }
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: {
+              ...u,
+              equippedCosmetics: {
+                ...(u.equippedCosmetics || {}),
+                [slot]: rewardId,
+              },
+            },
+          },
+        };
+      }, true);
+      if (rewardId) {
+        const def = getStreakRewardById(rewardId);
+        pushToast(`🏅 Equipado: ${def?.icon || ''} ${def?.name || 'Recompensa'}.`);
+      } else {
+        pushToast('Recompensa de constancia desequipada.');
+      }
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
   const handleBuyAccessory = useCallback(
     (accessoryId: string) => {
       if (!currentUser) return;
@@ -2272,9 +2561,14 @@ export default function App() {
   const handleStartStoryMissionWorkout = useCallback(
     (chapter: StoryChapter, routineId?: string) => {
       if (!currentUser) return;
-      if (db.activeWorkouts[currentUser.username]) {
+      const existingActive = db.activeWorkouts[currentUser.username];
+      if (existingActive) {
         setMainTab('entrenar');
-        pushToast('Ya tienes un entrenamiento activo en curso.');
+        pushToast(
+          existingActive.pausedForLater
+            ? 'Tienes una sesión pausada en Entrenar: retómala o descártala antes de iniciar una misión.'
+            : 'Ya tienes un entrenamiento activo en curso.'
+        );
         return;
       }
 
@@ -2325,7 +2619,9 @@ export default function App() {
           exId: re.exId,
           exName: def?.name,
           targetReps: re.targetReps,
-          notes: re.notes,
+          supersetGroup:
+            'supersetGroup' in re ? re.supersetGroup : undefined,
+          notes: re.notes || currentUser.exerciseNotes?.[re.exId] || undefined,
           baselinePr: baseline.bestPr,
           baselineHasPrior: baseline.hasPriorRecord,
           sets,
@@ -2564,6 +2860,7 @@ export default function App() {
                 charId={st.char.id}
                 stageName={st.stageName}
                 level={st.effectiveLevel}
+                frameId={currentUser.equippedCosmetics?.frameId}
                 size="xs"
               />
               <span className="text-[11px] sm:text-xs font-extrabold text-[#F1F5F9] truncate max-w-[56px] sm:max-w-[140px]">
@@ -2592,7 +2889,7 @@ export default function App() {
           inactivityReminder.isInactive24h &&
           !inactivityReminder.inAppAlertDismissedToday &&
           !inactivitySessionDismissed &&
-          !activeWorkout && (
+          (!activeWorkout || activeWorkout.pausedForLater) && (
             <div
               role="status"
               className="mb-3.5 rounded-xl border border-[#FACC15]/40 bg-[#0D1017] px-3 py-2 flex items-center justify-between gap-2.5 shadow-sm"
@@ -2652,6 +2949,7 @@ export default function App() {
             onDeleteFolder={handleDeleteFolder}
             onMoveRoutineToFolder={handleMoveRoutineToFolder}
             onSaveCustomExercise={handleSaveCustomExercise}
+            onSaveExerciseNote={handleSaveExerciseNote}
             onUpdateWellness={handleUpdateWellness}
             pedometerStatus={pedometerStatus}
             hasMotionEvents={hasMotionEvents}
@@ -2690,6 +2988,9 @@ export default function App() {
             onEquipPet={handleEquipPet}
             onConsumeItem={handleConsumeCombatItem}
             onOpenShop={() => setMainTab('tienda')}
+            onDiscoverRoomCodex={handleDiscoverRoomCodex}
+            onAwardRunMissionReward={handleAwardRunMissionReward}
+            onConsumeSalasWorkoutBoost={handleConsumeSalasWorkoutBoost}
           />
         )}
 
@@ -2750,6 +3051,7 @@ export default function App() {
             onEditProfile={() => setEditingProfileOpen(true)}
             onOpenShop={() => setMainTab('tienda')}
             onEquipAccessory={handleEquipAccessory}
+            onEquipStreakCosmetic={handleEquipStreakCosmetic}
           />
         )}
 

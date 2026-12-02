@@ -920,8 +920,75 @@ export function mergeRichUserProfiles(
     localHadExtraData = true;
   }
 
+  const mergedDiscoveredUpgrades = Array.from(
+    new Set([
+      ...(Array.isArray(serverUser.discoveredRoomUpgrades)
+        ? serverUser.discoveredRoomUpgrades
+        : []),
+      ...(Array.isArray(localUser.discoveredRoomUpgrades)
+        ? localUser.discoveredRoomUpgrades
+        : []),
+    ])
+  )
+    .map(String)
+    .filter(Boolean);
+  if (
+    mergedDiscoveredUpgrades.length >
+    (Array.isArray(serverUser.discoveredRoomUpgrades)
+      ? serverUser.discoveredRoomUpgrades.length
+      : 0)
+  ) {
+    localHadExtraData = true;
+  }
+
+  const mergedDiscoveredSynergies = Array.from(
+    new Set([
+      ...(Array.isArray(serverUser.discoveredRoomSynergies)
+        ? serverUser.discoveredRoomSynergies
+        : []),
+      ...(Array.isArray(localUser.discoveredRoomSynergies)
+        ? localUser.discoveredRoomSynergies
+        : []),
+    ])
+  )
+    .map(String)
+    .filter(Boolean);
+  if (
+    mergedDiscoveredSynergies.length >
+    (Array.isArray(serverUser.discoveredRoomSynergies)
+      ? serverUser.discoveredRoomSynergies.length
+      : 0)
+  ) {
+    localHadExtraData = true;
+  }
+
+  const mergedExerciseNotes: Record<string, string> = {
+    ...(serverUser.exerciseNotes || {}),
+  };
+  for (const [exId, note] of Object.entries(localUser.exerciseNotes || {})) {
+    const trimmed = typeof note === 'string' ? note.trim() : '';
+    if (trimmed && trimmed !== mergedExerciseNotes[exId]) {
+      mergedExerciseNotes[exId] = trimmed;
+      localHadExtraData = true;
+    }
+  }
+
   const mergedIndicators =
     localUser.newContentIndicators || serverUser.newContentIndicators;
+
+  const mergedSalasBoost = (() => {
+    const a = localUser.salasWorkoutBoost;
+    const b = serverUser.salasWorkoutBoost;
+    if (!a && !b) return undefined;
+    if (!a) return b;
+    if (!b) return a;
+    const useLocal = (a.lastWorkoutDate || '') >= (b.lastWorkoutDate || '');
+    return {
+      charges: Math.max(a.charges || 0, b.charges || 0),
+      lastWorkoutDate: useLocal ? a.lastWorkoutDate : b.lastWorkoutDate,
+      lastWorkoutName: useLocal ? a.lastWorkoutName : b.lastWorkoutName,
+    };
+  })();
 
   const merged: UserProfile = {
     ...serverUser,
@@ -952,8 +1019,11 @@ export function mergeRichUserProfiles(
     roomBestFloor: mergedRoomBestFloor,
     roomBossMilestonesDefeated: mergedRoomMilestones,
     roomSagaProgress: mergedSagaProgress,
+    discoveredRoomUpgrades: mergedDiscoveredUpgrades,
+    discoveredRoomSynergies: mergedDiscoveredSynergies,
     claimedStorySagaChests: mergedClaimedStorySagaChests,
     newContentIndicators: mergedIndicators,
+    salasWorkoutBoost: mergedSalasBoost,
     prs: prsResult.merged,
     oneRmRecords: oneRmResult.merged,
     history: mergedHistory,
@@ -964,6 +1034,7 @@ export function mergeRichUserProfiles(
     customExercises: mergedCustomExercises,
     routines: mergedRoutines,
     routineFolders: mergedFolders,
+    exerciseNotes: mergedExerciseNotes,
     storyRoutineId: localUser.storyRoutineId || serverUser.storyRoutineId,
     story: mergedStory,
     profileSetup: localUser.profileSetup || serverUser.profileSetup,
@@ -1605,19 +1676,21 @@ export function getLastStatsForExercise(
 
 export interface PreviousExerciseHistory {
   date: string;
-  sets: { weight: number | ''; reps: number | '' }[];
+  sets: { weight: number | ''; reps: number | ''; rir?: number | '' }[];
   bestWeight: number;
   bestReps: number;
 }
 
-export function getLastExerciseSetsHistory(
+export function getRecentExerciseSessionsHistory(
   user: UserProfile,
   exId: string,
-  exNameHint?: string
-): PreviousExerciseHistory | null {
+  exNameHint?: string,
+  limit = 3
+): PreviousExerciseHistory[] {
   const { ids, normName } = getMatchingExerciseIds(user, exId, exNameHint);
   const hist = user.history || [];
-  for (let i = hist.length - 1; i >= 0; i--) {
+  const results: PreviousExerciseHistory[] = [];
+  for (let i = hist.length - 1; i >= 0 && results.length < limit; i--) {
     const entry = hist[i];
     const found = entry.exercises.find((e) => {
       if (ids.has(e.exId)) return true;
@@ -1631,6 +1704,10 @@ export function getLastExerciseSetsHistory(
       const mapped = source.map((s) => ({
         weight: s.weight,
         reps: s.reps,
+        rir:
+          s.rir !== undefined && s.rir !== '' && Number.isFinite(Number(s.rir))
+            ? Number(s.rir)
+            : ('' as const),
       }));
       let bestWeight = 0;
       let bestReps = 0;
@@ -1640,15 +1717,23 @@ export function getLastExerciseSetsHistory(
         if (w > bestWeight) bestWeight = w;
         if (r > bestReps) bestReps = r;
       }
-      return {
+      results.push({
         date: entry.date,
         sets: mapped,
         bestWeight,
         bestReps,
-      };
+      });
     }
   }
-  return null;
+  return results;
+}
+
+export function getLastExerciseSetsHistory(
+  user: UserProfile,
+  exId: string,
+  exNameHint?: string
+): PreviousExerciseHistory | null {
+  return getRecentExerciseSessionsHistory(user, exId, exNameHint, 1)[0] || null;
 }
 
 export function calculateEstimated1RM(weight: number, reps: number): number {
@@ -3290,7 +3375,8 @@ export function mergeSagaProgressMaps(
 export function computeRoomClearSecondaryReward(
   user: Pick<UserProfile, 'roomBestFloor' | 'roomBossMilestonesDefeated' | 'roomSagaProgress'>,
   clearedRoom: number,
-  sagaId = 'saga_01_konoha'
+  sagaId = 'saga_01_konoha',
+  rewardMultiplier = 1
 ): {
   baseSecondary: number;
   firstBossBonus: number;
@@ -3394,6 +3480,7 @@ export function computeRoomClearSecondaryReward(
   ).sort((a, b) => a - b);
 
   // Economically tight Berry rewards: farming requires multiple deliberate runs
+  const safeMult = Math.max(1, Math.min(3, Number(rewardMultiplier) || 1));
   const sagaRewardMult = 1 + (saga.order - 1) * 0.05;
   const rawBaseSecondary = isBossRoom
     ? 4 + Math.min(6, Math.floor(room / 18))
@@ -3403,7 +3490,10 @@ export function computeRoomClearSecondaryReward(
   const rawFirstBossBonus = isFirstBossMilestone
     ? 6 + Math.min(12, Math.floor(room * 0.12)) + (room === 100 ? 10 : 0)
     : 0;
-  const baseSecondary = Math.max(1, Math.round(rawBaseSecondary * sagaRewardMult));
+  const baseSecondary = Math.max(
+    1,
+    Math.round(rawBaseSecondary * sagaRewardMult * safeMult)
+  );
   const firstBossBonus = Math.round(rawFirstBossBonus * sagaRewardMult);
 
   return {
