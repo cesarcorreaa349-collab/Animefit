@@ -849,19 +849,6 @@ function pointInRect(px: number, py: number, rect: ArenaObstacle): boolean {
   );
 }
 
-function circleIntersectsRect(
-  cx: number,
-  cy: number,
-  r: number,
-  rect: ArenaObstacle
-): boolean {
-  const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
-  const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
-  const dx = cx - closestX;
-  const dy = cy - closestY;
-  return dx * dx + dy * dy <= r * r;
-}
-
 const SKILL_SLOT_LABELS: Record<RoomSkillSlot, string> = {
   physical: 'Básica',
   special: 'Especial',
@@ -1740,11 +1727,9 @@ export function RoomTowerMode({
             sy = Math.max(WALL_TOP + 52, Math.min(sy, p.y - 138));
           }
           for (const obs of rs.obstacles) {
-            if (obs.kind === 'stone') {
-              const res = circleRectResolve(sx, sy, 18, obs);
-              sx = res.x;
-              sy = res.y;
-            }
+            const res = circleRectResolve(sx, sy, 18, obs);
+            sx = res.x;
+            sy = res.y;
           }
 
           const behavior =
@@ -2561,25 +2546,7 @@ export function RoomTowerMode({
         p.roomOpeningTimer = Math.max(0, p.roomOpeningTimer - dt);
       }
 
-      // Terrain checks under player (water slows unless mastered, lava burns unless dashing)
-      let inWater = false;
-      let inLava = false;
-      for (const obs of rs.obstacles) {
-        if (obs.kind === 'water' && circleIntersectsRect(p.x, p.y + 8, 8, obs)) {
-          inWater = true;
-        } else if (obs.kind === 'lava' && circleIntersectsRect(p.x, p.y + 8, 8, obs)) {
-          inLava = true;
-        }
-      }
-
-      if (inLava && p.dashTimer <= 0 && p.lavaBurnTimer <= 0) {
-        p.lavaBurnTimer = 0.95 + p.lavaResist * 0.5;
-        const lavaDmg = Math.max(
-          5,
-          Math.round(p.maxHp * 0.085 * (1 - p.lavaResist))
-        );
-        damagePlayer(lavaDmg, true, '🔥 LAVA');
-      }
+      // All arena obstacles (boulders, crystal fountains, obsidian monoliths) are solid 3D geometry — zero floor damage zones
 
       // 1. Player Movement
       let moveX = 0;
@@ -2604,7 +2571,6 @@ export function RoomTowerMode({
             moveY /= mag;
           }
         }
-        const terrainSpeedMult = inWater ? (p.waterMastery ? 1.08 : 0.68) : 1.0;
         const buffSpeedMult =
           (p.tacticalBuffTimer > 0 ? 1.16 : 1) *
           (p.roomOpeningTimer > 0 && p.roomOpeningBoost > 0
@@ -2612,8 +2578,8 @@ export function RoomTowerMode({
             : 1) *
           waveMod.playerSpeedMult;
         const effSpeed = Math.min(288, p.moveSpeed * buffSpeedMult);
-        p.vx = moveX * effSpeed * terrainSpeedMult;
-        p.vy = moveY * effSpeed * terrainSpeedMult;
+        p.vx = moveX * effSpeed;
+        p.vy = moveY * effSpeed;
       }
 
       p.x += p.vx * dt;
@@ -2628,7 +2594,6 @@ export function RoomTowerMode({
         Math.min(ARENA_H - WALL_PAD - PLAYER_RADIUS, p.y)
       );
       for (const obs of rs.obstacles) {
-        if (obs.kind !== 'stone') continue;
         const res = circleRectResolve(p.x, p.y, PLAYER_RADIUS, obs);
         p.x = res.x;
         p.y = res.y;
@@ -2638,10 +2603,7 @@ export function RoomTowerMode({
       p.isMoving = playerSpeed > 10;
       if (p.isMoving) {
         p.facingAngle = Math.atan2(p.vy, p.vx);
-        p.walkPhase += dt * (inWater ? 9 : 13);
-        if (inWater && Math.random() < 0.25) {
-          spawnParticles(p.x, p.y + 10, '#BAE6FD', 2, 35);
-        }
+        p.walkPhase += dt * 13;
       }
 
       const stepTier = Math.floor((rs.room - 1) / 5);
@@ -2677,11 +2639,9 @@ export function RoomTowerMode({
             Math.min(ARENA_H - WALL_PAD - 48, p.y + (Math.random() - 0.5) * 170)
           );
           for (const obs of rs.obstacles) {
-            if (obs.kind === 'stone') {
-              const res = circleRectResolve(mx, my, 24, obs);
-              mx = res.x;
-              my = res.y;
-            }
+            const res = circleRectResolve(mx, my, 24, obs);
+            mx = res.x;
+            my = res.y;
           }
           const refAtk =
             rs.enemies[0]?.atk ||
@@ -3232,11 +3192,9 @@ export function RoomTowerMode({
                   Math.min(ARENA_H - WALL_PAD - 48, p.y + Math.sin(offsetAng) * spreadR)
                 );
                 for (const obs of rs.obstacles) {
-                  if (obs.kind === 'stone') {
-                    const res = circleRectResolve(mx, my, 24, obs);
-                    mx = res.x;
-                    my = res.y;
-                  }
+                  const res = circleRectResolve(mx, my, 24, obs);
+                  mx = res.x;
+                  my = res.y;
                 }
                 // Respect 2.0-3.0s ground warning before meteorite impacts
                 const fallDuration = 2.3 + Math.random() * 0.45;
@@ -3607,17 +3565,8 @@ export function RoomTowerMode({
           }
         }
 
-        let enemyInWater = false;
-        for (const obs of rs.obstacles) {
-          if (obs.kind === 'water' && circleIntersectsRect(e.x, e.y + 6, 8, obs)) {
-            enemyInWater = true;
-            break;
-          }
-        }
-        const enemyMoveMult = enemyInWater ? 0.75 : 1;
-
-        e.x += e.vx * enemyMoveMult * dt;
-        e.y += e.vy * enemyMoveMult * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
         e.x = Math.max(
           WALL_PAD + e.radius,
           Math.min(ARENA_W - WALL_PAD - e.radius, e.x)
@@ -3627,7 +3576,6 @@ export function RoomTowerMode({
           Math.min(ARENA_H - WALL_PAD - e.radius, e.y)
         );
         for (const obs of rs.obstacles) {
-          if (obs.kind !== 'stone') continue;
           const res = circleRectResolve(e.x, e.y, e.radius, obs);
           e.x = res.x;
           e.y = res.y;
@@ -3684,9 +3632,7 @@ export function RoomTowerMode({
         if (bouncedOrDead) continue;
 
         if (
-          rs.obstacles.some(
-            (o) => o.kind === 'stone' && pointInRect(proj.x, proj.y, o)
-          )
+          rs.obstacles.some((o) => pointInRect(proj.x, proj.y, o))
         ) {
           spawnParticles(proj.x, proj.y, proj.color, 4, 70);
           continue;

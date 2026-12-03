@@ -2338,31 +2338,31 @@ export function buildChibiRig3D(opts: {
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
 
-  // Strict 2-heads-tall Archero-style compact 3D chibi proportions + crisp dark ink outline
-  const baseScale = isBoss ? 1.74 : isPlayer ? 1.2 : profile.bulky ? 1.18 : 1.12;
+  // Strict 2-heads-tall Archero-style compact 3D chibi proportions + crisp thin cel rim
+  const baseScale = isBoss ? 2.12 : isPlayer ? 1.48 : profile.bulky ? 1.44 : 1.38;
   bodyPivot.scale.setScalar(baseScale);
 
   const outlineColor = isBoss ? '#220612' : isPlayer ? '#04121E' : '#090714';
-  activeOutlineBoost = isBoss ? 1.12 : isPlayer ? 0.98 : 0.92;
+  activeOutlineBoost = isBoss ? 0.65 : isPlayer ? 0.56 : 0.54;
   activeOutlineMaterial = new THREE.MeshBasicMaterial({
     color: outlineColor,
     side: THREE.BackSide,
   });
 
-  // 1. Deep dark contact grounding shadow on floor so figurines pop cleanly (y = 0.022)
+  // 1. Subtle contact grounding occlusion (kept small & soft so real Three.js directional cast shadows stand out clearly)
   const shadowMat = new THREE.MeshBasicMaterial({
     map: getSoftShadowTexture(),
     transparent: true,
-    opacity: isBoss ? 0.98 : 0.94,
+    opacity: isBoss ? 0.38 : 0.28,
     depthWrite: false,
   });
   const shadowDisc = new THREE.Mesh(GEO.plane, shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.022;
-  shadowDisc.scale.setScalar(isBoss ? 3.2 : isPlayer ? 2.25 : 2.0);
+  shadowDisc.scale.setScalar(isBoss ? 2.1 : isPlayer ? 1.32 : 1.18);
   root.add(shadowDisc);
 
-  // 2. Crisp ground aura / role ring framing feet (unmistakable player vs enemy role distinction)
+  // 2. Crisp thin ground role ring framing feet (unmistakable player vs enemy role distinction without obscuring 3D mesh)
   const auraColorHex = boostAnimeHex(profile.auraColor || '#38BDF8', {
     minSat: 0.96,
     minLight: 0.42,
@@ -2386,7 +2386,7 @@ export function buildChibiRig3D(opts: {
     map: getAuraRingTexture(),
     color: roleRingColor,
     transparent: true,
-    opacity: isPlayer ? 0.96 : isBoss ? 0.95 : 0.86,
+    opacity: isPlayer ? 0.72 : isBoss ? 0.75 : 0.5,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -2394,7 +2394,7 @@ export function buildChibiRig3D(opts: {
   auraRing.rotation.x = -Math.PI / 2;
   auraRing.position.y = 0.036;
   auraRing.scale.setScalar(
-    isBoss ? 3.25 : isPlayer ? (stageIndex > 0 ? 2.34 : 2.15) : 1.82
+    isBoss ? 2.85 : isPlayer ? (stageIndex > 0 ? 2.0 : 1.85) : 1.52
   );
   root.add(auraRing);
 
@@ -2410,57 +2410,35 @@ export function buildChibiRig3D(opts: {
     heroInnerRing.rotation.x = Math.PI / 2;
     heroInnerRing.position.y = 0.042;
     heroInnerRing.scale.set(
-      isBoss ? 2.1 : 1.38,
-      isBoss ? 2.1 : 1.38,
+      isBoss ? 1.88 : 1.24,
+      isBoss ? 1.88 : 1.24,
       0.24
     );
     root.add(heroInnerRing);
   }
 
-  // 3. Vivid rear-offset Ki shell & framing side/back energy spires (never blocks front features)
+  // 3. Keep auraShell hidden by default so pure sculpted 3D geometry & lighting read crisply without hazy sprite overlays
   const auraShellMat = new THREE.MeshBasicMaterial({
     color: auraColorHex,
     transparent: true,
-    opacity: stageIndex > 0 ? Math.min(0.16, 0.08 + stageIndex * 0.02) : isPlayer || isBoss ? 0.08 : 0.04,
+    opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.BackSide,
   });
   const auraShell = new THREE.Mesh(GEO.sphereLow, auraShellMat);
   auraShell.position.set(0, 0.82, -0.22);
-  auraShell.scale.set(stageIndex > 0 ? 0.96 : 0.84, stageIndex > 0 ? 1.38 : 1.24, stageIndex > 0 ? 0.9 : 0.78);
+  auraShell.visible = false;
   bodyPivot.add(auraShell);
 
-  if (stageIndex > 0 || isBoss || isPlayer) {
-    const flameMat = new THREE.MeshBasicMaterial({
-      color: trimColorHex,
-      transparent: true,
-      opacity: stageIndex > 0 ? Math.min(0.42, 0.22 + stageIndex * 0.04) : isBoss ? 0.3 : 0.18,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+  if (stageIndex >= 2) {
+    const phaseHaloMat = makeMat(trimColorHex, {
+      emissive: trimColorHex,
+      emissiveIntensity: 0.55,
+      roughness: 0.25,
+      metalness: 0.6,
     });
-    const spireCount = stageIndex > 0 ? Math.min(6, 3 + stageIndex) : isBoss ? 5 : 3;
-    for (let i = 0; i < spireCount; i += 1) {
-      const t = spireCount > 1 ? i / (spireCount - 1) : 0.5;
-      const ang = Math.PI * (0.95 + t * 1.1);
-      const rad = 0.68 + (i % 2) * 0.12;
-      const h = (stageIndex > 0 ? 0.84 + stageIndex * 0.08 : 0.68) + (i % 2) * 0.2;
-      const spire = new THREE.Mesh(GEO.auraFlame, flameMat);
-      spire.position.set(Math.cos(ang) * rad, h * 0.5 + 0.06, Math.sin(ang) * rad - 0.12);
-      spire.scale.set(0.9, h, 0.9);
-      spire.rotation.set(0, -ang + Math.PI * 0.5, 0);
-      bodyPivot.add(spire);
-    }
-    if (stageIndex >= 2) {
-      const phaseHaloMat = makeMat(trimColorHex, {
-        emissive: trimColorHex,
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.82,
-      });
-      addPart(bodyPivot, GEO.torus, phaseHaloMat, [0, 1.24, -0.4], [0.54, 0.54, 0.12], [0.25, 0, 0], false);
-    }
+    addPart(bodyPivot, GEO.torus, phaseHaloMat, [0, 1.24, -0.4], [0.54, 0.54, 0.12], [0.25, 0, 0], false);
   }
 
   // 4. Optional Player Shield Dome

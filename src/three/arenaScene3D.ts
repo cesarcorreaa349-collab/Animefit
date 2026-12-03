@@ -8,7 +8,6 @@ import type {
   EnemyTelegraphPattern,
   ProjectileVisualStyle,
 } from '../data/roomVisualCatalog';
-import { getArenaAssetPath } from '../data/sagasCatalog';
 import type { AnimeAccessoryDef } from '../types/animefit';
 import {
   buildChibiRig3D,
@@ -807,6 +806,7 @@ export class ArenaScene3DController {
         antialias: !this.isSoftwareGl,
         powerPreference: 'high-performance',
         alpha: false,
+        preserveDrawingBuffer: true,
       });
     } catch {
       config.onWebGlFallback?.();
@@ -816,7 +816,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -845,34 +845,36 @@ export class ArenaScene3DController {
       // Safe fallback lighting still illuminates PBR cleanly
     }
 
-    // 50 deg FOV + 45.5 deg camera pitch showcases full 3D hair, chibi volume, walls & cast shadows
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 220);
+    // 54 deg FOV + 36.5 deg camera pitch showcases unmistakable 3D volume, vertical walls & cast shadows
+    this.camera = new THREE.PerspectiveCamera(54, 1, 0.5, 220);
 
-    // Sculptural Archero diorama lighting: ambient + sky hemisphere + shadow-casting directional key + rim contour
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
+    // Sculptural Archero diorama lighting: low ambient + sky hemisphere + angled shadow-casting directional key + rim contour
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.46);
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.42);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.62);
-    this.keyLight.position.set(10.5, 23, 12.5);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.88);
+    this.keyLight.position.set(13.5, 16.5, 11.5);
+    this.keyLight.target.position.set(0, 0, this.camCenterZ);
+    this.scene.add(this.keyLight.target);
     this.keyLight.castShadow = true;
     const shadowRes = this.isSoftwareGl ? 1024 : 2048;
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
-    this.keyLight.shadow.radius = 3.2;
+    this.keyLight.shadow.radius = 2.6;
     this.keyLight.shadow.camera.near = 4;
-    this.keyLight.shadow.camera.far = 58;
-    this.keyLight.shadow.camera.left = -13.5;
-    this.keyLight.shadow.camera.right = 13.5;
-    this.keyLight.shadow.camera.top = 17;
-    this.keyLight.shadow.camera.bottom = -17;
-    this.keyLight.shadow.bias = -0.00045;
-    this.keyLight.shadow.normalBias = 0.022;
+    this.keyLight.shadow.camera.far = 62;
+    this.keyLight.shadow.camera.left = -15;
+    this.keyLight.shadow.camera.right = 15;
+    this.keyLight.shadow.camera.top = 19;
+    this.keyLight.shadow.camera.bottom = -19;
+    this.keyLight.shadow.bias = -0.00035;
+    this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.88);
-    this.rimLight.position.set(-12, 13, -18);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.96);
+    this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
     this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.24);
@@ -1229,18 +1231,27 @@ export class ArenaScene3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Responsive Archero framing: keeps full width readable on portrait phones + angled 3D perspective
+    // Responsive Archero 3D diorama framing: closer perspective so 3D figurines, relief, and cast shadows pop immediately
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = 10.45;
-    const neededHalfH = 14.4;
-    const distW = neededHalfW / (tanHalfY * Math.max(0.36, aspect));
+    const neededHalfW = 7.9;
+    const neededHalfH = 10.6;
+    const distW = neededHalfW / (tanHalfY * Math.max(0.4, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.camDist + 16;
-      this.scene.fog.far = this.camDist + 74;
+      this.scene.fog.near = this.camDist + 14;
+      this.scene.fog.far = this.camDist + 72;
     }
+    const elevRad = THREE.MathUtils.degToRad(36.5);
+    const activeDist = this.camDist * this.smoothCamZoom;
+    this.camera.position.set(
+      this.smoothCamTargetX,
+      activeDist * Math.sin(elevRad),
+      this.smoothCamTargetZ + activeDist * Math.cos(elevRad)
+    );
+    this.camera.lookAt(this.smoothCamTargetX, 0.72, this.smoothCamTargetZ - 1.2);
+    this.renderer.render(this.scene, this.camera);
   }
 
   public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
@@ -1377,8 +1388,8 @@ export class ArenaScene3DController {
       color: '#FFFFFF',
       map: stoneTex,
       bumpMap: bumpTex,
-      bumpScale: 0.3,
-      roughness: 0.64,
+      bumpScale: 0.44,
+      roughness: 0.62,
       metalness: 0.08,
       envMapIntensity: 0.24,
     });
@@ -1391,27 +1402,20 @@ export class ArenaScene3DController {
     pavingSlab.receiveShadow = true;
     this.arenaGroup.add(pavingSlab);
 
-    if (theme.isTexturedFloor) {
-      const arenaAsset = getArenaAssetPath(theme.backdropKey || 'konoha');
-      new THREE.TextureLoader().load(arenaAsset.src, (tex) => {
-        if (this.disposed) {
-          tex.dispose();
-          return;
-        }
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(2.4, 3.6);
-        tex.anisotropy = maxAniso;
-        floorMat.map = tex;
-        floorMat.needsUpdate = true;
-      });
-    }
+    // Raised 3D center stone dais bevel & perimeter curb slabs for unmistakable floor depth
+    const centerDais = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.95, 3.18, 0.08, 24),
+      plinthFloorMat
+    );
+    centerDais.position.set(midX, 0.025, midZ);
+    centerDais.receiveShadow = true;
+    centerDais.castShadow = true;
+    this.arenaGroup.add(centerDais);
 
     // Center Clan Emblem Carved Decal
     const emblemTex = buildEmblemDecalTexture(theme.emblemType, theme.accentColor);
     const emblemMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.6, 5.6),
+      new THREE.PlaneGeometry(5.2, 5.2),
       new THREE.MeshBasicMaterial({
         map: emblemTex,
         transparent: true,
@@ -1419,7 +1423,7 @@ export class ArenaScene3DController {
       })
     );
     emblemMesh.rotation.x = -Math.PI / 2;
-    emblemMesh.position.set(midX, 0.012, midZ);
+    emblemMesh.position.set(midX, 0.068, midZ);
     this.arenaGroup.add(emblemMesh);
 
     // 3. Sculpted Beveled Masonry Perimeter Walls + Natural Landscaping Berms
@@ -2096,15 +2100,15 @@ export class ArenaScene3DController {
       const seed = idx * 3.17 + Math.round(cx * 7 + cz * 11);
 
       if (obs.kind === 'stone') {
-        // SCULPTED NATURAL BOULDER OUTCROP (Wavy beveled rock ledge + sculpted multi-boulder cluster)
+        // SCULPTED 3D RUINED TEMPLE PILLAR & BOULDER CLUSTER (tall 3D relief + real directional cast shadow)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
         const shadow = new THREE.Mesh(
-          new THREE.PlaneGeometry(ww * 1.32, wh * 1.32),
+          new THREE.PlaneGeometry(ww * 1.12, wh * 1.12),
           new THREE.MeshBasicMaterial({
             map: getSoftShadowTexture(),
             transparent: true,
-            opacity: 0.7,
+            opacity: 0.34,
             depthWrite: false,
           })
         );
@@ -2114,30 +2118,30 @@ export class ArenaScene3DController {
 
         const baseMat = new THREE.MeshStandardMaterial({
           color: '#334155',
-          roughness: 0.8,
-          metalness: 0.08,
-          envMapIntensity: 0.24,
-        });
-        const stoneMat = new THREE.MeshStandardMaterial({
-          color: '#64748B',
-          roughness: 0.68,
+          roughness: 0.78,
           metalness: 0.1,
           envMapIntensity: 0.28,
         });
+        const stoneMat = new THREE.MeshStandardMaterial({
+          color: '#64748B',
+          roughness: 0.62,
+          metalness: 0.12,
+          envMapIntensity: 0.34,
+        });
         const highlightMat = new THREE.MeshStandardMaterial({
-          color: '#94A3B8',
-          roughness: 0.42,
-          metalness: 0.22,
-          emissive: '#38BDF8',
-          emissiveIntensity: 0.12,
-          envMapIntensity: 0.42,
+          color: '#38BDF8',
+          roughness: 0.24,
+          metalness: 0.42,
+          emissive: '#0284C7',
+          emissiveIntensity: 0.42,
+          envMapIntensity: 0.55,
         });
 
-        const baseShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed, 14);
+        const baseShape = createOrganicBlobShape(ww * 0.5, wh * 0.5, seed, 14);
         const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
-          depth: 0.22,
+          depth: 0.28,
           bevelEnabled: true,
-          bevelThickness: 0.08,
+          bevelThickness: 0.09,
           bevelSize: 0.08,
           bevelSegments: 2,
         });
@@ -2148,175 +2152,164 @@ export class ArenaScene3DController {
         ledge.receiveShadow = true;
         g.add(ledge);
 
-        const mainRock = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.42, 0.66, wh * 0.4, seed + 1.4, 2),
+        const mainPillar = new THREE.Mesh(
+          createTurnedPillarGeo(Math.max(0.32, ww * 0.22), 1.62),
           stoneMat
         );
-        mainRock.position.set(-ww * 0.06, 0.58, -wh * 0.04);
-        mainRock.rotation.y = seed * 0.4;
-        mainRock.castShadow = true;
-        mainRock.receiveShadow = true;
-        g.add(mainRock);
+        mainPillar.position.set(-ww * 0.06, 0.24, -wh * 0.04);
+        mainPillar.castShadow = true;
+        mainPillar.receiveShadow = true;
+        g.add(mainPillar);
 
         const sideRock = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.28, 0.48, wh * 0.28, seed + 2.8, 2),
+          createOrganicBoulderGeo(ww * 0.34, 0.78, wh * 0.34, seed + 2.8, 2),
           stoneMat
         );
-        sideRock.position.set(ww * 0.16, 0.45, wh * 0.14);
+        sideRock.position.set(ww * 0.18, 0.52, wh * 0.16);
         sideRock.castShadow = true;
+        sideRock.receiveShadow = true;
         g.add(sideRock);
 
         const accentCrystal = new THREE.Mesh(
-          new THREE.OctahedronGeometry(Math.max(0.22, ww * 0.17), 0),
+          new THREE.OctahedronGeometry(Math.max(0.24, ww * 0.16), 0),
           highlightMat
         );
-        accentCrystal.scale.set(0.85, 1.55, 0.85);
-        accentCrystal.position.set(-ww * 0.14, 0.96, wh * 0.06);
-        accentCrystal.rotation.set(0.18, seed, -0.15);
+        accentCrystal.scale.set(0.9, 1.55, 0.9);
+        accentCrystal.position.set(-ww * 0.06, 1.98, -wh * 0.04);
+        accentCrystal.rotation.set(0.12, seed, -0.1);
         accentCrystal.castShadow = true;
         g.add(accentCrystal);
 
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'water') {
-        // WAVY ORGANIC POND SHORELINE (Zero circular cylinders)
+        // SCULPTED 3D AQUA CRYSTAL SHRINE FOUNTAIN (Zero flat floor puddles)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
-        const bankMat = new THREE.MeshStandardMaterial({
-          color: '#1E293B',
-          roughness: 0.86,
-          envMapIntensity: 0.15,
+        const plinthMat = new THREE.MeshStandardMaterial({
+          color: '#334155',
+          roughness: 0.72,
+          metalness: 0.16,
+          envMapIntensity: 0.28,
         });
-        const rimMat = new THREE.MeshStandardMaterial({
-          color: '#475569',
-          roughness: 0.74,
-          envMapIntensity: 0.16,
+        const trimStoneMat = new THREE.MeshStandardMaterial({
+          color: '#64748B',
+          roughness: 0.54,
+          metalness: 0.2,
+          envMapIntensity: 0.36,
         });
-        const waterMat = new THREE.MeshStandardMaterial({
-          color: '#0EA5E9',
-          roughness: 0.14,
-          metalness: 0.28,
+        const crystalMat = new THREE.MeshStandardMaterial({
+          color: '#22D3EE',
+          roughness: 0.16,
+          metalness: 0.32,
           emissive: '#0284C7',
-          emissiveIntensity: 0.52,
-          envMapIntensity: 0.42,
-          transparent: true,
-          opacity: 0.9,
+          emissiveIntensity: 0.62,
+          envMapIntensity: 0.68,
         });
 
-        const outerShape = createOrganicBlobShape(ww * 0.56, wh * 0.56, seed, 18);
-        const outerGeo = new THREE.ExtrudeGeometry(outerShape, {
-          depth: 0.08,
-          bevelEnabled: true,
-          bevelThickness: 0.05,
-          bevelSize: 0.06,
-          bevelSegments: 2,
-        });
-        outerGeo.rotateX(-Math.PI / 2);
-        const outerBank = new THREE.Mesh(outerGeo, bankMat);
-        outerBank.position.y = 0.01;
-        outerBank.receiveShadow = true;
-        g.add(outerBank);
-
-        const innerShape = createOrganicBlobShape(ww * 0.48, wh * 0.48, seed + 0.5, 18);
-        const rimGeo = new THREE.ExtrudeGeometry(innerShape, {
-          depth: 0.12,
-          bevelEnabled: true,
-          bevelThickness: 0.04,
-          bevelSize: 0.04,
-          bevelSegments: 2,
-        });
-        rimGeo.rotateX(-Math.PI / 2);
-        const rim = new THREE.Mesh(rimGeo, rimMat);
-        rim.position.y = 0.02;
-        g.add(rim);
-
-        const poolShape = createOrganicBlobShape(ww * 0.43, wh * 0.43, seed + 0.5, 18);
-        const poolGeo = new THREE.ExtrudeGeometry(poolShape, {
-          depth: 0.15,
-          bevelEnabled: false,
-        });
-        poolGeo.rotateX(-Math.PI / 2);
-        const pool = new THREE.Mesh(poolGeo, waterMat);
-        pool.position.y = 0.03;
-        g.add(pool);
-
-        // Smooth shoreline river pebble accent
-        const pebble = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.1, 0.12, wh * 0.09, seed + 2.1, 1),
-          rimMat
+        const basePlinth = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.92, 0.38, wh * 0.92, 0.28, 0.07),
+          plinthMat
         );
-        pebble.position.set(ww * 0.38, 0.12, -wh * 0.24);
-        g.add(pebble);
+        basePlinth.position.y = 0.19;
+        basePlinth.castShadow = true;
+        basePlinth.receiveShadow = true;
+        g.add(basePlinth);
 
-        this.waterMeshes.push(pool);
+        const fountainBasin = new THREE.Mesh(
+          createTurnedPillarGeo(Math.max(0.36, ww * 0.28), 0.72),
+          trimStoneMat
+        );
+        fountainBasin.position.y = 0.32;
+        fountainBasin.castShadow = true;
+        fountainBasin.receiveShadow = true;
+        g.add(fountainBasin);
+
+        const crystalCore = new THREE.Mesh(
+          new THREE.OctahedronGeometry(Math.max(0.34, ww * 0.22), 0),
+          crystalMat
+        );
+        crystalCore.scale.set(0.86, 1.82, 0.86);
+        crystalCore.position.y = 1.48;
+        crystalCore.castShadow = true;
+        g.add(crystalCore);
+
+        const haloRing = new THREE.Mesh(
+          new THREE.TorusGeometry(Math.max(0.44, ww * 0.27), 0.065, 10, 22),
+          crystalMat
+        );
+        haloRing.rotation.x = Math.PI * 0.38;
+        haloRing.position.y = 1.44;
+        haloRing.castShadow = true;
+        g.add(haloRing);
+
+        this.waterMeshes.push(crystalCore);
         this.obstaclesGroup.add(g);
       } else {
-        // WAVY VOLCANIC MAGMA FISSURE CRATER (Beveled basalt rim + glowing organic magma pool)
+        // SCULPTED 3D VOLCANIC BASALT MONOLITH & EMBER BRAZIER (Zero flat floor hazard puddles)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
-        const crustMat = new THREE.MeshStandardMaterial({
-          color: '#1C1917',
-          roughness: 0.9,
-          envMapIntensity: 0.14,
+        const basaltMat = new THREE.MeshStandardMaterial({
+          color: '#292524',
+          roughness: 0.8,
+          metalness: 0.16,
+          envMapIntensity: 0.24,
         });
-        const basaltRimMat = new THREE.MeshStandardMaterial({
+        const obsidianMat = new THREE.MeshStandardMaterial({
           color: '#44403C',
-          roughness: 0.82,
-          envMapIntensity: 0.16,
+          roughness: 0.56,
+          metalness: 0.28,
+          envMapIntensity: 0.36,
         });
-        const magmaMat = new THREE.MeshStandardMaterial({
-          color: '#FACC15',
-          roughness: 0.28,
-          emissive: '#F97316',
-          emissiveIntensity: 1.55,
-          envMapIntensity: 0.2,
+        const emberMat = new THREE.MeshStandardMaterial({
+          color: '#FB923C',
+          roughness: 0.22,
+          metalness: 0.3,
+          emissive: '#EA580C',
+          emissiveIntensity: 0.92,
+          envMapIntensity: 0.45,
         });
 
-        const crustShape = createOrganicBlobShape(ww * 0.56, wh * 0.56, seed, 16);
-        const crustGeo = new THREE.ExtrudeGeometry(crustShape, {
-          depth: 0.1,
-          bevelEnabled: true,
-          bevelThickness: 0.06,
-          bevelSize: 0.07,
-          bevelSegments: 2,
-        });
-        crustGeo.rotateX(-Math.PI / 2);
-        const crust = new THREE.Mesh(crustGeo, crustMat);
-        crust.position.y = 0.01;
-        crust.receiveShadow = true;
-        g.add(crust);
-
-        const rimShape = createOrganicBlobShape(ww * 0.48, wh * 0.48, seed + 0.6, 16);
-        const rimGeo = new THREE.ExtrudeGeometry(rimShape, {
-          depth: 0.15,
-          bevelEnabled: true,
-          bevelThickness: 0.04,
-          bevelSize: 0.05,
-          bevelSegments: 2,
-        });
-        rimGeo.rotateX(-Math.PI / 2);
-        const rimRing = new THREE.Mesh(rimGeo, basaltRimMat);
-        rimRing.position.y = 0.02;
-        g.add(rimRing);
-
-        const magmaShape = createOrganicBlobShape(ww * 0.41, wh * 0.41, seed + 0.8, 16);
-        const magmaGeo = new THREE.ExtrudeGeometry(magmaShape, {
-          depth: 0.17,
-          bevelEnabled: false,
-        });
-        magmaGeo.rotateX(-Math.PI / 2);
-        const magma = new THREE.Mesh(magmaGeo, magmaMat);
-        magma.position.y = 0.03;
-        g.add(magma);
-
-        const emberRock = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.14, 0.14, wh * 0.12, seed + 3.2, 1),
-          crustMat
+        const basePlinth = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.92, 0.42, wh * 0.92, 0.24, 0.07),
+          basaltMat
         );
-        emberRock.position.set(ww * 0.11, 0.18, -wh * 0.08);
-        g.add(emberRock);
+        basePlinth.position.y = 0.21;
+        basePlinth.castShadow = true;
+        basePlinth.receiveShadow = true;
+        g.add(basePlinth);
 
-        this.lavaMeshes.push(magma);
+        const obelisk = new THREE.Mesh(
+          createTurnedPillarGeo(Math.max(0.32, ww * 0.22), 1.42),
+          obsidianMat
+        );
+        obelisk.position.y = 0.36;
+        obelisk.castShadow = true;
+        obelisk.receiveShadow = true;
+        g.add(obelisk);
+
+        for (let s = 0; s < 3; s += 1) {
+          const ang = seed + (s * Math.PI * 2) / 3;
+          const spike = new THREE.Mesh(
+            new THREE.ConeGeometry(Math.max(0.18, ww * 0.12), 0.92, 6),
+            obsidianMat
+          );
+          spike.position.set(Math.cos(ang) * ww * 0.24, 0.72, Math.sin(ang) * wh * 0.24);
+          spike.rotation.set(Math.sin(ang) * 0.34, ang, -Math.cos(ang) * 0.34);
+          spike.castShadow = true;
+          g.add(spike);
+        }
+
+        const emberCore = new THREE.Mesh(
+          new THREE.OctahedronGeometry(Math.max(0.28, ww * 0.18), 0),
+          emberMat
+        );
+        emberCore.scale.set(0.95, 1.48, 0.95);
+        emberCore.position.y = 1.92;
+        emberCore.castShadow = true;
+        g.add(emberCore);
+
+        this.lavaMeshes.push(emberCore);
         this.obstaclesGroup.add(g);
       }
     }
@@ -2590,10 +2583,10 @@ export class ArenaScene3DController {
         : this.bossIntroTimer > 0
         ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
         : 0;
-    const targetLeadX = pWX * 0.16;
-    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.18 + focusZShift;
-    this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.12;
-    this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
+    const targetLeadX = pWX * 0.42;
+    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.48 + focusZShift;
+    this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.14;
+    this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.14;
 
     const desiredZoom =
       this.finisherFlashTimer > 0
@@ -2610,7 +2603,7 @@ export class ArenaScene3DController {
     const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
     const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
 
-    const elevRad = THREE.MathUtils.degToRad(45.5);
+    const elevRad = THREE.MathUtils.degToRad(36.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     const camY = activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
@@ -2619,9 +2612,9 @@ export class ArenaScene3DController {
       camY,
       this.smoothCamTargetZ + camZOffset + shakeZ
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.56, this.smoothCamTargetZ - 1.0);
+    this.camera.lookAt(this.smoothCamTargetX, 0.72, this.smoothCamTargetZ - 1.2);
 
-    // Animate portal & water/lava shaders
+    // Animate portal & 3D crystal/ember pillar cores
     if (this.portalBannerRing && payload.portalOpen) {
       this.portalBannerRing.rotation.z = payload.animTime * 2.6;
       const ps = 0.98 + Math.sin(payload.animTime * 4.6) * 0.1;
@@ -2633,10 +2626,13 @@ export class ArenaScene3DController {
     }
     for (let i = 0; i < this.lavaMeshes.length; i += 1) {
       const m = this.lavaMeshes[i].material as THREE.MeshStandardMaterial;
-      m.emissiveIntensity = 1.15 + Math.sin(payload.animTime * 4 + i) * 0.35;
+      m.emissiveIntensity = 0.85 + Math.sin(payload.animTime * 4 + i) * 0.3;
+      this.lavaMeshes[i].rotation.y = payload.animTime * 1.1 + i;
+      this.lavaMeshes[i].position.y = 1.92 + Math.sin(payload.animTime * 3 + i) * 0.06;
     }
     for (let i = 0; i < this.waterMeshes.length; i += 1) {
-      this.waterMeshes[i].position.y = 0.04 + Math.sin(payload.animTime * 3 + i) * 0.012;
+      this.waterMeshes[i].rotation.y = -payload.animTime * 0.95 + i;
+      this.waterMeshes[i].position.y = 1.48 + Math.sin(payload.animTime * 2.8 + i) * 0.07;
     }
 
     // 1. Player Rig + behind-body phase aura light + projected HP bar
@@ -2659,7 +2655,7 @@ export class ArenaScene3DController {
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 2.32, pWZ);
+        const scr = this.projectToScreen(pWX, 2.86, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -2697,9 +2693,9 @@ export class ArenaScene3DController {
         ghost.life = Math.max(0, ghost.life - dt);
         const t = ghost.life / ghost.maxLife;
         ghost.group.visible = t > 0.01;
-        ghost.bodyMat.opacity = t * 0.52;
-        ghost.ringMat.opacity = t * 0.78;
-        ghost.streakMat.opacity = t * 0.58;
+        ghost.bodyMat.opacity = t * 0.28;
+        ghost.ringMat.opacity = t * 0.42;
+        ghost.streakMat.opacity = t * 0.24;
         const baseScale = this.playerRig ? this.playerRig.baseScale : 1;
         ghost.group.scale.setScalar(baseScale * (0.76 + t * 0.3));
       } else {
@@ -2764,7 +2760,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.65 : 2.32;
+        const headY = e.isBoss ? 4.35 : 2.82;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';

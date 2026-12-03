@@ -683,7 +683,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     rarity: 'común',
     accent: '#F97316',
     maxStacks: 2,
-    canPick: (p) => p.lavaResist < RUN_CAPS.maxLavaResist,
+    canPick: () => false,
     apply: (p) => {
       p.lavaResist = Math.min(
         RUN_CAPS.maxLavaResist,
@@ -700,7 +700,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     rarity: 'raro',
     accent: '#38BDF8',
     maxStacks: 1,
-    canPick: (p) => !p.waterMastery,
+    canPick: () => false,
     apply: (p) => {
       p.waterMastery = true;
     },

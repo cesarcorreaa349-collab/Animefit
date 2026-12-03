@@ -2693,13 +2693,13 @@ export function buildWaveObstacles(
   hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced'
 ): ArenaObstacle[] {
   const midY = Math.round(arenaH * 0.48);
-  const topBandY = Math.round(arenaH * 0.34);
+  const topBandY = Math.round(arenaH * 0.33);
   const botBandY = Math.round(arenaH * 0.62);
 
   if (isRespiteRoom) {
     return [
-      { id: `r${roomNumber}_wL`, kind: 'water', x: 52, y: topBandY - 12, w: 68, h: 48 },
-      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 120, y: topBandY - 12, w: 68, h: 48 },
+      { id: `r${roomNumber}_wL`, kind: 'water', x: 60, y: topBandY - 10, w: 46, h: 46 },
+      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 106, y: topBandY - 10, w: 46, h: 46 },
     ];
   }
 
@@ -2713,13 +2713,13 @@ export function buildWaveObstacles(
 
   if (isBossRoom) {
     const tier = Math.floor(roomNumber / 10);
-    const hazardKind: ArenaObstacleKind =
+    const pillarKind: ArenaObstacleKind =
       hazardBias === 'lava' || tier % 2 === 0 ? 'lava' : 'water';
     return [
-      { id: `b${roomNumber}_s1`, kind: 'stone', x: 64, y: topBandY + 12, w: 42, h: 42 },
-      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 106, y: topBandY + 12, w: 42, h: 42 },
-      { id: `b${roomNumber}_h1`, kind: hazardKind, x: 56, y: botBandY - 14, w: 72, h: 46 },
-      { id: `b${roomNumber}_h2`, kind: hazardKind, x: arenaW - 128, y: botBandY - 14, w: 72, h: 46 },
+      { id: `b${roomNumber}_s1`, kind: 'stone', x: 64, y: topBandY + 10, w: 44, h: 44 },
+      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 108, y: topBandY + 10, w: 44, h: 44 },
+      { id: `b${roomNumber}_h1`, kind: pillarKind, x: 62, y: botBandY - 12, w: 46, h: 46 },
+      { id: `b${roomNumber}_h2`, kind: pillarKind, x: arenaW - 108, y: botBandY - 12, w: 46, h: 46 },
     ];
   }
 
@@ -2728,48 +2728,48 @@ export function buildWaveObstacles(
 
   if (pattern === 0) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 82, y: topBandY, w: 42, h: 42 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 124, y: topBandY, w: 42, h: 42 },
-      { id: `w${roomNumber}_3`, kind: 'water', x: 74, y: botBandY, w: 72, h: 46 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 146, y: botBandY, w: 72, h: 46 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 78, y: topBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 122, y: topBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_3`, kind: 'water', x: 78, y: botBandY, w: 46, h: 46 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 124, y: botBandY, w: 46, h: 46 },
     ];
   }
   if (pattern === 1) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'water', x: 42, y: midY - 22, w: 108, h: 46 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 150, y: midY - 22, w: 108, h: 46 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: 96, y: topBandY - 20, w: 40, h: 40 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 136, y: botBandY + 18, w: 40, h: 40 },
+      { id: `w${roomNumber}_1`, kind: 'water', x: 62, y: midY - 22, w: 48, h: 46 },
+      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 110, y: midY - 22, w: 48, h: 46 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: 96, y: topBandY - 18, w: 42, h: 42 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 138, y: botBandY + 14, w: 42, h: 42 },
     ];
   }
   if (pattern === 2) {
     return [
-      { id: `w${roomNumber}_1`, kind: sec, x: 56, y: topBandY, w: 74, h: 48 },
-      { id: `w${roomNumber}_2`, kind: sec, x: arenaW - 130, y: botBandY, w: 74, h: 48 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 126, y: topBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: 82, y: botBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_1`, kind: sec, x: 68, y: topBandY, w: 46, h: 46 },
+      { id: `w${roomNumber}_2`, kind: sec, x: arenaW - 114, y: botBandY, w: 46, h: 46 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 122, y: topBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: 78, y: botBandY, w: 44, h: 44 },
     ];
   }
   if (pattern === 3) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 44, y: midY - 18, w: 88, h: 36 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: 48, y: midY - 26, w: 64, h: 52 },
-      { id: `w${roomNumber}_3`, kind: sec, x: arenaW - 112, y: midY - 26, w: 64, h: 52 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 26, y: midY - 22, w: 52, h: 44 },
+      { id: `w${roomNumber}_2`, kind: 'water', x: 58, y: midY - 22, w: 46, h: 46 },
+      { id: `w${roomNumber}_3`, kind: sec, x: arenaW - 104, y: midY - 22, w: 46, h: 46 },
     ];
   }
   if (pattern === 4) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 90, y: topBandY - 8, w: 38, h: 68 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 128, y: botBandY - 28, w: 38, h: 68 },
-      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 144, y: topBandY, w: 74, h: 46 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: 68, y: botBandY, w: 74, h: 46 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 86, y: topBandY - 6, w: 44, h: 52 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 130, y: botBandY - 20, w: 44, h: 52 },
+      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 124, y: topBandY, w: 46, h: 46 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: 76, y: botBandY, w: 46, h: 46 },
     ];
   }
   return [
-    { id: `w${roomNumber}_1`, kind: 'stone', x: 96, y: midY - 22, w: 44, h: 44 },
-    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 140, y: midY - 22, w: 44, h: 44 },
-    { id: `w${roomNumber}_3`, kind: sec, x: 54, y: topBandY - 12, w: 68, h: 42 },
-    { id: `w${roomNumber}_4`, kind: sec, x: arenaW - 122, y: botBandY + 12, w: 68, h: 42 },
+    { id: `w${roomNumber}_1`, kind: 'stone', x: 92, y: midY - 22, w: 44, h: 44 },
+    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 136, y: midY - 22, w: 44, h: 44 },
+    { id: `w${roomNumber}_3`, kind: sec, x: 64, y: topBandY - 12, w: 46, h: 44 },
+    { id: `w${roomNumber}_4`, kind: sec, x: arenaW - 110, y: botBandY + 10, w: 46, h: 44 },
   ];
 }
 
