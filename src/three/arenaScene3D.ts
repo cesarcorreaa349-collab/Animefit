@@ -689,6 +689,7 @@ export class ArenaScene3DController {
   private enemyRigs = new Map<number, ChibiRig3D>();
 
   // Dynamic Scene Lighting & Key-Moment Emphasis
+  private ambientLight: THREE.AmbientLight;
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
@@ -819,7 +820,7 @@ export class ArenaScene3DController {
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
-    renderer.shadowMap.enabled = !this.isSoftwareGl;
+    renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -844,16 +845,19 @@ export class ArenaScene3DController {
       // Safe fallback lighting still illuminates PBR cleanly
     }
 
-    // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
-    this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
+    // 50 deg FOV + 45.5 deg camera pitch showcases full 3D hair, chibi volume, walls & cast shadows
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.5, 220);
 
-    // Sculptural Archero diorama lighting: warm high-contrast key + cool sky bounce + rim contour
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.56);
+    // Sculptural Archero diorama lighting: ambient + sky hemisphere + shadow-casting directional key + rim contour
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
+    this.scene.add(this.ambientLight);
+
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.46);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.56);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.62);
     this.keyLight.position.set(10.5, 23, 12.5);
-    this.keyLight.castShadow = !this.isSoftwareGl;
+    this.keyLight.castShadow = true;
     const shadowRes = this.isSoftwareGl ? 1024 : 2048;
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.radius = 3.2;
@@ -867,11 +871,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.022;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.82);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.88);
     this.rimLight.position.set(-12, 13, -18);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.28);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.24);
     this.fillLight.position.set(0, 11, 17);
     this.scene.add(this.fillLight);
 
@@ -1225,11 +1229,11 @@ export class ArenaScene3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Responsive Archero framing: keeps full width readable on portrait phones + deeper 3D perspective
+    // Responsive Archero framing: keeps full width readable on portrait phones + angled 3D perspective
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
     const neededHalfW = 10.45;
-    const neededHalfH = 14.85;
+    const neededHalfH = 14.4;
     const distW = neededHalfW / (tanHalfY * Math.max(0.36, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
@@ -2606,7 +2610,7 @@ export class ArenaScene3DController {
     const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
     const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
 
-    const elevRad = THREE.MathUtils.degToRad(50.5);
+    const elevRad = THREE.MathUtils.degToRad(45.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     const camY = activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
@@ -2615,7 +2619,7 @@ export class ArenaScene3DController {
       camY,
       this.smoothCamTargetZ + camZOffset + shakeZ
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.48, this.smoothCamTargetZ - 1.1);
+    this.camera.lookAt(this.smoothCamTargetX, 0.56, this.smoothCamTargetZ - 1.0);
 
     // Animate portal & water/lava shaders
     if (this.portalBannerRing && payload.portalOpen) {
