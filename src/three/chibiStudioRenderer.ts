@@ -66,7 +66,7 @@ function ensureStudio(): boolean {
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.06;
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
@@ -74,22 +74,22 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.6);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.58);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#FFF7ED', 1.15);
-    key.position.set(2.8, 4.6, 3.8);
+    const key = new THREE.DirectionalLight('#FFF7ED', 1.52);
+    key.position.set(2.6, 4.8, 3.6);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#CBD5E1', 0.18);
-    bounce.position.set(-2.5, 1.2, 3.2);
+    const bounce = new THREE.DirectionalLight('#94A3B8', 0.28);
+    bounce.position.set(-2.5, 1.0, 3.2);
     scene.add(bounce);
 
-    const rim = new THREE.DirectionalLight('#38BDF8', 0.95);
+    const rim = new THREE.DirectionalLight('#38BDF8', 1.22);
     rim.position.set(-2.8, 2.6, -3.2);
     scene.add(rim);
 
-    const fillPt = new THREE.PointLight('#FACC15', 0.22, 8);
+    const fillPt = new THREE.PointLight('#FACC15', 0.3, 8);
     fillPt.position.set(1.2, 0.8, 1.8);
     scene.add(fillPt);
 
@@ -141,11 +141,11 @@ function renderChibiImmediate(
 
   if (studioRimLight) {
     studioRimLight.color.set(profile.trimColor || profile.auraColor || '#38BDF8');
-    studioRimLight.intensity = stageIndex > 0 ? 1.15 : 0.85;
+    studioRimLight.intensity = stageIndex > 0 ? 1.32 : 1.08;
   }
   if (studioFillPoint) {
     studioFillPoint.color.set(profile.auraColor || '#38BDF8');
-    studioFillPoint.intensity = stageIndex > 0 ? 0.26 : 0.14;
+    studioFillPoint.intensity = stageIndex > 0 ? 0.32 : 0.22;
   }
 
   if (preset === 'bust') {

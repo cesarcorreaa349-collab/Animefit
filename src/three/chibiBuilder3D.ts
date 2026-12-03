@@ -134,9 +134,68 @@ function createSculptedBootGeo(): THREE.BufferGeometry {
   return geo;
 }
 
+function createSculptedBootSoleGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.115, -0.024);
+  shape.lineTo(0.135, -0.024);
+  shape.quadraticCurveTo(0.208, -0.016, 0.205, 0.024);
+  shape.quadraticCurveTo(0.18, 0.042, 0.06, 0.04);
+  shape.lineTo(-0.085, 0.042);
+  shape.quadraticCurveTo(-0.13, 0.032, -0.115, -0.024);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelThickness: 0.022,
+    bevelSize: 0.02,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  geo.center();
+  geo.rotateY(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedBeltBuckleGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.075, -0.048);
+  shape.lineTo(0.075, -0.048);
+  shape.quadraticCurveTo(0.095, 0, 0.075, 0.048);
+  shape.lineTo(-0.075, 0.048);
+  shape.quadraticCurveTo(-0.095, 0, -0.075, -0.048);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.032,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.01,
+    bevelSegments: 3,
+  });
+  geo.center();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedBracerGeo(): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.08),
+    new THREE.Vector2(0.112, 0.07),
+    new THREE.Vector2(0.128, 0.02),
+    new THREE.Vector2(0.118, -0.05),
+    new THREE.Vector2(0.095, -0.08),
+    new THREE.Vector2(0.0, -0.085),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createSculptedFistGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.1, 16, 12);
-  geo.scale(0.95, 1.05, 1.08);
+  const geo = new THREE.SphereGeometry(0.1, 18, 14);
+  geo.scale(0.98, 1.06, 1.1);
   return geo;
 }
 
@@ -383,6 +442,9 @@ const GEO = {
   leg: createSculptedLegGeo(false),
   legBulky: createSculptedLegGeo(true),
   boot: createSculptedBootGeo(),
+  bootSole: createSculptedBootSoleGeo(),
+  beltBuckle: createSculptedBeltBuckleGeo(),
+  bracer: createSculptedBracerGeo(),
   fist: createSculptedFistGeo(),
   coatSkirt: createFlaredCoatSkirtGeo(false),
   coatSkirtBulky: createFlaredCoatSkirtGeo(true),
@@ -478,22 +540,32 @@ const FACE_TEXTURE_CACHE = new Map<string, THREE.CanvasTexture>();
 const HAIR_TEXTURE_CACHE = new Map<string, THREE.CanvasTexture>();
 const OUTLINE_GEO_CACHE = new Map<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>();
 const SHARED_OUTLINE_GEOS = new Set<THREE.BufferGeometry>();
-let TOON_GRADIENT_TEXTURE: THREE.DataTexture | null = null;
+let HAIR_BUMP_TEXTURE: THREE.CanvasTexture | null = null;
 let SHADOW_TEXTURE: THREE.CanvasTexture | null = null;
 let AURA_RING_TEXTURE: THREE.CanvasTexture | null = null;
 
-function getToonGradientMap(): THREE.DataTexture {
-  if (TOON_GRADIENT_TEXTURE) return TOON_GRADIENT_TEXTURE;
-  // Crisp 4-band anime cel-shading ramp: rich deep shadow + saturated midtone + bright lit plane
-  const data = new Uint8Array([92, 92, 158, 158, 218, 218, 255, 255]);
-  const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.unpackAlignment = 1;
-  tex.needsUpdate = true;
-  TOON_GRADIENT_TEXTURE = tex;
+function getHairBumpTexture(): THREE.CanvasTexture {
+  if (HAIR_BUMP_TEXTURE) return HAIR_BUMP_TEXTURE;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 8) {
+      const grad = ctx.createLinearGradient(x, 0, x + 8, 0);
+      grad.addColorStop(0, '#505050');
+      grad.addColorStop(0.5, '#D8D8D8');
+      grad.addColorStop(1, '#505050');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, 0, 8, 256);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  HAIR_BUMP_TEXTURE = tex;
   return tex;
 }
 
@@ -981,7 +1053,7 @@ function getHairSheenTexture(hairHex: string, secHex?: string): THREE.CanvasText
   const vividSec = secHex
     ? boostAnimeHex(secHex, { minSat: 0.94, minLight: 0.3, maxLight: 0.52 })
     : vividHair;
-  const key = `v5:${vividHair}:${vividSec}`;
+  const key = `v6:${vividHair}:${vividSec}`;
   const cached = HAIR_TEXTURE_CACHE.get(key);
   if (cached) return cached;
 
@@ -991,20 +1063,19 @@ function getHairSheenTexture(hairHex: string, secHex?: string): THREE.CanvasText
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, shiftHex(vividHair, -34));
-    grad.addColorStop(0.38, vividHair);
-    grad.addColorStop(0.52, shiftHex(vividHair, 18)); // crisp anime sheen without whiteout
+    grad.addColorStop(0, shiftHex(vividHair, -42));
+    grad.addColorStop(0.32, vividHair);
+    grad.addColorStop(0.48, shiftHex(vividHair, 24));
     grad.addColorStop(0.66, vividHair);
     grad.addColorStop(1, vividSec);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Crisp hair strand contrast lines
-    for (let x = 8; x < 256; x += 14) {
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let x = 6; x < 256; x += 12) {
+      ctx.fillStyle = 'rgba(255,255,255,0.11)';
       ctx.fillRect(x, 0, 2, 256);
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.fillRect(x + 7, 0, 2, 256);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(x + 6, 0, 2, 256);
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -1364,10 +1435,10 @@ export function getSoftShadowTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-    grad.addColorStop(0, 'rgba(2, 6, 23, 0.92)');
-    grad.addColorStop(0.45, 'rgba(2, 6, 23, 0.62)');
-    grad.addColorStop(0.75, 'rgba(2, 6, 23, 0.22)');
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(2, 6, 23, 0.96)');
+    grad.addColorStop(0.42, 'rgba(2, 6, 23, 0.66)');
+    grad.addColorStop(0.74, 'rgba(2, 6, 23, 0.2)');
     grad.addColorStop(1, 'rgba(2, 6, 23, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
@@ -1414,16 +1485,20 @@ function makeMat(
     roughness?: number;
     metalness?: number;
     clearcoat?: number;
+    clearcoatRoughness?: number;
+    envMapIntensity?: number;
     emissive?: string | number;
     emissiveIntensity?: number;
     transparent?: boolean;
     opacity?: number;
     side?: THREE.Side;
     map?: THREE.Texture;
+    bumpMap?: THREE.Texture;
+    bumpScale?: number;
     bounceHex?: string;
     bounceIntensity?: number;
   }
-): THREE.MeshStandardMaterial | THREE.MeshToonMaterial {
+): THREE.MeshStandardMaterial {
   const emissiveCol =
     opts?.emissive !== undefined
       ? new THREE.Color(opts.emissive)
@@ -1435,38 +1510,49 @@ function makeMat(
 
   const emissiveInt =
     opts?.emissive !== undefined
-      ? opts.emissiveIntensity ?? 0.06
+      ? opts.emissiveIntensity ?? 0.03
       : opts?.bounceHex
-      ? opts.bounceIntensity ?? 0.05
+      ? opts.bounceIntensity ?? 0.03
       : typeof colorHex === 'string' && !opts?.map
-      ? opts?.bounceIntensity ?? 0.04
+      ? opts?.bounceIntensity ?? 0.02
       : 0;
 
-  const metal = opts?.metalness ?? 0.0;
-  if (metal >= 0.65) {
-    return new THREE.MeshStandardMaterial({
+  const metal = opts?.metalness ?? 0.06;
+  const rough = opts?.roughness ?? 0.48;
+  const envInt = opts?.envMapIntensity ?? (metal >= 0.5 ? 0.72 : 0.44);
+
+  if ((opts?.clearcoat ?? 0) > 0) {
+    return new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      roughness: opts?.roughness ?? 0.24,
+      roughness: rough,
       metalness: metal,
-      envMapIntensity: 0.52,
+      clearcoat: opts?.clearcoat ?? 0.45,
+      clearcoatRoughness: opts?.clearcoatRoughness ?? 0.24,
+      envMapIntensity: envInt,
       emissive: emissiveCol,
       emissiveIntensity: emissiveInt,
       transparent: opts?.transparent ?? false,
       opacity: opts?.opacity ?? 1,
       side: opts?.side ?? THREE.FrontSide,
       map: opts?.map ?? null,
+      bumpMap: opts?.bumpMap ?? null,
+      bumpScale: opts?.bumpScale ?? 0.02,
     });
   }
 
-  return new THREE.MeshToonMaterial({
+  return new THREE.MeshStandardMaterial({
     color: colorHex,
-    gradientMap: getToonGradientMap(),
+    roughness: rough,
+    metalness: metal,
+    envMapIntensity: envInt,
     emissive: emissiveCol,
     emissiveIntensity: emissiveInt,
     transparent: opts?.transparent ?? false,
     opacity: opts?.opacity ?? 1,
     side: opts?.side ?? THREE.FrontSide,
     map: opts?.map ?? null,
+    bumpMap: opts?.bumpMap ?? null,
+    bumpScale: opts?.bumpScale ?? 0.02,
   });
 }
 
@@ -1480,7 +1566,7 @@ function addPart(
   scale: [number, number, number],
   rot?: [number, number, number],
   castShadow = true,
-  outlineWidth = 0.036
+  outlineWidth = 0.017
 ): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(pos[0], pos[1], pos[2]);
@@ -1490,9 +1576,9 @@ function addPart(
   m.receiveShadow = true;
   parent.add(m);
 
-  // Crisp anime ink outline (inverted-hull BackSide) for opaque silhouette parts
-  const matTransparent = (mat as THREE.MeshToonMaterial).transparent;
-  const matSide = (mat as THREE.MeshToonMaterial).side;
+  // Subtle dark rim contour (inverted-hull BackSide) that preserves 3D shading and specular highlights
+  const matTransparent = (mat as THREE.MeshStandardMaterial).transparent;
+  const matSide = (mat as THREE.MeshStandardMaterial).side;
   if (
     activeOutlineMaterial &&
     castShadow &&
@@ -1525,13 +1611,19 @@ function buildHair3D(
   const vividSecHair = profile.hairSecondaryColor
     ? boostAnimeHex(profile.hairSecondaryColor, { minSat: 0.94, minLight: 0.3, maxLight: 0.52 })
     : vividHair;
-  // Restrained hair emissive keeps cel-shaded highlights and shadows vivid without bleaching
-  const glowBoost = stageIndex > 0 ? 0.08 + Math.min(0.06, stageIndex * 0.02) : 0.04;
+  // Restrained emissive + clearcoat + strand bump creates sculpted Archero 3D hair sheen
+  const glowBoost = stageIndex > 0 ? 0.05 + Math.min(0.05, stageIndex * 0.015) : 0.02;
   const hairTex = getHairSheenTexture(profile.hairColor, profile.hairSecondaryColor);
+  const hairBump = getHairBumpTexture();
   const hairMat = makeMat('#FFFFFF', {
     map: hairTex,
-    roughness: 0.44,
-    metalness: 0.02,
+    bumpMap: hairBump,
+    bumpScale: 0.026,
+    roughness: 0.3,
+    metalness: 0.08,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.65,
     emissive: vividHair,
     emissiveIntensity: glowBoost,
   });
@@ -1541,8 +1633,13 @@ function buildHair3D(
   const secHairMat = profile.hairSecondaryColor
     ? makeMat('#FFFFFF', {
         map: secTex,
-        roughness: 0.44,
-        metalness: 0.02,
+        bumpMap: hairBump,
+        bumpScale: 0.026,
+        roughness: 0.3,
+        metalness: 0.08,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 0.65,
         emissive: vividSecHair,
         emissiveIntensity: glowBoost,
       })
@@ -2102,8 +2199,8 @@ export function buildChibiRig3D(opts: {
   const baseScale = isBoss ? 1.74 : isPlayer ? 1.2 : profile.bulky ? 1.18 : 1.12;
   bodyPivot.scale.setScalar(baseScale);
 
-  const outlineColor = isBoss ? '#280614' : isPlayer ? '#05131E' : '#0B0714';
-  activeOutlineBoost = isBoss ? 1.24 : isPlayer ? 1.1 : 1.04;
+  const outlineColor = isBoss ? '#220612' : isPlayer ? '#04121E' : '#090714';
+  activeOutlineBoost = isBoss ? 1.12 : isPlayer ? 0.98 : 0.92;
   activeOutlineMaterial = new THREE.MeshBasicMaterial({
     color: outlineColor,
     side: THREE.BackSide,
@@ -2258,56 +2355,91 @@ export function buildChibiRig3D(opts: {
 
   const headSkinMat = makeMat('#FFFFFF', {
     map: faceTex,
+    roughness: 0.5,
+    metalness: 0.02,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.45,
+    envMapIntensity: 0.48,
     emissive: richSkinHex,
-    emissiveIntensity: 0.03,
+    emissiveIntensity: 0.02,
   });
   const skinMat = makeMat(richSkinHex, {
+    roughness: 0.52,
+    metalness: 0.02,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.45,
+    envMapIntensity: 0.46,
     emissive: richSkinHex,
-    emissiveIntensity: 0.03,
+    emissiveIntensity: 0.02,
   });
   const primaryMat = makeMat('#FFFFFF', {
     map: garmentTex,
+    roughness: 0.58,
+    metalness: 0.08,
+    envMapIntensity: 0.46,
     emissive: vividPrimary,
-    emissiveIntensity: isPlayer || isBoss ? 0.06 : 0.05,
+    emissiveIntensity: 0.025,
   });
   const secondaryMat = makeMat(vividSecondary, {
-    emissive: vividSecondary,
-    emissiveIntensity: 0.06,
-  });
-  const trimGlowMat = makeMat(trimColorHex, {
-    emissive: trimColorHex,
-    emissiveIntensity: stageIndex > 0 ? 0.32 : isPlayer || isBoss ? 0.2 : 0.14,
-  });
-  const bootMat = makeMat(shiftHex(vividSecondary, -32), {
+    roughness: 0.36,
+    metalness: 0.24,
+    clearcoat: 0.26,
+    clearcoatRoughness: 0.3,
+    envMapIntensity: 0.6,
     emissive: vividSecondary,
     emissiveIntensity: 0.03,
   });
+  const trimGlowMat = makeMat(trimColorHex, {
+    roughness: 0.22,
+    metalness: 0.72,
+    clearcoat: 0.5,
+    envMapIntensity: 0.78,
+    emissive: trimColorHex,
+    emissiveIntensity: stageIndex > 0 ? 0.28 : isPlayer || isBoss ? 0.18 : 0.12,
+  });
+  const bootMat = makeMat(shiftHex(vividSecondary, -28), {
+    roughness: 0.34,
+    metalness: 0.14,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 0.56,
+    emissive: vividSecondary,
+    emissiveIntensity: 0.02,
+  });
+  const soleMat = makeMat('#0F172A', {
+    roughness: 0.68,
+    metalness: 0.08,
+    envMapIntensity: 0.35,
+  });
 
-  // Compact Short Chibi Legs + Chunky Anime Boots (hip pivot y = 0.34)
+  // Compact Short Chibi Legs + Chunky Layered Anime Boots with 3D Soles (hip pivot y = 0.34)
   const legGeo = profile.bulky ? GEO.legBulky : GEO.leg;
   const leftLeg = new THREE.Group();
   leftLeg.position.set(-0.145, 0.34, 0);
   addPart(leftLeg, legGeo, primaryMat, [0, 0, 0], [1.05, 0.78, 1.05]);
-  addPart(leftLeg, GEO.boot, bootMat, [0, -0.28, 0.045], [1.08, 0.94, 1.1]);
-  addPart(leftLeg, GEO.torus, trimGlowMat, [0, -0.21, 0.0], [0.118, 0.118, 0.09], [Math.PI / 2, 0, 0]);
+  addPart(leftLeg, GEO.boot, bootMat, [0, -0.27, 0.045], [1.08, 0.94, 1.1]);
+  addPart(leftLeg, GEO.bootSole, soleMat, [0, -0.325, 0.048], [1.08, 0.95, 1.12]);
+  addPart(leftLeg, GEO.torus, trimGlowMat, [0, -0.21, 0.0], [0.12, 0.12, 0.095], [Math.PI / 2, 0, 0]);
   proceduralGroup.add(leftLeg);
 
   const rightLeg = new THREE.Group();
   rightLeg.position.set(0.145, 0.34, 0);
   addPart(rightLeg, legGeo, primaryMat, [0, 0, 0], [1.05, 0.78, 1.05]);
-  addPart(rightLeg, GEO.boot, bootMat, [0, -0.28, 0.045], [1.08, 0.94, 1.1]);
-  addPart(rightLeg, GEO.torus, trimGlowMat, [0, -0.21, 0.0], [0.118, 0.118, 0.09], [Math.PI / 2, 0, 0]);
+  addPart(rightLeg, GEO.boot, bootMat, [0, -0.27, 0.045], [1.08, 0.94, 1.1]);
+  addPart(rightLeg, GEO.bootSole, soleMat, [0, -0.325, 0.048], [1.08, 0.95, 1.12]);
+  addPart(rightLeg, GEO.torus, trimGlowMat, [0, -0.21, 0.0], [0.12, 0.12, 0.095], [Math.PI / 2, 0, 0]);
   proceduralGroup.add(rightLeg);
 
-  // Compact Contoured Shonen Torso + Clothes Layers (y = 0.56 center)
+  // Compact Contoured Shonen Torso + Sculpted Belt Buckle + Clothes Layers (y = 0.56 center)
   const torsoGroup = new THREE.Group();
   torsoGroup.position.set(0, 0.56, 0);
   const torsoGeo = profile.bulky ? GEO.torsoBulky : GEO.torso;
   const torsoW = profile.bulky ? 0.34 : 0.28;
   addPart(torsoGroup, torsoGeo, primaryMat, [0, 0, 0], [1.02, 0.78, 0.98]);
-  addPart(torsoGroup, GEO.torus, secondaryMat, [0, -0.1, 0], [torsoW * 0.92, torsoW * 0.78, 0.2], [Math.PI / 2, 0, 0]);
-  addPart(torsoGroup, GEO.octa, trimGlowMat, [0, -0.1, 0.24], [0.055, 0.055, 0.03], undefined, false);
-  addPart(torsoGroup, GEO.torus, secondaryMat, [0, 0.2, 0.01], [0.16, 0.16, 0.11], [Math.PI / 2, 0, 0]);
+  addPart(torsoGroup, GEO.torus, secondaryMat, [0, -0.1, 0], [torsoW * 0.94, torsoW * 0.8, 0.22], [Math.PI / 2, 0, 0]);
+  addPart(torsoGroup, GEO.beltBuckle, trimGlowMat, [0, -0.1, 0.235], [1.0, 1.0, 1.0]);
+  addPart(torsoGroup, GEO.octa, trimGlowMat, [0, -0.1, 0.26], [0.038, 0.038, 0.025], undefined, false);
+  addPart(torsoGroup, GEO.torus, secondaryMat, [0, 0.2, 0.01], [0.165, 0.165, 0.115], [Math.PI / 2, 0, 0]);
 
   if (
     profile.outfitStyle === 'saiyan_armor' ||
@@ -2356,23 +2488,29 @@ export function buildChibiRig3D(opts: {
     if (isBoss) {
       const bossHornMat = makeMat('#FACC15', {
         roughness: 0.2,
-        metalness: 0.75,
+        metalness: 0.78,
+        clearcoat: 0.55,
         emissive: '#EF4444',
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.3,
       });
       addPart(torsoGroup, GEO.lockSpikeOut, bossHornMat, [-0.36, 0.24, -0.06], [-0.72, 0.78, 0.72], [0, 0, 0.42]);
       addPart(torsoGroup, GEO.lockSpikeOut, bossHornMat, [0.36, 0.24, -0.06], [0.72, 0.78, 0.72], [0, 0, -0.42]);
     } else if (enemyRole === 'dasher') {
       const speedFinMat = makeMat('#F59E0B', {
+        roughness: 0.25,
+        clearcoat: 0.5,
         emissive: '#EC4899',
-        emissiveIntensity: 0.42,
+        emissiveIntensity: 0.36,
       });
       addPart(torsoGroup, GEO.lockSweepUp, speedFinMat, [-0.26, 0.16, -0.24], [-0.55, 0.65, 0.55], [-0.55, 0, 0.38]);
       addPart(torsoGroup, GEO.lockSweepUp, speedFinMat, [0.26, 0.16, -0.24], [0.55, 0.65, 0.55], [-0.55, 0, -0.38]);
     } else if (enemyRole === 'chaser') {
       const rushMat = makeMat('#FF4D2E', {
+        roughness: 0.3,
+        metalness: 0.35,
+        clearcoat: 0.4,
         emissive: '#DC2626',
-        emissiveIntensity: 0.28,
+        emissiveIntensity: 0.24,
       });
       addPart(torsoGroup, GEO.pauldron, rushMat, [-torsoW * 0.94, 0.2, 0.04], [0.92, 0.75, 0.92], [0.1, 0, 0.25]);
       addPart(torsoGroup, GEO.pauldron, rushMat, [torsoW * 0.94, 0.2, 0.04], [-0.92, 0.75, 0.92], [0.1, 0, -0.25]);
@@ -2381,24 +2519,29 @@ export function buildChibiRig3D(opts: {
 
   proceduralGroup.add(torsoGroup);
 
-  // Articulated Short Chibi Arms + Sleeve Cuffs + Chunky Fists (shoulder pivot y = 0.72)
+  // Articulated Short Chibi Arms + Sculpted Forearm Bracers + Chunky Fists (shoulder pivot y = 0.72)
   const shoulderX = profile.bulky ? 0.37 : 0.31;
   const armGeo = profile.bulky ? GEO.armBulky : GEO.arm;
+  const bracerScale = profile.bulky ? 1.18 : 1.0;
   const leftArm = new THREE.Group();
   leftArm.position.set(-shoulderX, 0.72, 0);
   addPart(leftArm, armGeo, primaryMat, [0, 0, 0], [1.08, 0.82, 1.08]);
-  addPart(leftArm, GEO.torus, trimGlowMat, [0, -0.19, 0], [0.098, 0.098, 0.08], [Math.PI / 2, 0, 0]);
-  addPart(leftArm, GEO.fist, skinMat, [0, -0.25, 0.01], [1.05, 1.05, 1.05]);
+  addPart(leftArm, GEO.bracer, secondaryMat, [0, -0.15, 0], [bracerScale, 0.92, bracerScale]);
+  addPart(leftArm, GEO.torus, trimGlowMat, [0, -0.2, 0], [0.1, 0.1, 0.08], [Math.PI / 2, 0, 0]);
+  addPart(leftArm, GEO.fist, skinMat, [0, -0.25, 0.01], [1.08, 1.08, 1.08]);
   proceduralGroup.add(leftArm);
 
   const rightArm = new THREE.Group();
   rightArm.position.set(shoulderX, 0.72, 0);
   addPart(rightArm, armGeo, primaryMat, [0, 0, 0], [1.08, 0.82, 1.08]);
-  addPart(rightArm, GEO.torus, trimGlowMat, [0, -0.19, 0], [0.098, 0.098, 0.08], [Math.PI / 2, 0, 0]);
-  addPart(rightArm, GEO.fist, skinMat, [0, -0.25, 0.01], [1.05, 1.05, 1.05]);
+  addPart(rightArm, GEO.bracer, secondaryMat, [0, -0.15, 0], [bracerScale, 0.92, bracerScale]);
+  addPart(rightArm, GEO.torus, trimGlowMat, [0, -0.2, 0], [0.1, 0.1, 0.08], [Math.PI / 2, 0, 0]);
+  addPart(rightArm, GEO.fist, skinMat, [0, -0.25, 0.01], [1.08, 1.08, 1.08]);
   buildHandItem3D(rightArm, leftArm, profile);
   if (!isPlayer && enemyRole === 'shooter') {
     const casterOrbMat = makeMat('#A855F7', {
+      roughness: 0.18,
+      clearcoat: 0.75,
       emissive: '#C084FC',
       emissiveIntensity: 0.78,
       transparent: true,
@@ -2412,13 +2555,13 @@ export function buildChibiRig3D(opts: {
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 1.15, 0);
   headGroup.scale.setScalar(1.22);
-  addPart(headGroup, GEO.head, headSkinMat, [0, 0, 0], [1, 1, 1], undefined, true, 0.034);
+  addPart(headGroup, GEO.head, headSkinMat, [0, 0, 0], [1, 1, 1], undefined, true, 0.018);
   addPart(headGroup, GEO.ear, skinMat, [-0.43, -0.03, 0.0], [1, 1, 1], [0, Math.PI / 2, 0]);
   addPart(headGroup, GEO.ear, skinMat, [0.43, -0.03, 0.0], [1, 1, 1], [0, -Math.PI / 2, 0]);
   if (profile.facialMark === 'long_nose') {
     addPart(headGroup, GEO.lockHornCurved, skinMat, [0, -0.05, 0.42], [0.55, 0.75, 0.55], [Math.PI * 0.45, 0, 0]);
   } else {
-    addPart(headGroup, GEO.sphereLow, skinMat, [0, -0.055, 0.42], [0.028, 0.022, 0.024], undefined, false);
+    addPart(headGroup, GEO.sphereLow, skinMat, [0, -0.055, 0.42], [0.032, 0.025, 0.028], undefined, false);
   }
 
   if (profile.facialMark === 'tanjiro_mark') {
@@ -2572,7 +2715,7 @@ export function disposeGroup3D(group: THREE.Object3D): void {
     ...GARMENT_TEXTURE_CACHE.values(),
     ...FACE_TEXTURE_CACHE.values(),
     ...HAIR_TEXTURE_CACHE.values(),
-    ...(TOON_GRADIENT_TEXTURE ? [TOON_GRADIENT_TEXTURE] : []),
+    ...(HAIR_BUMP_TEXTURE ? [HAIR_BUMP_TEXTURE] : []),
     ...(SHADOW_TEXTURE ? [SHADOW_TEXTURE] : []),
     ...(AURA_RING_TEXTURE ? [AURA_RING_TEXTURE] : []),
   ]);

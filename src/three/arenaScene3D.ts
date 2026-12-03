@@ -324,7 +324,7 @@ function buildFloorBumpTexture(): THREE.CanvasTexture {
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#181818';
+    ctx.fillStyle = '#101010';
     ctx.fillRect(0, 0, 512, 512);
 
     const rows = 4;
@@ -342,19 +342,66 @@ function buildFloorBumpTexture(): THREE.CanvasTexture {
         const h = ch - gap * 2;
 
         const g = ctx.createRadialGradient(
-          x + w * 0.5,
-          y + h * 0.5,
-          w * 0.14,
+          x + w * 0.48,
+          y + h * 0.46,
+          w * 0.12,
           x + w * 0.5,
           y + h * 0.5,
           w * 0.72
         );
-        g.addColorStop(0, '#EBEBEB');
-        g.addColorStop(0.76, '#C8C8C8');
-        g.addColorStop(1, '#686868');
+        g.addColorStop(0, '#F7F7F7');
+        g.addColorStop(0.72, '#CCCCCC');
+        g.addColorStop(1, '#585858');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.roundRect(x, y, w, h, 18);
+        ctx.fill();
+      }
+    }
+
+    // Subtle chiseled stone micro-grain
+    for (let i = 0; i < 420; i += 1) {
+      const gx = (i * 73) % 512;
+      const gy = (i * 137) % 512;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.12)';
+      ctx.fillRect(gx, gy, 3, 2);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3.2, 5.0);
+  return tex;
+}
+
+function buildMasonryBumpTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#242424';
+    ctx.fillRect(0, 0, 256, 256);
+
+    const rows = 4;
+    const cols = 3;
+    const bw = 256 / cols;
+    const bh = 256 / rows;
+
+    for (let r = 0; r < rows; r += 1) {
+      const offset = (r % 2) * (bw * 0.5);
+      for (let c = -1; c <= cols; c += 1) {
+        const bx = c * bw + offset + 3;
+        const by = r * bh + 3;
+        const w = bw - 6;
+        const h = bh - 6;
+        const grad = ctx.createLinearGradient(bx, by, bx, by + h);
+        grad.addColorStop(0, '#E8E8E8');
+        grad.addColorStop(0.5, '#C0C0C0');
+        grad.addColorStop(1, '#7A7A7A');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, w, h, 8);
         ctx.fill();
       }
     }
@@ -362,7 +409,7 @@ function buildFloorBumpTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3.2, 5.0);
+  tex.repeat.set(2.0, 1.5);
   return tex;
 }
 
@@ -689,10 +736,12 @@ export class ArenaScene3DController {
     group: THREE.Group;
     core: THREE.Mesh;
     glow: THREE.Mesh;
+    tail: THREE.Mesh;
     ring: THREE.Mesh;
     slash: THREE.Mesh;
     coreMat: THREE.MeshBasicMaterial;
     glowMat: THREE.MeshBasicMaterial;
+    tailMat: THREE.MeshBasicMaterial;
   }> = [];
   private telegraphPool: Array<{
     mesh: THREE.Mesh;
@@ -706,6 +755,7 @@ export class ArenaScene3DController {
     group: THREE.Group;
     coreMat: THREE.MeshBasicMaterial;
     glowMat: THREE.MeshBasicMaterial;
+    sheathMat: THREE.MeshBasicMaterial;
   }> = [];
   private particlePool: Array<{
     mesh: THREE.Mesh;
@@ -717,6 +767,7 @@ export class ArenaScene3DController {
     group: THREE.Group;
     bodyMat: THREE.MeshBasicMaterial;
     ringMat: THREE.MeshBasicMaterial;
+    streakMat: THREE.MeshBasicMaterial;
     life: number;
     maxLife: number;
   }> = [];
@@ -764,7 +815,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.06;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -796,29 +847,31 @@ export class ArenaScene3DController {
     // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
 
-    // Balanced high-contrast anime lighting: rich stone floor + vibrant cel-shaded chibis with zero blowout
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.64);
+    // Sculptural Archero diorama lighting: warm high-contrast key + cool sky bounce + rim contour
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.56);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.24);
-    this.keyLight.position.set(11, 24, 13);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.56);
+    this.keyLight.position.set(10.5, 23, 12.5);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = this.isSoftwareGl ? 1024 : 2048;
+    this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.keyLight.shadow.radius = 3.2;
     this.keyLight.shadow.camera.near = 4;
-    this.keyLight.shadow.camera.far = 60;
-    this.keyLight.shadow.camera.left = -14;
-    this.keyLight.shadow.camera.right = 14;
-    this.keyLight.shadow.camera.top = 18;
-    this.keyLight.shadow.camera.bottom = -18;
-    this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.normalBias = 0.02;
+    this.keyLight.shadow.camera.far = 58;
+    this.keyLight.shadow.camera.left = -13.5;
+    this.keyLight.shadow.camera.right = 13.5;
+    this.keyLight.shadow.camera.top = 17;
+    this.keyLight.shadow.camera.bottom = -17;
+    this.keyLight.shadow.bias = -0.00045;
+    this.keyLight.shadow.normalBias = 0.022;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.58);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.82);
     this.rimLight.position.set(-12, 13, -18);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.24);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.28);
     this.fillLight.position.set(0, 11, 17);
     this.scene.add(this.fillLight);
 
@@ -828,8 +881,8 @@ export class ArenaScene3DController {
 
     this.playerAuraLight = new THREE.PointLight(
       config.playerMeta.profile.auraColor || '#38BDF8',
-      config.playerMeta.stageIndex > 0 ? 0.92 : 0.52,
-      6.0
+      config.playerMeta.stageIndex > 0 ? 1.05 : 0.65,
+      6.8
     );
     this.playerAuraLight.position.set(0, 0.55, -0.55);
     this.scene.add(this.playerAuraLight);
@@ -870,7 +923,9 @@ export class ArenaScene3DController {
   }
 
   private initPools(): void {
-    const sphereGeo = new THREE.SphereGeometry(1, 14, 10);
+    const sphereGeo = new THREE.SphereGeometry(1, 16, 12);
+    const tailWakeGeo = new THREE.ConeGeometry(0.68, 2.8, 12);
+    tailWakeGeo.rotateX(-Math.PI / 2);
     const orbRingGeo = new THREE.TorusGeometry(1.38, 0.14, 8, 22);
     const crescentGeo = new THREE.TorusGeometry(1.05, 0.24, 8, 18, Math.PI * 1.15);
     crescentGeo.rotateX(Math.PI / 2);
@@ -884,24 +939,30 @@ export class ArenaScene3DController {
       const glowMat = new THREE.MeshBasicMaterial({
         color: '#38BDF8',
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.84,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const tailMat = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0.42,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const core = new THREE.Mesh(sphereGeo, coreMat);
       const glow = new THREE.Mesh(sphereGeo, glowMat);
-      glow.scale.setScalar(1.75);
+      glow.scale.setScalar(1.82);
+      const tail = new THREE.Mesh(tailWakeGeo, tailMat);
+      tail.position.z = -1.35;
       const ring = new THREE.Mesh(orbRingGeo, glowMat);
       ring.visible = false;
       const slash = new THREE.Mesh(crescentGeo, glowMat);
       slash.visible = false;
-      group.add(core);
-      group.add(glow);
-      group.add(ring);
-      group.add(slash);
+      group.add(tail, glow, core, ring, slash);
       group.visible = false;
       this.vfxGroup.add(group);
-      this.projectilePool.push({ group, core, glow, ring, slash, coreMat, glowMat });
+      this.projectilePool.push({ group, core, glow, tail, ring, slash, coreMat, glowMat, tailMat });
     }
 
     for (let i = 0; i < 14; i += 1) {
@@ -938,12 +999,15 @@ export class ArenaScene3DController {
       this.laneTelegraphPool.push({ mesh, mat });
     }
 
-    const beamCoreGeo = new THREE.CylinderGeometry(0.14, 0.14, 1, 10);
+    const beamCoreGeo = new THREE.CylinderGeometry(0.14, 0.14, 1, 12);
     beamCoreGeo.rotateZ(-Math.PI / 2);
     beamCoreGeo.translate(0.5, 0, 0);
-    const beamGlowGeo = new THREE.CylinderGeometry(0.32, 0.32, 1, 10);
+    const beamGlowGeo = new THREE.CylinderGeometry(0.32, 0.32, 1, 12);
     beamGlowGeo.rotateZ(-Math.PI / 2);
     beamGlowGeo.translate(0.5, 0, 0);
+    const beamSheathGeo = new THREE.CylinderGeometry(0.52, 0.52, 1, 12);
+    beamSheathGeo.rotateZ(-Math.PI / 2);
+    beamSheathGeo.translate(0.5, 0, 0);
     for (let i = 0; i < 2; i += 1) {
       const group = new THREE.Group();
       const coreMat = new THREE.MeshBasicMaterial({
@@ -954,16 +1018,24 @@ export class ArenaScene3DController {
       const glowMat = new THREE.MeshBasicMaterial({
         color: '#EF4444',
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.7,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const sheathMat = new THREE.MeshBasicMaterial({
+        color: '#FDE047',
+        transparent: true,
+        opacity: 0.28,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const core = new THREE.Mesh(beamCoreGeo, coreMat);
       const glow = new THREE.Mesh(beamGlowGeo, glowMat);
-      group.add(glow, core);
+      const sheath = new THREE.Mesh(beamSheathGeo, sheathMat);
+      group.add(sheath, glow, core);
       group.visible = false;
       this.vfxGroup.add(group);
-      this.sweepBeamPool.push({ group, coreMat, glowMat });
+      this.sweepBeamPool.push({ group, coreMat, glowMat, sheathMat });
     }
 
     for (let i = 0; i < 84; i += 1) {
@@ -980,10 +1052,12 @@ export class ArenaScene3DController {
       this.particlePool.push({ mesh, mat });
     }
 
-    // Pooled 3D Dash Afterimage Trail (zero GC)
+    // Pooled 3D Dash Afterimage & Motion Streak Trail (zero GC)
     const ghostHeadGeo = new THREE.SphereGeometry(0.42, 12, 10);
     const ghostBodyGeo = new THREE.CapsuleGeometry(0.24, 0.28, 6, 10);
-    const ghostRingGeo = new THREE.RingGeometry(0.55, 0.78, 20);
+    const ghostRingGeo = new THREE.RingGeometry(0.52, 0.82, 22);
+    const dashStreakGeo = new THREE.ConeGeometry(0.46, 1.9, 12);
+    dashStreakGeo.rotateX(-Math.PI / 2);
     for (let i = 0; i < 10; i += 1) {
       const group = new THREE.Group();
       const bodyMat = new THREE.MeshBasicMaterial({
@@ -1001,6 +1075,13 @@ export class ArenaScene3DController {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
+      const streakMat = new THREE.MeshBasicMaterial({
+        color: '#7DD3FC',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const gHead = new THREE.Mesh(ghostHeadGeo, bodyMat);
       gHead.position.y = 1.15;
       const gBody = new THREE.Mesh(ghostBodyGeo, bodyMat);
@@ -1008,10 +1089,12 @@ export class ArenaScene3DController {
       const gRing = new THREE.Mesh(ghostRingGeo, ringMat);
       gRing.rotation.x = -Math.PI / 2;
       gRing.position.y = 0.05;
-      group.add(gHead, gBody, gRing);
+      const gStreak = new THREE.Mesh(dashStreakGeo, streakMat);
+      gStreak.position.set(0, 0.65, -0.78);
+      group.add(gStreak, gHead, gBody, gRing);
       group.visible = false;
       this.vfxGroup.add(group);
-      this.dashTrailPool.push({ group, bodyMat, ringMat, life: 0, maxLife: 0.24 });
+      this.dashTrailPool.push({ group, bodyMat, ringMat, streakMat, life: 0, maxLife: 0.26 });
     }
 
     // Pooled 3D Falling Meteorites + Clear Ground Target Telegraph with Closing Timing Ring
@@ -1264,15 +1347,19 @@ export class ArenaScene3DController {
     // 2. Courtyard Stone Plinth + Crisp UV-Mapped Flagstone Paving Slab
     const stoneTex = buildFlagstoneFloorTexture(theme);
     const bumpTex = buildFloorBumpTexture();
+    const masonryBumpTex = buildMasonryBumpTexture();
     const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 1);
     stoneTex.anisotropy = maxAniso;
     bumpTex.anisotropy = maxAniso;
+    masonryBumpTex.anisotropy = maxAniso;
 
     const plinthFloorMat = new THREE.MeshStandardMaterial({
       color: theme.floorAlt,
-      roughness: 0.78,
-      metalness: 0.05,
-      envMapIntensity: 0.14,
+      bumpMap: masonryBumpTex,
+      bumpScale: 0.14,
+      roughness: 0.74,
+      metalness: 0.08,
+      envMapIntensity: 0.22,
     });
     const floorMesh = new THREE.Mesh(
       createBeveledSlabGeo(innerW + 0.78, 0.55, innerH + 0.78, 0.45, 0.08),
@@ -1286,10 +1373,10 @@ export class ArenaScene3DController {
       color: '#FFFFFF',
       map: stoneTex,
       bumpMap: bumpTex,
-      bumpScale: 0.18,
-      roughness: 0.72,
-      metalness: 0.05,
-      envMapIntensity: 0.14,
+      bumpScale: 0.3,
+      roughness: 0.64,
+      metalness: 0.08,
+      envMapIntensity: 0.24,
     });
     const pavingSlab = new THREE.Mesh(
       new THREE.PlaneGeometry(innerW - 0.04, innerH - 0.04),
@@ -1334,23 +1421,27 @@ export class ArenaScene3DController {
     // 3. Sculpted Beveled Masonry Perimeter Walls + Natural Landscaping Berms
     const wallMat = new THREE.MeshStandardMaterial({
       color: theme.wallSide,
-      roughness: 0.74,
-      metalness: 0.08,
-      envMapIntensity: 0.16,
+      bumpMap: masonryBumpTex,
+      bumpScale: 0.16,
+      roughness: 0.68,
+      metalness: 0.1,
+      envMapIntensity: 0.28,
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: theme.wallTop,
-      roughness: 0.58,
-      metalness: 0.12,
-      envMapIntensity: 0.18,
+      bumpMap: masonryBumpTex,
+      bumpScale: 0.1,
+      roughness: 0.5,
+      metalness: 0.16,
+      envMapIntensity: 0.34,
     });
     const accentMat = new THREE.MeshStandardMaterial({
       color: theme.accentColor,
-      roughness: 0.32,
-      metalness: 0.35,
+      roughness: 0.26,
+      metalness: 0.42,
       emissive: theme.accentColor,
-      emissiveIntensity: 0.42,
-      envMapIntensity: 0.25,
+      emissiveIntensity: 0.56,
+      envMapIntensity: 0.4,
     });
     const bermMat = new THREE.MeshStandardMaterial({
       color:
@@ -2019,21 +2110,23 @@ export class ArenaScene3DController {
 
         const baseMat = new THREE.MeshStandardMaterial({
           color: '#334155',
-          roughness: 0.86,
-          metalness: 0.05,
-          envMapIntensity: 0.15,
+          roughness: 0.8,
+          metalness: 0.08,
+          envMapIntensity: 0.24,
         });
         const stoneMat = new THREE.MeshStandardMaterial({
           color: '#64748B',
-          roughness: 0.76,
-          metalness: 0.06,
-          envMapIntensity: 0.16,
+          roughness: 0.68,
+          metalness: 0.1,
+          envMapIntensity: 0.28,
         });
         const highlightMat = new THREE.MeshStandardMaterial({
           color: '#94A3B8',
-          roughness: 0.68,
-          metalness: 0.06,
-          envMapIntensity: 0.18,
+          roughness: 0.42,
+          metalness: 0.22,
+          emissive: '#38BDF8',
+          emissiveIntensity: 0.12,
+          envMapIntensity: 0.42,
         });
 
         const baseShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed, 14);
@@ -2052,28 +2145,31 @@ export class ArenaScene3DController {
         g.add(ledge);
 
         const mainRock = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.42, 0.62, wh * 0.4, seed + 1.4, 2),
+          createOrganicBoulderGeo(ww * 0.42, 0.66, wh * 0.4, seed + 1.4, 2),
           stoneMat
         );
-        mainRock.position.set(-ww * 0.06, 0.56, -wh * 0.04);
+        mainRock.position.set(-ww * 0.06, 0.58, -wh * 0.04);
         mainRock.rotation.y = seed * 0.4;
         mainRock.castShadow = true;
         mainRock.receiveShadow = true;
         g.add(mainRock);
 
         const sideRock = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.28, 0.46, wh * 0.28, seed + 2.8, 2),
-          highlightMat
+          createOrganicBoulderGeo(ww * 0.28, 0.48, wh * 0.28, seed + 2.8, 2),
+          stoneMat
         );
-        sideRock.position.set(ww * 0.16, 0.44, wh * 0.14);
+        sideRock.position.set(ww * 0.16, 0.45, wh * 0.14);
         sideRock.castShadow = true;
         g.add(sideRock);
 
         const accentCrystal = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.16, 0.34, wh * 0.16, seed + 4.1, 1),
+          new THREE.OctahedronGeometry(Math.max(0.22, ww * 0.17), 0),
           highlightMat
         );
-        accentCrystal.position.set(-ww * 0.14, 0.92, wh * 0.06);
+        accentCrystal.scale.set(0.85, 1.55, 0.85);
+        accentCrystal.position.set(-ww * 0.14, 0.96, wh * 0.06);
+        accentCrystal.rotation.set(0.18, seed, -0.15);
+        accentCrystal.castShadow = true;
         g.add(accentCrystal);
 
         this.obstaclesGroup.add(g);
@@ -2571,11 +2667,11 @@ export class ArenaScene3DController {
       }
     }
 
-    // 1b. Dash Afterimage Trail (spawns translucent chibi echoes while dashing)
+    // 1b. Dash Afterimage & Motion Streak Trail (spawns luminous 3D echoes while dashing)
     if (payload.player.dashTimer > 0) {
       this.dashTrailTimer -= dt;
       if (this.dashTrailTimer <= 0) {
-        this.dashTrailTimer = 0.032;
+        this.dashTrailTimer = 0.03;
         const ghost = this.dashTrailPool[this.dashTrailCursor];
         this.dashTrailCursor = (this.dashTrailCursor + 1) % this.dashTrailPool.length;
         ghost.life = ghost.maxLife;
@@ -2586,6 +2682,7 @@ export class ArenaScene3DController {
         ghost.group.scale.setScalar(baseScale);
         ghost.bodyMat.color.copy(this.playerAuraLight.color);
         ghost.ringMat.color.copy(this.playerAuraLight.color);
+        ghost.streakMat.color.copy(this.playerAuraLight.color);
       }
     } else {
       this.dashTrailTimer = 0;
@@ -2596,10 +2693,11 @@ export class ArenaScene3DController {
         ghost.life = Math.max(0, ghost.life - dt);
         const t = ghost.life / ghost.maxLife;
         ghost.group.visible = t > 0.01;
-        ghost.bodyMat.opacity = t * 0.46;
-        ghost.ringMat.opacity = t * 0.65;
+        ghost.bodyMat.opacity = t * 0.52;
+        ghost.ringMat.opacity = t * 0.78;
+        ghost.streakMat.opacity = t * 0.58;
         const baseScale = this.playerRig ? this.playerRig.baseScale : 1;
-        ghost.group.scale.setScalar(baseScale * (0.76 + t * 0.28));
+        ghost.group.scale.setScalar(baseScale * (0.76 + t * 0.3));
       } else {
         ghost.group.visible = false;
       }
@@ -2734,8 +2832,10 @@ export class ArenaScene3DController {
         beam.group.rotation.set(0, -e.sweepAngle, 0);
         const pulseScale = 1 + Math.sin(payload.animTime * 28) * 0.16;
         beam.group.scale.set(380 * WORLD_SCALE, pulseScale, pulseScale);
-        beam.glowMat.color.set(e.telegraphColor || '#EF4444');
-        placeLane(e.x, e.y, e.sweepAngle, 380, 26, e.telegraphColor || '#EF4444', 0.42);
+        const beamCol = e.telegraphColor || '#EF4444';
+        beam.glowMat.color.set(beamCol);
+        beam.sheathMat.color.set(beamCol);
+        placeLane(e.x, e.y, e.sweepAngle, 380, 26, beamCol, 0.42);
       }
 
       if (e.telegraphKind === 'none' || telSlot >= 10) continue;
@@ -2881,7 +2981,7 @@ export class ArenaScene3DController {
       this.meteorPool[i].group.visible = false;
     }
 
-    // 6. Pooled 3D Anime Projectiles (curved slashes, spinning chakra orbs, ki lances)
+    // 6. Pooled 3D Anime Projectiles (curved slashes, spinning chakra orbs, ki lances + luminous energy wakes)
     const pCount = Math.min(payload.projectiles.length, this.projectilePool.length);
     for (let i = 0; i < pCount; i += 1) {
       const pr = payload.projectiles[i];
@@ -2895,12 +2995,14 @@ export class ArenaScene3DController {
       if (pr.style === 'sword_crescent' || pr.style === 'flame_arc') {
         slot.core.visible = true;
         slot.glow.visible = true;
+        slot.tail.visible = true;
         slot.ring.visible = false;
         slot.slash.visible = true;
         slot.group.scale.set(rW * 1.95, rW * 0.95, rW * 1.35);
       } else if (pr.style === 'rasengan_kunai' || pr.style === 'meteor_orb') {
         slot.core.visible = true;
         slot.glow.visible = true;
+        slot.tail.visible = true;
         slot.ring.visible = true;
         slot.ring.rotation.set(payload.animTime * 8 + i, payload.animTime * 6, 0);
         slot.slash.visible = false;
@@ -2912,18 +3014,21 @@ export class ArenaScene3DController {
       ) {
         slot.core.visible = true;
         slot.glow.visible = true;
+        slot.tail.visible = true;
         slot.ring.visible = false;
         slot.slash.visible = false;
-        slot.group.scale.set(rW * 1.18, rW * 1.08, rW * 2.65);
+        slot.group.scale.set(rW * 1.18, rW * 1.08, rW * 2.55);
       } else {
         slot.core.visible = true;
         slot.glow.visible = true;
+        slot.tail.visible = true;
         slot.ring.visible = false;
         slot.slash.visible = false;
         slot.group.scale.set(rW * 1.42, rW * 1.42, rW * 1.42);
       }
       slot.coreMat.color.set(pr.coreColor);
       slot.glowMat.color.set(pr.color);
+      slot.tailMat.color.set(pr.color);
     }
     for (let i = pCount; i < this.projectilePool.length; i += 1) {
       this.projectilePool[i].group.visible = false;
