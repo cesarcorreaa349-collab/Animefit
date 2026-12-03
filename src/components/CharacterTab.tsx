@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  Award,
   Check,
   ChevronDown,
   ChevronUp,
@@ -8,6 +9,7 @@ import {
   KeyRound,
   Pencil,
   Search,
+  ShieldCheck,
   Store,
   Trash2,
 } from 'lucide-react';
@@ -361,6 +363,54 @@ export function CharacterTab({
               <>👑 ¡Has alcanzado la transformación definitiva de {ch.name}!</>
             )}
           </p>
+        </div>
+
+        {/* Insignia / sello de Día cumplido y constancia */}
+        <div className="max-w-md mx-auto mt-3.5">
+          {dailyStreak.trainedToday ? (
+            <div className="rounded-2xl border border-[#22C55E]/50 bg-gradient-to-r from-[#062E1B]/80 via-[#071A14]/90 to-[#0B1726]/80 px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left shadow-[0_0_20px_rgba(34,197,94,0.16)]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#22C55E]/20 border border-[#22C55E]/60 flex items-center justify-center shrink-0 text-[#4ADE80]">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-black uppercase tracking-wide text-[#4ADE80]">
+                      ✓ Día cumplido
+                    </span>
+                    <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-[#F97316]/15 border border-[#F97316]/40 text-[#FDBA74] tabular-nums">
+                      🔥 {dailyStreak.currentStreak}{' '}
+                      {dailyStreak.currentStreak === 1 ? 'día' : 'días'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#CBD5E1] leading-snug mt-0.5">
+                    {dailyStreak.currentStreak >= 2 &&
+                    dailyStreak.currentStreak % 2 === 0
+                      ? '¡Racha par activa! Cofre Bueno de 2 días desbloqueado hoy.'
+                      : dailyStreak.currentStreak === 1
+                      ? 'Rutina sellada hoy · 1 día más para ganar Cofre Bueno.'
+                      : `Constancia firme · ${user.workoutsDone || 0} entrenos y ${unlockedStreakRewardsCount} hitos.`}
+                  </p>
+                </div>
+              </div>
+              <Award className="w-5 h-5 text-[#FACC15] shrink-0" />
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#1B1E26] bg-[#07080B] px-3.5 py-2 flex items-center justify-between gap-2.5 text-left">
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold text-[#94A3B8]">
+                  {dailyStreak.pausedOnSunday
+                    ? '☀️ Domingo de recuperación · Racha protegida'
+                    : '⏳ Día pendiente · Completa una rutina hoy'}
+                </div>
+                <p className="text-[10.5px] text-[#64748B] leading-snug mt-0.5 tabular-nums">
+                  {dailyStreak.currentStreak > 0
+                    ? `Racha vigente: ${dailyStreak.currentStreak}d · Al cerrar tu rutina sellas el día.`
+                    : 'Cierra tu entrenamiento completo para encender el sello de Día cumplido.'}
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="mt-4 pt-3.5 border-t border-[#1B1E26] grid grid-cols-3 sm:grid-cols-5 gap-2 text-center tabular-nums">

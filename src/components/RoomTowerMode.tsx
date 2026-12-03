@@ -883,6 +883,7 @@ function toEnemySnapshots(enemies: RoomEnemy[]): ArenaFighterSnapshot[] {
     x: e.x,
     y: e.y,
     isBoss: e.behavior === 'boss',
+    enemyRole: e.behavior,
     bossPhase2: e.bossPhase2Triggered,
   }));
 }
@@ -903,6 +904,7 @@ export function RoomTowerMode({
   onConsumeSalasWorkoutBoost,
 }: RoomTowerModeProps) {
   const [screen, setScreen] = useState<TowerScreenState>('LOBBY');
+  const [pauseSubView, setPauseSubView] = useState<'menu' | 'synergies'>('menu');
   const [lobbyDrawer, setLobbyDrawer] = useState<'none' | 'accessories' | 'pets'>('none');
   const [codexOpen, setCodexOpen] = useState(false);
   const [codexTab, setCodexTab] = useState<'synergies' | 'boosts'>('synergies');
@@ -1039,6 +1041,7 @@ export function RoomTowerMode({
     bossPhase2: false,
     enemiesLeft: 0,
     runSecondaryEarned: 0,
+    activeSynergyIds: [] as string[],
     pauseReason: 'manual' as 'manual' | 'blur',
     bannerText: '',
   });
@@ -1578,18 +1581,93 @@ export function RoomTowerMode({
         });
       } else {
         const enemyCount = waveStats.enemyCount;
-        const spawnSlots = [
-          { x: 86, y: 126 },
-          { x: ARENA_W - 86, y: 126 },
-          { x: ARENA_W / 2, y: 112 },
-          { x: 74, y: 214 },
-          { x: ARENA_W - 74, y: 214 },
-          { x: ARENA_W / 2 - 64, y: 176 },
-          { x: ARENA_W / 2 + 64, y: 176 },
-          { x: ARENA_W / 2, y: 244 },
-          { x: 118, y: 274 },
-          { x: ARENA_W - 118, y: 274 },
+        const formations = [
+          {
+            id: 'vanguard',
+            label: '',
+            slots: [
+              { x: 86, y: 126 },
+              { x: ARENA_W - 86, y: 126 },
+              { x: ARENA_W / 2, y: 112 },
+              { x: 74, y: 214 },
+              { x: ARENA_W - 74, y: 214 },
+              { x: ARENA_W / 2 - 64, y: 176 },
+              { x: ARENA_W / 2 + 64, y: 176 },
+              { x: ARENA_W / 2, y: 244 },
+              { x: 118, y: 274 },
+              { x: ARENA_W - 118, y: 274 },
+            ],
+          },
+          {
+            id: 'flank_pincer',
+            label: 'Pinza Lateral',
+            slots: [
+              { x: 58, y: 152 },
+              { x: ARENA_W - 58, y: 152 },
+              { x: 58, y: 238 },
+              { x: ARENA_W - 58, y: 238 },
+              { x: 64, y: 320 },
+              { x: ARENA_W - 64, y: 320 },
+              { x: 96, y: 118 },
+              { x: ARENA_W - 96, y: 118 },
+              { x: 106, y: 276 },
+              { x: ARENA_W - 106, y: 276 },
+            ],
+          },
+          {
+            id: 'crescent_arc',
+            label: 'Arco de Emboscada',
+            slots: [
+              { x: ARENA_W / 2, y: 112 },
+              { x: ARENA_W / 2 - 74, y: 132 },
+              { x: ARENA_W / 2 + 74, y: 132 },
+              { x: 68, y: 184 },
+              { x: ARENA_W - 68, y: 184 },
+              { x: 58, y: 256 },
+              { x: ARENA_W - 58, y: 256 },
+              { x: ARENA_W / 2 - 42, y: 196 },
+              { x: ARENA_W / 2 + 42, y: 196 },
+              { x: ARENA_W / 2, y: 162 },
+            ],
+          },
+          {
+            id: 'wedge',
+            label: 'Cuña de Asalto',
+            slots: [
+              { x: ARENA_W / 2, y: 248 },
+              { x: ARENA_W / 2 - 52, y: 204 },
+              { x: ARENA_W / 2 + 52, y: 204 },
+              { x: ARENA_W / 2 - 96, y: 160 },
+              { x: ARENA_W / 2 + 96, y: 160 },
+              { x: 64, y: 120 },
+              { x: ARENA_W - 64, y: 120 },
+              { x: ARENA_W / 2, y: 134 },
+              { x: ARENA_W / 2 - 56, y: 118 },
+              { x: ARENA_W / 2 + 56, y: 118 },
+            ],
+          },
+          {
+            id: 'corner_surround',
+            label: 'Cerco por Flancos',
+            slots: [
+              { x: 64, y: 118 },
+              { x: ARENA_W - 64, y: 118 },
+              { x: 60, y: 318 },
+              { x: ARENA_W - 60, y: 318 },
+              { x: 120, y: 158 },
+              { x: ARENA_W - 120, y: 158 },
+              { x: 76, y: 238 },
+              { x: ARENA_W - 76, y: 238 },
+              { x: ARENA_W / 2, y: 122 },
+              { x: ARENA_W / 2, y: 214 },
+            ],
+          },
         ];
+        const formation =
+          roomNum === 1
+            ? formations[0]
+            : formations[(roomNum + saga.order) % formations.length];
+        const spawnSlots = formation.slots;
         const behaviors: EnemyBehavior[] = ['chaser', 'shooter', 'dasher'];
 
         const hexRgbDist = (aHex: string, bHex: string) => {
@@ -1616,7 +1694,7 @@ export function RoomTowerMode({
           let picked = candidates[startIdx] || CHARACTERS[0];
           let bestScore = -1;
 
-          const scanCount = Math.min(candidates.length, 14);
+          const scanCount = candidates.length;
           for (let k = 0; k < scanCount; k += 1) {
             const cand = candidates[(startIdx + k) % candidates.length];
             const candStageIdx = Math.min(cand.stages.length - 1, Math.floor(roomNum / 18));
@@ -1630,14 +1708,15 @@ export function RoomTowerMode({
             let minDist = 9999;
             for (const prev of pickedProfiles) {
               const colDist =
-                hexRgbDist(prof.primaryColor, prev.primaryColor) * 0.9 +
-                hexRgbDist(prof.hairColor, prev.hairColor) * 0.8 +
-                hexRgbDist(prof.secondaryColor, prev.secondaryColor) * 0.4;
+                hexRgbDist(prof.primaryColor, prev.primaryColor) * 1.05 +
+                hexRgbDist(prof.hairColor, prev.hairColor) * 0.95 +
+                hexRgbDist(prof.secondaryColor, prev.secondaryColor) * 0.55;
               const shapeBonus =
-                (prof.hairStyle !== prev.hairStyle ? 90 : 0) +
-                (prof.headgear !== prev.headgear ? 65 : 0) +
-                (prof.outfitStyle !== prev.outfitStyle ? 55 : 0) +
-                (prof.backGear !== prev.backGear ? 40 : 0);
+                (prof.hairStyle !== prev.hairStyle ? 110 : 0) +
+                (prof.headgear !== prev.headgear ? 80 : 0) +
+                (prof.outfitStyle !== prev.outfitStyle ? 75 : 0) +
+                (prof.backGear !== prev.backGear ? 55 : 0) +
+                (prof.handItem !== prev.handItem ? 45 : 0);
               minDist = Math.min(minDist, colDist + shapeBonus);
             }
             if (minDist > bestScore) {
@@ -1655,6 +1734,11 @@ export function RoomTowerMode({
           const rawPos = spawnSlots[i % spawnSlots.length];
           let sx = rawPos.x;
           let sy = rawPos.y;
+          // Ensure enemies never spawn too close to player start
+          const distFromPlayer = Math.hypot(sx - p.x, sy - p.y);
+          if (distFromPlayer < 135) {
+            sy = Math.max(WALL_TOP + 52, Math.min(sy, p.y - 138));
+          }
           for (const obs of rs.obstacles) {
             if (obs.kind === 'stone') {
               const res = circleRectResolve(sx, sy, 18, obs);
@@ -1682,6 +1766,7 @@ export function RoomTowerMode({
           );
           pickedProfiles.push(profile);
 
+          const entryAngle = Math.atan2(p.y - sy, p.x - sx);
           rs.enemies.push({
             id: nextEnemyIdRef.current++,
             charId: picked.id,
@@ -1696,14 +1781,14 @@ export function RoomTowerMode({
             signature,
             x: sx,
             y: sy,
-            vx: 0,
-            vy: 0,
+            vx: Math.cos(entryAngle) * 32,
+            vy: Math.sin(entryAngle) * 32,
             radius: 16,
             hp: waveStats.hp,
             maxHp: waveStats.hp,
             atk: waveStats.atk,
             behavior,
-            actionTimer: 0.8 + i * 0.22,
+            actionTimer: 0.72 + i * 0.18,
             telegraphKind: 'none',
             telegraphTimer: 0,
             telegraphMax: 0.65,
@@ -1713,8 +1798,8 @@ export function RoomTowerMode({
             bossPhase2Triggered: false,
             walkPhase: i * 1.1,
             attackAnimTimer: 0,
-            hitFlashTimer: 0,
-            facingAngle: Math.PI / 2,
+            hitFlashTimer: 0.14,
+            facingAngle: entryAngle,
             burnTimer: 0,
             burnDps: 0,
             chillTimer: 0,
@@ -1729,14 +1814,33 @@ export function RoomTowerMode({
             punishTimer: 0,
             patternCursor: 0,
           });
+          // Anime shunpo arrival spark burst at flank/formation entry
+          for (let sp = 0; sp < 5; sp += 1) {
+            const ang = (Math.PI * 2 * sp) / 5 + i * 0.4;
+            rs.particles.push({
+              x: sx,
+              y: sy,
+              vx: Math.cos(ang) * 72,
+              vy: Math.sin(ang) * 72,
+              radius: 3.4,
+              life: 0.28,
+              maxLife: 0.28,
+              color: picked.auraColor || '#38BDF8',
+            });
+          }
         }
 
         rs.bannerText = pathDef
           ? `${pathDef.icon} ${pathDef.title} · Sala ${roomNum}/100`
           : rs.workoutBoostActive && roomNum === rs.startWave
           ? `🔥 ¡Impulso de Entreno Activo! · Sala ${roomNum}/100`
+          : formation.label
+          ? `Sala ${roomNum}/100 · ${formation.label} · ${theme.name}`
           : `Sala ${roomNum}/100 · ${theme.name}`;
-        rs.bannerTimer = pathDef || (rs.workoutBoostActive && roomNum === rs.startWave) ? 1.85 : 1.15;
+        rs.bannerTimer =
+          pathDef || formation.label || (rs.workoutBoostActive && roomNum === rs.startWave)
+            ? 1.75
+            : 1.15;
       }
 
       resetPooledDomLayers();
@@ -1752,6 +1856,7 @@ export function RoomTowerMode({
         sagaId: saga.id,
       });
 
+      const activeSynsNow = getActiveBoostSynergies(p.upgradeCounts).map((s) => s.id);
       setHudState((prev) => ({
         ...prev,
         sagaId: saga.id,
@@ -1761,6 +1866,7 @@ export function RoomTowerMode({
         shield: p.shieldCharges,
         portalOpen: false,
         enemiesLeft: rs.enemies.length,
+        activeSynergyIds: activeSynsNow,
         bossName: isBossRoom ? rs.enemies[0]?.name || '' : '',
         bossStage: isBossRoom ? rs.enemies[0]?.stageName || '' : '',
         bossMove: isBossRoom ? rs.enemies[0]?.signature.moveName || '' : '',
@@ -1946,6 +2052,10 @@ export function RoomTowerMode({
       if (activeSyns.length > 0) {
         advanceRunMission('m_synergy', 1);
       }
+      setHudState((prev) => ({
+        ...prev,
+        activeSynergyIds: activeSyns.map((s) => s.id),
+      }));
       onDiscoverRoomCodexRef.current?.(
         [choice.id],
         activeSyns.map((s) => s.id)
@@ -4084,17 +4194,23 @@ export function RoomTowerMode({
                 auraColor={playerChibiProfile.trimColor || warrior.auraColor}
                 size="md"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div
-                  className="text-[11px] font-black uppercase tracking-wider"
+                  className="text-[11px] font-black uppercase tracking-wider leading-tight"
                   style={{ color: SECONDARY_CURRENCY_COLOR }}
                 >
                   Modo Salas Archero · 12 Sagas × 100 Oleadas
                 </div>
-                <h2 className="text-lg sm:text-xl font-black text-[#F1F5F9] truncate">
-                  {warrior.name} · {activeStage.stageName}
+                <h2 className="text-base sm:text-xl font-black text-[#F1F5F9] leading-tight flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
+                  <span>{warrior.name}</span>
+                  <span
+                    className="text-xs sm:text-sm font-extrabold"
+                    style={{ color: playerChibiProfile.trimColor || warrior.auraColor }}
+                  >
+                    {activeStage.stageName}
+                  </span>
                 </h2>
-                <p className="text-xs text-[#8A92A2] mt-0.5 tabular-nums">
+                <p className="text-xs text-[#8A92A2] mt-0.5 tabular-nums leading-snug">
                   Nv.{lv.level} · Sagas abiertas: {unlockedCount}/12 · Jefes ×10 cada 10 salas
                 </p>
               </div>
@@ -4944,15 +5060,17 @@ export function RoomTowerMode({
         className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1.5"
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => {
                 if (screen === 'PLAYING') {
                   clearInputs();
+                  setPauseSubView('menu');
                   setHudState((prev) => ({ ...prev, pauseReason: 'manual' }));
                   setScreen('PAUSED');
                 } else if (screen === 'PAUSED') {
+                  setPauseSubView('menu');
                   setScreen('PLAYING');
                 }
               }}
@@ -4976,23 +5094,25 @@ export function RoomTowerMode({
             />
 
             <div
-              className="min-w-0"
+              className="flex-1 min-w-0"
               style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
             >
-              <div className="flex items-center gap-1.5 text-xs font-black tracking-tight tabular-nums truncate">
-                <span style={{ color: activeTier.accentColor }}>
+              <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs font-black tracking-tight tabular-nums leading-tight">
+                <span className="shrink-0" style={{ color: activeTier.accentColor }}>
                   Sala {hudState.room}/100
                 </span>
-                <span className="text-slate-500">·</span>
-                <span className="text-white truncate">{activeSagaObj.shortTitle}</span>
+                <span className="text-slate-500 shrink-0">·</span>
+                <span className="text-white break-words">
+                  {activeSagaObj.shortTitle}
+                </span>
               </div>
-              <div className="text-[10.5px] font-semibold text-slate-300 truncate flex items-center gap-1.5">
-                <span>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[10.5px] font-semibold text-slate-300 leading-tight mt-0.5">
+                <span className="break-words">
                   {activeTier.name} · {playerProjVisual.skillName}
                 </span>
                 {getWaveBracketModifier(hudState.room).id !== 'standard' && (
                   <span
-                    className="font-black"
+                    className="font-black shrink-0"
                     style={{ color: getWaveBracketModifier(hudState.room).color }}
                   >
                     · {getWaveBracketModifier(hudState.room).label}
@@ -5028,20 +5148,47 @@ export function RoomTowerMode({
         </div>
 
         <div className="rounded-xl border border-[#1E2638]/90 bg-[#070A12]/88 px-2.5 py-1.5 flex flex-col gap-1 tabular-nums shadow-md">
-          <div className="flex items-center justify-between text-[11px] font-bold">
+          <div className="flex items-center justify-between text-[11px] font-bold gap-2">
             <span className="text-emerald-300">
               HP {hudState.hp}/{hudState.maxHp}
               {hudState.shield > 0 ? ` · 🛡️×${hudState.shield}` : ''}
             </span>
-            <span
-              className={
-                hudState.portalOpen ? 'text-teal-300 font-black' : 'text-slate-300'
-              }
-            >
-              {hudState.portalOpen
-                ? 'Portal abierto ▲'
-                : `Enemigos: ${hudState.enemiesLeft}`}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              {hudState.activeSynergyIds.length > 0 && screen === 'PLAYING' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearInputs();
+                    setPauseSubView('synergies');
+                    setHudState((prev) => ({ ...prev, pauseReason: 'manual' }));
+                    setScreen('PAUSED');
+                  }}
+                  aria-label="Ver sinergias activas de la run"
+                  className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/45 text-[10px] font-black text-amber-200 hover:border-amber-300 active:scale-95 transition"
+                >
+                  <span>
+                    {BOOST_SYNERGIES.filter((s) =>
+                      hudState.activeSynergyIds.includes(s.id)
+                    )
+                      .map((s) => s.icon)
+                      .join('')}
+                  </span>
+                  <span>
+                    {hudState.activeSynergyIds.length}{' '}
+                    {hudState.activeSynergyIds.length === 1 ? 'Sinergia' : 'Sinergias'}
+                  </span>
+                </button>
+              )}
+              <span
+                className={
+                  hudState.portalOpen ? 'text-teal-300 font-black' : 'text-slate-300'
+                }
+              >
+                {hudState.portalOpen
+                  ? 'Portal abierto ▲'
+                  : `Enemigos: ${hudState.enemiesLeft}`}
+              </span>
+            </div>
           </div>
           <div className="h-2 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
             <div
@@ -5144,96 +5291,217 @@ export function RoomTowerMode({
         </div>
       )}
 
-      {/* PAUSED OVERLAY */}
+      {/* PAUSED / ACTIVE SYNERGIES OVERLAY */}
       {screen === 'PAUSED' && !exitChestSummary && (
         <div className="fixed inset-0 z-30 bg-[#030406]/90 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="salas-modal-enter w-full max-w-xs rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
-            <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider">
-              Combate en Pausa
-            </div>
-            <p className="text-xs text-slate-300">
-              {hudState.pauseReason === 'blur'
-                ? 'Se pausó automáticamente al cambiar de ventana o pestaña.'
-                : `${activeSagaObj.shortTitle} · Sala ${hudState.room}/100`}
-            </p>
-            <div className="rounded-xl border border-[#1B2130] bg-[#06080D] px-3 py-2 text-[11px] text-slate-400 space-y-1.5 tabular-nums">
-              <div className="flex items-center justify-between">
-                <span>{warrior.name} ({activeStage.stageName})</span>
-                <strong className="text-emerald-300">
-                  {hudState.hp}/{hudState.maxHp} HP
-                </strong>
+          <div className="salas-modal-enter w-full max-w-sm max-h-[88vh] overflow-y-auto rounded-2xl border border-[#2DD4BF]/45 bg-[#0A0D14] p-5 text-center space-y-3.5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-black text-[#2DD4BF] uppercase tracking-wider text-left">
+                {pauseSubView === 'synergies'
+                  ? '✨ Sinergias de esta Run'
+                  : 'Combate en Pausa'}
               </div>
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-slate-500">Modificador cada 5 salas:</span>
-                <strong style={{ color: getWaveBracketModifier(hudState.room).color }}>
-                  {getWaveBracketModifier(hudState.room).label}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-slate-500">Pacto activo:</span>
-                <strong
-                  style={{
-                    color:
-                      RISK_PACT_MAP[roomStateRef.current.riskPact]?.color || '#2DD4BF',
-                  }}
+              <div className="inline-flex rounded-lg border border-[#1B2130] bg-[#06080D] p-0.5 text-[10px] font-extrabold">
+                <button
+                  type="button"
+                  onClick={() => setPauseSubView('menu')}
+                  className={`px-2 py-1 rounded-md transition ${
+                    pauseSubView === 'menu'
+                      ? 'bg-[#1E293B] text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
                 >
-                  {RISK_PACT_MAP[roomStateRef.current.riskPact]?.label}
-                  {roomStateRef.current.workoutBoostActive ? ' · 🔥 Impulso Entreno' : ''}
-                </strong>
+                  Pausa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPauseSubView('synergies')}
+                  className={`px-2 py-1 rounded-md transition ${
+                    pauseSubView === 'synergies'
+                      ? 'bg-amber-500/20 text-amber-200'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Sinergias ({getActiveBoostSynergies(playerRef.current.upgradeCounts).length})
+                </button>
               </div>
-              {runMissions.length > 0 && (
-                <div className="pt-1 border-t border-[#161D2B] text-left space-y-1">
-                  <div className="text-[10px] font-bold text-teal-300 flex items-center gap-1">
-                    <Target className="w-3 h-3" />
-                    Misiones rápidas de esta run (
-                    {runMissions.filter((m) => m.completed).length}/{runMissions.length}):
+            </div>
+
+            {pauseSubView === 'synergies' ? (
+              <div className="space-y-2.5 text-left">
+                {(() => {
+                  const counts = playerRef.current.upgradeCounts;
+                  const activeSyns = getActiveBoostSynergies(counts);
+                  const nearSyns = BOOST_SYNERGIES.filter((syn) => {
+                    if (activeSyns.some((a) => a.id === syn.id)) return false;
+                    const readyGroups = syn.requiredGroups.filter((grp) =>
+                      grp.some((id) => (counts[id] || 0) > 0)
+                    ).length;
+                    return readyGroups > 0;
+                  });
+                  return (
+                    <>
+                      {activeSyns.length > 0 ? (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-extrabold text-amber-300">
+                            Activas ahora ({activeSyns.length}):
+                          </div>
+                          {activeSyns.map((syn) => (
+                            <div
+                              key={syn.id}
+                              className="rounded-xl border bg-[#06080D] p-2.5"
+                              style={{ borderColor: `${syn.accent}55` }}
+                            >
+                              <div
+                                className="text-xs font-black flex items-center gap-1.5"
+                                style={{ color: syn.accent }}
+                              >
+                                <span>{syn.icon}</span>
+                                <span>{syn.title}</span>
+                                <span className="ml-auto text-[10px] text-emerald-300 font-extrabold">
+                                  ✓ Activa
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-200 leading-snug mt-1">
+                                {syn.desc}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-[#1B2130] bg-[#06080D] p-3 text-xs text-slate-300">
+                          Aún no activaste ninguna sinergia en esta run. Combina boosts complementarios al subir de sala.
+                        </div>
+                      )}
+                      {nearSyns.length > 0 && (
+                        <div className="space-y-1.5 pt-1 border-t border-[#1B2130]">
+                          <div className="text-[10.5px] font-bold text-slate-400">
+                            A 1 grupo de activarse:
+                          </div>
+                          {nearSyns.map((syn) => (
+                            <div
+                              key={syn.id}
+                              className="rounded-lg border border-[#1B2130] bg-[#06080D] px-2.5 py-2"
+                            >
+                              <div className="text-[11px] font-extrabold text-slate-200 flex items-center gap-1.5">
+                                <span>{syn.icon}</span>
+                                <span>{syn.title}</span>
+                              </div>
+                              <p className="text-[10.5px] text-slate-400 mt-0.5 leading-snug">
+                                {syn.desc}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-slate-300">
+                  {hudState.pauseReason === 'blur'
+                    ? 'Se pausó automáticamente al cambiar de ventana o pestaña.'
+                    : `${activeSagaObj.shortTitle} · Sala ${hudState.room}/100`}
+                </p>
+                <div className="rounded-xl border border-[#1B2130] bg-[#06080D] px-3 py-2 text-[11px] text-slate-400 space-y-1.5 tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span>{warrior.name} ({activeStage.stageName})</span>
+                    <strong className="text-emerald-300">
+                      {hudState.hp}/{hudState.maxHp} HP
+                    </strong>
                   </div>
-                  {runMissions.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`text-[10px] flex items-center justify-between gap-2 px-1.5 py-0.5 rounded border ${
-                        m.completed
-                          ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-200'
-                          : 'bg-[#0A0E17] border-[#1A2030] text-slate-300'
-                      }`}
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-500">Modificador cada 5 salas:</span>
+                    <strong style={{ color: getWaveBracketModifier(hudState.room).color }}>
+                      {getWaveBracketModifier(hudState.room).label}
+                    </strong>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-slate-500">Pacto activo:</span>
+                    <strong
+                      style={{
+                        color:
+                          RISK_PACT_MAP[roomStateRef.current.riskPact]?.color || '#2DD4BF',
+                      }}
                     >
-                      <span className="truncate">
-                        {m.completed ? '✓' : m.icon} {m.desc}
-                      </span>
-                      <span className="shrink-0 font-black">
-                        {m.progress}/{m.target}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {(() => {
-                const activeSyns = getActiveBoostSynergies(playerRef.current.upgradeCounts);
-                if (activeSyns.length === 0) return null;
-                return (
-                  <div className="pt-1 border-t border-[#161D2B] text-left">
-                    <div className="text-[10px] font-bold text-amber-300 mb-1">
-                      Sinergias activas ({activeSyns.length}):
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {activeSyns.map((syn) => (
-                        <span
-                          key={syn.id}
-                          className="text-[10px] px-1.5 py-0.5 rounded bg-[#0E1422] border border-amber-400/35 text-slate-200"
-                          title={syn.desc}
+                      {RISK_PACT_MAP[roomStateRef.current.riskPact]?.label}
+                      {roomStateRef.current.workoutBoostActive ? ' · 🔥 Impulso Entreno' : ''}
+                    </strong>
+                  </div>
+                  {runMissions.length > 0 && (
+                    <div className="pt-1 border-t border-[#161D2B] text-left space-y-1">
+                      <div className="text-[10px] font-bold text-teal-300 flex items-center gap-1">
+                        <Target className="w-3 h-3" />
+                        Misiones rápidas de esta run (
+                        {runMissions.filter((m) => m.completed).length}/{runMissions.length}):
+                      </div>
+                      {runMissions.map((m) => (
+                        <div
+                          key={m.id}
+                          className={`text-[10px] flex items-center justify-between gap-2 px-1.5 py-0.5 rounded border ${
+                            m.completed
+                              ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-200'
+                              : 'bg-[#0A0E17] border-[#1A2030] text-slate-300'
+                          }`}
                         >
-                          {syn.icon} {syn.title}
-                        </span>
+                          <span className="truncate">
+                            {m.completed ? '✓' : m.icon} {m.desc}
+                          </span>
+                          <span className="shrink-0 font-black">
+                            {m.progress}/{m.target}
+                          </span>
+                        </div>
                       ))}
                     </div>
-                  </div>
-                );
-              })()}
-            </div>
+                  )}
+                  {(() => {
+                    const activeSyns = getActiveBoostSynergies(playerRef.current.upgradeCounts);
+                    if (activeSyns.length === 0) return null;
+                    return (
+                      <div className="pt-1.5 border-t border-[#161D2B] text-left space-y-1.5">
+                        <div className="text-[10px] font-bold text-amber-300 flex items-center justify-between">
+                          <span>Sinergias activas ({activeSyns.length}):</span>
+                          <button
+                            type="button"
+                            onClick={() => setPauseSubView('synergies')}
+                            className="text-[10px] text-sky-300 underline font-bold"
+                          >
+                            Ver detalle
+                          </button>
+                        </div>
+                        <div className="space-y-1">
+                          {activeSyns.map((syn) => (
+                            <div
+                              key={syn.id}
+                              className="rounded-lg bg-[#0E1422] border border-amber-400/35 px-2 py-1.5"
+                            >
+                              <div
+                                className="text-[10.5px] font-black"
+                                style={{ color: syn.accent }}
+                              >
+                                {syn.icon} {syn.title}
+                              </div>
+                              <div className="text-[10px] text-slate-300 leading-snug">
+                                {syn.desc}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </>
+            )}
             <div className="flex flex-col gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={() => setScreen('PLAYING')}
+                onClick={() => {
+                  setPauseSubView('menu');
+                  setScreen('PLAYING');
+                }}
                 className="min-h-[46px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
                 style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
               >

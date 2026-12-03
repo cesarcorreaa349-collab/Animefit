@@ -17,6 +17,7 @@ import {
   getAuraRingTexture,
   getSoftShadowTexture,
   type ChibiRig3D,
+  type FighterRoleKind,
   type PetRig3D,
 } from './chibiBuilder3D';
 
@@ -722,11 +723,15 @@ export class ArenaScene3DController {
   private meteorPool: Array<{
     group: THREE.Group;
     outerRing: THREE.Mesh;
+    closingRing: THREE.Mesh;
+    bullseyeRing: THREE.Mesh;
     innerDisc: THREE.Mesh;
     crossA: THREE.Mesh;
     crossB: THREE.Mesh;
     boulder: THREE.Group;
     outerMat: THREE.MeshBasicMaterial;
+    closingMat: THREE.MeshBasicMaterial;
+    bullseyeMat: THREE.MeshBasicMaterial;
     innerMat: THREE.MeshBasicMaterial;
     flameMat: THREE.MeshBasicMaterial;
   }> = [];
@@ -759,7 +764,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -791,11 +796,11 @@ export class ArenaScene3DController {
     // 51 deg FOV + ~50 deg camera pitch creates deeper spatial depth while keeping courtyard readable
     this.camera = new THREE.PerspectiveCamera(51, 1, 0.5, 220);
 
-    // Crisp colorful lighting with strong contrast and zero fog washout
-    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.94);
+    // Balanced high-contrast anime lighting: rich stone floor + vibrant cel-shaded chibis with zero blowout
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.64);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.72);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.24);
     this.keyLight.position.set(11, 24, 13);
     this.keyLight.castShadow = !this.isSoftwareGl;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -809,11 +814,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.92);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.58);
     this.rimLight.position.set(-12, 13, -18);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.42);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.24);
     this.fillLight.position.set(0, 11, 17);
     this.scene.add(this.fillLight);
 
@@ -823,8 +828,8 @@ export class ArenaScene3DController {
 
     this.playerAuraLight = new THREE.PointLight(
       config.playerMeta.profile.auraColor || '#38BDF8',
-      config.playerMeta.stageIndex > 0 ? 1.55 : 0.85,
-      6.5
+      config.playerMeta.stageIndex > 0 ? 0.92 : 0.52,
+      6.0
     );
     this.playerAuraLight.position.set(0, 0.55, -0.55);
     this.scene.add(this.playerAuraLight);
@@ -1009,12 +1014,14 @@ export class ArenaScene3DController {
       this.dashTrailPool.push({ group, bodyMat, ringMat, life: 0, maxLife: 0.24 });
     }
 
-    // Pooled 3D Falling Meteorites + Clear Ground Target Telegraph
+    // Pooled 3D Falling Meteorites + Clear Ground Target Telegraph with Closing Timing Ring
     const meteorCoreGeo = createOrganicBoulderGeo(0.52, 0.56, 0.52, 3.1, 1);
     const meteorAuraGeo = createOrganicBoulderGeo(0.66, 0.76, 0.66, 5.4, 1);
     const meteorTailGeo = new THREE.ConeGeometry(0.48, 1.8, 12, 1, true);
     const meteorDiscGeo = new THREE.CircleGeometry(1, 28);
-    const meteorRingGeo = new THREE.RingGeometry(0.84, 1.0, 32);
+    const meteorRingGeo = new THREE.RingGeometry(0.86, 1.0, 32);
+    const meteorClosingGeo = new THREE.RingGeometry(0.84, 0.99, 32);
+    const meteorBullseyeGeo = new THREE.RingGeometry(0.24, 0.36, 24);
     const crossGeo = new THREE.PlaneGeometry(1.78, 0.075);
     const coreRockMat = new THREE.MeshStandardMaterial({
       color: '#292524',
@@ -1029,6 +1036,20 @@ export class ArenaScene3DController {
         color: '#EF4444',
         transparent: true,
         opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const closingMat = new THREE.MeshBasicMaterial({
+        color: '#FDE047',
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const bullseyeMat = new THREE.MeshBasicMaterial({
+        color: '#FEF08A',
+        transparent: true,
+        opacity: 0.75,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
@@ -1052,6 +1073,14 @@ export class ArenaScene3DController {
       outerRing.rotation.x = -Math.PI / 2;
       outerRing.position.y = 0.06;
 
+      const closingRing = new THREE.Mesh(meteorClosingGeo, closingMat);
+      closingRing.rotation.x = -Math.PI / 2;
+      closingRing.position.y = 0.072;
+
+      const bullseyeRing = new THREE.Mesh(meteorBullseyeGeo, bullseyeMat);
+      bullseyeRing.rotation.x = -Math.PI / 2;
+      bullseyeRing.position.y = 0.075;
+
       const innerDisc = new THREE.Mesh(meteorDiscGeo, innerMat);
       innerDisc.rotation.x = -Math.PI / 2;
       innerDisc.position.y = 0.055;
@@ -1071,17 +1100,29 @@ export class ArenaScene3DController {
       tailMesh.position.y = 1.05;
       boulder.add(rockMesh, auraMesh, tailMesh);
 
-      group.add(outerRing, innerDisc, crossA, crossB, boulder);
+      group.add(
+        outerRing,
+        innerDisc,
+        crossA,
+        crossB,
+        closingRing,
+        bullseyeRing,
+        boulder
+      );
       group.visible = false;
       this.vfxGroup.add(group);
       this.meteorPool.push({
         group,
         outerRing,
+        closingRing,
+        bullseyeRing,
         innerDisc,
         crossA,
         crossB,
         boulder,
         outerMat,
+        closingMat,
+        bullseyeMat,
         innerMat,
         flameMat,
       });
@@ -2200,7 +2241,7 @@ export class ArenaScene3DController {
     });
     this.entitiesGroup.add(this.playerRig.root);
     this.playerAuraLight.color.set(playerMeta.profile.auraColor || '#38BDF8');
-    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 1.55 : 0.85;
+    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 0.92 : 0.52;
 
     if (this.petRig) {
       this.entitiesGroup.remove(this.petRig.root);
@@ -2220,6 +2261,7 @@ export class ArenaScene3DController {
       stageIndex: number;
       profile: ChibiVisualProfile;
       isBoss: boolean;
+      enemyRole?: FighterRoleKind;
     }>
   ): void {
     const aliveIds = new Set(enemies.map((e) => e.id));
@@ -2231,6 +2273,15 @@ export class ArenaScene3DController {
       }
     }
     for (const e of enemies) {
+      const existing = this.enemyRigs.get(e.id);
+      if (
+        existing &&
+        (existing.isBoss !== e.isBoss || existing.enemyRole !== e.enemyRole)
+      ) {
+        this.entitiesGroup.remove(existing.root);
+        disposeGroup3D(existing.root);
+        this.enemyRigs.delete(e.id);
+      }
       if (!this.enemyRigs.has(e.id)) {
         const rig = buildChibiRig3D({
           charId: e.charId,
@@ -2238,6 +2289,7 @@ export class ArenaScene3DController {
           profile: e.profile,
           isPlayer: false,
           isBoss: e.isBoss,
+          enemyRole: e.enemyRole,
         });
         this.entitiesGroup.add(rig.root);
         this.enemyRigs.set(e.id, rig);
@@ -2280,9 +2332,18 @@ export class ArenaScene3DController {
     const squashX = hitRatio > 0 ? 1 + hitRatio * 0.1 : 1;
     const squashY = hitRatio > 0 ? 1 - hitRatio * 0.09 : 1;
 
+    const roleLean =
+      rig.enemyRole === 'dasher'
+        ? 0.16
+        : rig.enemyRole === 'shooter'
+        ? -0.02
+        : rig.enemyRole === 'chaser'
+        ? 0.09
+        : 0.04;
     rig.bodyPivot.position.y = bob;
     rig.proceduralGroup.rotation.x =
-      (isDashing ? 0.22 : opts.isMoving ? 0.08 : 0.04) + recoilTilt;
+      (isDashing ? 0.22 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
+      recoilTilt;
     rig.bodyPivot.scale.set(
       rig.baseScale * lunge * squashX,
       rig.baseScale * lunge * dashStretch * squashY,
@@ -2292,6 +2353,7 @@ export class ArenaScene3DController {
     // Archero combat-ready stance: twisted torso/guard + weapon cocked forward, head locked on target
     const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.56 : 0;
     const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.04;
+    const shooterArmBoost = rig.enemyRole === 'shooter' ? -0.26 : 0;
     if (opts.isMoving) {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
@@ -2299,7 +2361,7 @@ export class ArenaScene3DController {
       rig.headGroup.rotation.y = -0.1;
       rig.leftArm.rotation.set(-0.42 - swing * 0.55, 0.22, -0.2);
       rig.rightArm.rotation.set(
-        opts.attackAnimTimer > 0 ? -1.55 : -0.62 + swing * 0.55,
+        (opts.attackAnimTimer > 0 ? -1.55 : -0.62 + swing * 0.55) + shooterArmBoost,
         -0.18,
         0.24
       );
@@ -2310,7 +2372,7 @@ export class ArenaScene3DController {
       rig.headGroup.rotation.y = opts.attackAnimTimer > 0 ? 0.22 : -0.15;
       rig.leftArm.rotation.set(-0.56 + idleGuard, 0.28, -0.24);
       rig.rightArm.rotation.set(
-        opts.attackAnimTimer > 0 ? -1.62 : -0.84 - idleGuard,
+        (opts.attackAnimTimer > 0 ? -1.62 : -0.84 - idleGuard) + shooterArmBoost,
         -0.2,
         0.26
       );
@@ -2776,16 +2838,36 @@ export class ArenaScene3DController {
       slot.group.visible = true;
       slot.group.position.set(this.toWorldX(st.x), 0, this.toWorldZ(st.y));
 
-      const pulse = 0.96 + Math.sin(payload.animTime * 16 + i) * 0.06;
+      const imminent = st.timer <= 0.55;
+      const pulse = 0.96 + Math.sin(payload.animTime * (imminent ? 26 : 14) + i) * (imminent ? 0.08 : 0.05);
       slot.outerRing.scale.set(rW * pulse, rW * pulse, 1);
       slot.crossA.scale.set(rW, rW, 1);
       slot.crossB.scale.set(rW, rW, 1);
-      slot.innerDisc.scale.set(rW * Math.max(0.12, prog), rW * Math.max(0.12, prog), 1);
+      slot.innerDisc.scale.set(rW * Math.max(0.08, prog), rW * Math.max(0.08, prog), 1);
 
-      slot.outerMat.color.set(prog > 0.72 ? '#EF4444' : st.color || '#F97316');
-      slot.outerMat.opacity = 0.6 + prog * 0.38;
-      slot.innerMat.color.set(prog > 0.78 ? '#EF4444' : '#FB923C');
-      slot.innerMat.opacity = 0.16 + prog * 0.42;
+      // Closing timing ring shrinks smoothly from 1.42x radius down to impact bullseye
+      const closingScale = rW * (1.42 - prog * 1.18);
+      slot.closingRing.scale.set(closingScale, closingScale, 1);
+      slot.closingMat.color.set(
+        imminent
+          ? Math.sin(payload.animTime * 34 + i) > 0
+            ? '#FFFFFF'
+            : '#FDE047'
+          : prog > 0.55
+          ? '#FDE047'
+          : '#FDBA74'
+      );
+      slot.closingMat.opacity = imminent ? 0.98 : 0.72 + prog * 0.25;
+
+      const bullPulse = rW * (0.42 + (1 - prog) * 0.34 + Math.sin(payload.animTime * (12 + prog * 22) + i) * 0.08);
+      slot.bullseyeRing.scale.set(Math.max(0.18, bullPulse), Math.max(0.18, bullPulse), 1);
+      slot.bullseyeMat.color.set(imminent ? '#FFFFFF' : '#FACC15');
+      slot.bullseyeMat.opacity = 0.55 + prog * 0.42;
+
+      slot.outerMat.color.set(imminent ? '#EF4444' : prog > 0.55 ? '#F97316' : st.color || '#F97316');
+      slot.outerMat.opacity = 0.65 + prog * 0.33;
+      slot.innerMat.color.set(imminent ? '#EF4444' : '#FB923C');
+      slot.innerMat.opacity = 0.14 + prog * 0.44;
 
       // 3D Meteorite falls from sky only after warning appears, accelerating gracefully toward impact
       const dropY = 0.45 + Math.pow(remRatio, 1.35) * 16.5;

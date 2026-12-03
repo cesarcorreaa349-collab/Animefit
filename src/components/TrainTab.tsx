@@ -23,6 +23,7 @@ import {
   PlayCircle,
   Plus,
   Repeat,
+  RotateCcw,
   StickyNote,
   Timer,
   Trash2,
@@ -653,7 +654,7 @@ export function TrainTab({
 
     return (
       <div
-        className={`flex flex-col gap-3.5 min-w-0 ${
+        className={`flex flex-col gap-3.5 min-w-0 w-full max-w-full ${
           showFloatingRestBar ? 'pb-16' : ''
         }`}
       >
@@ -744,7 +745,7 @@ export function TrainTab({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 min-w-0">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h2 className="text-lg font-black text-[#F1F5F9] truncate">
               {activeWorkout.name}
             </h2>
@@ -754,7 +755,7 @@ export function TrainTab({
               </p>
             )}
           </div>
-          <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="w-full sm:w-auto flex flex-wrap items-center sm:justify-end gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -771,7 +772,7 @@ export function TrainTab({
                 );
               }}
               title="Activar modo circuito / superserie"
-              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-w-fit transition-colors ${
                 activeWorkout.circuitMode
                   ? 'bg-[#A855F7]/18 border-[#A855F7]/60 text-[#D8B4FE]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
@@ -788,7 +789,7 @@ export function TrainTab({
                   ? 'Cambiar a vista completa con todos los detalles'
                   : 'Cambiar a vista limpia sin distracciones'
               }
-              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-w-fit transition-colors ${
                 cleanWorkoutMode
                   ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
@@ -809,7 +810,7 @@ export function TrainTab({
                 onToast('Sesión pausada. Te recordaremos retomarla al volver a Entrenar.');
               }}
               title="Dejar la rutina en pausa para continuar más tarde"
-              className="min-h-[38px] px-2.5 rounded-xl bg-[#F59E0B]/12 border border-[#F59E0B]/40 text-[#FCD34D] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-2.5 rounded-xl bg-[#F59E0B]/12 border border-[#F59E0B]/40 text-[#FCD34D] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-w-fit"
             >
               <Pause className="w-3.5 h-3.5 shrink-0" />
               <span>Seguir luego</span>
@@ -817,9 +818,9 @@ export function TrainTab({
             <button
               type="button"
               onClick={() => setConfirmCancelOpen(true)}
-              className="min-h-[38px] px-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 hover:border-[#EF4444]/60 text-[#FCA5A5] text-xs font-bold whitespace-nowrap shrink-0 min-w-fit inline-flex items-center justify-center"
             >
-              Cancelar
+              <span>Cancelar</span>
             </button>
             <button
               type="button"
@@ -832,7 +833,7 @@ export function TrainTab({
                 setFinishSecondsInput(String(elapsedSec % 60));
                 setFinishModalOpen(true);
               }}
-              className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black whitespace-nowrap shrink-0 shadow-[0_0_14px_rgba(29,78,216,0.26)]"
+              className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black whitespace-nowrap shrink-0 min-w-fit shadow-[0_0_14px_rgba(29,78,216,0.26)]"
             >
               🏁 Terminar
             </button>
@@ -888,11 +889,12 @@ export function TrainTab({
                   const res = buildSleepHoursUpdate(user, next);
                   onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
                 }}
-                className="min-h-[32px] min-w-[34px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-xs font-black inline-flex items-center justify-center shrink-0"
+                className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-[11px] font-black inline-flex items-center justify-center gap-0.5 tabular-nums shrink-0"
               >
-                <Minus className="w-3.5 h-3.5" />
+                <Minus className="w-3 h-3" />
+                <span>0.5h</span>
               </button>
-              {[5, 6, 7, 7.5, 8, 9].map((presetH) => {
+              {[5, 6, 6.5, 7, 7.5, 8, 9].map((presetH) => {
                 const isSelected =
                   Math.abs(sleepReadiness.hoursLogged - presetH) < 0.05;
                 return (
@@ -930,9 +932,10 @@ export function TrainTab({
                   const res = buildSleepHoursUpdate(user, next);
                   onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
                 }}
-                className="min-h-[32px] min-w-[34px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-xs font-black inline-flex items-center justify-center shrink-0"
+                className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-[11px] font-black inline-flex items-center justify-center gap-0.5 tabular-nums shrink-0"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3 h-3" />
+                <span>0.5h</span>
               </button>
             </div>
           </div>
@@ -1053,7 +1056,7 @@ export function TrainTab({
               onAddClick={() => openSelector('active')}
               addLabel="Añadir"
             />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {activeWorkout.exercises.map((item, exIdx) => {
               const ex = getExerciseById(item.exId, user);
               if (!ex) return null;
@@ -1117,12 +1120,126 @@ export function TrainTab({
                 .reverse()
                 .find((row) => row.weight !== '' || row.reps !== '');
 
+              const prevMaxWeight = prevHist
+                ? Math.max(0, ...prevHist.sets.map((ps) => Number(ps.weight) || 0))
+                : 0;
+              const prevMaxRepsAtTop = prevHist
+                ? Math.max(
+                    0,
+                    ...prevHist.sets
+                      .filter((ps) => (Number(ps.weight) || 0) === prevMaxWeight)
+                      .map((ps) => Number(ps.reps) || 0)
+                  )
+                : 0;
+              const prevBestSetOneRm =
+                !ex.isCardio && prevHist
+                  ? Math.max(
+                      0,
+                      ...prevHist.sets.map((ps) =>
+                        calculateEstimated1RM(
+                          Number(ps.weight) || 0,
+                          Number(ps.reps) || 0
+                        )
+                      )
+                    )
+                  : 0;
+
+              const liveEffectiveStatus = (() => {
+                if (!prevHist) return null;
+                let bestMatch: {
+                  kind: 'beat_ctrl' | 'match_ctrl' | 'near_ctrl' | 'beat_pending' | 'live_near';
+                  text: string;
+                } | null = null;
+
+                for (const row of item.sets) {
+                  const w = Number(row.weight) || 0;
+                  const r = Number(row.reps) || 0;
+                  if (w <= 0 && !(ex.isBodyweight && r > 0)) continue;
+                  if (r <= 0 && !ex.isCardio) continue;
+
+                  const est1Rm =
+                    !ex.isCardio && w > 0 ? calculateEstimated1RM(w, r) : 0;
+                  const rirVal =
+                    row.rir !== undefined && row.rir !== ''
+                      ? Number(row.rir)
+                      : null;
+                  const minCtrlRir = sleepReadiness.avoidRirOne ? 2 : 1;
+                  const controlledRir =
+                    rirVal !== null && rirVal >= minCtrlRir && rirVal <= 4;
+
+                  const beatsPrev =
+                    (prevBestSetOneRm > 0 && est1Rm > prevBestSetOneRm) ||
+                    (prevMaxWeight > 0 &&
+                      (w > prevMaxWeight ||
+                        (w === prevMaxWeight && r > prevMaxRepsAtTop))) ||
+                    (ex.isBodyweight &&
+                      prevMaxWeight === 0 &&
+                      prevMaxRepsAtTop > 0 &&
+                      r > prevMaxRepsAtTop) ||
+                    (ex.isCardio && prevMaxWeight > 0 && w > prevMaxWeight);
+
+                  const matchesPrev =
+                    !beatsPrev &&
+                    ((prevMaxWeight > 0 &&
+                      w === prevMaxWeight &&
+                      r >= prevMaxRepsAtTop) ||
+                      (ex.isBodyweight &&
+                        prevMaxWeight === 0 &&
+                        prevMaxRepsAtTop > 0 &&
+                        r >= prevMaxRepsAtTop) ||
+                      (prevBestSetOneRm > 0 && est1Rm >= prevBestSetOneRm * 0.99));
+
+                  const nearPrev =
+                    !beatsPrev &&
+                    !matchesPrev &&
+                    ((prevBestSetOneRm > 0 && est1Rm >= prevBestSetOneRm * 0.95) ||
+                      (prevMaxWeight > 0 &&
+                        w >= prevMaxWeight * 0.95 &&
+                        r >= Math.max(1, prevMaxRepsAtTop - 1)));
+
+                  if (row.done) {
+                    if (beatsPrev && controlledRir) {
+                      return {
+                        kind: 'beat_ctrl' as const,
+                        text: `✓ Serie efectiva · Supera registro previo (RIR ${rirVal})`,
+                      };
+                    }
+                    if (matchesPrev && controlledRir && !bestMatch) {
+                      bestMatch = {
+                        kind: 'match_ctrl',
+                        text: `✓ Serie efectiva · Marca igualada con RIR ${rirVal}`,
+                      };
+                    } else if (nearPrev && controlledRir && !bestMatch) {
+                      bestMatch = {
+                        kind: 'near_ctrl',
+                        text: `🎯 Marca muy cercana (${ex.isCardio ? `${w}m` : `${w}kg×${r}`} · RIR ${rirVal})`,
+                      };
+                    } else if ((beatsPrev || matchesPrev) && !bestMatch) {
+                      bestMatch = {
+                        kind: 'beat_pending',
+                        text: beatsPrev
+                          ? `⚡ Supera registro previo · marca RIR ${sleepReadiness.targetRirLabel}`
+                          : `⚡ Marca igualada · marca RIR ${sleepReadiness.targetRirLabel}`,
+                      };
+                    }
+                  } else if ((beatsPrev || matchesPrev || nearPrev) && !bestMatch) {
+                    bestMatch = {
+                      kind: 'live_near',
+                      text: beatsPrev
+                        ? `🎯 En zona de nueva marca${controlledRir ? ` (RIR ${rirVal})` : ''}`
+                        : `🎯 Marca cercana al registro previo${controlledRir ? ` (RIR ${rirVal})` : ''}`,
+                    };
+                  }
+                }
+                return bestMatch;
+              })();
+
               return (
                 <article
                   id={`workout-ex-card-${exIdx}`}
                   key={`${item.exId}_${exIdx}`}
                   onClick={() => setActiveSelectedIdx(exIdx)}
-                  className={`min-w-0 w-full bg-[#0A0B0F] border rounded-2xl p-3.5 sm:p-4 transition-colors ${
+                  className={`min-w-0 w-full max-w-full overflow-hidden bg-[#0A0B0F] border rounded-2xl p-3.5 sm:p-4 transition-colors ${
                     groupStyle ? groupStyle.border : ''
                   } ${
                     activeSelectedIdx === exIdx
@@ -1163,6 +1280,22 @@ export function TrainTab({
                           </span>
                         )}
                       </div>
+                      {liveEffectiveStatus && (
+                        <div
+                          className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded-md border text-[10.5px] font-bold leading-snug ${
+                            liveEffectiveStatus.kind === 'beat_ctrl'
+                              ? 'bg-[#22C55E]/12 border-[#22C55E]/40 text-[#4ADE80]'
+                              : liveEffectiveStatus.kind === 'match_ctrl'
+                              ? 'bg-[#0EA5E9]/12 border-[#38BDF8]/40 text-[#7DD3FC]'
+                              : liveEffectiveStatus.kind === 'near_ctrl' ||
+                                liveEffectiveStatus.kind === 'live_near'
+                              ? 'bg-[#0EA5E9]/8 border-[#38BDF8]/30 text-[#93C5FD]'
+                              : 'bg-[#F59E0B]/10 border-[#F59E0B]/35 text-[#FCD34D]'
+                          }`}
+                        >
+                          {liveEffectiveStatus.text}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button
@@ -1370,7 +1503,7 @@ export function TrainTab({
                           return (
                             <span
                               key={`${sess.date}_${rIdx}`}
-                              className={`px-2.5 py-1 rounded-lg border leading-snug whitespace-nowrap max-w-full ${
+                              className={`px-2.5 py-1 rounded-lg border leading-snug whitespace-normal sm:whitespace-nowrap break-words max-w-full ${
                                 rIdx === 0
                                   ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/40 text-[#E0F2FE] font-bold'
                                   : 'bg-[#0A0B0F] border-[#1B1E26] text-[#94A3B8] font-semibold'
@@ -1458,14 +1591,14 @@ export function TrainTab({
                     )}
                   </div>
 
-                  <div className="grid grid-cols-[38px_1fr_76px_76px_44px] gap-1.5 items-center mt-3 text-[11px] font-bold text-[#8A92A2] text-center">
+                  <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center mt-3 text-[11px] font-bold text-[#8A92A2] text-center">
                     <div>Serie</div>
-                    <div>Anterior</div>
+                    <div className="min-w-0 truncate">Anterior</div>
                     <div>
                       {ex.isCardio
-                        ? 'Minutos'
+                        ? 'Min'
                         : ex.isBodyweight
-                        ? 'Lastre kg'
+                        ? 'Lastre'
                         : 'Peso kg'}
                     </div>
                     <div>{ex.isCardio ? 'Km/Nv' : 'Reps'}</div>
@@ -1510,7 +1643,7 @@ export function TrainTab({
                               : 'bg-[#030406]/60 border-transparent'
                           }`}
                         >
-                          <div className="grid grid-cols-[38px_1fr_76px_76px_44px] gap-1.5 items-center">
+                          <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center">
                           <div className="text-center font-extrabold text-xs text-[#38BDF8] tabular-nums leading-tight">
                             <span>{sIdx + 1}</span>
                             {s.done && s.isPR && (
@@ -1523,7 +1656,7 @@ export function TrainTab({
                             )}
                           </div>
                           <div
-                            className={`text-center text-xs truncate tabular-nums ${
+                            className={`min-w-0 text-center text-[11px] sm:text-xs truncate tabular-nums ${
                               prevSet
                                 ? 'text-[#F1F5F9] font-bold'
                                 : 'text-[#64748B]'
@@ -1862,7 +1995,83 @@ export function TrainTab({
                           </button>
                           </div>
 
-                          {/* Selector rápido RIR 1-5 por serie */}
+                          {/* Ajuste rápido de peso (+-2.5 kg / +-5 kg) */}
+                          {!ex.isCardio && (
+                            <div className="flex items-center justify-between gap-1.5 px-1.5 pt-1.5 mt-1 border-t border-[#1B1E26]/45 flex-wrap">
+                              <span className="text-[10px] font-bold text-[#8A92A2]">
+                                Ajuste kg:
+                              </span>
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {[-5, -2.5, 2.5, 5].map((delta) => {
+                                  const prevNumeric =
+                                    prevSet &&
+                                    prevSet.weight !== '' &&
+                                    prevSet.weight !== undefined &&
+                                    Number.isFinite(Number(prevSet.weight))
+                                      ? Number(prevSet.weight)
+                                      : null;
+                                  const fallbackBase =
+                                    prevNumeric ??
+                                    lastRecordedWeight ??
+                                    overloadSuggestion.suggestedWeight ??
+                                    0;
+                                  return (
+                                    <button
+                                      key={delta}
+                                      type="button"
+                                      aria-label={`Serie ${sIdx + 1} ${
+                                        delta > 0 ? `+${delta}` : delta
+                                      } kg`}
+                                      onClick={() => {
+                                        onUpdateActiveWorkout((prevW) => ({
+                                          ...prevW,
+                                          exercises: prevW.exercises.map(
+                                            (exItem, i) =>
+                                              i !== exIdx
+                                                ? exItem
+                                                : {
+                                                    ...exItem,
+                                                    sets: exItem.sets.map(
+                                                      (setRow, j) => {
+                                                        if (j !== sIdx)
+                                                          return setRow;
+                                                        const base =
+                                                          setRow.weight !== ''
+                                                            ? Number(
+                                                                setRow.weight
+                                                              ) || 0
+                                                            : fallbackBase;
+                                                        const nextVal = Math.max(
+                                                          0,
+                                                          Math.round(
+                                                            (base + delta) * 100
+                                                          ) / 100
+                                                        );
+                                                        return {
+                                                          ...setRow,
+                                                          weight: nextVal,
+                                                        };
+                                                      }
+                                                    ),
+                                                  }
+                                          ),
+                                        }));
+                                      }}
+                                      className={`min-h-[24px] px-1.5 rounded-md border text-[10px] font-black tabular-nums transition-colors ${
+                                        delta > 0
+                                          ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/35 text-[#7DD3FC] hover:border-[#38BDF8]'
+                                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/40'
+                                      }`}
+                                    >
+                                      {delta > 0 ? `+${delta}` : delta}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Selector rápido RIR 1-5 por serie + repetir / limpiar */}
                           <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 pb-0.5 mt-1 border-t border-[#1B1E26]/60 flex-wrap">
                             <div className="flex items-center gap-1">
                               <span
@@ -1922,6 +2131,7 @@ export function TrainTab({
                                 );
                               })}
                             </div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
                             {(() => {
                               const prevInSession =
                                 sIdx > 0 ? item.sets[sIdx - 1] : null;
@@ -1987,6 +2197,45 @@ export function TrainTab({
                                 </span>
                               );
                             })()}
+                            {(s.weight !== '' ||
+                              s.reps !== '' ||
+                              (s.rir !== undefined && s.rir !== '') ||
+                              s.done) && (
+                              <button
+                                type="button"
+                                aria-label={`Limpiar serie ${sIdx + 1}`}
+                                title="Limpiar o reiniciar esta serie"
+                                onClick={() => {
+                                  onUpdateActiveWorkout((prevW) => ({
+                                    ...prevW,
+                                    exercises: prevW.exercises.map((exItem, i) =>
+                                      i !== exIdx
+                                        ? exItem
+                                        : {
+                                            ...exItem,
+                                            sets: exItem.sets.map((setRow, j) =>
+                                              j !== sIdx
+                                                ? setRow
+                                                : {
+                                                    weight: '',
+                                                    reps: '',
+                                                    rir: '',
+                                                    done: false,
+                                                    isPR: false,
+                                                    isOneRmPR: false,
+                                                  }
+                                            ),
+                                          }
+                                    ),
+                                  }));
+                                }}
+                                className="min-h-[24px] px-1.5 rounded-md bg-[#101218] border border-[#1B1E26] hover:border-[#EF4444]/50 text-[10px] font-bold text-[#94A3B8] hover:text-[#FCA5A5] inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                <RotateCcw className="w-3 h-3 shrink-0" />
+                                <span className="hidden sm:inline">Limpiar</span>
+                              </button>
+                            )}
+                            </div>
                           </div>
 
                           {!cleanWorkoutMode && !ex.isCardio && liveOneRm > 0 && (

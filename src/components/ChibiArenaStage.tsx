@@ -16,6 +16,7 @@ import {
   ArenaScene3DController,
   type ArenaFrameSyncPayload,
 } from '../three/arenaScene3D';
+import type { FighterRoleKind } from '../three/chibiBuilder3D';
 import type { AnimeAccessoryDef } from '../types/animefit';
 import { ChibiHudBadge } from './ChibiFigurine';
 
@@ -33,6 +34,7 @@ export interface ArenaFighterSnapshot {
   x: number;
   y: number;
   isBoss: boolean;
+  enemyRole?: FighterRoleKind;
   bossPhase2: boolean;
 }
 
@@ -228,6 +230,7 @@ export function ChibiArenaStage({
         stageIndex: e.stageIndex,
         profile: e.profile,
         isBoss: e.isBoss,
+        enemyRole: e.enemyRole,
       }))
     );
   }, [enemies]);

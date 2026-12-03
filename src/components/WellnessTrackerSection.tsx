@@ -915,7 +915,7 @@ export function WellnessTrackerSection({
           </div>
 
           {/* Semáforo Sueño vs RIR */}
-          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2 flex flex-col gap-1">
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2.5 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
@@ -925,7 +925,7 @@ export function WellnessTrackerSection({
                     boxShadow: `0 0 8px ${sleepRirReadiness.color}`,
                   }}
                 />
-                <span className="text-[11px] font-extrabold text-[#F1F5F9] truncate">
+                <span className="text-[11px] font-extrabold text-[#F1F5F9]">
                   Semáforo Sueño / RIR · {sleepRirReadiness.badge}
                 </span>
               </div>
@@ -939,6 +939,29 @@ export function WellnessTrackerSection({
             <p className="text-[11px] text-[#94A3B8] leading-snug">
               {sleepRirReadiness.advice}
             </p>
+            <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#1B1E26]/70">
+              <span className="text-[10.5px] font-bold text-[#8A92A2] mr-1">
+                Sueño hoy:
+              </span>
+              {[5, 6, 6.5, 7, 7.5, 8, 9].map((presetH) => {
+                const isSelected = Math.abs(todayLog.sleepHours - presetH) < 0.05;
+                return (
+                  <button
+                    key={presetH}
+                    type="button"
+                    aria-label={`Marcar ${presetH} horas de sueño hoy`}
+                    onClick={() => commitTodayUpdate({ sleepHours: presetH })}
+                    className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-extrabold tabular-nums whitespace-nowrap transition-colors ${
+                      isSelected
+                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
+                        : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/60'
+                    }`}
+                  >
+                    {presetH}h
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">

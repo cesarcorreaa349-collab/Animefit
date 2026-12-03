@@ -2884,7 +2884,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative z-10 max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-5">
+      <main className="relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-5 overflow-x-hidden">
         {(mainTab === 'entrenar' || mainTab === 'personaje') &&
           inactivityReminder.isInactive24h &&
           !inactivityReminder.inAppAlertDismissedToday &&

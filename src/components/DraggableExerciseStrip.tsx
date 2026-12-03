@@ -218,10 +218,10 @@ export function DraggableExerciseStrip({
   };
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5 min-w-0 w-full max-w-full">
       <div
         ref={stripRef}
-        className="flex items-start gap-3 overflow-x-auto no-scrollbar pb-1 pt-1.5 px-0.5"
+        className="w-full max-w-full flex items-start gap-3 overflow-x-auto no-scrollbar pb-1 pt-1.5 px-0.5"
         style={{
           touchAction: draggingIdx !== null ? 'none' : 'pan-x pan-y',
         }}
