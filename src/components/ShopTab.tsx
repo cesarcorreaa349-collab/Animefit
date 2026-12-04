@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { CHARACTERS } from '../data/characters';
 import { getCharacterEnergyProfile } from '../data/movesets';
 import {
-  DAILY_ITEM_PURCHASE_LIMIT,
   DAILY_PVP_XP_CAP,
   getCategoryLabel,
   getCharacterShopPrice,
@@ -17,6 +16,7 @@ import {
   toShopLocalDateKey,
 } from '../data/shopCatalog';
 import {
+  AccessorySlot,
   EquippedCosmetics,
   NewContentIndicators,
   ShopItemDef,
@@ -24,11 +24,22 @@ import {
   UserProfile,
 } from '../types/animefit';
 import {
+  ACCESSORY_SLOT_ICONS,
+  ACCESSORY_SLOT_SHORT_LABELS,
+  ANIME_ACCESSORIES,
+  computeAccessoryLoadoutSummary,
+  formatAccessoryStatChips,
+  getAccessoryMasteryLevel,
+  getEffectiveAccessoryStats,
   getOwnedAccessoryIds,
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
-import { getActiveCharacterStage, getCharacterById } from '../utils/animefit';
+import {
+  getActiveCharacterStage,
+  getCharacterById,
+  type AccessoryTransactionResult,
+} from '../utils/animefit';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { CharacterAvatar } from './CharacterAvatar';
 
@@ -40,11 +51,13 @@ interface ShopTabProps {
   onUseXpCapsule: (itemId: string) => void;
   onEquipCosmetic: (slot: keyof EquippedCosmetics, itemId: string | undefined) => void;
   onSwitchCharacter: (charId: string) => void;
-  onBuyAccessory: (accessoryId: string) => void;
+  onBuyAccessory: (accessoryId: string, opts?: { fromCatalog?: boolean }) => void;
   onEquipAccessory: (
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onEquipBestAccessories?: (targetSlot?: AccessorySlot) => void;
+  onOpenAccessorySupplyBox?: () => AccessoryTransactionResult | null | void;
   onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
 }
 
@@ -113,6 +126,8 @@ export function ShopTab({
   onSwitchCharacter,
   onBuyAccessory,
   onEquipAccessory,
+  onEquipBestAccessories,
+  onOpenAccessorySupplyBox,
   onAcknowledgeNewContent,
 }: ShopTabProps) {
   const [subTab, setSubTab] = useState<ShopSubTab>('daily');
@@ -154,7 +169,6 @@ export function ShopTab({
 
   const coins = Math.max(0, Math.floor(Number(user.coins || 0)));
   const dailyPurchasesUsed = getUserDailyShopPurchasesCount(user, localDateKey);
-  const dailyPurchasesLeft = Math.max(0, DAILY_ITEM_PURCHASE_LIMIT - dailyPurchasesUsed);
   const dailyPvpXpEarned = getUserPvpDailyXpEarned(user, localDateKey);
   const unlockedIds = useMemo(() => getUnlockedCharacterIds(user), [user]);
   const unlockedSet = useMemo(() => new Set(unlockedIds), [unlockedIds]);
@@ -261,19 +275,13 @@ export function ShopTab({
 
           <div className="rounded-lg border border-[#1B1E26] bg-[#0A0B0F] px-3 py-2.5">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Compras Diarias Ítems
+              Compras Hoy Ítems
             </div>
-            <div
-              className={`mt-1 text-sm font-black tabular-nums ${
-                dailyPurchasesLeft === 0 ? 'text-rose-400' : 'text-emerald-300'
-              }`}
-            >
-              {dailyPurchasesUsed} / {DAILY_ITEM_PURCHASE_LIMIT} hoy
+            <div className="mt-1 text-sm font-black tabular-nums text-emerald-300">
+              {dailyPurchasesUsed} hoy
             </div>
-            <div className="text-[11px] text-slate-400">
-              {dailyPurchasesLeft === 0
-                ? 'Límite diario alcanzado'
-                : `Te quedan ${dailyPurchasesLeft} compras hoy`}
+            <div className="text-[11px] text-emerald-300/90 font-semibold">
+              Sin límite diario
             </div>
           </div>
 
@@ -315,7 +323,7 @@ export function ShopTab({
               { id: 'daily', label: 'Tienda Diaria (6 + 2)', badgeCount: 0 },
               {
                 id: 'accessories',
-                label: `${SECONDARY_CURRENCY_ICON} Accesorios (${SECONDARY_CURRENCY_NAME} · ${getOwnedAccessoryIds(user).length})`,
+                label: `${SECONDARY_CURRENCY_ICON} Accesorios (${getOwnedAccessoryIds(user).length}/${ANIME_ACCESSORIES.length})`,
                 badgeCount: newAccSet.size,
               },
               {
@@ -368,12 +376,6 @@ export function ShopTab({
       {/* SUBTAB 1: TIENDA DIARIA */}
       {subTab === 'daily' && (
         <div className="space-y-6">
-          {dailyPurchasesLeft === 0 && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-              Alcanzaste el límite diario de compras de ítems ({DAILY_ITEM_PURCHASE_LIMIT}/{DAILY_ITEM_PURCHASE_LIMIT} hoy). Volverá a habilitarse a las 00:00 según tu reloj local.
-            </div>
-          )}
-
           {/* 6 Ítems Diarios */}
           <section className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -385,8 +387,8 @@ export function ShopTab({
                   Todos los objetos pertenecen a los animes del juego · Los cosméticos PvP no alteran daño ni HP en PvP.
                 </p>
               </div>
-              <span className="text-xs font-bold text-slate-400 tabular-nums whitespace-nowrap">
-                {dailyPurchasesLeft}/{DAILY_ITEM_PURCHASE_LIMIT} cupos hoy
+              <span className="text-xs font-bold text-emerald-300 tabular-nums whitespace-nowrap">
+                Sin tope diario
               </span>
             </div>
 
@@ -398,13 +400,10 @@ export function ShopTab({
                 const ownedQty = ownedEntry ? Math.max(0, Number(ownedEntry.quantity || 0)) : 0;
                 const singleOwned = isSingleOwnershipCosmetic(item.category) && ownedQty > 0;
                 const canAfford = coins >= item.price;
-                const dailyCapped = dailyPurchasesUsed >= DAILY_ITEM_PURCHASE_LIMIT;
                 const resale = getResaleValue(item.price);
                 const balanceAfter = coins - item.price;
                 const blockedReason = singleOwned
                   ? 'Ya lo tienes en inventario'
-                  : dailyCapped
-                  ? `Tope diario (${DAILY_ITEM_PURCHASE_LIMIT}/5)`
                   : !canAfford
                   ? `Faltan ${(item.price - coins).toLocaleString('es-ES')} monedas`
                   : null;
@@ -664,6 +663,62 @@ export function ShopTab({
                 );
               })}
             </div>
+
+            {(() => {
+              const eqAccSummary = computeAccessoryLoadoutSummary(
+                user.equippedAccessories,
+                user
+              );
+              return (
+                <div className="pt-3 border-t border-[#1B1E26] space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-black text-teal-300">
+                        Equipo de Salas Equipado ({eqAccSummary.equippedList.length}/9 slots · Poder {eqAccSummary.powerScore})
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        Bonos activos:{' '}
+                        {eqAccSummary.equippedList.length > 0
+                          ? formatAccessoryStatChips(eqAccSummary.totalStats, 6).join(' · ')
+                          : 'Ningún accesorio equipado todavía'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSubTab('accessories')}
+                      className="px-3 py-1.5 rounded-lg border border-teal-400/45 bg-teal-500/10 text-teal-200 text-xs font-black hover:bg-teal-500/20"
+                    >
+                      Gestionar 9 Slots
+                    </button>
+                  </div>
+
+                  {eqAccSummary.equippedList.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {eqAccSummary.equippedList.map((acc) => {
+                        const mastery = getAccessoryMasteryLevel(user, acc.id);
+                        const chips = formatAccessoryStatChips(
+                          getEffectiveAccessoryStats(acc, mastery),
+                          2
+                        );
+                        return (
+                          <span
+                            key={acc.id}
+                            className="px-2 py-1 rounded-lg border bg-[#0A0B0F] text-[10.5px] font-bold text-slate-200"
+                            style={{ borderColor: `${acc.accentColor}44` }}
+                          >
+                            {ACCESSORY_SLOT_ICONS[acc.slot]} {acc.icon} {acc.name} (
+                            {ACCESSORY_SLOT_SHORT_LABELS[acc.slot]}):{' '}
+                            <span className="text-teal-300 font-black">
+                              {chips.join(' · ')}
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </section>
 
           {/* Filtro */}
@@ -749,6 +804,29 @@ export function ShopTab({
                       </div>
 
                       <p className="text-xs text-slate-300">{item.description}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.effectValue !== undefined && item.effectValue > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-[#07080B] border border-[#1E293B] text-[10px] font-black text-amber-300 tabular-nums">
+                            {item.effectKind === 'xp'
+                              ? `+${item.effectValue} XP`
+                              : item.effectKind === 'heal_hp'
+                              ? `+${item.effectValue} HP`
+                              : item.effectKind === 'charge_energy' ||
+                                item.effectKind === 'emergency_energy'
+                              ? `+${item.effectValue} Energía`
+                              : item.effectKind === 'atk_crit_buff'
+                              ? `+${item.effectValue}% ATK / Crítico`
+                              : item.effectKind === 'temp_guard'
+                              ? `-${item.effectValue}% Daño recibido`
+                              : `Efecto: +${item.effectValue}`}
+                          </span>
+                        )}
+                        {item.turns && (
+                          <span className="px-2 py-0.5 rounded bg-[#07080B] border border-[#1E293B] text-[10px] font-bold text-sky-300 tabular-nums">
+                            {item.turns} turnos
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="border-t border-[#1B1E26] pt-3 flex flex-wrap items-center justify-between gap-2">
@@ -891,6 +969,8 @@ export function ShopTab({
           user={user}
           onBuyAccessory={onBuyAccessory}
           onEquipAccessory={onEquipAccessory}
+          onEquipBestAccessories={onEquipBestAccessories}
+          onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
         />
       )}
     </div>

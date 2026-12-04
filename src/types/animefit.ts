@@ -325,7 +325,16 @@ export interface PvpCosmeticLoadout {
   ownedEmotes?: string[];
 }
 
-export type AccessorySlot = 'helm' | 'armor' | 'ring' | 'amulet';
+export type AccessorySlot =
+  | 'helm'
+  | 'armor'
+  | 'ring'
+  | 'amulet'
+  | 'gloves'
+  | 'boots'
+  | 'weapon'
+  | 'halo'
+  | 'orb';
 
 export type AccessoryVisualStyle =
   | 'band'
@@ -338,6 +347,38 @@ export type AccessoryVisualStyle =
   | 'aura_ring'
   | 'orb_orbit'
   | 'star_crest';
+
+export interface AccessoryStats {
+  atk?: number;
+  hp?: number;
+  def?: number;
+  moveSpeedPct?: number;
+  atkSpeedPct?: number;
+  critPct?: number;
+  cooldownPct?: number;
+  kiBonus?: number;
+  roomShield?: number;
+  roomHealPct?: number;
+  roomWaveDmgPct?: number;
+}
+
+export interface AccessorySetBonusTier {
+  piecesRequired: 2 | 3 | 4;
+  label: string;
+  stats: AccessoryStats;
+}
+
+export interface AccessorySetDef {
+  id: string;
+  name: string;
+  anime: string;
+  accentColor: string;
+  icon: string;
+  description: string;
+  tiers: AccessorySetBonusTier[];
+}
+
+export type OrbActiveKind = 'shield' | 'heal' | 'overdrive' | 'barrier';
 
 export interface AnimeAccessoryDef {
   id: string;
@@ -352,6 +393,12 @@ export interface AnimeAccessoryDef {
   visualShape: AccessoryVisualStyle;
   description: string;
   roomVisualNote: string;
+  setId?: string;
+  setName?: string;
+  stats: AccessoryStats;
+  roomEffectLabel?: string;
+  orbActiveKind?: OrbActiveKind;
+  orbActiveValue?: number;
 }
 
 export interface EquippedAccessories {
@@ -359,6 +406,11 @@ export interface EquippedAccessories {
   armorId?: string | null;
   ringId?: string | null;
   amuletId?: string | null;
+  glovesId?: string | null;
+  bootsId?: string | null;
+  weaponId?: string | null;
+  haloId?: string | null;
+  orbId?: string | null;
 }
 
 export interface DailyAccessoryPurchaseTracker {
@@ -442,6 +494,7 @@ export interface UserProfile {
   equippedCosmetics?: EquippedCosmetics;
   ownedAccessories?: string[];
   equippedAccessories?: EquippedAccessories;
+  accessoryDuplicates?: Record<string, number>;
   ownedPets?: string[];
   equippedPetId?: string | null;
   shopDailyPurchases?: DailyShopPurchaseTracker;

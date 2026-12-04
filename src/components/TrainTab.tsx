@@ -1127,7 +1127,11 @@ export function TrainTab({
                 sleepReadiness,
               });
               const lastRecordedWeight = getLastRecordedWeightFromHistory(prevHist);
-              const hasUnconfirmedSets = item.sets.some((row) => !row.done);
+              const totalPlannedSets = item.sets.length;
+              const completedSetsCount = item.sets.filter((row) => row.done).length;
+              const hasUnconfirmedSets = completedSetsCount < totalPlannedSets;
+              const isExerciseCompleted =
+                totalPlannedSets > 0 && completedSetsCount === totalPlannedSets;
               const noteKey = `${item.exId}_${exIdx}`;
               const persistentNote =
                 item.notes !== undefined
@@ -1257,20 +1261,36 @@ export function TrainTab({
                   id={`workout-ex-card-${exIdx}`}
                   key={`${item.exId}_${exIdx}`}
                   onClick={() => setActiveSelectedIdx(exIdx)}
-                  className={`min-w-0 w-full max-w-full overflow-hidden bg-[#0A0B0F] border rounded-2xl p-3.5 sm:p-4 transition-colors ${
-                    groupStyle ? groupStyle.border : ''
-                  } ${
-                    activeSelectedIdx === exIdx
-                      ? 'border-[#38BDF8]/50'
-                      : 'border-[#1B1E26]'
+                  className={`min-w-0 w-full max-w-full overflow-hidden border rounded-2xl p-3.5 sm:p-4 transition-all ${
+                    isExerciseCompleted
+                      ? 'bg-[#08130D] border-[#22C55E] shadow-[0_0_20px_rgba(34,197,94,0.16)]'
+                      : groupStyle
+                      ? `bg-[#0A0B0F] ${groupStyle.border} ${
+                          activeSelectedIdx === exIdx ? 'ring-1 ring-[#38BDF8]/40' : ''
+                        }`
+                      : activeSelectedIdx === exIdx
+                      ? 'bg-[#0A0B0F] border-[#38BDF8]/50'
+                      : 'bg-[#0A0B0F] border-[#1B1E26]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h3 className="text-sm sm:text-base font-extrabold text-[#F1F5F9] leading-snug">
+                        <h3
+                          className={`text-sm sm:text-base font-extrabold leading-snug ${
+                            isExerciseCompleted ? 'text-[#DCFCE7]' : 'text-[#F1F5F9]'
+                          }`}
+                        >
                           {ex.name}
                         </h3>
+                        {isExerciseCompleted && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-md bg-[#22C55E]/20 border border-[#22C55E]/65 text-[#4ADE80] whitespace-nowrap">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                            <span>
+                              Completado ({completedSetsCount}/{totalPlannedSets})
+                            </span>
+                          </span>
+                        )}
                         {groupStyle && (
                           <span
                             className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${groupStyle.badge}`}
@@ -1284,6 +1304,12 @@ export function TrainTab({
                           {ex.muscle}
                         </span>
                         {!cleanWorkoutMode && ` · ${ex.type}`}
+                        {!isExerciseCompleted && totalPlannedSets > 0 && (
+                          <span className="text-[#94A3B8] font-semibold">
+                            {' '}
+                            · {completedSetsCount}/{totalPlannedSets} series
+                          </span>
+                        )}
                         {prBest > 0 && (
                           <span className="text-[#FACC15] font-bold">
                             {' '}

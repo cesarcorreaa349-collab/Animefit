@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dumbbell, MoveHorizontal, Plus } from 'lucide-react';
+import { Check, Dumbbell, MoveHorizontal, Plus } from 'lucide-react';
 import { UserProfile } from '../types/animefit';
 import { getExerciseById, getMuscleBadge } from '../utils/animefit';
 
 interface DraggableExerciseStripProps {
-  items: Array<{ exId: string }>;
+  items: Array<{ exId: string; sets?: number | Array<{ done?: boolean }> }>;
   user: UserProfile;
   selectedIdx: number;
   onSelectIdx: (idx: number) => void;
@@ -231,6 +231,9 @@ export function DraggableExerciseStrip({
           const isActive = idx === selectedIdx;
           const isDragging = draggingIdx === idx;
           const shortBadge = ex ? getMuscleBadge(ex.muscle) : 'EJ';
+          const setsList = Array.isArray(item.sets) ? item.sets : [];
+          const isCompleted =
+            setsList.length > 0 && setsList.every((row) => Boolean(row.done));
 
           return (
             <button
@@ -263,14 +266,26 @@ export function DraggableExerciseStrip({
               }`}
             >
               <div
-                className={`w-14 h-14 rounded-full flex flex-col items-center justify-center border-2 transition-all ${
+                className={`relative w-14 h-14 rounded-full flex flex-col items-center justify-center border-2 transition-all ${
                   isDragging
                     ? 'bg-[#171A24] border-[#FACC15] text-[#FACC15] shadow-[0_8px_24px_rgba(250,204,21,0.38)] ring-2 ring-[#FACC15]/45'
+                    : isCompleted
+                    ? isActive
+                      ? 'bg-[#091610] border-[#22C55E] text-[#4ADE80] shadow-[0_0_16px_rgba(34,197,94,0.35)] ring-2 ring-[#FACC15]/55'
+                      : 'bg-[#091610] border-[#22C55E] text-[#4ADE80] shadow-[0_0_12px_rgba(34,197,94,0.24)]'
                     : isActive
                     ? 'bg-[#101218] border-[#FACC15] text-[#FACC15] shadow-[0_0_14px_rgba(29,78,216,0.26)]'
                     : 'bg-[#0A0B0F] border-[#1B1E26] text-[#8A92A2] group-hover:border-[#38BDF8]'
                 }`}
               >
+                {isCompleted && !isDragging && (
+                  <span
+                    aria-label="Ejercicio completado"
+                    className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#22C55E] text-[#030406] flex items-center justify-center shadow"
+                  >
+                    <Check className="w-2.5 h-2.5 stroke-[3.5]" />
+                  </span>
+                )}
                 {isDragging ? (
                   <MoveHorizontal className="w-4 h-4 mb-0.5 text-[#FACC15]" />
                 ) : (
@@ -282,7 +297,11 @@ export function DraggableExerciseStrip({
               </div>
               <span
                 className={`text-[11px] font-semibold leading-tight text-center line-clamp-1 w-full ${
-                  isDragging || isActive ? 'text-[#FACC15]' : 'text-[#8A92A2]'
+                  isDragging || isActive
+                    ? 'text-[#FACC15]'
+                    : isCompleted
+                    ? 'text-[#4ADE80]'
+                    : 'text-[#8A92A2]'
                 }`}
               >
                 {ex ? ex.name : 'Ejercicio'}

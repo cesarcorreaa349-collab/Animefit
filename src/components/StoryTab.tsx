@@ -27,6 +27,7 @@ import {
 import { STORY_CHAPTERS } from '../data/storyCampaign';
 import { pickRotatingVictoryQuote } from '../data/victoryQuotes';
 import {
+  AccessorySlot,
   ChestRewardSummary,
   NewContentIndicators,
   ShopItemDef,
@@ -51,6 +52,7 @@ import {
   stopAllCombatAudio,
   subscribeCombatSound,
   unlockPvpAudio,
+  type AccessoryTransactionResult,
 } from '../utils/animefit';
 import { CharacterAvatar } from './CharacterAvatar';
 import { ChestRewardCard } from './ChestRewardCard';
@@ -103,11 +105,13 @@ interface StoryTabProps {
     reason: 'end' | 'exit'
   ) => ChestRewardSummary | null;
   onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
-  onBuyAccessory: (accessoryId: string) => void;
+  onBuyAccessory: (accessoryId: string, opts?: { fromCatalog?: boolean }) => void;
   onEquipAccessory: (
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onEquipBestAccessories?: (targetSlot?: AccessorySlot) => void;
+  onOpenAccessorySupplyBox?: () => AccessoryTransactionResult | null | void;
   onBuyPet?: (petId: string, currency: 'coins' | 'secondary') => void;
   onEquipPet?: (petId: string | null) => void;
   onConsumeItem?: (itemId: string) => boolean;
@@ -141,6 +145,8 @@ export function StoryTab({
   onAcknowledgeNewContent,
   onBuyAccessory,
   onEquipAccessory,
+  onEquipBestAccessories,
+  onOpenAccessorySupplyBox,
   onBuyPet,
   onEquipPet,
   onConsumeItem,
@@ -1825,6 +1831,8 @@ export function StoryTab({
           onAcknowledgeNewContent={onAcknowledgeNewContent}
           onBuyAccessory={onBuyAccessory}
           onEquipAccessory={onEquipAccessory}
+          onEquipBestAccessories={onEquipBestAccessories}
+          onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
           onBuyPet={onBuyPet}
           onEquipPet={onEquipPet}
           onDiscoverRoomCodex={onDiscoverRoomCodex}

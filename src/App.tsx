@@ -62,6 +62,7 @@ import { useAutoPedometer } from './hooks/useAutoPedometer';
 import { useInactivityNotifications } from './hooks/useInactivityNotifications';
 import { usePvpSocket } from './hooks/usePvpSocket';
 import {
+  AccessorySlot,
   ActiveWorkout,
   AppDB,
   AthleteProfileSetup,
@@ -102,6 +103,7 @@ import {
   buildAppDBFromServerAuth,
   buildRoutinesFromOnboarding,
   buyAccessoryShopItemTransaction,
+  buyAccessorySupplyBoxTransaction,
   buyPetTransaction,
   buyShopCharacterTransaction,
   buyShopItemTransaction,
@@ -115,8 +117,10 @@ import {
   computeWorkoutCoinReward,
   consumeInventoryItemTransaction,
   equipAccessoryTransaction,
+  equipBestAccessoriesTransaction,
   equipCosmeticTransaction,
   equipPetTransaction,
+  type AccessoryTransactionResult,
   getActiveCharacterStage,
   getCharacterById,
   getExerciseById,
@@ -2339,10 +2343,15 @@ export default function App() {
   );
 
   const handleBuyAccessory = useCallback(
-    (accessoryId: string) => {
+    (accessoryId: string, opts?: { fromCatalog?: boolean }) => {
       if (!currentUser) return;
       const dateKey = toShopLocalDateKey(new Date());
-      const res = buyAccessoryShopItemTransaction(currentUser, accessoryId, dateKey);
+      const res = buyAccessoryShopItemTransaction(
+        currentUser,
+        accessoryId,
+        dateKey,
+        opts
+      );
       if (!res.ok || !res.user) {
         pushToast(res.error || 'No se pudo comprar este accesorio.');
         return;
@@ -2351,7 +2360,12 @@ export default function App() {
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
-        const fresh = buyAccessoryShopItemTransaction(u, accessoryId, dateKey);
+        const fresh = buyAccessoryShopItemTransaction(
+          u,
+          accessoryId,
+          dateKey,
+          opts
+        );
         if (!fresh.ok || !fresh.user) return prev;
         return {
           ...prev,
@@ -2362,12 +2376,50 @@ export default function App() {
         };
       }, true);
       const def = getAccessoryById(accessoryId);
-      pushToast(
-        `${SECONDARY_CURRENCY_ICON} Compraste "${def?.name || 'Accesorio'}". Saldo: ${res.balanceBefore} → ${res.balanceAfter} ${SECONDARY_CURRENCY_NAME}.`
-      );
+      if (res.isDuplicate) {
+        pushToast(
+          `★ Duplicado reforzado: "${def?.name || 'Pieza'}" subió a Maestría Nv.${res.newMasteryLevel || 1}.`
+        );
+      } else {
+        pushToast(
+          `${SECONDARY_CURRENCY_ICON} Compraste "${def?.name || 'Accesorio'}". Saldo: ${res.balanceBefore} → ${res.balanceAfter} ${SECONDARY_CURRENCY_NAME}.`
+        );
+      }
     },
     [currentUser, pushToast, updateDb]
   );
+
+  const handleOpenAccessorySupplyBox = useCallback((): AccessoryTransactionResult | null => {
+    if (!currentUser) return null;
+    const res = buyAccessorySupplyBoxTransaction(currentUser);
+    if (!res.ok || !res.user) {
+      pushToast(res.error || 'No se pudo invocar una pieza anime.');
+      return res;
+    }
+    playShopCoinSound('buy');
+    const updatedUser = res.user;
+    updateDb((prev) => {
+      const u = prev.users[currentUser.username];
+      if (!u) return prev;
+      return {
+        ...prev,
+        users: {
+          ...prev.users,
+          [currentUser.username]: updatedUser,
+        },
+      };
+    }, true);
+    if (res.isDuplicate && res.rolledItem) {
+      pushToast(
+        `♻️ Duplicado "${res.rolledItem.name}" → ${SECONDARY_CURRENCY_ICON} +${res.duplicateBonusBerries} ${SECONDARY_CURRENCY_NAME} · ★ Maestría Nv.${res.newMasteryLevel}`
+      );
+    } else if (res.rolledItem) {
+      pushToast(
+        `${res.rolledItem.icon} ¡Nueva pieza: "${res.rolledItem.name}" (${res.rolledItem.rarity})!`
+      );
+    }
+    return res;
+  }, [currentUser, pushToast, updateDb]);
 
   const handleEquipAccessory = useCallback(
     (
@@ -2393,6 +2445,29 @@ export default function App() {
       } else {
         pushToast('Accesorio desequipado.');
       }
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
+  const handleEquipBestAccessories = useCallback(
+    (targetSlot?: AccessorySlot) => {
+      if (!currentUser) return;
+      const res = equipBestAccessoriesTransaction(currentUser, targetSlot);
+      if (res.changed) {
+        updateDb((prev) => {
+          const u = prev.users[currentUser.username];
+          if (!u) return prev;
+          const fresh = equipBestAccessoriesTransaction(u, targetSlot);
+          return {
+            ...prev,
+            users: {
+              ...prev.users,
+              [currentUser.username]: fresh.user,
+            },
+          };
+        }, true);
+      }
+      pushToast(res.summaryText);
     },
     [currentUser, pushToast, updateDb]
   );
@@ -2984,6 +3059,8 @@ export default function App() {
             onAcknowledgeNewContent={handleAcknowledgeNewContent}
             onBuyAccessory={handleBuyAccessory}
             onEquipAccessory={handleEquipAccessory}
+            onEquipBestAccessories={handleEquipBestAccessories}
+            onOpenAccessorySupplyBox={handleOpenAccessorySupplyBox}
             onBuyPet={handleBuyPet}
             onEquipPet={handleEquipPet}
             onConsumeItem={handleConsumeCombatItem}
@@ -3039,6 +3116,8 @@ export default function App() {
             onSwitchCharacter={handleSwitchCharacter}
             onBuyAccessory={handleBuyAccessory}
             onEquipAccessory={handleEquipAccessory}
+            onEquipBestAccessories={handleEquipBestAccessories}
+            onOpenAccessorySupplyBox={handleOpenAccessorySupplyBox}
             onAcknowledgeNewContent={handleAcknowledgeNewContent}
           />
         )}
@@ -3051,6 +3130,7 @@ export default function App() {
             onEditProfile={() => setEditingProfileOpen(true)}
             onOpenShop={() => setMainTab('tienda')}
             onEquipAccessory={handleEquipAccessory}
+            onEquipBestAccessories={handleEquipBestAccessories}
             onEquipStreakCosmetic={handleEquipStreakCosmetic}
           />
         )}

@@ -327,11 +327,11 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === DRAGON BALL (14) ===
   goku: {
     hairStyle: 'spiky_saiyan',
-    hairColor: '#18181B',
+    hairColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#0F172A',
     outfitStyle: 'gi_orange',
-    primaryColor: '#F97316',
+    primaryColor: '#FF6B00',
     secondaryColor: '#1D4ED8',
     headgear: 'none',
     backGear: 'none',
@@ -341,11 +341,11 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   vegeta: {
     hairStyle: 'vegeta_flame',
-    hairColor: '#18181B',
+    hairColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#0F172A',
     outfitStyle: 'saiyan_armor',
-    primaryColor: '#1D4ED8',
+    primaryColor: '#1E40AF',
     secondaryColor: '#F8FAFC',
     headgear: 'none',
     backGear: 'none',
@@ -355,11 +355,11 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   gohan: {
     hairStyle: 'spiky_saiyan',
-    hairColor: '#18181B',
+    hairColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#0F172A',
     outfitStyle: 'gi_purple',
-    primaryColor: '#7E22CE',
+    primaryColor: '#6D28D9',
     secondaryColor: '#DC2626',
     headgear: 'none',
     backGear: 'none',
@@ -398,11 +398,11 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   freezer: {
     hairStyle: 'freezer_dome',
-    hairColor: '#9333EA',
+    hairColor: '#7E22CE',
     skinColor: '#F8FAFC',
     eyeColor: '#DC2626',
     outfitStyle: 'bio_carapace',
-    primaryColor: '#9333EA',
+    primaryColor: '#7E22CE',
     secondaryColor: '#F8FAFC',
     headgear: 'none',
     backGear: 'tail',
@@ -412,11 +412,11 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   cell: {
     hairStyle: 'cell_crown',
-    hairColor: '#15803D',
-    skinColor: '#84CC16',
+    hairColor: '#14532D',
+    skinColor: '#65A30D',
     eyeColor: '#EC4899',
     outfitStyle: 'bio_carapace',
-    primaryColor: '#16A34A',
+    primaryColor: '#15803D',
     secondaryColor: '#1E1B4B',
     headgear: 'none',
     backGear: 'wings_cell',
@@ -441,7 +441,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   broly: {
     hairStyle: 'spiky_saiyan',
-    hairColor: '#18181B',
+    hairColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#22C55E',
     outfitStyle: 'saiyan_armor',
@@ -533,8 +533,8 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     skinColor: '#FDE2C4',
     eyeColor: '#38BDF8',
     outfitStyle: 'naruto_track',
-    primaryColor: '#F97316',
-    secondaryColor: '#1D4ED8',
+    primaryColor: '#FF6B00',
+    secondaryColor: '#1E293B',
     headgear: 'headband',
     backGear: 'none',
     handItem: 'kunai',
@@ -543,12 +543,12 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   sasuke: {
     hairStyle: 'sasuke_duckbutt',
-    hairColor: '#111827',
+    hairColor: '#0B0F1A',
     skinColor: '#FCE7D6',
     eyeColor: '#EF4444',
     outfitStyle: 'konoha_vest',
     primaryColor: '#312E81',
-    secondaryColor: '#9333EA',
+    secondaryColor: '#7E22CE',
     headgear: 'none',
     backGear: 'sword',
     handItem: 'katana',
@@ -743,7 +743,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === ONE PIECE (13) ===
   luffy: {
     hairStyle: 'luffy_bangs',
-    hairColor: '#111827',
+    hairColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#0F172A',
     outfitStyle: 'pirate_vest',
@@ -929,13 +929,13 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === DEMON SLAYER (12) ===
   tanjiro: {
     hairStyle: 'tanjiro_swept',
-    hairColor: '#991B1B',
-    hairSecondaryColor: '#18181B',
+    hairColor: '#7F1D1D',
+    hairSecondaryColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#EF4444',
     outfitStyle: 'haori_checker',
     primaryColor: '#10B981',
-    secondaryColor: '#0F172A',
+    secondaryColor: '#0B0F1A',
     headgear: 'none',
     backGear: 'none',
     handItem: 'katana',
@@ -1498,12 +1498,12 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === BLEACH (8) ===
   ichigo: {
     hairStyle: 'ichigo_spiky',
-    hairColor: '#F97316',
+    hairColor: '#FF6B00',
     skinColor: '#FDE2C4',
     eyeColor: '#78350F',
     outfitStyle: 'shihakusho',
-    primaryColor: '#0F172A',
-    secondaryColor: '#EF4444',
+    primaryColor: '#090D16',
+    secondaryColor: '#DC2626',
     headgear: 'none',
     backGear: 'sword',
     handItem: 'great_sword',
@@ -1699,12 +1699,12 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === OTROS SHONEN Y ANIME FAMOSOS (13) ===
   jinwoo: {
     hairStyle: 'jinwoo_monarch',
-    hairColor: '#0F172A',
+    hairColor: '#090D16',
     skinColor: '#FCE7D6',
     eyeColor: '#38BDF8',
     outfitStyle: 'shadow_coat',
     primaryColor: '#1E1B4B',
-    secondaryColor: '#A855F7',
+    secondaryColor: '#7C3AED',
     headgear: 'none',
     backGear: 'cape',
     handItem: 'dual_katana',
@@ -1933,14 +1933,14 @@ export function getChibiVisualProfile(
   // Phase evolution transformations!
   if (charId === 'goku') {
     if (st.includes('ultra instinto dominado')) {
-      spec.hairColor = '#F1F5F9';
+      spec.hairColor = '#F8FAFC';
       spec.eyeColor = '#E2E8F0';
       spec.trimColor = '#E0F2FE';
       spec.auraColor = '#E0F2FE';
       spec.hover = true;
     } else if (st.includes('ultra instinto')) {
-      spec.hairColor = '#1E293B';
-      spec.eyeColor = '#E2E8F0';
+      spec.hairColor = '#0B0F1A';
+      spec.eyeColor = '#CBD5E1';
       spec.trimColor = '#60A5FA';
       spec.auraColor = '#60A5FA';
       spec.hover = true;

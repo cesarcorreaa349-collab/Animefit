@@ -1,13 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Lock, Sparkles } from 'lucide-react';
 import {
-  ACCESSORY_DAILY_PURCHASE_LIMIT,
+  Check,
+  Gift,
+  Lock,
+  Search,
+  Sparkles,
+  Wand2,
+} from 'lucide-react';
+import {
   ACCESSORY_DAILY_SHOP_SIZE,
+  ACCESSORY_MAX_MASTERY,
+  ACCESSORY_SETS,
   ACCESSORY_SLOT_ICONS,
   ACCESSORY_SLOT_LABELS,
+  ACCESSORY_SLOT_ORDER,
+  ACCESSORY_SLOT_ROLES,
+  ACCESSORY_SLOT_SHORT_LABELS,
+  ACCESSORY_SUPPLY_CRATE_COST,
+  ANIME_ACCESSORIES,
+  computeAccessoryLoadoutSummary,
+  formatAccessoryStatChips,
   getAccessoryById,
+  getAccessoryMasteryLevel,
+  getAccessoryReinforceCost,
   getAccessorySlotKey,
   getDailyAccessoryShopRotation,
+  getEffectiveAccessoryStats,
   getOwnedAccessoryIds,
   getUserAccessoryDailyPurchasesCount,
   SECONDARY_CURRENCY_COLOR,
@@ -21,14 +39,20 @@ import {
   ShopItemRarity,
   UserProfile,
 } from '../types/animefit';
+import type { AccessoryTransactionResult } from '../utils/animefit';
 
 interface AccessoryShopPanelProps {
   user: UserProfile;
-  onBuyAccessory: (accessoryId: string) => void;
+  onBuyAccessory: (
+    accessoryId: string,
+    opts?: { fromCatalog?: boolean }
+  ) => void;
   onEquipAccessory: (
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onEquipBestAccessories?: (targetSlot?: AccessorySlot) => void;
+  onOpenAccessorySupplyBox?: () => AccessoryTransactionResult | null | void;
   compact?: boolean;
 }
 
@@ -50,6 +74,7 @@ function formatCountdownToLocalMidnight(now: Date): string {
 function getRarityMeta(rarity: ShopItemRarity): {
   label: string;
   textClass: string;
+  badgeBgClass: string;
   borderHex: string;
 } {
   switch (rarity) {
@@ -57,37 +82,57 @@ function getRarityMeta(rarity: ShopItemRarity): {
       return {
         label: 'Legendario',
         textClass: 'text-amber-300',
+        badgeBgClass: 'bg-amber-500/15 border-amber-400/45',
         borderHex: '#F59E0B',
       };
     case 'épico':
       return {
         label: 'Épico',
         textClass: 'text-violet-300',
+        badgeBgClass: 'bg-violet-500/15 border-violet-400/45',
         borderHex: '#A855F7',
       };
     case 'raro':
       return {
         label: 'Raro',
         textClass: 'text-sky-300',
+        badgeBgClass: 'bg-sky-500/15 border-sky-400/45',
         borderHex: '#38BDF8',
       };
     default:
       return {
         label: 'Común',
         textClass: 'text-slate-300',
+        badgeBgClass: 'bg-slate-500/10 border-slate-500/35',
         borderHex: '#94A3B8',
       };
   }
 }
 
+const RARITY_FILTERS: Array<{ id: 'all' | ShopItemRarity; label: string }> = [
+  { id: 'all', label: 'Todas' },
+  { id: 'común', label: 'Común' },
+  { id: 'raro', label: 'Raro' },
+  { id: 'épico', label: 'Épico' },
+  { id: 'legendario', label: 'Legendario' },
+];
+
 export function AccessoryShopPanel({
   user,
   onBuyAccessory,
   onEquipAccessory,
+  onEquipBestAccessories,
+  onOpenAccessorySupplyBox,
   compact = false,
 }: AccessoryShopPanelProps) {
-  const [viewMode, setViewMode] = useState<'daily' | 'owned'>('daily');
+  const [viewMode, setViewMode] = useState<'daily' | 'owned' | 'catalog'>('daily');
   const [slotFilter, setSlotFilter] = useState<'all' | AccessorySlot>('all');
+  const [rarityFilter, setRarityFilter] = useState<'all' | ShopItemRarity>('all');
+  const [setFilter, setSetFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [catalogLimit, setCatalogLimit] = useState<number>(36);
+  const [lastSupplyRoll, setLastSupplyRoll] =
+    useState<AccessoryTransactionResult | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -109,35 +154,186 @@ export function AccessoryShopPanel({
   const ownedIds = useMemo(() => getOwnedAccessoryIds(user), [user]);
   const ownedSet = useMemo(() => new Set(ownedIds), [ownedIds]);
   const dailyBought = getUserAccessoryDailyPurchasesCount(user, localDateKey);
-  const dailyRemaining = Math.max(
-    0,
-    ACCESSORY_DAILY_PURCHASE_LIMIT - dailyBought
-  );
 
   const equippedMap = user.equippedAccessories || {};
   const equippedById = useMemo(
     () =>
       new Set(
-        [
-          equippedMap.helmId,
-          equippedMap.armorId,
-          equippedMap.ringId,
-          equippedMap.amuletId,
-        ].filter(Boolean) as string[]
+        ACCESSORY_SLOT_ORDER.map(
+          (slot) => equippedMap[getAccessorySlotKey(slot)]
+        ).filter(Boolean) as string[]
       ),
     [equippedMap]
   );
+
+  const loadoutSummary = useMemo(
+    () => computeAccessoryLoadoutSummary(user.equippedAccessories, user),
+    [user]
+  );
+  const totalStatChips = useMemo(
+    () => formatAccessoryStatChips(loadoutSummary.totalStats, 10),
+    [loadoutSummary.totalStats]
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const matchesFilters = (a: AnimeAccessoryDef) => {
+    if (slotFilter !== 'all' && a.slot !== slotFilter) return false;
+    if (rarityFilter !== 'all' && a.rarity !== rarityFilter) return false;
+    if (setFilter !== 'all' && a.setId !== setFilter) return false;
+    if (normalizedQuery) {
+      const hay = `${a.name} ${a.anime} ${a.setName || ''} ${a.description}`.toLowerCase();
+      if (!hay.includes(normalizedQuery)) return false;
+    }
+    return true;
+  };
 
   const ownedDefs = useMemo(
     () =>
       ownedIds
         .map((id) => getAccessoryById(id))
         .filter((a): a is AnimeAccessoryDef => Boolean(a))
-        .filter((a) => (slotFilter === 'all' ? true : a.slot === slotFilter)),
-    [ownedIds, slotFilter]
+        .filter(matchesFilters),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ownedIds, slotFilter, rarityFilter, setFilter, normalizedQuery]
   );
 
-  const slots: AccessorySlot[] = ['helm', 'armor', 'ring', 'amulet'];
+  const catalogDefs = useMemo(
+    () => ANIME_ACCESSORIES.filter(matchesFilters),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [slotFilter, rarityFilter, setFilter, normalizedQuery]
+  );
+
+  const visibleCatalogDefs = catalogDefs.slice(0, catalogLimit);
+
+  const handleOpenCrate = () => {
+    if (!onOpenAccessorySupplyBox) return;
+    const res = onOpenAccessorySupplyBox();
+    if (res && typeof res === 'object') {
+      setLastSupplyRoll(res);
+    }
+  };
+
+  const renderStatChips = (item: AnimeAccessoryDef, mastery: number) => {
+    const eff = getEffectiveAccessoryStats(item, mastery);
+    const chips = formatAccessoryStatChips(eff, 8);
+    return (
+      <div className="flex flex-wrap gap-1 mt-1.5">
+        {chips.map((chip) => (
+          <span
+            key={chip}
+            className="px-1.5 py-0.5 rounded bg-[#05080E] border border-[#1E293B] text-[10px] font-extrabold text-teal-200 tabular-nums"
+          >
+            {chip}
+          </span>
+        ))}
+        {item.roomEffectLabel && (
+          <span className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-400/35 text-[10px] font-bold text-amber-200">
+            ✦ {item.roomEffectLabel}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const renderFilterToolbar = (totalLabel: string) => (
+    <div className="space-y-2.5 rounded-xl border border-[#1B1E26] bg-[#07080B] p-3">
+      {/* Search + Set select */}
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCatalogLimit(36);
+            }}
+            placeholder="Buscar por nombre, anime o set..."
+            className="w-full min-h-[36px] pl-8 pr-3 rounded-lg border border-[#1B1E26] bg-[#0A0B0F] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-teal-400"
+          />
+        </div>
+        <select
+          value={setFilter}
+          onChange={(e) => {
+            setSetFilter(e.target.value);
+            setCatalogLimit(36);
+          }}
+          aria-label="Filtrar por conjunto anime"
+          className="min-h-[36px] px-2.5 rounded-lg border border-[#1B1E26] bg-[#0A0B0F] text-xs font-bold text-slate-200 focus:outline-none focus:border-teal-400"
+        >
+          <option value="all">Todos los sets ({ACCESSORY_SETS.length})</option>
+          {ACCESSORY_SETS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.icon} {s.name} ({s.anime})
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Slot filter row */}
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setSlotFilter('all');
+            setCatalogLimit(36);
+          }}
+          className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition ${
+            slotFilter === 'all'
+              ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+              : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-400 hover:text-white'
+          }`}
+        >
+          Todos ({totalLabel})
+        </button>
+        {ACCESSORY_SLOT_ORDER.map((slot) => (
+          <button
+            key={slot}
+            type="button"
+            onClick={() => {
+              setSlotFilter(slot);
+              setCatalogLimit(36);
+            }}
+            className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold border transition ${
+              slotFilter === slot
+                ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+                : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-400 hover:text-white'
+            }`}
+          >
+            {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_SHORT_LABELS[slot]}
+          </button>
+        ))}
+      </div>
+
+      {/* Rarity filter row */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+          Rareza:
+        </span>
+        {RARITY_FILTERS.map((rf) => {
+          const active = rarityFilter === rf.id;
+          return (
+            <button
+              key={rf.id}
+              type="button"
+              onClick={() => {
+                setRarityFilter(rf.id);
+                setCatalogLimit(36);
+              }}
+              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold border transition ${
+                active
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                  : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-400 hover:text-white'
+              }`}
+            >
+              {rf.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -154,17 +350,17 @@ export function AccessoryShopPanel({
               className="text-[11px] font-black uppercase tracking-wider"
               style={{ color: SECONDARY_CURRENCY_COLOR }}
             >
-              Mini-Tienda de Accesorios Anime · Moneda Secundaria
+              Arsenal & Reliquias Anime · {ANIME_ACCESSORIES.length} Piezas en 9 Slots
             </div>
             <h3 className="text-lg sm:text-xl font-black text-[#F1F5F9]">
-              Reliquias & Accesorios Diarios ({ACCESSORY_DAILY_SHOP_SIZE}/día)
+              Equipo Anime & Sinergias ({ACCESSORY_DAILY_SHOP_SIZE}/día · 1 por slot)
             </h3>
             <p className="text-xs text-[#8A92A2] mt-0.5">
-              Se compran solo con{' '}
+              Se obtienen con{' '}
               <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
                 {SECONDARY_CURRENCY_ICON} {SECONDARY_CURRENCY_NAME}
               </strong>{' '}
-              (ganados en Torre Anime y Modo Historia). Presencia visual en salas y perfil · Sin efecto en PvP.
+              (Salas, Historia y Cofres). Potencian tus runs en Salas · Sin efecto en PvP.
             </p>
           </div>
 
@@ -208,19 +404,13 @@ export function AccessoryShopPanel({
 
           <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Cupo Diario
+              Compras Hoy
             </div>
-            <div
-              className={`text-xs sm:text-sm font-black tabular-nums mt-0.5 ${
-                dailyRemaining === 0 ? 'text-rose-400' : 'text-teal-300'
-              }`}
-            >
-              {dailyBought} / {ACCESSORY_DAILY_PURCHASE_LIMIT} hoy
+            <div className="text-xs sm:text-sm font-black tabular-nums mt-0.5 text-teal-300">
+              {dailyBought} hoy
             </div>
-            <div className="text-[10px] text-slate-400">
-              {dailyRemaining === 0
-                ? 'Vuelve mañana (00:00)'
-                : `${dailyRemaining} compra${dailyRemaining === 1 ? '' : 's'} libre${dailyRemaining === 1 ? '' : 's'}`}
+            <div className="text-[10px] text-emerald-300 font-bold">
+              Sin límite diario
             </div>
           </div>
 
@@ -229,48 +419,192 @@ export function AccessoryShopPanel({
               Colección
             </div>
             <div className="text-xs sm:text-sm font-black text-white tabular-nums mt-0.5">
-              {ownedIds.length} accesorios
+              {ownedIds.length} / {ANIME_ACCESSORIES.length}
             </div>
-            <div className="text-[10px] text-slate-400">
-              {equippedById.size} / 4 equipados
+            <div className="text-[10px] text-slate-400 tabular-nums">
+              {equippedById.size}/9 equipados · Poder {loadoutSummary.powerScore}
             </div>
           </div>
         </div>
 
-        {/* Equipped 4 Slots Overview */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {slots.map((slot) => {
-            const slotKey = getAccessorySlotKey(slot);
-            const eqId = equippedMap[slotKey];
-            const eqDef = getAccessoryById(eqId);
-            return (
-              <div
-                key={slot}
-                className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-2.5 py-2 flex items-center justify-between gap-2 min-w-0"
+        {/* 9 Equipped Slots Overview + Equip Best Action */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-black text-slate-200 uppercase tracking-wider">
+              Tus 9 Slots de Equipo ({equippedById.size}/9)
+            </div>
+            {onEquipBestAccessories && (
+              <button
+                type="button"
+                disabled={ownedIds.length === 0}
+                onClick={() => onEquipBestAccessories()}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-black inline-flex items-center gap-1.5 border transition ${
+                  ownedIds.length === 0
+                    ? 'bg-[#07080B] border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                    : 'bg-amber-500/15 border-amber-400/60 text-amber-200 hover:bg-amber-500/25 active:scale-[0.98]'
+                }`}
               >
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold text-slate-400 truncate">
-                    {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_LABELS[slot]}
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Equipar el mejor (9 slots)</span>
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {ACCESSORY_SLOT_ORDER.map((slot) => {
+              const slotKey = getAccessorySlotKey(slot);
+              const eqId = equippedMap[slotKey];
+              const eqDef = getAccessoryById(eqId);
+              const mastery = eqDef ? getAccessoryMasteryLevel(user, eqDef.id) : 0;
+              const statChips = eqDef
+                ? formatAccessoryStatChips(
+                    getEffectiveAccessoryStats(eqDef, mastery),
+                    4
+                  )
+                : [];
+              const hasOwnedForSlot = ownedIds.some(
+                (id) => getAccessoryById(id)?.slot === slot
+              );
+
+              return (
+                <div
+                  key={slot}
+                  className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2.5 flex flex-col justify-between gap-2 min-w-0"
+                  style={
+                    eqDef ? { borderColor: `${eqDef.accentColor}55` } : undefined
+                  }
+                >
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold text-slate-400 truncate">
+                        {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_LABELS[slot]}
+                      </div>
+                      <div
+                        className="text-xs font-black truncate mt-0.5"
+                        style={{ color: eqDef ? eqDef.accentColor : '#64748B' }}
+                      >
+                        {eqDef ? `${eqDef.icon} ${eqDef.name}` : 'Vacío'}
+                      </div>
+                      {!eqDef ? (
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {ACCESSORY_SLOT_ROLES[slot]}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {eqDef.setName}
+                          {mastery > 0 ? ` · ★ Maestría ${mastery}` : ''}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      {onEquipBestAccessories && hasOwnedForSlot && (
+                        <button
+                          type="button"
+                          onClick={() => onEquipBestAccessories(slot)}
+                          title={`Equipar mejor pieza de ${ACCESSORY_SLOT_SHORT_LABELS[slot]}`}
+                          className="text-[10px] font-bold px-2 py-1 rounded-md border border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"
+                        >
+                          Mejor
+                        </button>
+                      )}
+                      {eqDef && (
+                        <button
+                          type="button"
+                          onClick={() => onEquipAccessory(null, slotKey)}
+                          className="text-[10px] font-bold px-2 py-1 rounded-md border border-[#1B1E26] bg-[#101218] text-slate-300 hover:text-white"
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div
-                    className="text-xs font-extrabold truncate mt-0.5"
-                    style={{ color: eqDef ? eqDef.accentColor : '#64748B' }}
-                  >
-                    {eqDef ? `${eqDef.icon} ${eqDef.name}` : 'Vacío'}
-                  </div>
+
+                  {statChips.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1 border-t border-[#151822]">
+                      {statChips.map((chip) => (
+                        <span
+                          key={chip}
+                          className="px-1.5 py-0.5 rounded bg-[#0B1018] border border-[#1E293B] text-[9.5px] font-extrabold text-teal-200 tabular-nums"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                {eqDef && (
-                  <button
-                    type="button"
-                    onClick={() => onEquipAccessory(null, slotKey)}
-                    className="text-[10px] font-bold px-2 py-1 rounded-md border border-[#1B1E26] bg-[#101218] text-slate-300 hover:text-white shrink-0"
-                  >
-                    Quitar
-                  </button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Combined Totals & Set Synergies */}
+        <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-teal-300">
+              Bonos Totales Activos (Equipo + Sinergias)
+            </span>
+            <span className="text-[11px] font-black text-amber-300 tabular-nums">
+              {loadoutSummary.activeSynergiesCount} sinergia
+              {loadoutSummary.activeSynergiesCount === 1 ? '' : 's'} de set activa
+              {loadoutSummary.activeSynergiesCount === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          {totalStatChips.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {totalStatChips.map((chip) => (
+                <span
+                  key={chip}
+                  className="px-2 py-0.5 rounded-md bg-teal-500/10 border border-teal-400/35 text-[11px] font-black text-teal-200 tabular-nums"
+                >
+                  {chip}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px] text-slate-400">
+              Equipa piezas en tus 9 slots para activar bonos de combate en Salas y sinergias de conjunto anime.
+            </p>
+          )}
+
+          {loadoutSummary.setProgress.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1 border-t border-[#151822]">
+              {loadoutSummary.setProgress.map((sp) => (
+                <div
+                  key={sp.set.id}
+                  className="rounded-lg border px-2.5 py-1.5 bg-[#0A0D14] text-[11px]"
+                  style={{
+                    borderColor:
+                      sp.activeTiers.length > 0
+                        ? `${sp.set.accentColor}77`
+                        : '#1B1E26',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className="font-black truncate"
+                      style={{ color: sp.set.accentColor }}
+                    >
+                      {sp.set.icon} {sp.set.name}
+                    </span>
+                    <span className="text-[10px] font-black text-slate-300 tabular-nums shrink-0">
+                      {sp.count} pieza{sp.count === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  {sp.activeTiers.length > 0 ? (
+                    <div className="text-[10px] font-bold text-emerald-300 mt-0.5">
+                      ✓ Activo ({sp.activeTiers.map((t) => `${t.piecesRequired}p: ${t.label}`).join(' · ')})
+                    </div>
+                  ) : (
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      Falta 1 pieza para activar ({sp.nextTier?.piecesRequired}p: {sp.nextTier?.label})
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Sub-view switcher */}
@@ -307,28 +641,123 @@ export function AccessoryShopPanel({
           >
             Mis Accesorios ({ownedIds.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('catalog')}
+            className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
+              viewMode === 'catalog'
+                ? 'text-slate-950 border-teal-300'
+                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white'
+            }`}
+            style={
+              viewMode === 'catalog'
+                ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
+                : undefined
+            }
+          >
+            Catálogo Completo ({ANIME_ACCESSORIES.length})
+          </button>
         </div>
       </section>
 
-      {viewMode === 'daily' ? (
+      {viewMode === 'daily' && (
         <div className="space-y-3">
-          {dailyRemaining === 0 && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
-              Ya realizaste tus {ACCESSORY_DAILY_PURCHASE_LIMIT} compras de accesorios permitidas hoy ({localDateKey}). Se reinicia a las 00:00 hora local.
+          {/* Quick Anime Supply Crate (supports Duplicate Compensation + Mastery) */}
+          {onOpenAccessorySupplyBox && (
+            <div className="rounded-xl border border-amber-400/45 bg-gradient-to-r from-[#0F131F] via-[#0B1218] to-[#081312] p-3.5 space-y-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Gift className="w-3.5 h-3.5" />
+                    Suministro de Equipo Anime ({ANIME_ACCESSORIES.length} piezas posibles)
+                  </div>
+                  <p className="text-xs text-slate-200 mt-0.5">
+                    Invoca una pieza aleatoria de los 9 slots. Si sale repetida recibes{' '}
+                    <strong className="text-teal-300">compensación en Berries</strong> +{' '}
+                    <strong className="text-amber-300">★ +1 Maestría</strong> para mejorar sus stats.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={secondaryBalance < ACCESSORY_SUPPLY_CRATE_COST}
+                  onClick={handleOpenCrate}
+                  className={`min-h-[40px] px-4 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 shrink-0 transition ${
+                    secondaryBalance < ACCESSORY_SUPPLY_CRATE_COST
+                      ? 'bg-[#101218] border border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                      : 'bg-amber-400 hover:bg-amber-300 text-slate-950 active:scale-[0.98]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    Invocar Pieza ({SECONDARY_CURRENCY_ICON} {ACCESSORY_SUPPLY_CRATE_COST})
+                  </span>
+                </button>
+              </div>
+
+              {lastSupplyRoll?.ok && lastSupplyRoll.rolledItem && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+                    lastSupplyRoll.isDuplicate
+                      ? 'border-amber-400/50 bg-amber-500/10 text-amber-100'
+                      : 'border-teal-400/50 bg-teal-500/10 text-teal-100'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <span className="font-black">
+                      {lastSupplyRoll.rolledItem.icon} {lastSupplyRoll.rolledItem.name}
+                    </span>{' '}
+                    <span className="text-slate-300">
+                      ({lastSupplyRoll.rolledItem.anime} ·{' '}
+                      {ACCESSORY_SLOT_SHORT_LABELS[lastSupplyRoll.rolledItem.slot]})
+                    </span>
+                    <div className="text-[11px] mt-0.5">
+                      {lastSupplyRoll.isDuplicate ? (
+                        <span>
+                          Duplicado útil →{' '}
+                          <strong className="text-teal-300">
+                            {SECONDARY_CURRENCY_ICON} +{lastSupplyRoll.duplicateBonusBerries}{' '}
+                            {SECONDARY_CURRENCY_NAME}
+                          </strong>{' '}
+                          ·{' '}
+                          <strong className="text-amber-300">
+                            ★ Maestría Nv.{lastSupplyRoll.newMasteryLevel}
+                          </strong>
+                        </span>
+                      ) : (
+                        <span className="text-emerald-300 font-bold">
+                          ¡Nueva pieza añadida a tu colección!{' '}
+                          {formatAccessoryStatChips(
+                            lastSupplyRoll.rolledItem.stats,
+                            3
+                          ).join(' · ')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
+
+          <div className="rounded-xl border border-teal-500/35 bg-teal-500/10 px-3.5 py-2 text-[11px] text-teal-100 flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Rotación diaria de <strong>9 piezas</strong> (1 por cada slot) sincronizada con tu fecha local.
+            </span>
+            <span className="font-black text-emerald-300">
+              Compras ilimitadas con Berries
+            </span>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {rotation.items.map((item) => {
               const owned = ownedSet.has(item.id);
               const equipped = equippedById.has(item.id);
+              const mastery = getAccessoryMasteryLevel(user, item.id);
               const rarity = getRarityMeta(item.rarity);
               const canAfford = secondaryBalance >= item.price;
-              const capped = dailyBought >= ACCESSORY_DAILY_PURCHASE_LIMIT;
+              const reinforceCost = getAccessoryReinforceCost(item.price);
               const blockedReason = owned
                 ? null
-                : capped
-                ? `Tope diario (${ACCESSORY_DAILY_PURCHASE_LIMIT}/${ACCESSORY_DAILY_PURCHASE_LIMIT})`
                 : !canAfford
                 ? `Faltan ${item.price - secondaryBalance} ${SECONDARY_CURRENCY_NAME}`
                 : null;
@@ -342,65 +771,88 @@ export function AccessoryShopPanel({
                       : 'bg-[#0A0B0F] border-[#1B1E26]'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div
-                        className="w-11 h-11 rounded-xl border flex items-center justify-center text-2xl shrink-0"
-                        style={{
-                          borderColor: `${item.accentColor}66`,
-                          background: `radial-gradient(circle, ${item.accentColor}24 0%, #05070B 75%)`,
-                        }}
-                      >
-                        {item.icon}
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div
+                      className="w-11 h-11 rounded-xl border flex items-center justify-center text-2xl shrink-0"
+                      style={{
+                        borderColor: `${item.accentColor}66`,
+                        background: `radial-gradient(circle, ${item.accentColor}24 0%, #05070B 75%)`,
+                      }}
+                    >
+                      {item.icon}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold text-slate-400">
+                          {item.anime}
+                        </span>
+                        <span className="text-[10px] text-slate-600">·</span>
+                        <span className={`text-[10px] font-black ${rarity.textClass}`}>
+                          {rarity.label}
+                        </span>
+                        <span className="text-[10px] text-slate-600">·</span>
+                        <span className="text-[10px] font-bold text-slate-300">
+                          {ACCESSORY_SLOT_ICONS[item.slot]} {ACCESSORY_SLOT_LABELS[item.slot]}
+                        </span>
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-bold text-slate-400">
-                            {item.anime}
-                          </span>
-                          <span className="text-[10px] text-slate-600">·</span>
-                          <span className={`text-[10px] font-black ${rarity.textClass}`}>
-                            {rarity.label}
-                          </span>
-                          <span className="text-[10px] text-slate-600">·</span>
-                          <span className="text-[10px] font-bold text-slate-300">
-                            {ACCESSORY_SLOT_ICONS[item.slot]} {ACCESSORY_SLOT_LABELS[item.slot]}
-                          </span>
-                        </div>
-                        <h4 className="text-sm font-black text-white truncate mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <h4 className="text-sm font-black text-white truncate">
                           {item.name}
                         </h4>
-                        <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
-                          {item.description}
-                        </p>
-                        <p
-                          className="text-[10px] font-semibold mt-1"
-                          style={{ color: item.accentColor }}
-                        >
-                          ✦ {item.roomVisualNote}
-                        </p>
+                        {mastery > 0 && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-black text-amber-300">
+                            ★ Nv.{mastery}
+                          </span>
+                        )}
                       </div>
+                      {item.setName && (
+                        <div className="text-[10px] font-bold text-sky-300 mt-0.5">
+                          Set: {item.setName}
+                        </div>
+                      )}
+                      <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                        {item.description}
+                      </p>
+                      {renderStatChips(item, mastery)}
                     </div>
                   </div>
 
-                  <div className="pt-2.5 border-t border-[#1B1E26]/80 flex items-center justify-between gap-2">
+                  <div className="pt-2.5 border-t border-[#1B1E26]/80 flex flex-wrap items-center justify-between gap-2">
                     {owned ? (
                       <>
                         <span className="inline-flex items-center gap-1 text-xs font-black text-teal-300">
                           <Check className="w-3.5 h-3.5" />
-                          Ya en tu inventario
+                          En inventario
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => onEquipAccessory(item.id)}
-                          className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
-                            equipped
-                              ? 'bg-teal-500/20 border-teal-400 text-teal-200'
-                              : 'bg-[#101218] border-[#1B1E26] text-white hover:border-teal-400'
-                          }`}
-                        >
-                          {equipped ? 'Equipado (Quitar)' : 'Equipar ahora'}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {mastery < ACCESSORY_MAX_MASTERY && (
+                            <button
+                              type="button"
+                              disabled={secondaryBalance < reinforceCost}
+                              onClick={() =>
+                                onBuyAccessory(item.id, { fromCatalog: true })
+                              }
+                              className={`min-h-[36px] px-2.5 rounded-lg text-[11px] font-black border transition ${
+                                secondaryBalance < reinforceCost
+                                  ? 'bg-[#07080B] border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                                  : 'bg-amber-500/15 border-amber-400/45 text-amber-200 hover:bg-amber-500/25'
+                              }`}
+                            >
+                              ★ Mejorar ({reinforceCost} 🫐)
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onEquipAccessory(item.id)}
+                            className={`min-h-[36px] px-3 rounded-lg text-xs font-black border transition ${
+                              equipped
+                                ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+                                : 'bg-[#101218] border-[#1B1E26] text-white hover:border-teal-400'
+                            }`}
+                          >
+                            {equipped ? 'Equipado' : 'Equipar'}
+                          </button>
+                        </div>
                       </>
                     ) : (
                       <>
@@ -445,88 +897,290 @@ export function AccessoryShopPanel({
             })}
           </div>
         </div>
-      ) : (
+      )}
+
+      {viewMode === 'owned' && (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-1.5">
-            {(['all', 'helm', 'armor', 'ring', 'amulet'] as const).map((f) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-bold text-slate-300">
+              Mostrando {ownedDefs.length} de {ownedIds.length} piezas en tu inventario
+            </div>
+            {onEquipBestAccessories && ownedIds.length > 0 && (
               <button
-                key={f}
                 type="button"
-                onClick={() => setSlotFilter(f)}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-bold border transition ${
-                  slotFilter === f
-                    ? 'bg-teal-500/20 border-teal-400 text-teal-200'
-                    : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-400 hover:text-white'
-                }`}
+                onClick={() =>
+                  onEquipBestAccessories(
+                    slotFilter === 'all' ? undefined : slotFilter
+                  )
+                }
+                className="min-h-[34px] px-3 rounded-lg text-xs font-black inline-flex items-center gap-1.5 border border-amber-400/55 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
               >
-                {f === 'all'
-                  ? `Todos (${ownedIds.length})`
-                  : `${ACCESSORY_SLOT_ICONS[f]} ${ACCESSORY_SLOT_LABELS[f]}`}
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>
+                  {slotFilter === 'all'
+                    ? 'Equipar el mejor (todos)'
+                    : `Equipar mejor ${ACCESSORY_SLOT_SHORT_LABELS[slotFilter]}`}
+                </span>
               </button>
-            ))}
+            )}
           </div>
+
+          {renderFilterToolbar(String(ownedIds.length))}
 
           {ownedDefs.length === 0 ? (
             <div className="rounded-xl border border-[#1B1E26] bg-[#0A0B0F] p-6 text-center text-xs text-slate-400">
-              Todavía no tienes accesorios en esta categoría. Revisa la rotación diaria y junta{' '}
-              <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
-                {SECONDARY_CURRENCY_ICON} {SECONDARY_CURRENCY_NAME}
-              </strong>{' '}
-              en la Torre Anime o Modo Historia.
+              No hay accesorios propios que coincidan con los filtros seleccionados. Revisa la rotación diaria o el Catálogo Completo.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {ownedDefs.map((item) => {
                 const equipped = equippedById.has(item.id);
+                const mastery = getAccessoryMasteryLevel(user, item.id);
                 const rarity = getRarityMeta(item.rarity);
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${
+                    className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
                       equipped
                         ? 'bg-[#081312] border-teal-400/60'
                         : 'bg-[#0A0B0F] border-[#1B1E26]'
                     }`}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-10 h-10 rounded-xl border flex items-center justify-center text-xl shrink-0"
-                        style={{
-                          borderColor: `${item.accentColor}66`,
-                          background: `radial-gradient(circle, ${item.accentColor}24 0%, #05070B 75%)`,
-                        }}
-                      >
-                        {item.icon}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div
+                          className="w-10 h-10 rounded-xl border flex items-center justify-center text-xl shrink-0"
+                          style={{
+                            borderColor: `${item.accentColor}66`,
+                            background: `radial-gradient(circle, ${item.accentColor}24 0%, #05070B 75%)`,
+                          }}
+                        >
+                          {item.icon}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-bold text-slate-400 truncate">
+                            {item.anime} ·{' '}
+                            <span className={rarity.textClass}>{rarity.label}</span>
+                            {item.setName ? ` · ${item.setName}` : ''}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-black text-white truncate">
+                              {item.name}
+                            </span>
+                            {mastery > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-black text-amber-300">
+                                ★ Nv.{mastery}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {ACCESSORY_SLOT_ICONS[item.slot]} {ACCESSORY_SLOT_LABELS[item.slot]}
+                          </div>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-400 truncate">
-                          {item.anime} ·{' '}
-                          <span className={rarity.textClass}>{rarity.label}</span>
-                        </div>
-                        <div className="text-sm font-black text-white truncate">
-                          {item.name}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          {ACCESSORY_SLOT_ICONS[item.slot]} {ACCESSORY_SLOT_LABELS[item.slot]}
-                        </div>
-                      </div>
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onEquipAccessory(item.id)}
-                      className={`min-h-[38px] px-3 rounded-lg text-xs font-black border shrink-0 transition ${
-                        equipped
-                          ? 'bg-teal-500/20 border-teal-400 text-teal-200'
-                          : 'bg-[#101218] border-[#1B1E26] text-white hover:border-teal-400'
-                      }`}
-                    >
-                      {equipped ? 'Equipado' : 'Equipar'}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onEquipAccessory(item.id)}
+                        className={`min-h-[36px] px-3 rounded-lg text-xs font-black border shrink-0 transition ${
+                          equipped
+                            ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+                            : 'bg-[#101218] border-[#1B1E26] text-white hover:border-teal-400'
+                        }`}
+                      >
+                        {equipped ? 'Equipado' : 'Equipar'}
+                      </button>
+                    </div>
+                    {renderStatChips(item, mastery)}
                   </div>
                 );
               })}
             </div>
+          )}
+        </div>
+      )}
+
+      {viewMode === 'catalog' && (
+        <div className="space-y-3">
+          {renderFilterToolbar(String(ANIME_ACCESSORIES.length))}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <span>
+              Mostrando <strong className="text-white">{visibleCatalogDefs.length}</strong> de{' '}
+              <strong className="text-teal-300">{catalogDefs.length}</strong> piezas anime
+            </span>
+            {(slotFilter !== 'all' ||
+              rarityFilter !== 'all' ||
+              setFilter !== 'all' ||
+              normalizedQuery !== '') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSlotFilter('all');
+                  setRarityFilter('all');
+                  setSetFilter('all');
+                  setSearchQuery('');
+                  setCatalogLimit(36);
+                }}
+                className="text-xs font-bold text-amber-300 hover:underline"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+
+          {visibleCatalogDefs.length === 0 ? (
+            <div className="rounded-xl border border-[#1B1E26] bg-[#0A0B0F] p-6 text-center text-xs text-slate-400">
+              No se encontraron piezas con esa combinación de filtros.
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {visibleCatalogDefs.map((item) => {
+                  const owned = ownedSet.has(item.id);
+                  const equipped = equippedById.has(item.id);
+                  const mastery = getAccessoryMasteryLevel(user, item.id);
+                  const rarity = getRarityMeta(item.rarity);
+                  const canAfford = secondaryBalance >= item.price;
+                  const reinforceCost = getAccessoryReinforceCost(item.price);
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
+                        owned
+                          ? 'bg-[#081312] border-teal-500/45'
+                          : 'bg-[#0A0B0F] border-[#1B1E26]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div
+                          className="w-10 h-10 rounded-xl border flex items-center justify-center text-xl shrink-0"
+                          style={{
+                            borderColor: `${item.accentColor}66`,
+                            background: `radial-gradient(circle, ${item.accentColor}24 0%, #05070B 75%)`,
+                          }}
+                        >
+                          {item.icon}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span className="font-bold text-slate-400">{item.anime}</span>
+                            <span className="text-slate-600">·</span>
+                            <span className={`font-black ${rarity.textClass}`}>
+                              {rarity.label}
+                            </span>
+                            <span className="text-slate-600">·</span>
+                            <span className="font-bold text-slate-300">
+                              {ACCESSORY_SLOT_ICONS[item.slot]} {ACCESSORY_SLOT_SHORT_LABELS[item.slot]}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <h4 className="text-sm font-black text-white truncate">
+                              {item.name}
+                            </h4>
+                            {mastery > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[9.5px] font-black text-amber-300">
+                                ★ Nv.{mastery}
+                              </span>
+                            )}
+                          </div>
+                          {item.setName && (
+                            <div className="text-[10px] font-bold text-sky-300">
+                              Set: {item.setName}
+                            </div>
+                          )}
+                          <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                            {item.description}
+                          </p>
+                          {renderStatChips(item, mastery)}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 border-t border-[#1B1E26]/80 flex flex-wrap items-center justify-between gap-2">
+                        {owned ? (
+                          <>
+                            <span className="text-[11px] font-black text-teal-300">
+                              ✓ Desbloqueado
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {mastery < ACCESSORY_MAX_MASTERY && (
+                                <button
+                                  type="button"
+                                  disabled={secondaryBalance < reinforceCost}
+                                  onClick={() =>
+                                    onBuyAccessory(item.id, { fromCatalog: true })
+                                  }
+                                  className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-black border ${
+                                    secondaryBalance < reinforceCost
+                                      ? 'bg-[#07080B] border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                                      : 'bg-amber-500/15 border-amber-400/45 text-amber-200 hover:bg-amber-500/25'
+                                  }`}
+                                >
+                                  ★ Mejorar ({reinforceCost} 🫐)
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onEquipAccessory(item.id)}
+                                className={`min-h-[34px] px-3 rounded-lg text-xs font-black border ${
+                                  equipped
+                                    ? 'bg-teal-500/20 border-teal-400 text-teal-200'
+                                    : 'bg-[#101218] border-[#1B1E26] text-white hover:border-teal-400'
+                                }`}
+                              >
+                                {equipped ? 'Equipado' : 'Equipar'}
+                              </button>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className="text-xs font-black tabular-nums"
+                              style={{ color: SECONDARY_CURRENCY_COLOR }}
+                            >
+                              {SECONDARY_CURRENCY_ICON} {item.price} {SECONDARY_CURRENCY_NAME}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={!canAfford}
+                              onClick={() =>
+                                onBuyAccessory(item.id, { fromCatalog: true })
+                              }
+                              className={`min-h-[34px] px-3 rounded-lg text-xs font-black inline-flex items-center gap-1.5 transition ${
+                                !canAfford
+                                  ? 'bg-[#101218] border border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                                  : 'text-slate-950 hover:brightness-110'
+                              }`}
+                              style={
+                                canAfford
+                                  ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
+                                  : undefined
+                              }
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />
+                              <span>Forjar</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {catalogLimit < catalogDefs.length && (
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setCatalogLimit((c) => c + 36)}
+                    className="min-h-[38px] px-5 rounded-xl border border-[#2DD4BF]/50 bg-[#07080B] hover:bg-[#0E1824] text-xs font-black text-teal-200"
+                  >
+                    Ver más piezas ({catalogDefs.length - catalogLimit} restantes)
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

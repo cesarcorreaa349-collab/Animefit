@@ -26,6 +26,10 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  ANIME_ACCESSORIES,
+  computeAccessoryLoadoutSummary,
+  formatAccessoryStatChips,
+  getAccessoryById,
   getEquippedAccessoriesList,
   SECONDARY_CURRENCY_COLOR,
   SECONDARY_CURRENCY_ICON,
@@ -78,6 +82,7 @@ import {
   TOTAL_WAVES_PER_SAGA,
 } from '../data/sagasCatalog';
 import type {
+  AccessorySlot,
   AnimeAccessoryDef,
   ChestRewardSummary,
   NewContentIndicators,
@@ -89,6 +94,7 @@ import {
   getNormalizedSagaProgress,
   playRoomTowerSound,
   unlockPvpAudio,
+  type AccessoryTransactionResult,
 } from '../utils/animefit';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { ChestRewardCard } from './ChestRewardCard';
@@ -142,11 +148,13 @@ interface RoomTowerModeProps {
     reason: 'end' | 'exit'
   ) => ChestRewardSummary | null;
   onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
-  onBuyAccessory: (accessoryId: string) => void;
+  onBuyAccessory: (accessoryId: string, opts?: { fromCatalog?: boolean }) => void;
   onEquipAccessory: (
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onEquipBestAccessories?: (targetSlot?: AccessorySlot) => void;
+  onOpenAccessorySupplyBox?: () => AccessoryTransactionResult | null | void;
   onBuyPet?: (petId: string, currency: 'coins' | 'secondary') => void;
   onEquipPet?: (petId: string | null) => void;
   onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
@@ -676,6 +684,8 @@ interface FloatingText {
   text: string;
   color: string;
   life: number;
+  vy?: number;
+  isPlayerDamage?: boolean;
 }
 
 interface PetRuntimeState {
@@ -884,6 +894,8 @@ export function RoomTowerMode({
   onAcknowledgeNewContent,
   onBuyAccessory,
   onEquipAccessory,
+  onEquipBestAccessories,
+  onOpenAccessorySupplyBox,
   onBuyPet,
   onEquipPet,
   onDiscoverRoomCodex,
@@ -992,6 +1004,10 @@ export function RoomTowerMode({
     () => getEquippedAccessoriesList(user.equippedAccessories),
     [user.equippedAccessories]
   );
+  const accessoryLoadoutSummary = useMemo(
+    () => computeAccessoryLoadoutSummary(user.equippedAccessories, user),
+    [user]
+  );
   const ownedPetIds = useMemo(() => getOwnedPetIds(user), [user]);
   const equippedPet = useMemo(() => getEquippedPet(user), [user]);
 
@@ -1019,6 +1035,9 @@ export function RoomTowerMode({
     maxHp: 200,
     shield: 0,
     dashReadyPct: 100,
+    orbCharges: 0,
+    orbName: '',
+    orbIcon: '💠',
     portalOpen: false,
     bossName: '' as string,
     bossStage: '' as string,
@@ -1121,6 +1140,7 @@ export function RoomTowerMode({
     bannerText: '',
     bannerTimer: 0,
     shakeTimer: 0,
+    hitStopTimer: 0,
     animTime: 0,
     roomTookDamage: false,
     missions: buildQuickRunMissions(1) as RunQuickMission[],
@@ -1133,6 +1153,11 @@ export function RoomTowerMode({
     lastKillX: ARENA_W / 2,
     lastKillY: ARENA_H / 2,
     lastKillColor: '#FACC15',
+    orbCharges: 0,
+    orbActiveKind: null as AnimeAccessoryDef['orbActiveKind'] | null,
+    orbActiveValue: 0,
+    orbName: '',
+    orbIcon: '💠',
   });
 
   const keysRef = useRef<Set<string>>(new Set());
@@ -1321,6 +1346,7 @@ export function RoomTowerMode({
     rs.bannerText = '';
     rs.bannerTimer = 0;
     rs.shakeTimer = 0;
+    rs.hitStopTimer = 0;
     rs.finisherTimer = 0;
     rs.finisherTriggered = false;
     rs.finisherIsBoss = false;
@@ -1388,6 +1414,7 @@ export function RoomTowerMode({
       rs.portalOpen = false;
       rs.roomHandledClear = false;
       rs.roomTookDamage = false;
+      rs.hitStopTimer = 0;
       rs.finisherTimer = 0;
       rs.finisherTriggered = false;
       rs.finisherIsBoss = false;
@@ -1884,15 +1911,77 @@ export function RoomTowerMode({
       const st = activeStageRef.current;
       const baseLv = getLevelInfo(u.xp).level;
       const pact = RISK_PACT_MAP[selectedRiskPact] || RISK_PACT_MAP.normal;
+      const accSummary = computeAccessoryLoadoutSummary(u.equippedAccessories, u);
+      const accStats = accSummary.totalStats;
+
       const startMaxHp = Math.max(
         100,
         Math.round(
-          (180 + baseLv * 12 + (u.workoutsDone || 0) * 3) * pact.startMaxHpMult
+          (180 + baseLv * 12 + (u.workoutsDone || 0) * 3 + accStats.hp) *
+            pact.startMaxHpMult
         )
       );
-      const startDmg = Math.round(18 + baseLv * 1.4 + st.stageIndex * 2.5);
+      const startDmg = Math.round(
+        18 +
+          baseLv * 1.4 +
+          st.stageIndex * 2.5 +
+          accStats.atk +
+          accStats.kiBonus * 0.16
+      );
 
       const nextPlayer = createInitialPlayerRunState(startMaxHp, startDmg);
+      if (accStats.def > 0) {
+        nextPlayer.damageReduction = Math.min(
+          0.42,
+          Number((nextPlayer.damageReduction + accStats.def / 100).toFixed(3))
+        );
+      }
+      if (accStats.moveSpeedPct > 0) {
+        nextPlayer.moveSpeed = Math.round(
+          nextPlayer.moveSpeed * (1 + accStats.moveSpeedPct / 100)
+        );
+      }
+      if (accStats.atkSpeedPct > 0) {
+        nextPlayer.attackRate = Number(
+          (nextPlayer.attackRate * (1 + accStats.atkSpeedPct / 100)).toFixed(3)
+        );
+      }
+      if (accStats.critPct > 0) {
+        nextPlayer.critChance = Math.min(
+          0.65,
+          Number((nextPlayer.critChance + accStats.critPct / 100).toFixed(3))
+        );
+      }
+      if (accStats.cooldownPct > 0) {
+        nextPlayer.dashCooldownMult = Math.max(
+          0.55,
+          Number(
+            (
+              nextPlayer.dashCooldownMult *
+              (1 - Math.min(35, accStats.cooldownPct) / 100)
+            ).toFixed(3)
+          )
+        );
+      }
+      if (accStats.roomWaveDmgPct > 0) {
+        nextPlayer.damageMult = Number(
+          (nextPlayer.damageMult + accStats.roomWaveDmgPct / 100).toFixed(3)
+        );
+      }
+      if (accStats.roomHealPct > 0) {
+        nextPlayer.portalHealPct = Math.min(
+          0.25,
+          Number((nextPlayer.portalHealPct + accStats.roomHealPct / 100).toFixed(3))
+        );
+      }
+      if (accStats.roomShield > 0) {
+        const clampedRoomShield = Math.min(2, accStats.roomShield);
+        nextPlayer.shieldPerRoomCap = Math.min(
+          RUN_CAPS.maxShieldPerRoomCap,
+          nextPlayer.shieldPerRoomCap + clampedRoomShield
+        );
+        nextPlayer.shieldCharges += Math.min(3, accStats.roomShield);
+      }
       if (pact.startShieldBonus > 0) {
         nextPlayer.shieldCharges += pact.startShieldBonus;
       }
@@ -1905,6 +1994,18 @@ export function RoomTowerMode({
         nextPlayer.roomOpeningBoost = Math.min(2, nextPlayer.roomOpeningBoost + 1);
       }
       playerRef.current = nextPlayer;
+
+      const equippedOrb = getAccessoryById(u.equippedAccessories?.orbId);
+      const initialOrbCharges = equippedOrb
+        ? equippedOrb.rarity === 'legendario'
+          ? 3
+          : 2
+        : 0;
+      roomStateRef.current.orbCharges = initialOrbCharges;
+      roomStateRef.current.orbActiveKind = equippedOrb?.orbActiveKind || null;
+      roomStateRef.current.orbActiveValue = equippedOrb?.orbActiveValue || 0;
+      roomStateRef.current.orbName = equippedOrb?.name || '';
+      roomStateRef.current.orbIcon = equippedOrb?.icon || '💠';
 
       const pet = equippedPetRef.current;
       petStateRef.current = {
@@ -1923,6 +2024,7 @@ export function RoomTowerMode({
       roomStateRef.current.riskPact = selectedRiskPact;
       roomStateRef.current.activeRoomPath = null;
       roomStateRef.current.workoutBoostActive = consumedBoost;
+      roomStateRef.current.hitStopTimer = 0;
       roomStateRef.current.finisherTimer = 0;
       roomStateRef.current.finisherTriggered = false;
       roomStateRef.current.finisherIsBoss = false;
@@ -2125,6 +2227,76 @@ export function RoomTowerMode({
     },
     [spawnRoom]
   );
+
+  const triggerEquippedOrb = useCallback(() => {
+    if (screenRef.current !== 'PLAYING') return;
+    const rs = roomStateRef.current;
+    const p = playerRef.current;
+    if (rs.orbCharges <= 0 || !rs.orbActiveKind) return;
+
+    unlockPvpAudio();
+    rs.orbCharges -= 1;
+    const val = Math.max(1, rs.orbActiveValue || 1);
+
+    if (rs.orbActiveKind === 'shield') {
+      p.shieldCharges += val;
+      p.invulnTimer = Math.max(p.invulnTimer, 0.9);
+      rs.bannerText = `${rs.orbIcon} ${rs.orbName}: +${val} Escudo`;
+    } else if (rs.orbActiveKind === 'heal') {
+      const healAmt = Math.max(15, Math.round((p.maxHp * val) / 100));
+      p.hp = Math.min(p.maxHp, p.hp + healAmt);
+      rs.floats.push({
+        x: p.x,
+        y: p.y - 24,
+        text: `+${healAmt} HP`,
+        color: '#22C55E',
+        life: 0.75,
+        vy: 34,
+      });
+      rs.bannerText = `${rs.orbIcon} ${rs.orbName}: +${healAmt} HP`;
+    } else if (rs.orbActiveKind === 'overdrive') {
+      p.tacticalBuffTimer = Math.max(p.tacticalBuffTimer, 6.0);
+      p.invulnTimer = Math.max(p.invulnTimer, 0.85);
+      p.dashCooldown = 0;
+      const shockDmg = Math.max(18, Math.round(p.baseDmg * p.damageMult * 1.4));
+      for (const e of rs.enemies) {
+        if (Math.hypot(e.x - p.x, e.y - p.y) <= 135) {
+          e.hp = Math.max(0, e.hp - shockDmg);
+          e.hitFlashTimer = 0.16;
+          rs.floats.push({
+            x: e.x,
+            y: e.y - e.radius - 6,
+            text: `💥 ${shockDmg}`,
+            color: '#FACC15',
+            life: 0.55,
+          });
+        }
+      }
+      rs.bannerText = `${rs.orbIcon} ${rs.orbName}: Sobrecarga +${val}%`;
+    } else if (rs.orbActiveKind === 'barrier') {
+      p.shieldCharges += 1;
+      p.invulnTimer = Math.max(p.invulnTimer, Math.min(4.5, 1.5 + val * 0.35));
+      rs.bannerText = `${rs.orbIcon} ${rs.orbName}: Barrera Activa`;
+    }
+    rs.bannerTimer = 1.9;
+    for (let i = 0; i < 12; i += 1) {
+      const ang = (Math.PI * 2 * i) / 12;
+      rs.particles.push({
+        x: p.x,
+        y: p.y,
+        vx: Math.cos(ang) * 140,
+        vy: Math.sin(ang) * 140,
+        radius: 3.8,
+        color: '#2DD4BF',
+        life: 0.45,
+        maxLife: 0.45,
+      });
+    }
+    playRoomTowerSound('dash', {
+      charId: activeStageRef.current.char.id,
+      anime: activeStageRef.current.char.anime,
+    });
+  }, []);
 
   const triggerDash = useCallback(() => {
     if (screenRef.current !== 'PLAYING') return;
@@ -2449,16 +2621,19 @@ export function RoomTowerMode({
       p.hp = Math.max(0, p.hp - dmg);
       rs.roomTookDamage = true;
       p.invulnTimer = 0.68;
-      p.hitFlashTimer = 0.16;
-      rs.shakeTimer = 0.2;
+      p.hitFlashTimer = 0.22;
+      rs.shakeTimer = Math.max(rs.shakeTimer, 0.22);
+      rs.hitStopTimer = 0.048;
       rs.floats.push({
         x: p.x,
-        y: p.y - 24,
+        y: p.y - 22,
         text: labelOverride ? `${labelOverride} -${dmg}` : `-${dmg}`,
-        color: '#EF4444',
-        life: 0.75,
+        color: '#FF4D4F',
+        life: 0.88,
+        vy: 44,
+        isPlayerDamage: true,
       });
-      spawnParticles(p.x, p.y, '#EF4444', 10, 140);
+      spawnParticles(p.x, p.y, '#FF4D4F', 12, 155);
       playRoomTowerSound(labelOverride ? 'lava' : 'damage', {
         charId: activeStageRef.current.char.id,
         anime: activeStageRef.current.char.anime,
@@ -3732,9 +3907,14 @@ export function RoomTowerMode({
             e.x,
             e.y,
             e.auraColor || '#FACC15',
-            e.behavior === 'boss' ? 24 : 11,
-            165
+            e.behavior === 'boss' ? 24 : 13,
+            175
           );
+          spawnParticles(e.x, e.y, '#FFFFFF', e.behavior === 'boss' ? 10 : 5, 130);
+          playRoomTowerSound('enemy_defeat', {
+            charId: e.charId,
+            anime: e.anime,
+          });
           const killHeal =
             p.vampiricHeal + (activeSynSet.has('syn_voluntad_inmortal') ? 2 : 0);
           if (killHeal > 0) {
@@ -3826,7 +4006,7 @@ export function RoomTowerMode({
         return pt.life > 0;
       });
       rs.floats = rs.floats.filter((fl) => {
-        fl.y -= 28 * dt;
+        fl.y -= (fl.vy ?? 30) * dt;
         fl.life -= dt;
         return fl.life > 0;
       });
@@ -3962,6 +4142,9 @@ export function RoomTowerMode({
             anime: activeStageRef.current.char.anime,
           });
         }
+      } else if (rsPre.hitStopTimer > 0) {
+        rsPre.hitStopTimer = Math.max(0, rsPre.hitStopTimer - dt);
+        simDt = dt * 0.14;
       }
 
       stepSimulation(simDt);
@@ -4006,6 +4189,9 @@ export function RoomTowerMode({
               ? 100
               : Math.min(99, Math.round(((totalCd - p.dashCooldown) / totalCd) * 100));
           })(),
+          orbCharges: rs.orbCharges,
+          orbName: rs.orbName,
+          orbIcon: rs.orbIcon,
           portalOpen: rs.portalOpen,
           enemiesLeft: rs.enemies.length,
           bossName: boss ? boss.name : '',
@@ -4527,7 +4713,7 @@ export function RoomTowerMode({
                 <ShoppingBag className="w-5 h-5 text-[#2DD4BF] shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[10px] font-black uppercase tracking-wider text-[#2DD4BF] flex items-center gap-1.5">
-                    <span>Accesorios ({equippedAccessories.length}/4)</span>
+                    <span>Equipo Anime ({equippedAccessories.length}/9)</span>
                     {(user.newContentIndicators?.accessories?.length || 0) > 0 && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
                         ¡Nuevo!
@@ -4536,8 +4722,8 @@ export function RoomTowerMode({
                   </div>
                   <div className="text-xs font-black text-white truncate">
                     {equippedAccessories.length > 0
-                      ? equippedAccessories.map((a) => `${a.icon} ${a.name}`).join(' · ')
-                      : 'Mini-Tienda Diaria (10 por día)'}
+                      ? `Poder ${accessoryLoadoutSummary.powerScore} · ${formatAccessoryStatChips(accessoryLoadoutSummary.totalStats, 3).join(' · ')}`
+                      : `Catálogo ${ANIME_ACCESSORIES.length} piezas · 9 Slots`}
                   </div>
                 </div>
               </div>
@@ -4939,6 +5125,8 @@ export function RoomTowerMode({
             user={user}
             onBuyAccessory={onBuyAccessory}
             onEquipAccessory={onEquipAccessory}
+            onEquipBestAccessories={onEquipBestAccessories}
+            onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
             compact
           />
         )}
@@ -5199,6 +5387,17 @@ export function RoomTowerMode({
               className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition"
             >
               Portal ▲
+            </button>
+          )}
+          {hudState.orbCharges > 0 && (
+            <button
+              type="button"
+              onClick={triggerEquippedOrb}
+              title={hudState.orbName || 'Activar Orbe de Sala'}
+              className="min-h-[44px] px-3 rounded-xl border border-amber-400/70 bg-[#12101C]/90 text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition"
+            >
+              <span>{hudState.orbIcon || '💠'}</span>
+              <span>Orbe ({hudState.orbCharges})</span>
             </button>
           )}
           <button

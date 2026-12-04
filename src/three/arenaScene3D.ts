@@ -91,6 +91,8 @@ export interface SyncFloatInput {
   text: string;
   color: string;
   life: number;
+  vy?: number;
+  isPlayerDamage?: boolean;
 }
 
 export interface ArenaFrameSyncPayload {
@@ -786,6 +788,14 @@ export class ArenaScene3DController {
     innerMat: THREE.MeshBasicMaterial;
     flameMat: THREE.MeshBasicMaterial;
   }> = [];
+  private koBurstCursor = 0;
+  private koBurstPool: Array<{
+    group: THREE.Group;
+    ringMat: THREE.MeshBasicMaterial;
+    pillarMat: THREE.MeshBasicMaterial;
+    life: number;
+    maxLife: number;
+  }> = [];
 
   constructor(config: ArenaSceneInitConfig) {
     this.mountEl = config.mountEl;
@@ -845,8 +855,8 @@ export class ArenaScene3DController {
       // Safe fallback lighting still illuminates PBR cleanly
     }
 
-    // 54 deg FOV + 36.5 deg camera pitch showcases unmistakable 3D volume, vertical walls & cast shadows
-    this.camera = new THREE.PerspectiveCamera(54, 1, 0.5, 220);
+    // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
+    this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
     // Sculptural Archero diorama lighting: low ambient + sky hemisphere + angled shadow-casting directional key + rim contour
     this.ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
@@ -856,7 +866,7 @@ export class ArenaScene3DController {
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.88);
-    this.keyLight.position.set(13.5, 16.5, 11.5);
+    this.keyLight.position.set(12, 18.5, 11);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
     this.keyLight.castShadow = true;
@@ -864,11 +874,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.keyLight.shadow.radius = 2.6;
     this.keyLight.shadow.camera.near = 4;
-    this.keyLight.shadow.camera.far = 62;
-    this.keyLight.shadow.camera.left = -15;
-    this.keyLight.shadow.camera.right = 15;
-    this.keyLight.shadow.camera.top = 19;
-    this.keyLight.shadow.camera.bottom = -19;
+    this.keyLight.shadow.camera.far = 65;
+    this.keyLight.shadow.camera.left = -16;
+    this.keyLight.shadow.camera.right = 16;
+    this.keyLight.shadow.camera.top = 21;
+    this.keyLight.shadow.camera.bottom = -21;
     this.keyLight.shadow.bias = -0.00035;
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
@@ -1216,6 +1226,38 @@ export class ArenaScene3DController {
         flameMat,
       });
     }
+
+    // Pooled 3D Enemy-Defeat KO Shockwave & Energy Burst (zero GC)
+    const koRingGeo = new THREE.RingGeometry(0.45, 0.92, 26);
+    const koPillarGeo = new THREE.CylinderGeometry(0.28, 0.52, 2.2, 12, 1, true);
+    for (let i = 0; i < 6; i += 1) {
+      const group = new THREE.Group();
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#FACC15',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const pillarMat = new THREE.MeshBasicMaterial({
+        color: '#FB923C',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const koRing = new THREE.Mesh(koRingGeo, ringMat);
+      koRing.rotation.x = -Math.PI / 2;
+      koRing.position.y = 0.08;
+      const koPillar = new THREE.Mesh(koPillarGeo, pillarMat);
+      koPillar.position.y = 1.1;
+      group.add(koRing, koPillar);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.koBurstPool.push({ group, ringMat, pillarMat, life: 0, maxLife: 0.38 });
+    }
   }
 
   public resize(): void {
@@ -1231,32 +1273,36 @@ export class ArenaScene3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Responsive Archero 3D diorama framing: closer perspective so 3D figurines, relief, and cast shadows pop immediately
+    // Higher overhead Archero perspective showing full arena width, obstacles, meteor telegraphs & compact fighters
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = 7.9;
-    const neededHalfH = 10.6;
+    const neededHalfW = 9.6;
+    const neededHalfH = 13.4;
     const distW = neededHalfW / (tanHalfY * Math.max(0.4, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.camDist + 14;
-      this.scene.fog.far = this.camDist + 72;
+      this.scene.fog.near = this.camDist + 16;
+      this.scene.fog.far = this.camDist + 78;
     }
-    const elevRad = THREE.MathUtils.degToRad(36.5);
+    const elevRad = THREE.MathUtils.degToRad(49.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     this.camera.position.set(
       this.smoothCamTargetX,
       activeDist * Math.sin(elevRad),
       this.smoothCamTargetZ + activeDist * Math.cos(elevRad)
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.72, this.smoothCamTargetZ - 1.2);
+    this.camera.lookAt(this.smoothCamTargetX, 0.35, this.smoothCamTargetZ - 0.5);
     this.renderer.render(this.scene, this.camera);
   }
 
   public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
     this.roomEnterTimer = 0.62;
     this.prevBossPhase2 = false;
+    for (let i = 0; i < this.koBurstPool.length; i += 1) {
+      this.koBurstPool[i].life = 0;
+      this.koBurstPool[i].group.visible = false;
+    }
     if (isBossRoom) {
       this.triggerBossIntro(accentColor);
     } else {
@@ -2360,6 +2406,17 @@ export class ArenaScene3DController {
     const aliveIds = new Set(enemies.map((e) => e.id));
     for (const [id, rig] of this.enemyRigs.entries()) {
       if (!aliveIds.has(id)) {
+        if (this.koBurstPool.length > 0 && rig.root.position.lengthSq() > 0.001) {
+          const burst = this.koBurstPool[this.koBurstCursor];
+          this.koBurstCursor = (this.koBurstCursor + 1) % this.koBurstPool.length;
+          burst.maxLife = rig.isBoss ? 0.56 : 0.36;
+          burst.life = burst.maxLife;
+          burst.group.visible = true;
+          burst.group.position.set(rig.root.position.x, 0, rig.root.position.z);
+          burst.group.scale.setScalar(rig.isBoss ? 1.55 : 0.85);
+          burst.ringMat.color.set(rig.isBoss ? '#FACC15' : '#FB923C');
+          burst.pillarMat.color.set(rig.isBoss ? '#EF4444' : '#38BDF8');
+        }
         this.entitiesGroup.remove(rig.root);
         disposeGroup3D(rig.root);
         this.enemyRigs.delete(id);
@@ -2415,15 +2472,17 @@ export class ArenaScene3DController {
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
 
     const bob = opts.isMoving
-      ? Math.abs(Math.sin(opts.walkPhase)) * 0.13
-      : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.045;
-    const hitRatio = opts.hitFlashTimer > 0 ? Math.min(1, opts.hitFlashTimer / 0.14) : 0;
-    const lunge = opts.attackAnimTimer > 0 ? 1.12 : 1.0;
+      ? Math.abs(Math.sin(opts.walkPhase)) * 0.11
+      : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.04;
+    const hitRatio = opts.hitFlashTimer > 0 ? Math.min(1, opts.hitFlashTimer / 0.22) : 0;
+    const atkT = opts.attackAnimTimer > 0 ? Math.min(1, opts.attackAnimTimer / 0.16) : 0;
+    const atkArc = atkT > 0 ? Math.sin(atkT * Math.PI) : 0;
+    const lunge = 1.0 + atkArc * 0.13;
     const isDashing = (opts.dashTimer || 0) > 0;
     const dashStretch = isDashing ? 1.18 : 1.0;
-    const recoilTilt = hitRatio > 0 ? -0.26 * hitRatio : 0;
-    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.1 : 1;
-    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.09 : 1;
+    const recoilTilt = hitRatio > 0 ? -0.34 * hitRatio : 0;
+    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.13 : 1;
+    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.11 : 1;
 
     const roleLean =
       rig.enemyRole === 'dasher'
@@ -2435,7 +2494,7 @@ export class ArenaScene3DController {
         : 0.04;
     rig.bodyPivot.position.y = bob;
     rig.proceduralGroup.rotation.x =
-      (isDashing ? 0.22 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
+      (isDashing ? 0.24 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
       recoilTilt;
     rig.bodyPivot.scale.set(
       rig.baseScale * lunge * squashX,
@@ -2443,29 +2502,30 @@ export class ArenaScene3DController {
       rig.baseScale * lunge * squashX
     );
 
-    // Archero combat-ready stance: twisted torso/guard + weapon cocked forward, head locked on target
-    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.56 : 0;
-    const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.04;
+    // Archero combat-ready stance: fluid stride, twisted guard & curved strike motion
+    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.62 : 0;
+    const strideTwist = opts.isMoving ? Math.cos(opts.walkPhase) * 0.08 : 0;
+    const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.045;
     const shooterArmBoost = rig.enemyRole === 'shooter' ? -0.26 : 0;
     if (opts.isMoving) {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
-      rig.torsoGroup.rotation.y = 0.12;
-      rig.headGroup.rotation.y = -0.1;
-      rig.leftArm.rotation.set(-0.42 - swing * 0.55, 0.22, -0.2);
+      rig.torsoGroup.rotation.y = (atkArc > 0 ? -0.22 * atkArc : 0.1) + strideTwist;
+      rig.headGroup.rotation.y = (atkArc > 0 ? 0.18 * atkArc : -0.08) - strideTwist * 0.7;
+      rig.leftArm.rotation.set(-0.42 - swing * 0.62, 0.22, -0.2);
       rig.rightArm.rotation.set(
-        (opts.attackAnimTimer > 0 ? -1.55 : -0.62 + swing * 0.55) + shooterArmBoost,
+        (atkArc > 0 ? -0.62 - atkArc * 1.05 : -0.62 + swing * 0.62) + shooterArmBoost,
         -0.18,
         0.24
       );
     } else {
       rig.leftLeg.rotation.set(-0.18, 0, -0.07);
       rig.rightLeg.rotation.set(0.22, 0, 0.07);
-      rig.torsoGroup.rotation.y = opts.attackAnimTimer > 0 ? -0.26 : 0.18;
-      rig.headGroup.rotation.y = opts.attackAnimTimer > 0 ? 0.22 : -0.15;
+      rig.torsoGroup.rotation.y = atkArc > 0 ? -0.28 * atkArc : 0.18;
+      rig.headGroup.rotation.y = atkArc > 0 ? 0.22 * atkArc : -0.15;
       rig.leftArm.rotation.set(-0.56 + idleGuard, 0.28, -0.24);
       rig.rightArm.rotation.set(
-        (opts.attackAnimTimer > 0 ? -1.62 : -0.84 - idleGuard) + shooterArmBoost,
+        (atkArc > 0 ? -0.78 - atkArc * 0.96 : -0.84 - idleGuard) + shooterArmBoost,
         -0.2,
         0.26
       );
@@ -2508,7 +2568,7 @@ export class ArenaScene3DController {
       const mat = rig.flashMaterials[i];
       if (flashing) {
         mat.emissive.copy(_flashColor);
-        mat.emissiveIntensity = 0.88;
+        mat.emissiveIntensity = 0.95;
       } else if (invulnPulse) {
         mat.emissive.set('#38BDF8');
         mat.emissiveIntensity = 0.45;
@@ -2583,27 +2643,27 @@ export class ArenaScene3DController {
         : this.bossIntroTimer > 0
         ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
         : 0;
-    const targetLeadX = pWX * 0.42;
-    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.48 + focusZShift;
+    const targetLeadX = pWX * 0.22;
+    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.28 + focusZShift;
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.14;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.14;
 
     const desiredZoom =
       this.finisherFlashTimer > 0
-        ? 0.88
+        ? 0.9
         : this.bossIntroTimer > 0
-        ? 0.91
-        : this.portalFocusTimer > 0
         ? 0.93
+        : this.portalFocusTimer > 0
+        ? 0.94
         : this.roomEnterTimer > 0
-        ? 1.04 - (1 - this.roomEnterTimer / 0.62) * 0.04
+        ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
         : 1.0;
     this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.1;
 
-    const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
-    const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.28 : 0;
+    const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
+    const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
 
-    const elevRad = THREE.MathUtils.degToRad(36.5);
+    const elevRad = THREE.MathUtils.degToRad(49.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     const camY = activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
@@ -2612,7 +2672,7 @@ export class ArenaScene3DController {
       camY,
       this.smoothCamTargetZ + camZOffset + shakeZ
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.72, this.smoothCamTargetZ - 1.2);
+    this.camera.lookAt(this.smoothCamTargetX, 0.35, this.smoothCamTargetZ - 0.5);
 
     // Animate portal & 3D crystal/ember pillar cores
     if (this.portalBannerRing && payload.portalOpen) {
@@ -2655,7 +2715,7 @@ export class ArenaScene3DController {
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 2.86, pWZ);
+        const scr = this.projectToScreen(pWX, 2.05, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -2760,7 +2820,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 4.35 : 2.82;
+        const headY = e.isBoss ? 2.95 : 1.98;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
@@ -3050,6 +3110,23 @@ export class ArenaScene3DController {
       this.particlePool[i].mesh.visible = false;
     }
 
+    // 7b. Pooled 3D Enemy KO Shockwave Bursts
+    for (let i = 0; i < this.koBurstPool.length; i += 1) {
+      const b = this.koBurstPool[i];
+      if (b.life > 0) {
+        b.life = Math.max(0, b.life - dt);
+        const prog = 1 - b.life / Math.max(0.1, b.maxLife);
+        b.group.visible = b.life > 0.01;
+        const ringExpand = 0.7 + prog * 2.2;
+        b.group.children[0].scale.set(ringExpand, ringExpand, 1);
+        b.group.children[1].scale.set(1 - prog * 0.4, 0.7 + prog * 1.1, 1 - prog * 0.4);
+        b.ringMat.opacity = Math.max(0, (1 - prog) * 0.85);
+        b.pillarMat.opacity = Math.max(0, (1 - prog) * 0.6);
+      } else {
+        b.group.visible = false;
+      }
+    }
+
     // 8. Projected Floating Damage Numbers
     const flLayer = payload.hudOverlay.floatLayer;
     if (flLayer) {
@@ -3058,13 +3135,23 @@ export class ArenaScene3DController {
       for (let i = 0; i < fCount; i += 1) {
         const fl = payload.floats[i];
         const el = children[i] as HTMLElement;
-        const scr = this.projectToScreen(this.toWorldX(fl.x), 2.12, this.toWorldZ(fl.y));
+        const isPlDmg = Boolean(fl.isPlayerDamage) || fl.text.startsWith('-');
+        const scr = this.projectToScreen(
+          this.toWorldX(fl.x),
+          isPlDmg ? 1.98 : 1.82,
+          this.toWorldZ(fl.y)
+        );
         if (scr.visible) {
           el.style.display = 'block';
           if (el.textContent !== fl.text) el.textContent = fl.text;
           el.style.color = fl.color;
-          el.style.opacity = String(Math.min(1, fl.life * 2).toFixed(2));
-          el.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+          el.style.fontSize = isPlDmg ? '14px' : '11px';
+          el.style.textShadow = isPlDmg
+            ? '0 2px 4px #000000, 0 -1px 2px #000000, 1.5px 0 3px #000000, -1.5px 0 3px #000000'
+            : '0 1px 2px #020617, 0 -1px 2px #020617, 1px 0 2px #020617, -1px 0 2px #020617';
+          const popScale = isPlDmg && fl.life > 0.68 ? 1.24 : 1.0;
+          el.style.opacity = String(Math.min(1, fl.life * 2.2).toFixed(2));
+          el.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${popScale})`;
         } else {
           el.style.display = 'none';
         }

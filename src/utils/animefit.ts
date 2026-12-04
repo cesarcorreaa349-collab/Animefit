@@ -2,12 +2,15 @@ import { apiUrl } from '../config/api';
 import { CHARACTERS } from '../data/characters';
 import { BASE_EXERCISES, SEED_GROUPS } from '../data/exercises';
 import {
+  AccessorySlot,
   ActiveWorkout,
+  AnimeAccessoryDef,
   AppDB,
   AthleteProfileSetup,
   AthleteSex,
   CharacterDef,
   CommunityGroup,
+  EquippedAccessories,
   EvolutionStage,
   ExerciseDef,
   Routine,
@@ -25,7 +28,6 @@ import {
   getOwnedPetIds,
 } from '../data/petsCatalog';
 import {
-  DAILY_ITEM_PURCHASE_LIMIT,
   DAILY_SURVIVAL_COIN_CAP,
   getCharacterEffectiveXp,
   getCharacterShopPrice,
@@ -38,8 +40,15 @@ import {
   toShopLocalDateKey,
 } from '../data/shopCatalog';
 import {
-  ACCESSORY_DAILY_PURCHASE_LIMIT,
+  ACCESSORY_MAX_MASTERY,
+  ACCESSORY_SLOT_LABELS,
+  ACCESSORY_SLOT_SHORT_LABELS,
+  ACCESSORY_SUPPLY_CRATE_COST,
+  ANIME_ACCESSORIES,
+  computeBestAccessoryLoadout,
+  findBestAccessoryForSlot,
   getAccessoryById,
+  getAccessoryReinforceCost,
   getAccessorySlotKey,
   getDailyAccessoryShopRotation,
   getOwnedAccessoryIds,
@@ -846,8 +855,21 @@ export function mergeRichUserProfiles(
     localHadExtraData = true;
   }
 
-  const mergedEquippedAccessories =
-    localUser.equippedAccessories || serverUser.equippedAccessories;
+  const mergedEquippedAccessories: EquippedAccessories = {
+    ...(serverUser.equippedAccessories || {}),
+    ...(localUser.equippedAccessories || {}),
+  };
+
+  const mergedAccDuplicates: Record<string, number> = {
+    ...(serverUser.accessoryDuplicates || {}),
+  };
+  for (const [accId, rawLv] of Object.entries(localUser.accessoryDuplicates || {})) {
+    const lv = Math.max(0, Math.floor(Number(rawLv || 0)));
+    if (lv > (mergedAccDuplicates[accId] || 0)) {
+      mergedAccDuplicates[accId] = lv;
+      localHadExtraData = true;
+    }
+  }
 
   const mergedEquippedPetId =
     localUser.equippedPetId !== undefined
@@ -1003,6 +1025,7 @@ export function mergeRichUserProfiles(
     equippedCosmetics: mergedEquippedCosmetics,
     ownedAccessories: mergedOwnedAcc,
     equippedAccessories: mergedEquippedAccessories,
+    accessoryDuplicates: mergedAccDuplicates,
     ownedPets: mergedOwnedPets,
     equippedPetId: mergedEquippedPetId,
     shopDailyPurchases: mergedShopDaily,
@@ -3001,15 +3024,6 @@ export function buyShopItemTransaction(
   }
 
   const boughtToday = getUserDailyShopPurchasesCount(user, dateKey);
-  if (boughtToday >= DAILY_ITEM_PURCHASE_LIMIT) {
-    return {
-      ok: false,
-      error: `Alcanzaste el límite diario de compras (${DAILY_ITEM_PURCHASE_LIMIT}/${DAILY_ITEM_PURCHASE_LIMIT}). Vuelve mañana.`,
-      balanceBefore,
-      balanceAfter: balanceBefore,
-      deltaCoins: 0,
-    };
-  }
 
   const currentInv = [...(user.inventory || [])];
   const existingIdx = currentInv.findIndex((e) => e.itemId === item.id);
@@ -3617,20 +3631,31 @@ export interface AccessoryTransactionResult {
   balanceBefore: number;
   balanceAfter: number;
   deltaSecondary: number;
+  rolledItem?: AnimeAccessoryDef;
+  isDuplicate?: boolean;
+  duplicateBonusBerries?: number;
+  newMasteryLevel?: number;
 }
 
 export function buyAccessoryShopItemTransaction(
   user: UserProfile,
   accessoryId: string,
-  dateKey: string = toShopLocalDateKey(new Date())
+  dateKey: string = toShopLocalDateKey(new Date()),
+  opts?: { fromCatalog?: boolean }
 ): AccessoryTransactionResult {
   const balanceBefore = Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
+  const fromCatalog = Boolean(opts?.fromCatalog);
   const rotation = getDailyAccessoryShopRotation(dateKey);
-  const item = rotation.items.find((i) => i.id === accessoryId);
+  const item = fromCatalog
+    ? getAccessoryById(accessoryId)
+    : rotation.items.find((i) => i.id === accessoryId);
+
   if (!item) {
     return {
       ok: false,
-      error: 'Este accesorio no forma parte de la rotación diaria de hoy.',
+      error: fromCatalog
+        ? 'Accesorio no encontrado en el catálogo.'
+        : 'Este accesorio no forma parte de la rotación diaria de hoy.',
       balanceBefore,
       balanceAfter: balanceBefore,
       deltaSecondary: 0,
@@ -3639,25 +3664,48 @@ export function buyAccessoryShopItemTransaction(
 
   const owned = getOwnedAccessoryIds(user);
   if (owned.includes(item.id)) {
+    // Duplicate reinforcement: refund partial Berries & boost item mastery!
+    const currentDupMap = { ...(user.accessoryDuplicates || {}) };
+    const curLv = Math.max(0, Math.floor(Number(currentDupMap[item.id] || 0)));
+    const boostCost = getAccessoryReinforceCost(item.price);
+    if (curLv >= ACCESSORY_MAX_MASTERY) {
+      return {
+        ok: false,
+        error: `${item.name} ya alcanzó Maestría máxima (Nv.${ACCESSORY_MAX_MASTERY}).`,
+        balanceBefore,
+        balanceAfter: balanceBefore,
+        deltaSecondary: 0,
+      };
+    }
+    if (balanceBefore < boostCost) {
+      return {
+        ok: false,
+        error: `Necesitas ${boostCost} ${SECONDARY_CURRENCY_NAME} para reforzar este duplicado.`,
+        balanceBefore,
+        balanceAfter: balanceBefore,
+        deltaSecondary: 0,
+      };
+    }
+    const nextLv = curLv + 1;
+    currentDupMap[item.id] = nextLv;
+    const balanceAfter = balanceBefore - boostCost;
     return {
-      ok: false,
-      error: 'Ya posees este accesorio en tu inventario.',
+      ok: true,
+      user: {
+        ...user,
+        secondaryCoins: balanceAfter,
+        accessoryDuplicates: currentDupMap,
+      },
       balanceBefore,
-      balanceAfter: balanceBefore,
-      deltaSecondary: 0,
+      balanceAfter,
+      deltaSecondary: -boostCost,
+      rolledItem: item,
+      isDuplicate: true,
+      newMasteryLevel: nextLv,
     };
   }
 
   const boughtToday = getUserAccessoryDailyPurchasesCount(user, dateKey);
-  if (boughtToday >= ACCESSORY_DAILY_PURCHASE_LIMIT) {
-    return {
-      ok: false,
-      error: `Límite diario alcanzado (${ACCESSORY_DAILY_PURCHASE_LIMIT}/${ACCESSORY_DAILY_PURCHASE_LIMIT} accesorios hoy). Vuelve mañana.`,
-      balanceBefore,
-      balanceAfter: balanceBefore,
-      deltaSecondary: 0,
-    };
-  }
 
   if (balanceBefore < item.price) {
     return {
@@ -3673,7 +3721,6 @@ export function buyAccessoryShopItemTransaction(
   const nextOwned = [...owned, item.id];
   const prevEq = { ...(user.equippedAccessories || {}) };
   const slotKey = getAccessorySlotKey(item.slot);
-  // Auto-equip if that slot is currently empty for immediate gratification
   const nextEq = prevEq[slotKey] ? prevEq : { ...prevEq, [slotKey]: item.id };
 
   return {
@@ -3683,14 +3730,112 @@ export function buyAccessoryShopItemTransaction(
       secondaryCoins: balanceAfter,
       ownedAccessories: nextOwned,
       equippedAccessories: nextEq,
-      accessoryShopDailyPurchases: {
-        dateKey,
-        itemsBought: boughtToday + 1,
-      },
+      accessoryShopDailyPurchases: fromCatalog
+        ? user.accessoryShopDailyPurchases
+        : {
+            dateKey,
+            itemsBought: boughtToday + 1,
+          },
     },
     balanceBefore,
     balanceAfter,
     deltaSecondary: -item.price,
+    rolledItem: item,
+    isDuplicate: false,
+  };
+}
+
+export function buyAccessorySupplyBoxTransaction(
+  user: UserProfile,
+  rng: () => number = Math.random
+): AccessoryTransactionResult {
+  const balanceBefore = Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
+  if (balanceBefore < ACCESSORY_SUPPLY_CRATE_COST) {
+    return {
+      ok: false,
+      error: `Necesitas ${ACCESSORY_SUPPLY_CRATE_COST} ${SECONDARY_CURRENCY_NAME} para invocar una pieza anime.`,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+      deltaSecondary: 0,
+    };
+  }
+
+  const r = rng();
+  const desiredRarity =
+    r < 0.09
+      ? 'legendario'
+      : r < 0.30
+      ? 'épico'
+      : r < 0.65
+      ? 'raro'
+      : 'común';
+
+  const owned = getOwnedAccessoryIds(user);
+  const ownedSet = new Set(owned);
+  const rarityPool = ANIME_ACCESSORIES.filter((a) => a.rarity === desiredRarity);
+  const unownedPool = rarityPool.filter((a) => !ownedSet.has(a.id));
+  const pool =
+    unownedPool.length > 0 && rng() < 0.68
+      ? unownedPool
+      : rarityPool.length > 0
+      ? rarityPool
+      : ANIME_ACCESSORIES;
+
+  const picked = pool[Math.floor(rng() * pool.length)] || ANIME_ACCESSORIES[0];
+  const afterCost = balanceBefore - ACCESSORY_SUPPLY_CRATE_COST;
+
+  if (ownedSet.has(picked.id)) {
+    const compBerries =
+      picked.rarity === 'legendario'
+        ? 82
+        : picked.rarity === 'épico'
+        ? 62
+        : picked.rarity === 'raro'
+        ? 46
+        : 32;
+    const nextDups = { ...(user.accessoryDuplicates || {}) };
+    const curLv = Math.max(0, Math.floor(Number(nextDups[picked.id] || 0)));
+    const nextLv = Math.min(ACCESSORY_MAX_MASTERY, curLv + 1);
+    const maxOverflowBerries = curLv >= ACCESSORY_MAX_MASTERY ? 25 : 0;
+    nextDups[picked.id] = nextLv;
+    const totalBonus = compBerries + maxOverflowBerries;
+    const balanceAfter = afterCost + totalBonus;
+
+    return {
+      ok: true,
+      user: {
+        ...user,
+        secondaryCoins: balanceAfter,
+        accessoryDuplicates: nextDups,
+      },
+      balanceBefore,
+      balanceAfter,
+      deltaSecondary: balanceAfter - balanceBefore,
+      rolledItem: picked,
+      isDuplicate: true,
+      duplicateBonusBerries: totalBonus,
+      newMasteryLevel: nextLv,
+    };
+  }
+
+  const nextOwned = [...owned, picked.id];
+  const prevEq = { ...(user.equippedAccessories || {}) };
+  const slotKey = getAccessorySlotKey(picked.slot);
+  const nextEq = prevEq[slotKey] ? prevEq : { ...prevEq, [slotKey]: picked.id };
+
+  return {
+    ok: true,
+    user: {
+      ...user,
+      secondaryCoins: afterCost,
+      ownedAccessories: nextOwned,
+      equippedAccessories: nextEq,
+    },
+    balanceBefore,
+    balanceAfter: afterCost,
+    deltaSecondary: -ACCESSORY_SUPPLY_CRATE_COST,
+    rolledItem: picked,
+    isDuplicate: false,
   };
 }
 
@@ -3721,6 +3866,84 @@ export function equipAccessoryTransaction(
     equippedAccessories: currentEq,
   };
 }
+
+export function equipBestAccessoriesTransaction(
+  user: UserProfile,
+  targetSlot?: AccessorySlot
+): {
+  changed: boolean;
+  user: UserProfile;
+  changedSlots: AccessorySlot[];
+  summaryText: string;
+} {
+  if (targetSlot) {
+    const best = findBestAccessoryForSlot(user, targetSlot);
+    if (!best) {
+      return {
+        changed: false,
+        user,
+        changedSlots: [],
+        summaryText: `No tienes piezas para ${ACCESSORY_SLOT_LABELS[targetSlot]}.`,
+      };
+    }
+    const slotKey = getAccessorySlotKey(targetSlot);
+    const currentId = user.equippedAccessories?.[slotKey];
+    if (currentId === best.id) {
+      return {
+        changed: false,
+        user,
+        changedSlots: [],
+        summaryText: `${best.icon} ${best.name} ya es tu mejor pieza en ${ACCESSORY_SLOT_SHORT_LABELS[targetSlot]}.`,
+      };
+    }
+    const nextUser: UserProfile = {
+      ...user,
+      equippedAccessories: {
+        ...(user.equippedAccessories || {}),
+        [slotKey]: best.id,
+      },
+    };
+    return {
+      changed: true,
+      user: nextUser,
+      changedSlots: [targetSlot],
+      summaryText: `${best.icon} Equipado en ${ACCESSORY_SLOT_SHORT_LABELS[targetSlot]}: ${best.name}.`,
+    };
+  }
+
+  const result = computeBestAccessoryLoadout(user);
+  if (result.changedSlots.length === 0) {
+    return {
+      changed: false,
+      user,
+      changedSlots: [],
+      summaryText:
+        result.equippedItems.length > 0
+          ? 'Ya tienes equipada la combinación óptima de accesorios.'
+          : 'Todavía no tienes accesorios en tu inventario.',
+    };
+  }
+
+  const nextUser: UserProfile = {
+    ...user,
+    equippedAccessories: result.equippedAccessories,
+  };
+  const updatedNames = result.changedSlots
+    .slice(0, 3)
+    .map((slot) => {
+      const def = getAccessoryById(result.equippedAccessories[getAccessorySlotKey(slot)]);
+      return def ? `${def.icon} ${def.name}` : ACCESSORY_SLOT_SHORT_LABELS[slot];
+    })
+    .join(', ');
+  const moreCount = result.changedSlots.length > 3 ? ` (+${result.changedSlots.length - 3})` : '';
+  return {
+    changed: true,
+    user: nextUser,
+    changedSlots: result.changedSlots,
+    summaryText: `⚡ Optimización (${result.changedSlots.length} slots): ${updatedNames}${moreCount} · Poder ${result.summary.powerScore}`,
+  };
+}
+
 
 
 

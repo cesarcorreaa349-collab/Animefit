@@ -12,13 +12,21 @@ import {
   ShieldCheck,
   Store,
   Trash2,
+  Wand2,
 } from 'lucide-react';
-import { UserProfile } from '../types/animefit';
+import { AccessorySlot, UserProfile } from '../types/animefit';
 import {
   ACCESSORY_SLOT_ICONS,
   ACCESSORY_SLOT_LABELS,
+  ACCESSORY_SLOT_ORDER,
+  ACCESSORY_SLOT_ROLES,
+  ANIME_ACCESSORIES,
+  computeAccessoryLoadoutSummary,
+  formatAccessoryStatChips,
   getAccessoryById,
+  getAccessoryMasteryLevel,
   getAccessorySlotKey,
+  getEffectiveAccessoryStats,
   getEquippedAccessoriesList,
   getOwnedAccessoryIds,
   SECONDARY_CURRENCY_COLOR,
@@ -63,6 +71,7 @@ interface CharacterTabProps {
     accessoryId: string | null,
     slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
   ) => void;
+  onEquipBestAccessories?: (targetSlot?: AccessorySlot) => void;
   onEquipStreakCosmetic?: (
     slot: 'frameId' | 'streakAuraId' | 'streakTitleId',
     rewardId: string | null
@@ -76,6 +85,7 @@ export function CharacterTab({
   onEditProfile,
   onOpenShop,
   onEquipAccessory,
+  onEquipBestAccessories,
   onEquipStreakCosmetic,
 }: CharacterTabProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -159,6 +169,10 @@ export function CharacterTab({
   const secondaryCoins = Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
   const ownedAccessoryIds = getOwnedAccessoryIds(user);
   const equippedAccessories = getEquippedAccessoriesList(user.equippedAccessories);
+  const accessorySummary = useMemo(
+    () => computeAccessoryLoadoutSummary(user.equippedAccessories, user),
+    [user]
+  );
   const roomBestFloor = Math.max(0, Math.floor(Number(user.roomBestFloor || 0)));
   const roomBossMilestones = Array.isArray(user.roomBossMilestonesDefeated)
     ? [...user.roomBossMilestonesDefeated].sort((a, b) => a - b)
@@ -491,10 +505,11 @@ export function CharacterTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold text-[#F1F5F9]">
-                  Accesorios Anime & Torre de Salas
+                  Equipo Anime (9 Slots) & Torre de Salas
                 </h3>
                 <p className="text-xs text-[#8A92A2]">
-                  Colección: {ownedAccessoryIds.length} accesorios · Mejor sala:{' '}
+                  Colección: {ownedAccessoryIds.length}/{ANIME_ACCESSORIES.length} · Equipados:{' '}
+                  <strong className="text-white">{equippedAccessories.length}/9</strong> · Mejor sala:{' '}
                   <strong className="text-[#2DD4BF]">
                     {roomBestFloor > 0 ? `Sala ${roomBestFloor}` : 'Sin iniciar'}
                   </strong>
@@ -505,51 +520,127 @@ export function CharacterTab({
                   )}
                 </p>
               </div>
-              <span
-                className="text-xs font-black tabular-nums px-2.5 py-1 rounded-lg border bg-[#07080B]"
-                style={{
-                  borderColor: `${SECONDARY_CURRENCY_COLOR}44`,
-                  color: SECONDARY_CURRENCY_COLOR,
-                }}
-              >
-                {SECONDARY_CURRENCY_ICON} {secondaryCoins.toLocaleString('es-ES')}{' '}
-                {SECONDARY_CURRENCY_NAME}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {onEquipBestAccessories && ownedAccessoryIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onEquipBestAccessories()}
+                    className="min-h-[32px] px-2.5 rounded-lg border border-amber-400/50 bg-amber-500/15 hover:bg-amber-500/25 text-[11px] font-black text-amber-200 inline-flex items-center gap-1"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    <span>Equipar mejor</span>
+                  </button>
+                )}
+                <span
+                  className="text-xs font-black tabular-nums px-2.5 py-1 rounded-lg border bg-[#07080B]"
+                  style={{
+                    borderColor: `${SECONDARY_CURRENCY_COLOR}44`,
+                    color: SECONDARY_CURRENCY_COLOR,
+                  }}
+                >
+                  {SECONDARY_CURRENCY_ICON} {secondaryCoins.toLocaleString('es-ES')}{' '}
+                  {SECONDARY_CURRENCY_NAME}
+                </span>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-              {(['helm', 'armor', 'ring', 'amulet'] as const).map((slot) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {ACCESSORY_SLOT_ORDER.map((slot) => {
                 const slotKey = getAccessorySlotKey(slot);
                 const eqDef = getAccessoryById(user.equippedAccessories?.[slotKey]);
+                const mastery = eqDef ? getAccessoryMasteryLevel(user, eqDef.id) : 0;
+                const statChips = eqDef
+                  ? formatAccessoryStatChips(
+                      getEffectiveAccessoryStats(eqDef, mastery),
+                      4
+                    )
+                  : [];
+
                 return (
                   <div
                     key={slot}
-                    className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2.5 flex items-center justify-between gap-2"
+                    className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2.5 flex flex-col justify-between gap-1.5"
+                    style={
+                      eqDef ? { borderColor: `${eqDef.accentColor}44` } : undefined
+                    }
                   >
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-bold text-[#8A92A2]">
-                        {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_LABELS[slot]}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-[#8A92A2] truncate">
+                          {ACCESSORY_SLOT_ICONS[slot]} {ACCESSORY_SLOT_LABELS[slot]}
+                        </div>
+                        <div
+                          className="text-xs font-black truncate mt-0.5"
+                          style={{ color: eqDef ? eqDef.accentColor : '#64748B' }}
+                        >
+                          {eqDef ? `${eqDef.icon} ${eqDef.name}` : 'Sin equipar'}
+                        </div>
+                        {eqDef ? (
+                          <div className="text-[10px] text-slate-400 truncate">
+                            {eqDef.setName}
+                            {mastery > 0 ? ` · ★ Nv.${mastery}` : ''}
+                          </div>
+                        ) : (
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {ACCESSORY_SLOT_ROLES[slot]}
+                          </div>
+                        )}
                       </div>
-                      <div
-                        className="text-xs font-black truncate mt-0.5"
-                        style={{ color: eqDef ? eqDef.accentColor : '#64748B' }}
-                      >
-                        {eqDef ? `${eqDef.icon} ${eqDef.name}` : 'Sin equipar'}
-                      </div>
+                      {eqDef && onEquipAccessory && (
+                        <button
+                          type="button"
+                          onClick={() => onEquipAccessory(null, slotKey)}
+                          className="text-[10px] font-bold px-2 py-1 rounded-md border border-[#1B1E26] bg-[#101218] text-slate-300 hover:text-white shrink-0"
+                        >
+                          Quitar
+                        </button>
+                      )}
                     </div>
-                    {eqDef && onEquipAccessory && (
-                      <button
-                        type="button"
-                        onClick={() => onEquipAccessory(null, slotKey)}
-                        className="text-[10px] font-bold px-2 py-1 rounded-md border border-[#1B1E26] bg-[#101218] text-slate-300 hover:text-white shrink-0"
-                      >
-                        Quitar
-                      </button>
+
+                    {statChips.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1 border-t border-[#151822]">
+                        {statChips.map((chip) => (
+                          <span
+                            key={chip}
+                            className="px-1.5 py-0.5 rounded bg-[#0B1018] border border-[#1E293B] text-[9.5px] font-extrabold text-teal-200 tabular-nums"
+                          >
+                            {chip}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
                 );
               })}
             </div>
+
+            {accessorySummary.equippedList.length > 0 && (
+              <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-2.5 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-black text-teal-300">
+                    Bonos activos de Equipo · Poder {accessorySummary.powerScore}
+                  </span>
+                  {accessorySummary.activeSynergiesCount > 0 && (
+                    <span className="font-black text-amber-300">
+                      ✨ {accessorySummary.activeSynergiesCount} sinergia
+                      {accessorySummary.activeSynergiesCount === 1 ? '' : 's'} de set
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {formatAccessoryStatChips(accessorySummary.totalStats, 9).map(
+                    (chip) => (
+                      <span
+                        key={chip}
+                        className="px-1.5 py-0.5 rounded bg-teal-500/10 border border-teal-400/35 text-[10px] font-black text-teal-200 tabular-nums"
+                      >
+                        {chip}
+                      </span>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
           </section>
         </>
       )}

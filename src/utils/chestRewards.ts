@@ -1,4 +1,5 @@
 import {
+  ACCESSORY_MAX_MASTERY,
   ANIME_ACCESSORIES,
   getAccessoryById,
   getOwnedAccessoryIds,
@@ -186,7 +187,7 @@ function buildAccessoryChestEntry(
       quantity: 1,
       isDuplicateCompensation: true,
       compensationSecondary: compSec,
-      compensationText: `Repetido → ${SECONDARY_CURRENCY_ICON} +${compSec} ${SECONDARY_CURRENCY_NAME}`,
+      compensationText: `Repetido → ${SECONDARY_CURRENCY_ICON} +${compSec} ${SECONDARY_CURRENCY_NAME} · ★ +1 Maestría`,
     };
   }
   ownedAccSet.add(acc.id);
@@ -621,6 +622,9 @@ export function applyChestRewardsToUser(
     ...(user.charXpOffsets || {}),
   };
   const ownedAccSet = new Set(getOwnedAccessoryIds(user));
+  const nextAccDuplicates: Record<string, number> = {
+    ...(user.accessoryDuplicates || {}),
+  };
   const ownedPetsSet = new Set(getOwnedPetIds(user));
   const invMap = new Map<string, UserInventoryEntry>();
   for (const row of user.inventory || []) {
@@ -644,7 +648,17 @@ export function applyChestRewardsToUser(
     }
     if (entry.compensationXp) nextXp += Math.max(0, Math.floor(entry.compensationXp));
 
-    if (entry.isDuplicateCompensation) return;
+    if (entry.isDuplicateCompensation) {
+      if (entry.kind === 'accessory' && entry.id) {
+        const curLv = Math.max(0, Math.floor(Number(nextAccDuplicates[entry.id] || 0)));
+        if (curLv < ACCESSORY_MAX_MASTERY) {
+          nextAccDuplicates[entry.id] = curLv + 1;
+        } else {
+          nextSecondary += 12;
+        }
+      }
+      return;
+    }
 
     if (entry.kind === 'character') {
       if (!unlockedCharsSet.has(entry.id)) {
@@ -701,6 +715,7 @@ export function applyChestRewardsToUser(
     unlockedChars: Array.from(unlockedCharsSet),
     charXpOffsets: nextCharOffsets,
     ownedAccessories: Array.from(ownedAccSet),
+    accessoryDuplicates: nextAccDuplicates,
     ownedPets: Array.from(ownedPetsSet),
     inventory: Array.from(invMap.values()),
     newContentIndicators: {

@@ -8,13 +8,25 @@ import type {
   UserProfile,
 } from '../types/animefit.ts';
 
-export const DAILY_ITEM_PURCHASE_LIMIT = 5;
+export const DAILY_PURCHASE_CAP_ENABLED = false;
 export const DAILY_PVP_XP_CAP = 240;
 export const DAILY_PVP_COIN_CAP = 120;
 export const DAILY_SURVIVAL_COIN_CAP = 40;
 export const STORY_AUTOREVIVE_LIMIT = 1;
 export const SURVIVAL_AUTOREVIVE_LIMIT = 2;
 export const RESALE_RATE = 0.7;
+
+const SHOP_PRICE_MULT_BY_RARITY: Record<ShopItemDef['rarity'], number> = {
+  común: 2.0,      // +100%
+  raro: 2.15,      // +115%
+  épico: 2.3,      // +130%
+  legendario: 2.5, // +150%
+};
+
+function scaleShopItemPrice(basePrice: number, rarity: ShopItemDef['rarity']): number {
+  const mult = SHOP_PRICE_MULT_BY_RARITY[rarity] ?? 2.0;
+  return Math.max(10, Math.floor((basePrice * mult) / 5) * 5);
+}
 
 export function toShopLocalDateKey(date: Date = new Date()): string {
   const y = date.getFullYear();
@@ -23,7 +35,7 @@ export function toShopLocalDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export const SHOP_ITEMS: ShopItemDef[] = [
+const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
   // === 1. CÁPSULAS DE XP (4) ===
   {
     id: 'xp_ichiraku_ramen',
@@ -501,6 +513,12 @@ export const SHOP_ITEMS: ShopItemDef[] = [
   },
 ];
 
+const _BASE_SHOP_ITEMS = SHOP_ITEMS_UNSCALED;
+export const SHOP_ITEMS: ShopItemDef[] = _BASE_SHOP_ITEMS.map((item) => ({
+  ...item,
+  price: scaleShopItemPrice(item.price, item.rarity),
+}));
+
 const SHOP_ITEM_BY_ID = new Map<string, ShopItemDef>(
   SHOP_ITEMS.map((item) => [item.id, item])
 );
@@ -523,8 +541,9 @@ export function getCharacterShopPrice(charOrId: CharacterDef | string): number {
     (max, st) => Math.max(max, Number(st.levelReq || 1)),
     1
   );
-  // Clearly above every shop item (items <= 205, characters 680 - 1180)
-  return Math.round((460 + char.stages.length * 55 + maxReq * 2.4) / 5) * 5;
+  // Base cost scaled +50% to match updated economy (~1020 - 1770)
+  const basePrice = Math.round((460 + char.stages.length * 55 + maxReq * 2.4) / 5) * 5;
+  return Math.round((basePrice * 1.5) / 5) * 5;
 }
 
 function hashSeedString(input: string): number {
