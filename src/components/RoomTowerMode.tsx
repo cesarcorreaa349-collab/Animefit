@@ -10,6 +10,7 @@ import {
   HeartPulse,
   Lock,
   LogOut,
+  PackageOpen,
   Pause,
   Play,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import {
   ANIME_ACCESSORIES,
   computeAccessoryLoadoutSummary,
@@ -84,11 +86,14 @@ import {
 import type {
   AccessorySlot,
   AnimeAccessoryDef,
+  BodegaChestItem,
   ChestRewardSummary,
   NewContentIndicators,
   UserProfile,
 } from '../types/animefit';
 import {
+  computePlayerCombatScaling,
+  formatFuryCountdown,
   getActiveCharacterStage,
   getLevelInfo,
   getNormalizedSagaProgress,
@@ -123,6 +128,7 @@ export interface RoomClearRewardResult {
   unlockedNextSagaId?: string | null;
   unlockedNextSagaTitle?: string | null;
   milestoneChest?: ChestRewardSummary | null;
+  bodegaMilestoneChest?: BodegaChestItem | null;
 }
 
 export interface RunMissionRewardPayload {
@@ -131,6 +137,11 @@ export interface RunMissionRewardPayload {
   coins: number;
   secondary: number;
   xp: number;
+}
+
+export interface RunAwardedChestResult {
+  summary?: ChestRewardSummary | null;
+  bodegaChest?: BodegaChestItem | null;
 }
 
 interface RoomTowerModeProps {
@@ -146,7 +157,8 @@ interface RoomTowerModeProps {
     clearedRooms: number,
     sagaId: string,
     reason: 'end' | 'exit'
-  ) => ChestRewardSummary | null;
+  ) => RunAwardedChestResult | ChestRewardSummary | null;
+  onOpenBodega?: () => void;
   onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
   onBuyAccessory: (accessoryId: string, opts?: { fromCatalog?: boolean }) => void;
   onEquipAccessory: (
@@ -891,6 +903,7 @@ export function RoomTowerMode({
   onToggleSound,
   onRoomCleared,
   onAwardRunChest,
+  onOpenBodega,
   onAcknowledgeNewContent,
   onBuyAccessory,
   onEquipAccessory,
@@ -1063,15 +1076,34 @@ export function RoomTowerMode({
     bossesDefeatedThisRun: [] as number[],
   });
   const [runChest, setRunChest] = useState<ChestRewardSummary | null>(null);
+  const [bodegaRunChest, setBodegaRunChest] = useState<BodegaChestItem | null>(null);
   const [exitChestSummary, setExitChestSummary] =
     useState<ChestRewardSummary | null>(null);
+  const [bodegaExitChest, setBodegaExitChest] =
+    useState<BodegaChestItem | null>(null);
   const [milestoneChestModal, setMilestoneChestModal] = useState<{
     chest: ChestRewardSummary;
     resumeTo: 'UPGRADE_PICK' | 'NEXT_ROOM';
   } | null>(null);
+  const [bodegaMilestoneModal, setBodegaMilestoneModal] = useState<{
+    chest: BodegaChestItem;
+    resumeTo: 'UPGRADE_PICK' | 'NEXT_ROOM';
+  } | null>(null);
   const [victoryMilestoneChest, setVictoryMilestoneChest] =
     useState<ChestRewardSummary | null>(null);
+  const [bodegaVictoryMilestoneChest, setBodegaVictoryMilestoneChest] =
+    useState<BodegaChestItem | null>(null);
   const [milestoneFlashKey, setMilestoneFlashKey] = useState(0);
+  const [lobbyNowTick, setLobbyNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (screen !== 'LOBBY') return;
+    const t = window.setInterval(() => setLobbyNowTick(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [screen]);
+  const lobbyCombatScaling = useMemo(
+    () => computePlayerCombatScaling(user, lobbyNowTick),
+    [user, lobbyNowTick]
+  );
   const [activeWaveMeta, setActiveWaveMeta] = useState<{
     waveKey: number;
     enemies: ArenaFighterSnapshot[];
@@ -1249,16 +1281,24 @@ export function RoomTowerMode({
       clearedRooms: number,
       sagaId: string,
       reason: 'end' | 'exit'
-    ): ChestRewardSummary | null => {
+    ): RunAwardedChestResult | null => {
       if (runChestAwardedRef.current || clearedRooms <= 0 || !onAwardRunChestRef.current) {
         return null;
       }
       runChestAwardedRef.current = true;
-      const summary = onAwardRunChestRef.current(clearedRooms, sagaId, reason);
-      if (summary) {
-        setRunChest(summary);
+      const raw = onAwardRunChestRef.current(clearedRooms, sagaId, reason);
+      if (!raw) return null;
+      const normalized: RunAwardedChestResult =
+        'summary' in raw || 'bodegaChest' in raw
+          ? raw
+          : { summary: raw as ChestRewardSummary, bodegaChest: null };
+      if (normalized.summary) {
+        setRunChest(normalized.summary);
       }
-      return summary;
+      if (normalized.bodegaChest) {
+        setBodegaRunChest(normalized.bodegaChest);
+      }
+      return normalized;
     },
     []
   );
@@ -1364,8 +1404,11 @@ export function RoomTowerMode({
       portalOpen: false,
     }));
     setExitChestSummary(null);
+    setBodegaExitChest(null);
     setMilestoneChestModal(null);
+    setBodegaMilestoneModal(null);
     setVictoryMilestoneChest(null);
+    setBodegaVictoryMilestoneChest(null);
     exitImmersiveFullscreen();
     setScreen('LOBBY');
   }, [clearInputs, exitImmersiveFullscreen, resetPooledDomLayers]);
@@ -1379,8 +1422,8 @@ export function RoomTowerMode({
       !runChestAwardedRef.current &&
       rs.clearedRooms > 0
     ) {
-      const chest = grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'exit');
-      if (chest) {
+      const awarded = grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'exit');
+      if (awarded && (awarded.summary || awarded.bodegaChest)) {
         rs.enemies = [];
         rs.projectiles = [];
         rs.portalOpen = false;
@@ -1392,7 +1435,8 @@ export function RoomTowerMode({
           enemies: [],
           portalOpen: false,
         }));
-        setExitChestSummary(chest);
+        if (awarded.summary) setExitChestSummary(awarded.summary);
+        if (awarded.bodegaChest) setBodegaExitChest(awarded.bodegaChest);
         return;
       }
     }
@@ -1909,24 +1953,26 @@ export function RoomTowerMode({
 
       const u = userRef.current;
       const st = activeStageRef.current;
-      const baseLv = getLevelInfo(u.xp).level;
+      const combatScaling = computePlayerCombatScaling(u);
       const pact = RISK_PACT_MAP[selectedRiskPact] || RISK_PACT_MAP.normal;
       const accSummary = computeAccessoryLoadoutSummary(u.equippedAccessories, u);
       const accStats = accSummary.totalStats;
 
       const startMaxHp = Math.max(
-        100,
+        110,
         Math.round(
-          (180 + baseLv * 12 + (u.workoutsDone || 0) * 3 + accStats.hp) *
-            pact.startMaxHpMult
+          (combatScaling.maxHp * 0.72 + accStats.hp) * pact.startMaxHpMult
         )
       );
+      const baseSalasDmg =
+        16 +
+        Math.max(0, combatScaling.atkWithoutFury - 24) * 0.36 +
+        st.stageIndex * 2.5 +
+        accStats.atk +
+        accStats.kiBonus * 0.16;
       const startDmg = Math.round(
-        18 +
-          baseLv * 1.4 +
-          st.stageIndex * 2.5 +
-          accStats.atk +
-          accStats.kiBonus * 0.16
+        baseSalasDmg *
+          (combatScaling.furyActive ? 1 + combatScaling.furyAtkBonusPct / 100 : 1)
       );
 
       const nextPlayer = createInitialPlayerRunState(startMaxHp, startDmg);
@@ -2041,9 +2087,13 @@ export function RoomTowerMode({
       setFinisherOverlay({ active: false, isBoss: false, label: '' });
       runChestAwardedRef.current = false;
       setRunChest(null);
+      setBodegaRunChest(null);
       setExitChestSummary(null);
+      setBodegaExitChest(null);
       setMilestoneChestModal(null);
+      setBodegaMilestoneModal(null);
       setVictoryMilestoneChest(null);
+      setBodegaVictoryMilestoneChest(null);
       setSelectedSagaId(saga.id);
       setLastClearSummary(null);
       setLobbyDrawer('none');
@@ -2100,6 +2150,7 @@ export function RoomTowerMode({
     if (clearedRoom >= TOTAL_WAVES_PER_SAGA) {
       grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'end');
       setVictoryMilestoneChest(reward.milestoneChest || null);
+      setBodegaVictoryMilestoneChest(reward.bodegaMilestoneChest || null);
       setRunReport({
         sagaId: rs.sagaId,
         startWave: rs.startWave,
@@ -2114,7 +2165,13 @@ export function RoomTowerMode({
 
     const useRarityBoost = Boolean(pactDef.rarityBoost || activePath?.rarityBoost);
     setUpgradeChoices(rollSalasUpgradeChoices(playerRef.current, 3, useRarityBoost));
-    if (reward.milestoneChest) {
+    if (reward.bodegaMilestoneChest) {
+      setMilestoneFlashKey((k) => k + 1);
+      setBodegaMilestoneModal({
+        chest: reward.bodegaMilestoneChest,
+        resumeTo: 'UPGRADE_PICK',
+      });
+    } else if (reward.milestoneChest) {
       setMilestoneFlashKey((k) => k + 1);
       setMilestoneChestModal({
         chest: reward.milestoneChest,
@@ -2213,6 +2270,14 @@ export function RoomTowerMode({
         charId: activeStageRef.current.char.id,
         anime: activeStageRef.current.char.anime,
       });
+      if (reward.bodegaMilestoneChest) {
+        setMilestoneFlashKey((k) => k + 1);
+        setBodegaMilestoneModal({
+          chest: reward.bodegaMilestoneChest,
+          resumeTo: 'NEXT_ROOM',
+        });
+        return;
+      }
       if (reward.milestoneChest) {
         setMilestoneFlashKey((k) => k + 1);
         setMilestoneChestModal({
@@ -4533,6 +4598,25 @@ export function RoomTowerMode({
                     })}
                   </div>
 
+                  {lobbyCombatScaling.furyActive && (
+                    <div className="rounded-xl border border-rose-500/55 bg-gradient-to-r from-[#22090D] to-[#120A10] px-3 py-2 flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-rose-300 flex items-center gap-1.5">
+                          <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <span>
+                            Modo Furia Activo (+{lobbyCombatScaling.furyAtkBonusPct}% ATK)
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-rose-100/80 leading-snug">
+                          Potencia tus golpes y técnicas en Salas durante toda la vigencia.
+                        </p>
+                      </div>
+                      <span className="text-[10.5px] font-black px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 tabular-nums shrink-0">
+                        ⏱️ {formatFuryCountdown(lobbyCombatScaling.furyRemainingMs)}
+                      </span>
+                    </div>
+                  )}
+
                   {(user.salasWorkoutBoost?.charges || 0) > 0 && (
                     <div className="rounded-xl border border-[#FACC15]/55 bg-[#161306] px-3 py-2 flex items-center justify-between gap-2.5">
                       <div className="min-w-0">
@@ -5252,6 +5336,11 @@ export function RoomTowerMode({
                     · {getWaveBracketModifier(hudState.room).label}
                   </span>
                 )}
+                {computePlayerCombatScaling(user).furyActive && (
+                  <span className="font-black text-rose-300 shrink-0">
+                    · 🔥 Furia +{computePlayerCombatScaling(user).furyAtkBonusPct}%
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -5667,14 +5756,50 @@ export function RoomTowerMode({
       )}
 
       {/* EXIT CHEST OVERLAY (cuando el jugador sale limpiamente tras limpiar salas) */}
-      {exitChestSummary && (
+      {(exitChestSummary || bodegaExitChest) && (
         <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-amber-400/55 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl">
-            <ChestRewardCard chest={exitChestSummary} />
+            {exitChestSummary && <ChestRewardCard chest={exitChestSummary} />}
+            {bodegaExitChest && (() => {
+              const meta = BODEGA_CHEST_META[bodegaExitChest.kind];
+              return (
+                <div
+                  className="rounded-xl border p-4 text-center space-y-2 bg-[#07080B]"
+                  style={{ borderColor: `${meta.accentColor}77` }}
+                >
+                  <div className="text-3xl">{meta.badgeIcon}</div>
+                  <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                    Cofre Enviado a tu Bodega
+                  </div>
+                  <h4 className="text-base font-black text-white">{meta.name}</h4>
+                  <p className="text-xs text-slate-300">{bodegaExitChest.origin}</p>
+                  <p className="text-[11px] text-slate-400">
+                    Ábrelo con efecto 3D en la sección <strong className="text-amber-300">Bodega</strong>.
+                  </p>
+                </div>
+              );
+            })()}
+            {bodegaExitChest && onOpenBodega && (
+              <button
+                type="button"
+                onClick={() => {
+                  finishExitToLobby();
+                  onOpenBodega();
+                }}
+                className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+              >
+                <PackageOpen className="w-4 h-4" />
+                Ir a Bodega y Abrir Cofre
+              </button>
+            )}
             <button
               type="button"
               onClick={finishExitToLobby}
-              className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+              className={`min-h-[46px] w-full rounded-xl font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition ${
+                bodegaExitChest && onOpenBodega
+                  ? 'bg-[#101218] border border-[#1B1E26] text-slate-200'
+                  : 'bg-amber-400 text-slate-950'
+              }`}
             >
               <LogOut className="w-4 h-4" />
               Guardar y Volver al Vestíbulo
@@ -5684,32 +5809,79 @@ export function RoomTowerMode({
       )}
 
       {/* MILESTONE CHEST OVERLAY (cada 25 niveles: Salas 25, 50, 75) */}
-      {milestoneChestModal && !exitChestSummary && (
-        <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl my-auto">
-            <ChestRewardCard chest={milestoneChestModal.chest} />
-            <button
-              type="button"
-              onClick={() => {
-                const resumeTo = milestoneChestModal.resumeTo;
-                setMilestoneChestModal(null);
-                if (resumeTo === 'NEXT_ROOM') {
-                  const rs = roomStateRef.current;
-                  const nextRoom = Math.min(TOTAL_WAVES_PER_SAGA, rs.room + 1);
-                  setScreen('PLAYING');
-                  spawnRoom(nextRoom, rs.sagaId);
-                }
-              }}
-              className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
-            >
-              <Sparkles className="w-4 h-4" />
-              {milestoneChestModal.resumeTo === 'NEXT_ROOM'
-                ? 'Recoger Recompensas y Avanzar'
-                : 'Recoger Recompensas y Elegir Mejora'}
-            </button>
+      {(milestoneChestModal || bodegaMilestoneModal) &&
+        !exitChestSummary &&
+        !bodegaExitChest && (
+          <div className="fixed inset-0 z-40 bg-[#030406]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+            <div className="salas-modal-enter w-full max-w-sm rounded-2xl border border-amber-400/60 bg-[#0A0B0F] p-4 space-y-3 shadow-2xl my-auto">
+              {bodegaMilestoneModal ? (() => {
+                const meta = BODEGA_CHEST_META[bodegaMilestoneModal.chest.kind];
+                return (
+                  <>
+                    <div
+                      className="rounded-xl border p-4 text-center space-y-2 bg-[#07080B]"
+                      style={{ borderColor: `${meta.accentColor}77` }}
+                    >
+                      <div className="text-3xl">{meta.badgeIcon}</div>
+                      <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                        ¡Hito Alcanzado! Guardado en Bodega
+                      </div>
+                      <h4 className="text-base font-black text-white">{meta.name}</h4>
+                      <p className="text-xs text-slate-300">
+                        {bodegaMilestoneModal.chest.origin}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Te espera en <strong className="text-amber-300">Bodega</strong> para abrirlo con animación 3D.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const resumeTo = bodegaMilestoneModal.resumeTo;
+                        setBodegaMilestoneModal(null);
+                        if (resumeTo === 'NEXT_ROOM') {
+                          const rs = roomStateRef.current;
+                          const nextRoom = Math.min(TOTAL_WAVES_PER_SAGA, rs.room + 1);
+                          setScreen('PLAYING');
+                          spawnRoom(nextRoom, rs.sagaId);
+                        }
+                      }}
+                      className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      {bodegaMilestoneModal.resumeTo === 'NEXT_ROOM'
+                        ? 'Guardar en Bodega y Avanzar'
+                        : 'Guardar en Bodega y Elegir Mejora'}
+                    </button>
+                  </>
+                );
+              })() : milestoneChestModal ? (
+                <>
+                  <ChestRewardCard chest={milestoneChestModal.chest} />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const resumeTo = milestoneChestModal.resumeTo;
+                      setMilestoneChestModal(null);
+                      if (resumeTo === 'NEXT_ROOM') {
+                        const rs = roomStateRef.current;
+                        const nextRoom = Math.min(TOTAL_WAVES_PER_SAGA, rs.room + 1);
+                        setScreen('PLAYING');
+                        spawnRoom(nextRoom, rs.sagaId);
+                      }
+                    }}
+                    className="min-h-[46px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {milestoneChestModal.resumeTo === 'NEXT_ROOM'
+                      ? 'Recoger Recompensas y Avanzar'
+                      : 'Recoger Recompensas y Elegir Mejora'}
+                  </button>
+                </>
+              ) : null}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* UPGRADE PICK OVERLAY */}
       {screen === 'UPGRADE_PICK' && (
@@ -5952,12 +6124,65 @@ export function RoomTowerMode({
               </div>
             </div>
 
+            {bodegaVictoryMilestoneChest && (
+              <div
+                className="rounded-xl border p-3 text-left flex items-center gap-2.5 bg-[#07080B]"
+                style={{
+                  borderColor: `${BODEGA_CHEST_META[bodegaVictoryMilestoneChest.kind].accentColor}77`,
+                }}
+              >
+                <span className="text-2xl shrink-0">
+                  {BODEGA_CHEST_META[bodegaVictoryMilestoneChest.kind].badgeIcon}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-amber-300">
+                    {BODEGA_CHEST_META[bodegaVictoryMilestoneChest.kind].name} → Bodega
+                  </div>
+                  <div className="text-[10.5px] text-slate-300 truncate">
+                    {bodegaVictoryMilestoneChest.origin}
+                  </div>
+                </div>
+              </div>
+            )}
+            {bodegaRunChest && (
+              <div
+                className="rounded-xl border p-3 text-left flex items-center gap-2.5 bg-[#07080B]"
+                style={{
+                  borderColor: `${BODEGA_CHEST_META[bodegaRunChest.kind].accentColor}77`,
+                }}
+              >
+                <span className="text-2xl shrink-0">
+                  {BODEGA_CHEST_META[bodegaRunChest.kind].badgeIcon}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-teal-200">
+                    {BODEGA_CHEST_META[bodegaRunChest.kind].name} → Bodega
+                  </div>
+                  <div className="text-[10.5px] text-slate-300 truncate">
+                    {bodegaRunChest.origin}
+                  </div>
+                </div>
+              </div>
+            )}
             {victoryMilestoneChest && (
               <ChestRewardCard chest={victoryMilestoneChest} compact />
             )}
             {runChest && <ChestRewardCard chest={runChest} compact />}
 
             <div className="flex flex-col gap-2">
+              {(bodegaVictoryMilestoneChest || bodegaRunChest) && onOpenBodega && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    finishExitToLobby();
+                    onOpenBodega();
+                  }}
+                  className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 bg-amber-400"
+                >
+                  <PackageOpen className="w-4 h-4" />
+                  Abrir Cofres en Bodega
+                </button>
+              )}
               {lastClearSummary?.unlockedNextSagaId && (
                 <button
                   type="button"
@@ -6024,9 +6249,42 @@ export function RoomTowerMode({
               )}
             </div>
 
+            {bodegaRunChest && (
+              <div
+                className="rounded-xl border p-3 text-left flex items-center gap-2.5 bg-[#07080B]"
+                style={{
+                  borderColor: `${BODEGA_CHEST_META[bodegaRunChest.kind].accentColor}77`,
+                }}
+              >
+                <span className="text-2xl shrink-0">
+                  {BODEGA_CHEST_META[bodegaRunChest.kind].badgeIcon}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-amber-300">
+                    {BODEGA_CHEST_META[bodegaRunChest.kind].name} → Bodega
+                  </div>
+                  <div className="text-[10.5px] text-slate-300 truncate">
+                    {bodegaRunChest.origin}
+                  </div>
+                </div>
+              </div>
+            )}
             {runChest && <ChestRewardCard chest={runChest} compact />}
 
             <div className="flex flex-col gap-2">
+              {bodegaRunChest && onOpenBodega && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    finishExitToLobby();
+                    onOpenBodega();
+                  }}
+                  className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5 bg-amber-400"
+                >
+                  <PackageOpen className="w-4 h-4" />
+                  Ir a Bodega y Abrir Cofre
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => startNewTowerRun(runReport.sagaId, runReport.startWave)}

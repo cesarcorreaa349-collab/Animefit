@@ -6,6 +6,7 @@ import {
   Dumbbell,
   HelpCircle,
   LogOut,
+  PackageOpen,
   Store,
   Swords,
   Trophy,
@@ -13,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
+import { BodegaTab } from './components/BodegaTab';
 import { CharacterAvatar } from './components/CharacterAvatar';
 import { CharacterTab } from './components/CharacterTab';
 import {
@@ -27,6 +29,7 @@ import { ShopTab } from './components/ShopTab';
 import { StoryTab } from './components/StoryTab';
 import {
   RoomClearRewardResult,
+  type RunAwardedChestResult,
   type RunMissionRewardPayload,
 } from './components/RoomTowerMode';
 import { SurvivalWaveClearResult } from './components/SurvivalModeView';
@@ -45,6 +48,12 @@ import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from './data/accessoriesCatalog';
+import {
+  BODEGA_CHEST_META,
+  createBodegaChestItem,
+  resolveRoomMilestoneChestKind,
+  resolveTowerRunChestKind,
+} from './data/bodegaCatalog';
 import { getMiniPetById } from './data/petsCatalog';
 import { getSagaById } from './data/sagasCatalog';
 import {
@@ -66,6 +75,7 @@ import {
   ActiveWorkout,
   AppDB,
   AthleteProfileSetup,
+  BodegaChestItem,
   ChestRewardSummary,
   DailyPvpXpTracker,
   DailyWellnessState,
@@ -83,14 +93,14 @@ import {
   WorkoutSummaryInfo,
 } from './types/animefit';
 import {
-  applyChestRewardsToUser,
-  rollRoomMilestoneChest,
-  rollStandardChest,
-  rollStorySagaChest,
-  rollStreakGoodChest,
+  grantBodegaChestsToUser,
+  openBodegaChestTransaction,
+  type OpenBodegaChestResult,
 } from './utils/chestRewards';
 import {
   AuthSessionPayload,
+  FURY_MODE_ATK_BONUS_PCT,
+  activateFuryModeState,
   apiChangePassword,
   apiCreateGroup,
   apiDeleteAccount,
@@ -126,6 +136,7 @@ import {
   getExerciseById,
   getGlobalExerciseBaseline,
   getLevelInfo,
+  getLevelStatGainDelta,
   getStoryDailyStatus,
   installGlobalAudioUnlockOnce,
   loadDB,
@@ -176,7 +187,9 @@ export default function App() {
       stageName: string,
       auraColor: string,
       charId?: string,
-      prevStageName?: string
+      prevStageName?: string,
+      hpGain?: number,
+      atkGain?: number
     ) => {
       const dedupeKey = `${charId || 'hero'}_${newLevel}_${stageName}`;
       if (lastCelebratedUnlockRef.current === dedupeKey) {
@@ -196,6 +209,8 @@ export default function App() {
         prevStageName,
         charId,
         auraColor,
+        hpGain,
+        atkGain,
       });
       levelUpTimerRef.current = window.setTimeout(() => {
         setLevelUpEvent(null);
@@ -445,13 +460,21 @@ export default function App() {
       }, true);
 
       if (nextLevel > prevLevel || evolved) {
+        const delta = getLevelStatGainDelta(
+          prevLevel,
+          nextLevel,
+          prevStage.stageIndex,
+          nextStage.stageIndex
+        );
         triggerLevelUpCelebration(
           nextLevel,
           evolved,
           nextStage.stageName,
           nextStage.char.auraColor,
           currentUser.charId,
-          prevStage.stageName
+          prevStage.stageName,
+          delta.hpGain,
+          delta.atkGain
         );
       }
 
@@ -1040,12 +1063,24 @@ export default function App() {
       streakUpdate.nextStreak >= 2 &&
       streakUpdate.nextStreak % 2 === 0;
 
-    const streakChest = earnedTwoDayChest
-      ? rollStreakGoodChest(streakUpdate.nextStreak, currentUser)
+    const bodegaChestGranted = createBodegaChestItem({
+      kind: surpassedExerciseCount > 0 ? 'ki' : 'dojo',
+      origin:
+        surpassedExerciseCount > 0
+          ? `Entreno con Récord PR: ${activeWorkout.name}`
+          : `Entrenamiento completado: ${activeWorkout.name}`,
+      sourceTag: 'training_streak',
+    });
+    const bodegaStreakChestGranted = earnedTwoDayChest
+      ? createBodegaChestItem({
+          kind: 'racha',
+          origin: `Racha de ${streakUpdate.nextStreak} días seguidos`,
+          sourceTag: 'training_streak',
+        })
       : null;
 
-    const chestXp = streakChest?.xpEarned ?? 0;
-    const nextXp = currentUser.xp + earnedXp + chestXp;
+    const nextFuryMode = activateFuryModeState(activeWorkout.name);
+    const nextXp = currentUser.xp + earnedXp;
     const newLevel = getLevelInfo(nextXp).level;
     const newStageObj = getActiveCharacterStage({ ...currentUser, xp: nextXp });
     const evolved = newStageObj.stageName !== prevStage;
@@ -1091,9 +1126,10 @@ export default function App() {
         dailyStreakCount: streakUpdate.nextStreak,
         dailyStreakBest: streakUpdate.bestStreak,
         dailyStreakLastDate: streakUpdate.localDateKey,
-        lastStreakChestDate: streakChest
+        lastStreakChestDate: bodegaStreakChestGranted
           ? streakUpdate.localDateKey
           : u.lastStreakChestDate ?? null,
+        furyMode: nextFuryMode,
         salasWorkoutBoost: {
           charges: uNextCharges,
           lastWorkoutDate: new Date().toISOString(),
@@ -1102,9 +1138,11 @@ export default function App() {
         history: nextHistory,
       };
 
-      const finalUser = streakChest
-        ? applyChestRewardsToUser(baseUpdatedUser, [streakChest])
-        : baseUpdatedUser;
+      const chestsToDeposit: BodegaChestItem[] = [bodegaChestGranted];
+      if (bodegaStreakChestGranted) {
+        chestsToDeposit.push(bodegaStreakChestGranted);
+      }
+      const finalUser = grantBodegaChestsToUser(baseUpdatedUser, chestsToDeposit);
 
       return {
         ...prev,
@@ -1114,17 +1152,17 @@ export default function App() {
           [currentUser.username]: finalUser,
         },
       };
-    });
+    }, true);
 
     playStreakCelebrationSound();
 
     pushToast(
-      `🔥 ¡Impulso inicial listo para tu próxima partida en Salas! (+25 HP, +12% daño y +1 🛡️ Escudo · Cargas: ${totalSalasBoostCharges}/3)`
+      `🔥 ¡Modo Furia activado por 6h (+${FURY_MODE_ATK_BONUS_PCT}% ATK)! Y recibiste ${BODEGA_CHEST_META[bodegaChestGranted.kind].badgeIcon} ${BODEGA_CHEST_META[bodegaChestGranted.kind].name} en Bodega.`
     );
 
-    if (streakChest) {
+    if (bodegaStreakChestGranted) {
       pushToast(
-        `🎁 ¡${streakUpdate.nextStreak} días seguidos! Ganaste un Cofre Bueno (+${streakChest.coinsEarned} monedas y ${streakChest.items.length} recompensas).`
+        `🎁 ¡${streakUpdate.nextStreak} días seguidos! Se guardó un ${BODEGA_CHEST_META[bodegaStreakChestGranted.kind].name} en tu Bodega.`
       );
     }
 
@@ -1144,13 +1182,21 @@ export default function App() {
     }
 
     if (newLevel > prevLevel || evolved) {
+      const delta = getLevelStatGainDelta(
+        prevLevel,
+        newLevel,
+        prevStageObj.stageIndex,
+        newStageObj.stageIndex
+      );
       triggerLevelUpCelebration(
         newLevel,
         evolved,
         newStageObj.stageName,
         newStageObj.char.auraColor,
         currentUser.charId,
-        prevStage
+        prevStage,
+        delta.hpGain,
+        delta.atkGain
       );
     }
 
@@ -1174,7 +1220,12 @@ export default function App() {
       streakCount: streakUpdate.nextStreak,
       prevStreakCount: streakUpdate.prevStreak,
       pausedSundayToday: streakUpdate.pausedSundayToday,
-      streakChest,
+      streakChest: null,
+      bodegaChestGranted,
+      bodegaStreakChestGranted,
+      furyActivated: true,
+      furyExpiresAt: nextFuryMode.expiresAt,
+      furyAtkBonusPct: FURY_MODE_ATK_BONUS_PCT,
       salasBoostGranted: true,
       totalSalasBoostCharges,
     };
@@ -1586,6 +1637,8 @@ export default function App() {
       secondaryEarned: number;
       standardChest?: ChestRewardSummary | null;
       sagaChest?: ChestRewardSummary | null;
+      bodegaStandardChest?: BodegaChestItem | null;
+      bodegaSagaChest?: BodegaChestItem | null;
     } => {
       if (!currentUser) {
         return {
@@ -1650,7 +1703,8 @@ export default function App() {
 
       const nowIso = new Date().toISOString();
       const prevLevel = getLevelInfo(latestUser.xp).level;
-      const prevStage = getActiveCharacterStage(latestUser).stageName;
+      const prevStageObj = getActiveCharacterStage(latestUser);
+      const prevStage = prevStageObj.stageName;
       const nextXp = latestUser.xp + chapter.xpReward;
       const newLevel = getLevelInfo(nextXp).level;
       const newStageObj = getActiveCharacterStage({ ...latestUser, xp: nextXp });
@@ -1658,14 +1712,11 @@ export default function App() {
       const coinsEarned = computeStoryCoinReward(chapter.number);
       const secondaryEarned = computeStorySecondaryReward(chapter.number);
 
-      const standardChest = rollStandardChest(
-        {
-          source: 'story_stage',
-          distanceScore: chapter.number,
-          title: `Cap. ${chapter.number}: ${chapter.title}`,
-        },
-        latestUser
-      );
+      const bodegaStandardChest = createBodegaChestItem({
+        kind: chapter.number % 5 === 0 ? 'ki' : 'dojo',
+        origin: `Historia Cap. ${chapter.number}: ${chapter.title}`,
+        sourceTag: 'story_stage',
+      });
 
       const sagaIndex = Math.floor((chapter.number - 1) / 10) + 1;
       const sagaKey = `story_saga_${sagaIndex}`;
@@ -1676,9 +1727,14 @@ export default function App() {
       const claimedSagas = Array.isArray(latestUser.claimedStorySagaChests)
         ? latestUser.claimedStorySagaChests
         : [];
-      const sagaChest =
+      const bodegaSagaChest =
         allSagaChaptersDone && !claimedSagas.includes(sagaKey)
-          ? rollStorySagaChest(sagaIndex, chapter.saga, latestUser)
+          ? createBodegaChestItem({
+              kind: sagaIndex >= 7 ? 'legendario' : 'despertar',
+              origin: `Saga Historia: ${chapter.saga}`,
+              sagaName: chapter.saga,
+              sourceTag: 'story_saga',
+            })
           : null;
 
       updateDb((prev) => {
@@ -1704,19 +1760,19 @@ export default function App() {
             currentNodeIndex: 0,
           },
         };
-        const chestsToApply: ChestRewardSummary[] = [standardChest];
+        const chestsToDeposit: BodegaChestItem[] = [bodegaStandardChest];
         const prevClaimedSagas = Array.isArray(u.claimedStorySagaChests)
           ? u.claimedStorySagaChests
           : [];
         const alreadyClaimedSaga = prevClaimedSagas.includes(sagaKey);
-        if (sagaChest && !alreadyClaimedSaga) {
-          chestsToApply.push(sagaChest);
+        if (bodegaSagaChest && !alreadyClaimedSaga) {
+          chestsToDeposit.push(bodegaSagaChest);
           nextUser = {
             ...nextUser,
             claimedStorySagaChests: [...prevClaimedSagas, sagaKey],
           };
         }
-        nextUser = applyChestRewardsToUser(nextUser, chestsToApply);
+        nextUser = grantBodegaChestsToUser(nextUser, chestsToDeposit);
         return {
           ...prev,
           users: {
@@ -1727,29 +1783,39 @@ export default function App() {
       }, true);
 
       if (newLevel > prevLevel || evolved) {
+        const delta = getLevelStatGainDelta(
+          prevLevel,
+          newLevel,
+          prevStageObj.stageIndex,
+          newStageObj.stageIndex
+        );
         triggerLevelUpCelebration(
           newLevel,
           evolved,
           newStageObj.stageName,
           newStageObj.char.auraColor,
           latestUser.charId,
-          prevStage
+          prevStage,
+          delta.hpGain,
+          delta.atkGain
         );
       }
 
       pushToast(
-        sagaChest
-          ? `👑 ¡Saga Historia "${chapter.saga}" completada! Abriste tu Cofre Especial + Cofre de Fase.`
+        bodegaSagaChest
+          ? `👑 ¡Saga Historia "${chapter.saga}" completada! Cofres guardados en tu Bodega.`
           : newLevel > prevLevel
-          ? `🔥 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${secondaryEarned} · ¡Cofre abierto! · ¡Nivel ${newLevel}!`
-          : `🏆 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ¡Cofre de Fase abierto!`
+          ? `🔥 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · Cofre enviado a Bodega · ¡Nivel ${newLevel}!`
+          : `🏆 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · Cofre guardado en Bodega.`
       );
       return {
         rewarded: true,
         coinsEarned,
         secondaryEarned,
-        standardChest,
-        sagaChest,
+        standardChest: null,
+        sagaChest: null,
+        bodegaStandardChest,
+        bodegaSagaChest,
       };
     },
     [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
@@ -1772,6 +1838,7 @@ export default function App() {
           nextBestFloor: 0,
           nextBossMilestones: [],
           milestoneChest: null,
+          bodegaMilestoneChest: null,
         };
       }
       const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
@@ -1782,9 +1849,15 @@ export default function App() {
         rewardMult
       );
       const sagaObj = getSagaById(sagaId);
-      const milestoneChest =
+      const bodegaMilestoneChest =
         clearedRoom > 0 && clearedRoom % 25 === 0
-          ? rollRoomMilestoneChest(clearedRoom, sagaObj.shortTitle, latestUser)
+          ? createBodegaChestItem({
+              kind: resolveRoomMilestoneChestKind(clearedRoom),
+              origin: `Salas Hito ${clearedRoom}/100 · ${sagaObj.shortTitle}`,
+              milestoneValue: clearedRoom,
+              sagaName: sagaObj.shortTitle,
+              sourceTag: 'tower_milestone',
+            })
           : null;
 
       updateDb((prev) => {
@@ -1805,8 +1878,8 @@ export default function App() {
           roomBossMilestonesDefeated: freshCalc.nextBossMilestones,
           roomSagaProgress: freshCalc.nextSagaProgress,
         };
-        if (milestoneChest) {
-          nextUser = applyChestRewardsToUser(nextUser, [milestoneChest]);
+        if (bodegaMilestoneChest) {
+          nextUser = grantBodegaChestsToUser(nextUser, [bodegaMilestoneChest]);
         }
         return {
           ...prev,
@@ -1817,7 +1890,7 @@ export default function App() {
         };
       }, true);
 
-      if (milestoneChest) {
+      if (bodegaMilestoneChest) {
         playShopCoinSound('buy');
       }
 
@@ -1827,9 +1900,10 @@ export default function App() {
             ? `🏆 ¡Saga 100/100 completada! Desbloqueaste ${calc.unlockedNextSagaTitle} (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
             : `👑 ¡Completaste la Saga Final al 100%! (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
         );
-      } else if (milestoneChest) {
+      } else if (bodegaMilestoneChest) {
+        const meta = BODEGA_CHEST_META[bodegaMilestoneChest.kind];
         pushToast(
-          `🎁 ¡Cofre Especial Sala ${clearedRoom} abierto! +${milestoneChest.coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${milestoneChest.secondaryEarned} · +${milestoneChest.xpEarned || 0} XP.`
+          `🎁 ¡Hito Sala ${clearedRoom}! Se guardó ${meta.badgeIcon} ${meta.name} en tu Bodega.`
         );
       } else if (calc.newlyUnlockedCheckpoint) {
         pushToast(
@@ -1845,7 +1919,7 @@ export default function App() {
         );
       }
 
-      return { ...calc, milestoneChest };
+      return { ...calc, milestoneChest: null, bodegaMilestoneChest };
     },
     [currentUser, pushToast, updateDb]
   );
@@ -1885,19 +1959,18 @@ export default function App() {
   const handleAwardTowerRunChest = useCallback(
     (
       clearedRooms: number,
-      _sagaId: string,
+      sagaId: string,
       _reason: 'end' | 'exit'
-    ): ChestRewardSummary | null => {
+    ): RunAwardedChestResult | null => {
       if (!currentUser || clearedRooms <= 0) return null;
-      const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
-      const chest = rollStandardChest(
-        {
-          source: 'tower_run',
-          distanceScore: clearedRooms,
-          title: `Salas (${clearedRooms} superadas)`,
-        },
-        latestUser
-      );
+      const sagaTitle = getSagaById(sagaId).shortTitle;
+      const kind = resolveTowerRunChestKind(clearedRooms);
+      const bodegaChest = createBodegaChestItem({
+        kind,
+        origin: `Salas (${clearedRooms} superadas · ${sagaTitle})`,
+        sagaName: sagaTitle,
+        sourceTag: 'tower_run',
+      });
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
@@ -1905,13 +1978,14 @@ export default function App() {
           ...prev,
           users: {
             ...prev.users,
-            [currentUser.username]: applyChestRewardsToUser(u, [chest]),
+            [currentUser.username]: grantBodegaChestsToUser(u, [bodegaChest]),
           },
         };
       }, true);
       playShopCoinSound('buy');
-      pushToast(`🎁 ¡Cofre de Incursión (${chest.tierLabel}) abierto! +${chest.coinsEarned} monedas y ${chest.items.length} recompensas.`);
-      return chest;
+      const meta = BODEGA_CHEST_META[bodegaChest.kind];
+      pushToast(`🎁 ¡${meta.badgeIcon} ${meta.name} guardado en tu Bodega!`);
+      return { summary: null, bodegaChest };
     },
     [currentUser, pushToast, updateDb]
   );
@@ -1991,13 +2065,21 @@ export default function App() {
         `🎯 ¡Misión "${reward.title}" cumplida! +${reward.coins} monedas · ${SECONDARY_CURRENCY_ICON} +${reward.secondary} · +${reward.xp} XP.`
       );
       if (newLevel > prevLevel || evolved) {
+        const delta = getLevelStatGainDelta(
+          prevLevel,
+          newLevel,
+          prevStage.stageIndex,
+          newStageObj.stageIndex
+        );
         triggerLevelUpCelebration(
           newLevel,
           evolved,
           newStageObj.stageName,
           newStageObj.char.auraColor,
           latestUser.charId,
-          prevStage.stageName
+          prevStage.stageName,
+          delta.hpGain,
+          delta.atkGain
         );
       }
     },
@@ -2047,13 +2129,25 @@ export default function App() {
         reward.isNewRecord,
         localDateKey
       );
+      const earnedArenaChest =
+        reward.isNewRecord &&
+        clearedWave >= 5 &&
+        Math.floor(clearedWave / 5) > Math.floor(prevBest / 5)
+          ? createBodegaChestItem({
+              kind: 'arena',
+              origin: `Supervivencia · Oleada ${clearedWave}`,
+              milestoneValue: clearedWave,
+              sourceTag: 'tower_milestone',
+            })
+          : null;
 
-      if (!reward.isNewRecord && coinRes.coinsEarned <= 0) {
+      if (!reward.isNewRecord && coinRes.coinsEarned <= 0 && !earnedArenaChest) {
         return { ...reward, coinsEarned: 0 };
       }
 
       const prevLevel = getLevelInfo(currentUser.xp).level;
-      const prevStage = getActiveCharacterStage(currentUser).stageName;
+      const prevStageObj = getActiveCharacterStage(currentUser);
+      const prevStage = prevStageObj.stageName;
       const nextXp = currentUser.xp + reward.xpEarned;
       const newLevel = getLevelInfo(nextXp).level;
       const newStageObj = getActiveCharacterStage({ ...currentUser, xp: nextXp });
@@ -2072,36 +2166,54 @@ export default function App() {
           u.survivalBestWave || 0,
           reward.nextBestWave
         );
+        let nextUser: UserProfile = {
+          ...u,
+          xp: (u.xp || 0) + reward.xpEarned,
+          coins:
+            Math.max(0, Number(u.coins || 0)) + latestCoinRes.coinsEarned,
+          survivalDailyCoins: latestCoinRes.nextTracker,
+          survivalBestWave: serverAwareBest,
+        };
+        if (earnedArenaChest) {
+          nextUser = grantBodegaChestsToUser(nextUser, [earnedArenaChest]);
+        }
         return {
           ...prev,
           users: {
             ...prev.users,
-            [currentUser.username]: {
-              ...u,
-              xp: (u.xp || 0) + reward.xpEarned,
-              coins:
-                Math.max(0, Number(u.coins || 0)) + latestCoinRes.coinsEarned,
-              survivalDailyCoins: latestCoinRes.nextTracker,
-              survivalBestWave: serverAwareBest,
-            },
+            [currentUser.username]: nextUser,
           },
         };
       }, true);
 
+      if (earnedArenaChest) {
+        pushToast(
+          `🎁 ¡Hito Supervivencia Oleada ${clearedWave}! Cofre de la Arena guardado en Bodega.`
+        );
+      }
+
       if (reward.isNewRecord && (newLevel > prevLevel || evolved)) {
+        const delta = getLevelStatGainDelta(
+          prevLevel,
+          newLevel,
+          prevStageObj.stageIndex,
+          newStageObj.stageIndex
+        );
         triggerLevelUpCelebration(
           newLevel,
           evolved,
           newStageObj.stageName,
           newStageObj.char.auraColor,
           currentUser.charId,
-          prevStage
+          prevStage,
+          delta.hpGain,
+          delta.atkGain
         );
       }
 
       return { ...reward, coinsEarned: coinRes.coinsEarned };
     },
-    [currentUser, triggerLevelUpCelebration, updateDb]
+    [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
   );
 
   const handleBuyShopItem = useCallback(
@@ -2226,13 +2338,21 @@ export default function App() {
       }, true);
 
       if (newLevel > prevLevel || evolved) {
+        const delta = getLevelStatGainDelta(
+          prevLevel,
+          newLevel,
+          prevStage.stageIndex,
+          newStage.stageIndex
+        );
         triggerLevelUpCelebration(
           newLevel,
           evolved,
           newStage.stageName,
           newStage.char.auraColor,
           currentUser.charId,
-          prevStage.stageName
+          prevStage.stageName,
+          delta.hpGain,
+          delta.atkGain
         );
       }
       const itemName = getShopItemById(itemId)?.name || 'Cápsula XP';
@@ -2558,6 +2678,62 @@ export default function App() {
     [currentUser, pushToast, updateDb]
   );
 
+  const handleOpenBodegaChest = useCallback(
+    (chestUid: string): OpenBodegaChestResult | { ok: false; error: string } => {
+      if (!currentUser) {
+        return { ok: false, error: 'Inicia sesión para abrir cofres.' };
+      }
+      const latestUser =
+        latestDbRef.current.users[currentUser.username] || currentUser;
+      const prevLevel = getLevelInfo(latestUser.xp).level;
+      const prevStage = getActiveCharacterStage(latestUser);
+      const res = openBodegaChestTransaction(latestUser, chestUid);
+      if (!res.ok) {
+        pushToast(res.error);
+        return res;
+      }
+
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const hasChest = (u.bodegaChests || []).some((c) => c.uid === chestUid);
+        if (!hasChest) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: res.nextUser,
+          },
+        };
+      }, true);
+
+      const newLevel = getLevelInfo(res.nextUser.xp).level;
+      const newStage = getActiveCharacterStage(res.nextUser);
+      const evolved = newStage.stageName !== prevStage.stageName;
+      if (newLevel > prevLevel || evolved) {
+        const delta = getLevelStatGainDelta(
+          prevLevel,
+          newLevel,
+          prevStage.stageIndex,
+          newStage.stageIndex
+        );
+        triggerLevelUpCelebration(
+          newLevel,
+          evolved,
+          newStage.stageName,
+          newStage.char.auraColor,
+          res.nextUser.charId,
+          prevStage.stageName,
+          delta.hpGain,
+          delta.atkGain
+        );
+      }
+
+      return res;
+    },
+    [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
+  );
+
   const handleUpdateWellness = useCallback(
     (nextWellness: DailyWellnessState, bonusXp = 0, toastMsg?: string) => {
       if (!currentUser) return;
@@ -2870,6 +3046,23 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setMainTab('bodega')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+                mainTab === 'bodega'
+                  ? 'text-[#FACC15] border-[#FACC15]'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+              }`}
+            >
+              <PackageOpen className="w-3.5 h-3.5" />
+              <span>Bodega</span>
+              {(currentUser.bodegaChests?.length || 0) > 0 && (
+                <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black tabular-nums leading-tight">
+                  {currentUser.bodegaChests?.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setMainTab('personaje')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 mainTab === 'personaje'
@@ -2903,6 +3096,27 @@ export default function App() {
           </nav>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMainTab('bodega')}
+              aria-label="Abrir Bodega de Cofres"
+              title="Abrir Bodega de Cofres"
+              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-lg border inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums transition-colors shrink-0 ${
+                mainTab === 'bodega'
+                  ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                  : (currentUser.bodegaChests?.length || 0) > 0
+                  ? 'bg-[#171207] border-amber-400/55 text-amber-300 hover:border-amber-300'
+                  : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-amber-400/60'
+              }`}
+            >
+              <PackageOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="hidden lg:inline">Bodega</span>
+              {(currentUser.bodegaChests?.length || 0) > 0 && (
+                <span className="px-1 rounded bg-amber-400 text-slate-950 text-[10px] font-black leading-tight">
+                  {currentUser.bodegaChests?.length}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setMainTab('tienda')}
@@ -3043,6 +3257,7 @@ export default function App() {
             onTestReminder={inactivityReminder.sendTestNotification}
             onToast={pushToast}
             onNavigateToCharacter={() => setMainTab('personaje')}
+            onOpenBodega={() => setMainTab('bodega')}
           />
         )}
 
@@ -3065,6 +3280,7 @@ export default function App() {
             onEquipPet={handleEquipPet}
             onConsumeItem={handleConsumeCombatItem}
             onOpenShop={() => setMainTab('tienda')}
+            onOpenBodega={() => setMainTab('bodega')}
             onDiscoverRoomCodex={handleDiscoverRoomCodex}
             onAwardRunMissionReward={handleAwardRunMissionReward}
             onConsumeSalasWorkoutBoost={handleConsumeSalasWorkoutBoost}
@@ -3119,6 +3335,17 @@ export default function App() {
             onEquipBestAccessories={handleEquipBestAccessories}
             onOpenAccessorySupplyBox={handleOpenAccessorySupplyBox}
             onAcknowledgeNewContent={handleAcknowledgeNewContent}
+          />
+        )}
+
+        {mainTab === 'bodega' && (
+          <BodegaTab
+            user={currentUser}
+            onOpenChest={handleOpenBodegaChest}
+            onEquipWarrior={handleSwitchCharacter}
+            onEquipAccessory={(accId) => handleEquipAccessory(accId)}
+            onEquipPet={(petId) => handleEquipPet(petId)}
+            onNavigateTab={(tab) => setMainTab(tab)}
           />
         )}
 

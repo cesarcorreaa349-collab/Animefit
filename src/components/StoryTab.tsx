@@ -28,6 +28,7 @@ import { STORY_CHAPTERS } from '../data/storyCampaign';
 import { pickRotatingVictoryQuote } from '../data/victoryQuotes';
 import {
   AccessorySlot,
+  BodegaChestItem,
   ChestRewardSummary,
   NewContentIndicators,
   ShopItemDef,
@@ -38,7 +39,9 @@ import {
   UserProfile,
 } from '../types/animefit';
 import {
+  computePlayerCombatScaling,
   formatDailyCountdown,
+  formatFuryCountdown,
   getActiveCharacterStage,
   getCharacterById,
   getCombatSoundEnabled,
@@ -59,6 +62,7 @@ import { ChestRewardCard } from './ChestRewardCard';
 import {
   RoomClearRewardResult,
   RoomTowerMode,
+  type RunAwardedChestResult,
   type RunMissionRewardPayload,
 } from './RoomTowerMode';
 import {
@@ -89,6 +93,8 @@ interface StoryTabProps {
         secondaryEarned?: number;
         standardChest?: ChestRewardSummary | null;
         sagaChest?: ChestRewardSummary | null;
+        bodegaStandardChest?: BodegaChestItem | null;
+        bodegaSagaChest?: BodegaChestItem | null;
       }
     | boolean;
   onStartMissionWorkout: (chapter: StoryChapter, routineId?: string) => void;
@@ -103,7 +109,7 @@ interface StoryTabProps {
     clearedRooms: number,
     sagaId: string,
     reason: 'end' | 'exit'
-  ) => ChestRewardSummary | null;
+  ) => RunAwardedChestResult | ChestRewardSummary | null;
   onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
   onBuyAccessory: (accessoryId: string, opts?: { fromCatalog?: boolean }) => void;
   onEquipAccessory: (
@@ -116,6 +122,7 @@ interface StoryTabProps {
   onEquipPet?: (petId: string | null) => void;
   onConsumeItem?: (itemId: string) => boolean;
   onOpenShop?: () => void;
+  onOpenBodega?: () => void;
   onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
   onAwardRunMissionReward?: (reward: RunMissionRewardPayload) => void;
   onConsumeSalasWorkoutBoost?: () => boolean;
@@ -151,6 +158,7 @@ export function StoryTab({
   onEquipPet,
   onConsumeItem,
   onOpenShop,
+  onOpenBodega,
   onDiscoverRoomCodex,
   onAwardRunMissionReward,
   onConsumeSalasWorkoutBoost,
@@ -212,6 +220,10 @@ export function StoryTab({
     useState<ChestRewardSummary | null>(null);
   const [sagaChestThisRun, setSagaChestThisRun] =
     useState<ChestRewardSummary | null>(null);
+  const [bodegaStandardThisRun, setBodegaStandardThisRun] =
+    useState<BodegaChestItem | null>(null);
+  const [bodegaSagaThisRun, setBodegaSagaThisRun] =
+    useState<BodegaChestItem | null>(null);
 
   // Battle state (locks warrior phase at battle start)
   const [lockedBattleStage, setLockedBattleStage] = useState<{
@@ -280,24 +292,9 @@ export function StoryTab({
     [activeChapterId]
   );
 
-  const playerMaxHp = useMemo(
-    () =>
-      Math.round(
-        150 +
-          lv.level * 18 +
-          (user.workoutsDone || 0) * 5 +
-          Object.keys(user.prs || {}).length * 8
-      ),
-    [lv.level, user.workoutsDone, user.prs]
-  );
-
-  const playerBaseAtk = useMemo(
-    () =>
-      Math.round(
-        20 + lv.level * 4 + Math.min(28, (user.workoutsDone || 0) * 1.5)
-      ),
-    [lv.level, user.workoutsDone]
-  );
+  const combatScaling = useMemo(() => computePlayerCombatScaling(user), [user]);
+  const playerMaxHp = combatScaling.maxHp;
+  const playerBaseAtk = combatScaling.atk;
 
   const alignmentTitle = useMemo(() => {
     const { honor, fury, strategy } = story.alignment;
@@ -356,6 +353,8 @@ export function StoryTab({
     setEarnedSecondaryThisRun(0);
     setStandardChestThisRun(null);
     setSagaChestThisRun(null);
+    setBodegaStandardThisRun(null);
+    setBodegaSagaThisRun(null);
     setSelectedBuff(story.choices[ch.id] || null);
     setClashActive(false);
     setLockedBattleStage(null);
@@ -529,6 +528,10 @@ export function StoryTab({
     setEarnedSecondaryThisRun(rewarded ? secondaryEarned : 0);
     setStandardChestThisRun(typeof res === 'boolean' ? null : res.standardChest || null);
     setSagaChestThisRun(typeof res === 'boolean' ? null : res.sagaChest || null);
+    setBodegaStandardThisRun(
+      typeof res === 'boolean' ? null : res.bodegaStandardChest || null
+    );
+    setBodegaSagaThisRun(typeof res === 'boolean' ? null : res.bodegaSagaChest || null);
 
     if (!victoryHandledRunRef.current) {
       victoryHandledRunRef.current = true;
@@ -1648,6 +1651,39 @@ export function StoryTab({
             {phase === 'victory' && standardChestThisRun && (
               <ChestRewardCard chest={standardChestThisRun} />
             )}
+            {phase === 'victory' && (bodegaSagaThisRun || bodegaStandardThisRun) && (
+              <div className="rounded-xl border border-[#FACC15]/55 bg-[#161306] p-3.5 text-left space-y-2">
+                <div className="text-xs font-black text-[#FACC15]">
+                  🎁 Cofre(s) enviados a tu Bodega
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[bodegaSagaThisRun, bodegaStandardThisRun]
+                    .filter((c): c is BodegaChestItem => Boolean(c))
+                    .map((chest) => (
+                      <div
+                        key={chest.uid}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#0A0B0F] border text-xs font-extrabold text-[#F8FAFC]"
+                        style={{ borderColor: `${chest.accentColor}77` }}
+                      >
+                        {chest.name} ·{' '}
+                        <span style={{ color: chest.accentColor }}>{chest.rarity}</span>
+                      </div>
+                    ))}
+                </div>
+                {onOpenBodega && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      exitChapter();
+                      onOpenBodega();
+                    }}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-br from-[#FACC15] to-[#D97706] text-[#030406] text-xs font-black"
+                  >
+                    Abrir ahora en Bodega
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3.5 text-left space-y-2.5">
               <div className="text-xs font-extrabold text-[#38BDF8] flex items-center gap-1.5">
@@ -1828,6 +1864,7 @@ export function StoryTab({
           onToggleSound={toggleSound}
           onRoomCleared={onRoomCleared}
           onAwardRunChest={onAwardRunChest}
+          onOpenBodega={onOpenBodega}
           onAcknowledgeNewContent={onAcknowledgeNewContent}
           onBuyAccessory={onBuyAccessory}
           onEquipAccessory={onEquipAccessory}
@@ -1864,6 +1901,11 @@ export function StoryTab({
                   </h2>
                   <p className="text-xs text-[#8A92A2] mt-0.5 tabular-nums">
                     Nv.{lv.level} · {st.stageName} · HP {playerMaxHp} · ATK {playerBaseAtk}
+                    {combatScaling.furyActive && (
+                      <span className="ml-1.5 text-[#FB923C] font-black">
+                        · 🔥 Furia +{combatScaling.furyAtkBonusPct}% ({formatFuryCountdown(combatScaling.furyRemainingMs)})
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>

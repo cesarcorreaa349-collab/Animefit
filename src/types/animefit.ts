@@ -453,9 +453,59 @@ export interface ChestRewardEntry {
   compensationXp?: number;
 }
 
+export type BodegaChestKind =
+  | 'dojo'
+  | 'ki'
+  | 'arena'
+  | 'racha'
+  | 'despertar'
+  | 'legendario';
+
+export type BodegaChestRarity =
+  | 'común'
+  | 'raro'
+  | 'épico'
+  | 'legendario'
+  | 'mítico';
+
+export interface BodegaChestItem {
+  uid: string;
+  kind: BodegaChestKind;
+  name: string;
+  rarity: BodegaChestRarity;
+  origin: string;
+  obtainedAt: string;
+  accentColor: string;
+  milestoneValue?: number;
+  sagaName?: string;
+  sourceTag?: ChestRewardSource;
+}
+
+export interface FuryModeState {
+  startedAt: number;
+  expiresAt: number;
+  atkBonusPct: number;
+  sourceWorkoutName?: string;
+}
+
+export interface PlayerCombatScaling {
+  level: number;
+  stageIndex: number;
+  baseHp: number;
+  baseAtk: number;
+  maxHp: number;
+  atkWithoutFury: number;
+  atk: number;
+  furyActive: boolean;
+  furyAtkBonusPct: number;
+  furyRemainingMs: number;
+  furyExpiresAt: number | null;
+}
+
 export interface ChestRewardSummary {
   chestId: string;
   source: ChestRewardSource;
+  bodegaKind?: BodegaChestKind;
   title: string;
   tierLabel: string;
   accentColor: string;
@@ -528,6 +578,9 @@ export interface UserProfile {
   dailyStreakLastDate?: string | null;
   lastStreakChestDate?: string | null;
   salasWorkoutBoost?: SalasWorkoutBoost;
+  bodegaChests?: BodegaChestItem[];
+  bodegaOpenedCount?: number;
+  furyMode?: FuryModeState | null;
   story?: StoryProgress;
   profileSetup?: AthleteProfileSetup;
   wellness?: DailyWellnessState;
@@ -690,7 +743,8 @@ export type MainTab =
   | 'pvp'
   | 'personaje'
   | 'ranking'
-  | 'tienda';
+  | 'tienda'
+  | 'bodega';
 export type RankingSubTab = 'global' | 'publicas' | 'social';
 
 export interface WorkoutSummaryInfo {
@@ -714,6 +768,11 @@ export interface WorkoutSummaryInfo {
   prevStreakCount: number;
   pausedSundayToday: boolean;
   streakChest?: ChestRewardSummary | null;
+  bodegaChestGranted?: BodegaChestItem | null;
+  bodegaStreakChestGranted?: BodegaChestItem | null;
   salasBoostGranted?: boolean;
   totalSalasBoostCharges?: number;
+  furyActivated?: boolean;
+  furyExpiresAt?: number;
+  furyAtkBonusPct?: number;
 }

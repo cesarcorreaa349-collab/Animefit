@@ -2790,12 +2790,12 @@ export function computeWaveEnemyStats(
   const subWaveOffset = (room - 1) % 5;
   const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.32;
   const normalHp = Math.round(
-    (85 + stepTier * 135 + Math.pow(stepTier, 1.38) * 38 + subWaveOffset * 6) *
+    (88 + stepTier * 145 + Math.pow(stepTier, 1.4) * 40 + subWaveOffset * 7) *
       sagaMult
   );
   const normalAtk = Math.round(
-    (14 + stepTier * 8.5 + Math.pow(stepTier, 1.08) * 2.4 + subWaveOffset * 0.6) *
-      (1 + Math.max(0, sagaOrder - 1) * 0.18)
+    (14 + stepTier * 10.5 + Math.pow(stepTier, 1.15) * 3.0 + subWaveOffset * 0.8) *
+      (1 + Math.max(0, sagaOrder - 1) * 0.2)
   );
   const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor(stepTier * 0.7));
   const speedScale =

@@ -664,6 +664,64 @@
   animation: salasBannerEnter 1.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes warriorRevealBounce {
+  0% {
+    opacity: 0;
+    transform: scale(0.32) translateY(24px);
+    filter: brightness(2.1);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.1) translateY(-6px);
+    filter: brightness(1.2);
+  }
+  74% {
+    transform: scale(0.96) translateY(2px);
+    filter: brightness(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes warriorHaloSpin {
+  0% {
+    transform: rotate(0deg) scale(0.95);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.05);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.95);
+  }
+}
+
+@keyframes bodegaBurstFlash {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.warrior-reveal-bounce {
+  animation: warriorRevealBounce 0.78s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.warrior-halo-spin {
+  animation: warriorHaloSpin 7s linear infinite;
+}
+
+.bodega-burst-flash {
+  animation: bodegaBurstFlash 0.6s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aura-pulse,
   .levelup-flash,
@@ -698,7 +756,10 @@
   .chibi-target-spin,
   .salas-room-veil,
   .salas-modal-enter,
-  .salas-banner-enter {
+  .salas-banner-enter,
+  .warrior-reveal-bounce,
+  .warrior-halo-spin,
+  .bodega-burst-flash {
     animation: none;
   }
 }

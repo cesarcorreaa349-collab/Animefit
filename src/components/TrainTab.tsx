@@ -17,6 +17,7 @@ import {
   Link2,
   Minus,
   Moon,
+  PackageOpen,
   Pause,
   Pencil,
   Play,
@@ -31,6 +32,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import {
   ActiveWorkout,
   DailyWellnessState,
@@ -43,16 +45,19 @@ import {
   WorkoutSummaryInfo,
 } from '../types/animefit';
 import {
+  FURY_MODE_ATK_BONUS_PCT,
   beepRestDone,
   buildSmartRoutines,
   calculateEstimated1RM,
   computeDailyStreakSummary,
   formatDuration,
+  formatFuryCountdown,
   getActiveCharacterStage,
   getAllExercisesForUser,
   getBestOneRmForExercise,
   getCharacterStage,
   getExerciseById,
+  getFuryRemainingMs,
   getGlobalExerciseBaseline,
   getLastExerciseSetsHistory,
   getLevelInfo,
@@ -132,6 +137,7 @@ interface TrainTabProps {
   onTestReminder: () => void;
   onToast: (msg: string) => void;
   onNavigateToCharacter: () => void;
+  onOpenBodega?: () => void;
 }
 
 const LOCATION_FILTERS: ('Todos' | ExerciseLocationType | 'Máquina Smith')[] = [
@@ -194,8 +200,16 @@ export function TrainTab({
   onTestReminder,
   onToast,
   onNavigateToCharacter,
+  onOpenBodega,
 }: TrainTabProps) {
   const [now, setNow] = useState(() => Date.now());
+  const furyRemainingMs = getFuryRemainingMs(user, now);
+  useEffect(() => {
+    if (!user.furyMode?.expiresAt) return;
+    if (user.furyMode.expiresAt <= Date.now()) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [user.furyMode?.expiresAt]);
 
   // Modals state
   const [selectorMode, setSelectorMode] = useState<
@@ -3289,9 +3303,16 @@ export function TrainTab({
                         🪙 +{summaryInfo.earnedCoins} monedas ganadas
                       </div>
                     )}
+                    {summaryInfo.furyActivated && (
+                      <div className="mt-2 w-full rounded-xl border border-rose-500/55 bg-gradient-to-r from-[#22090D] to-[#120A10] px-3 py-2 text-xs font-extrabold text-rose-200">
+                        🔥 ¡Modo Furia Activado por 6 horas! (+
+                        {summaryInfo.furyAtkBonusPct || FURY_MODE_ATK_BONUS_PCT}% ATK en
+                        Historia, Supervivencia y Salas)
+                      </div>
+                    )}
                     {summaryInfo.salasBoostGranted && (
                       <div className="mt-2 w-full rounded-xl border border-[#FACC15]/50 bg-[#161306] px-3 py-2 text-xs font-extrabold text-[#FACC15]">
-                        🔥 ¡Impulso inicial listo para Salas! (+25 HP, +12% daño y +1 🛡️ Escudo · Cargas:{' '}
+                        ⚡ ¡Impulso inicial listo para Salas! (+25 HP, +12% daño y +1 🛡️ Escudo · Cargas:{' '}
                         {summaryInfo.totalSalasBoostCharges || 1})
                       </div>
                     )}
@@ -3383,6 +3404,62 @@ export function TrainTab({
                     )}
                   </div>
                 </div>
+
+                {(summaryInfo.bodegaChestGranted || summaryInfo.bodegaStreakChestGranted) && (
+                  <div className="space-y-2">
+                    {summaryInfo.bodegaChestGranted && (() => {
+                      const meta = BODEGA_CHEST_META[summaryInfo.bodegaChestGranted.kind];
+                      return (
+                        <div
+                          className="rounded-xl border bg-[#07080B] px-3 py-2.5 flex items-center gap-2.5"
+                          style={{ borderColor: `${meta.accentColor}77` }}
+                        >
+                          <span className="text-2xl shrink-0">{meta.badgeIcon}</span>
+                          <div className="min-w-0 flex-1 text-left">
+                            <div className="text-xs font-black text-amber-300">
+                              {meta.name} guardado en Bodega
+                            </div>
+                            <div className="text-[11px] text-slate-300 truncate">
+                              {summaryInfo.bodegaChestGranted.origin}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {summaryInfo.bodegaStreakChestGranted && (() => {
+                      const meta = BODEGA_CHEST_META[summaryInfo.bodegaStreakChestGranted.kind];
+                      return (
+                        <div
+                          className="rounded-xl border bg-[#07080B] px-3 py-2.5 flex items-center gap-2.5"
+                          style={{ borderColor: `${meta.accentColor}77` }}
+                        >
+                          <span className="text-2xl shrink-0">{meta.badgeIcon}</span>
+                          <div className="min-w-0 flex-1 text-left">
+                            <div className="text-xs font-black text-emerald-300">
+                              🎁 ¡{summaryInfo.streakCount} días seguidos! {meta.name} en Bodega
+                            </div>
+                            <div className="text-[11px] text-slate-300 truncate">
+                              {summaryInfo.bodegaStreakChestGranted.origin}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    {onOpenBodega && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSummaryInfo(null);
+                          onOpenBodega();
+                        }}
+                        className="min-h-[44px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5"
+                      >
+                        <PackageOpen className="w-4 h-4" />
+                        Ir a Bodega y Abrir Cofres 3D
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 {summaryInfo.streakChest && (
                   <div className="space-y-2">
@@ -3548,12 +3625,19 @@ export function TrainTab({
                 <Gift className="w-3 h-3" />
                 {idleStreak.currentStreak > 0 &&
                 idleStreak.currentStreak % 2 === 1
-                  ? '1 día más → Cofre Bueno'
-                  : '2 días seguidos → Cofre Bueno'}
+                  ? '1 día más → Cofre de Racha'
+                  : '2 días seguidos → Cofre de Racha'}
               </span>
+              {furyRemainingMs > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-400/50 text-[11px] font-black text-rose-200 tabular-nums">
+                  <Flame className="w-3 h-3 text-rose-400" />
+                  Modo Furia +{FURY_MODE_ATK_BONUS_PCT}% ATK ·{' '}
+                  {formatFuryCountdown(furyRemainingMs)}
+                </span>
+              )}
             </div>
             <p className="text-xs sm:text-sm text-[#8A92A2] mt-0.5">
-              Completa series y gana energía (1 XP por cada 20 kg)
+              Completa series y gana energía (1 XP por cada 20 kg) + 6h de Modo Furia y Cofre en Bodega
             </p>
           </div>
           <button

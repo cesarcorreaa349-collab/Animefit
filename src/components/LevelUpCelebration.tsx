@@ -12,6 +12,8 @@ export interface LevelUpCelebrationEvent {
   prevStageName?: string;
   charId?: string;
   auraColor: string;
+  hpGain?: number;
+  atkGain?: number;
 }
 
 interface LevelUpCelebrationProps {
@@ -264,6 +266,12 @@ export function LevelUpCelebration({ event }: LevelUpCelebrationProps) {
               )}
               <span style={{ color: themeColor }}>Nivel {event.newLevel}</span>
             </div>
+            {((event.hpGain || 0) > 0 || (event.atkGain || 0) > 0) && (
+              <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#101218] border border-[#22C55E]/40 text-xs font-black text-[#4ADE80] tabular-nums">
+                {(event.hpGain || 0) > 0 && <span>+{event.hpGain} HP</span>}
+                {(event.atkGain || 0) > 0 && <span>+{event.atkGain} ATK</span>}
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -278,6 +286,12 @@ export function LevelUpCelebration({ event }: LevelUpCelebrationProps) {
             <div className="text-lg font-black text-[#FACC15] tabular-nums font-[family-name:var(--font-display)]">
               ¡Subiste al Nivel {event.newLevel}!
             </div>
+            {((event.hpGain || 0) > 0 || (event.atkGain || 0) > 0) && (
+              <div className="mt-1 inline-flex items-center gap-2 px-2.5 py-0.5 rounded-lg bg-[#101218] border border-[#22C55E]/40 text-[11px] font-black text-[#4ADE80] tabular-nums">
+                {(event.hpGain || 0) > 0 && <span>+{event.hpGain} HP</span>}
+                {(event.atkGain || 0) > 0 && <span>+{event.atkGain} ATK</span>}
+              </div>
+            )}
           </div>
         </div>
       )}

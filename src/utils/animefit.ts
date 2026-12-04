@@ -8,15 +8,19 @@ import {
   AppDB,
   AthleteProfileSetup,
   AthleteSex,
+  BodegaChestItem,
   CharacterDef,
   CommunityGroup,
   EquippedAccessories,
   EvolutionStage,
   ExerciseDef,
+  FuryModeState,
+  PlayerCombatScaling,
   Routine,
   SagaRoomProgressEntry,
   UserProfile,
 } from '../types/animefit';
+import { createBodegaChestItem } from '../data/bodegaCatalog';
 import {
   ANIME_SAGAS,
   getSagaById,
@@ -282,6 +286,23 @@ export function sanitizeDB(rawDb: AppDB): AppDB {
         const pool = desiredGender === 'F' ? femalePool : nonGokuMalePool;
         u.charId = pool[Math.floor(Math.random() * pool.length)].id;
       }
+    }
+    if (u.bodegaChests === undefined) {
+      u.bodegaChests = [
+        createBodegaChestItem({
+          kind: 'dojo',
+          origin: 'Bienvenida a la Bodega',
+          uid: 'welcome_dojo_starter',
+        }),
+      ];
+    } else if (!Array.isArray(u.bodegaChests)) {
+      u.bodegaChests = [];
+    }
+    if (
+      u.furyMode &&
+      (typeof u.furyMode.expiresAt !== 'number' || !Number.isFinite(u.furyMode.expiresAt))
+    ) {
+      u.furyMode = null;
     }
   });
 
@@ -1012,6 +1033,67 @@ export function mergeRichUserProfiles(
     };
   })();
 
+  const mergedBodegaOpenedCount = Math.max(
+    Math.floor(Number(serverUser.bodegaOpenedCount || 0)),
+    Math.floor(Number(localUser.bodegaOpenedCount || 0))
+  );
+  const localOpenedMore =
+    Math.floor(Number(localUser.bodegaOpenedCount || 0)) >
+    Math.floor(Number(serverUser.bodegaOpenedCount || 0));
+  const localChests = Array.isArray(localUser.bodegaChests)
+    ? localUser.bodegaChests
+    : undefined;
+  const serverChests = Array.isArray(serverUser.bodegaChests)
+    ? serverUser.bodegaChests
+    : undefined;
+  let mergedBodegaChests: BodegaChestItem[] | undefined =
+    localOpenedMore && localChests
+      ? localChests
+      : serverChests && localChests
+      ? (() => {
+          const map = new Map<string, BodegaChestItem>();
+          for (const c of serverChests) {
+            if (c?.uid) map.set(c.uid, c);
+          }
+          for (const c of localChests) {
+            if (c?.uid && !map.has(c.uid)) {
+              map.set(c.uid, c);
+              localHadExtraData = true;
+            }
+          }
+          return Array.from(map.values()).slice(0, 120);
+        })()
+      : localChests || serverChests;
+  if (mergedBodegaChests === undefined) {
+    mergedBodegaChests = [
+      createBodegaChestItem({
+        kind: 'dojo',
+        origin: 'Bienvenida a la Bodega',
+        uid: 'welcome_dojo_starter',
+      }),
+    ];
+  }
+  if (localOpenedMore) localHadExtraData = true;
+
+  const mergedFuryMode: FuryModeState | null = (() => {
+    const lf = localUser.furyMode;
+    const sf = serverUser.furyMode;
+    if (!lf && !sf) return null;
+    if (lf && !sf) {
+      localHadExtraData = true;
+      return lf;
+    }
+    if (!lf && sf) return sf;
+    if (lf && sf) {
+      if ((lf.expiresAt || 0) >= (sf.expiresAt || 0)) {
+        if (lf.expiresAt > sf.expiresAt) localHadExtraData = true;
+        return lf;
+      }
+      return sf;
+    }
+    return null;
+  })();
+
   const merged: UserProfile = {
     ...serverUser,
     email: mergedEmail,
@@ -1047,6 +1129,9 @@ export function mergeRichUserProfiles(
     claimedStorySagaChests: mergedClaimedStorySagaChests,
     newContentIndicators: mergedIndicators,
     salasWorkoutBoost: mergedSalasBoost,
+    bodegaChests: mergedBodegaChests,
+    bodegaOpenedCount: mergedBodegaOpenedCount,
+    furyMode: mergedFuryMode,
     prs: prsResult.merged,
     oneRmRecords: oneRmResult.merged,
     history: mergedHistory,
@@ -3943,6 +4028,197 @@ export function equipBestAccessoriesTransaction(
     summaryText: `⚡ Optimización (${result.changedSlots.length} slots): ${updatedNames}${moreCount} · Poder ${result.summary.powerScore}`,
   };
 }
+
+export const FURY_MODE_DURATION_MS = 6 * 60 * 60 * 1000;
+export const FURY_MODE_ATK_BONUS_PCT = 18;
+
+export function getLevelCombatScalars(level: number): {
+  baseHp: number;
+  baseAtk: number;
+} {
+  const lv = Math.max(1, Math.min(150, Math.floor(level || 1)));
+  let hp = 180;
+  let atk = 24;
+  for (let i = 2; i <= lv; i += 1) {
+    if (i <= 20) {
+      hp += 18;
+      atk += 4.2;
+    } else if (i <= 50) {
+      hp += 22;
+      atk += 4.8;
+    } else if (i <= 100) {
+      hp += 26;
+      atk += 5.4;
+    } else {
+      hp += 28;
+      atk += 5.8;
+    }
+  }
+  return {
+    baseHp: Math.round(hp),
+    baseAtk: Math.round(atk),
+  };
+}
+
+export function getLevelStatGainDelta(
+  prevLevel: number,
+  newLevel: number,
+  prevStageIndex = 0,
+  newStageIndex = 0
+): { hpGain: number; atkGain: number } {
+  const before = getLevelCombatScalars(prevLevel);
+  const after = getLevelCombatScalars(newLevel);
+  const stageDiff = Math.max(0, newStageIndex - prevStageIndex);
+  return {
+    hpGain: Math.max(0, after.baseHp - before.baseHp + stageDiff * 35),
+    atkGain: Math.max(0, after.baseAtk - before.baseAtk + stageDiff * 6),
+  };
+}
+
+export function isFuryModeActive(
+  user: Pick<UserProfile, 'furyMode'> | null | undefined,
+  now = Date.now()
+): boolean {
+  const exp = Number(user?.furyMode?.expiresAt || 0);
+  return Number.isFinite(exp) && exp > now;
+}
+
+export function getFuryRemainingMs(
+  user: Pick<UserProfile, 'furyMode'> | null | undefined,
+  now = Date.now()
+): number {
+  const exp = Number(user?.furyMode?.expiresAt || 0);
+  if (!Number.isFinite(exp) || exp <= now) return 0;
+  return exp - now;
+}
+
+export function activateFuryModeState(
+  workoutName?: string,
+  now = Date.now()
+): FuryModeState {
+  return {
+    startedAt: now,
+    expiresAt: now + FURY_MODE_DURATION_MS,
+    atkBonusPct: FURY_MODE_ATK_BONUS_PCT,
+    sourceWorkoutName: workoutName,
+  };
+}
+
+export function formatFuryCountdown(remainingMs: number): string {
+  const totalSec = Math.max(0, Math.floor(remainingMs / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function computePlayerCombatScaling(
+  user: Pick<
+    UserProfile,
+    'charId' | 'xp' | 'charXpOffsets' | 'workoutsDone' | 'prs' | 'furyMode'
+  >,
+  now = Date.now()
+): PlayerCombatScaling {
+  const lv = getLevelInfo(user.xp);
+  const stage = getActiveCharacterStage(user);
+  const scalars = getLevelCombatScalars(lv.level);
+  const workoutsDone = Math.max(0, Math.floor(Number(user.workoutsDone || 0)));
+  const prsCount = Object.keys(user.prs || {}).length;
+
+  const workoutsHp = Math.min(480, Math.round(workoutsDone * 4.5));
+  const workoutsAtk = Math.round(
+    Math.min(24, workoutsDone * 1.2) +
+      Math.max(0, Math.min(46, (workoutsDone - 20) * 0.48))
+  );
+  const prsHp = Math.min(240, prsCount * 8);
+  const prsAtk = Math.min(42, Math.round(prsCount * 1.5));
+  const stageHp = stage.stageIndex * 35;
+  const stageAtk = stage.stageIndex * 6;
+
+  const maxHp = Math.round(scalars.baseHp + workoutsHp + prsHp + stageHp);
+  const atkWithoutFury = Math.round(scalars.baseAtk + workoutsAtk + prsAtk + stageAtk);
+  const furyRemainingMs = getFuryRemainingMs(user, now);
+  const furyActive = furyRemainingMs > 0;
+  const furyAtkBonusPct = furyActive
+    ? Math.max(10, Math.floor(Number(user.furyMode?.atkBonusPct || FURY_MODE_ATK_BONUS_PCT)))
+    : 0;
+  const atk = furyActive
+    ? Math.round(atkWithoutFury * (1 + furyAtkBonusPct / 100))
+    : atkWithoutFury;
+
+  return {
+    level: lv.level,
+    stageIndex: stage.stageIndex,
+    baseHp: scalars.baseHp,
+    baseAtk: scalars.baseAtk,
+    maxHp,
+    atkWithoutFury,
+    atk,
+    furyActive,
+    furyAtkBonusPct,
+    furyRemainingMs,
+    furyExpiresAt: furyActive ? Number(user.furyMode?.expiresAt || 0) : null,
+  };
+}
+
+export function playBodegaChestSound(
+  phase: 'focus' | 'shake' | 'burst' | 'reveal' | 'warrior'
+): void {
+  try {
+    const ctx = getCombatAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+    const now = ctx.currentTime;
+    const playTone = (
+      freqStart: number,
+      freqEnd: number,
+      delay: number,
+      dur: number,
+      type: OscillatorType,
+      vol: number
+    ) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(40, freqEnd),
+        now + delay + dur
+      );
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(vol, now + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.03);
+    };
+
+    if (phase === 'focus') {
+      playTone(320, 480, 0, 0.22, 'sine', 0.1);
+    } else if (phase === 'shake') {
+      playTone(180, 360, 0, 0.35, 'triangle', 0.12);
+      playTone(260, 520, 0.22, 0.35, 'sawtooth', 0.08);
+      playTone(340, 740, 0.45, 0.4, 'triangle', 0.13);
+    } else if (phase === 'burst') {
+      playTone(110, 45, 0, 0.26, 'sawtooth', 0.18);
+      playTone(523.25, 1046.5, 0.04, 0.34, 'triangle', 0.16);
+      playTone(784, 1568, 0.1, 0.38, 'sine', 0.14);
+    } else if (phase === 'warrior') {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+        playTone(f, f * 1.03, idx * 0.07, 0.28, 'triangle', 0.14);
+      });
+    } else {
+      playTone(587.33, 880, 0, 0.18, 'triangle', 0.12);
+      playTone(880, 1174.66, 0.09, 0.24, 'sine', 0.12);
+    }
+  } catch {
+    // ignore audio errors
+  }
+}
+
 
 
 

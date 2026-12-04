@@ -1070,11 +1070,16 @@ export const STORY_CHAPTERS: StoryChapter[] = SAGAS.flatMap((saga) =>
     const sagaTier = Math.floor((number - 1) / 10);
     const id = ch.id || `ch_${String(number).padStart(3, '0')}`;
     const minLevel = Math.max(1, Math.floor((number - 1) * 0.45) + 1);
-    const bossHp = Math.round(215 + (number - 1) * 19.5 + sagaTier * 22);
-    const bossAtk = Math.round(14 + (number - 1) * 0.85);
+    const bossHp = Math.round(
+      (215 + (number - 1) * 19.5 + sagaTier * 22) * 2.0 +
+        Math.max(0, number - 20) * 14
+    );
+    const bossAtk = Math.round(
+      (14 + (number - 1) * 0.85) * 1.95 + Math.max(0, number - 30) * 0.35
+    );
     const bossDefensePct = Math.min(
-      0.28,
-      Number((0.04 + Math.floor((number - 1) / 5) * 0.015).toFixed(3))
+      0.42,
+      Number((0.08 + Math.floor((number - 1) / 4) * 0.018).toFixed(3))
     );
     const xpReward = 100 + (number - 1) * 10;
 

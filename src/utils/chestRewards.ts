@@ -16,7 +16,9 @@ import {
   isSingleOwnershipCosmetic,
   SHOP_ITEMS,
 } from '../data/shopCatalog';
+import { BODEGA_CHEST_META, createBodegaChestItem } from '../data/bodegaCatalog';
 import type {
+  BodegaChestItem,
   ChestRewardEntry,
   ChestRewardSummary,
   NewContentIndicators,
@@ -608,6 +610,7 @@ export function rollStreakGoodChest(
   };
 }
 
+// Note: legacy direct-apply helper preserved below alongside Bodega vault transactions
 export function applyChestRewardsToUser(
   user: UserProfile,
   chests: ChestRewardSummary[]
@@ -726,3 +729,227 @@ export function applyChestRewardsToUser(
     },
   };
 }
+
+export function grantBodegaChestsToUser(
+  user: UserProfile,
+  newChests: BodegaChestItem[]
+): UserProfile {
+  if (!newChests || newChests.length === 0) return user;
+  const current = Array.isArray(user.bodegaChests)
+    ? user.bodegaChests
+    : [
+        createBodegaChestItem({
+          kind: 'dojo',
+          origin: 'Bienvenida a la Bodega',
+          uid: 'welcome_dojo_starter',
+        }),
+      ];
+  return {
+    ...user,
+    bodegaChests: [...newChests, ...current].slice(0, 120),
+  };
+}
+
+export function rollBodegaChestByItem(
+  chest: BodegaChestItem,
+  user: UserProfile,
+  rng: () => number = Math.random
+): ChestRewardSummary {
+  const meta = BODEGA_CHEST_META[chest.kind] || BODEGA_CHEST_META.dojo;
+  const unlockedSet = new Set(getUnlockedCharacterIds(user));
+  const ownedAccSet = new Set(getOwnedAccessoryIds(user));
+  const ownedPetSet = new Set(getOwnedPetIds(user));
+  const ownedSingleCosmetics = new Set<string>(
+    (user.inventory || [])
+      .filter((r) => {
+        const def = getShopItemById(r.itemId);
+        return Boolean(def && isSingleOwnershipCosmetic(def.category) && r.quantity > 0);
+      })
+      .map((r) => r.itemId)
+  );
+
+  const newlyUnlockedNames: string[] = [];
+  const items: ChestRewardEntry[] = [];
+  let exclusivePrize: ChestRewardEntry | null = null;
+
+  let coinsEarned = 35;
+  let secondaryEarned = 2;
+  let xpEarned = 25;
+  let totalItems = 3;
+  let accCount = meta.accessoryGuaranteed;
+  let exclusiveRollChance = meta.warriorChancePct / 100;
+
+  if (chest.kind === 'dojo') {
+    coinsEarned = 25 + Math.floor(rng() * 65);
+    secondaryEarned = 2 + Math.floor(rng() * 4);
+    xpEarned = 25;
+    totalItems = 3;
+    if (rng() < 0.28) accCount = 1;
+  } else if (chest.kind === 'ki') {
+    coinsEarned = 75 + Math.floor(rng() * 85);
+    secondaryEarned = 7 + Math.floor(rng() * 8);
+    xpEarned = 45;
+    totalItems = 4;
+  } else if (chest.kind === 'arena') {
+    coinsEarned = 130 + Math.floor(rng() * 110);
+    secondaryEarned = 15 + Math.floor(rng() * 14);
+    xpEarned = 70;
+    totalItems = 5;
+  } else if (chest.kind === 'racha') {
+    coinsEarned = 145 + Math.floor(rng() * 90);
+    secondaryEarned = 16 + Math.floor(rng() * 14);
+    xpEarned = 65;
+    totalItems = 4;
+  } else if (chest.kind === 'despertar') {
+    coinsEarned = 210 + Math.floor(rng() * 150);
+    secondaryEarned = 24 + Math.floor(rng() * 20);
+    xpEarned = 115;
+    totalItems = 6;
+  } else if (chest.kind === 'legendario') {
+    coinsEarned = 340 + Math.floor(rng() * 180);
+    secondaryEarned = 42 + Math.floor(rng() * 28);
+    xpEarned = 190;
+    totalItems = 8;
+  }
+
+  // Roll exclusive prize (Warrior or Mini Pet)
+  if (rng() < exclusiveRollChance) {
+    const unownedChars = CHARACTERS.filter((c) => !unlockedSet.has(c.id));
+    const unownedPets = MINI_PETS_CATALOG.filter((p) => !ownedPetSet.has(p.id));
+    const preferChar =
+      unownedChars.length > 0 &&
+      (chest.kind === 'dojo' ||
+        chest.kind === 'ki' ||
+        unownedPets.length === 0 ||
+        rng() < 0.62);
+
+    if (preferChar) {
+      const pickedChar =
+        unownedChars.length > 0
+          ? pickRandom(unownedChars, rng)
+          : pickRandom(CHARACTERS, rng);
+      exclusivePrize = buildCharacterChestEntry(pickedChar.id, unlockedSet);
+    } else if (unownedPets.length > 0 || chest.kind !== 'dojo') {
+      const pool = unownedPets.length > 0 ? unownedPets : MINI_PETS_CATALOG;
+      const pickedPet = pickRandom(pool, rng);
+      exclusivePrize = buildPetChestEntry(pickedPet.id, ownedPetSet);
+    } else {
+      const pickedChar = pickRandom(CHARACTERS, rng);
+      exclusivePrize = buildCharacterChestEntry(pickedChar.id, unlockedSet);
+    }
+
+    if (exclusivePrize && !exclusivePrize.isDuplicateCompensation) {
+      newlyUnlockedNames.push(exclusivePrize.name);
+    }
+  }
+
+  for (let i = 0; i < totalItems; i += 1) {
+    if (i < accCount) {
+      const unownedAcc = ANIME_ACCESSORIES.filter((a) => !ownedAccSet.has(a.id));
+      const pool = unownedAcc.length > 0 && rng() < 0.85 ? unownedAcc : ANIME_ACCESSORIES;
+      const pickedAcc = pickRandom(pool, rng);
+      const entry = buildAccessoryChestEntry(pickedAcc.id, ownedAccSet);
+      if (!entry.isDuplicateCompensation) {
+        newlyUnlockedNames.push(entry.name);
+      }
+      items.push(entry);
+    } else {
+      const pool =
+        chest.kind === 'legendario' || (chest.kind === 'despertar' && rng() < 0.55)
+          ? EPIC_PLUS_CHEST_ITEMS.length > 0
+            ? EPIC_PLUS_CHEST_ITEMS
+            : RARE_CHEST_ITEMS
+          : chest.kind === 'arena' || chest.kind === 'racha' || (chest.kind === 'ki' && rng() < 0.6)
+          ? RARE_CHEST_ITEMS.length > 0
+            ? RARE_CHEST_ITEMS
+            : SHOP_ITEMS
+          : rng() < 0.3
+          ? RARE_CHEST_ITEMS
+          : BASIC_CHEST_ITEMS;
+
+      const pickedItem = pickRandom(pool, rng);
+      const isSingle = isSingleOwnershipCosmetic(pickedItem.category);
+      const qty =
+        isSingle || chest.kind === 'dojo'
+          ? 1
+          : chest.kind === 'legendario' && rng() < 0.45
+          ? 2
+          : 1;
+      const entry = buildShopItemChestEntry(pickedItem.id, qty, ownedSingleCosmetics);
+      if (!entry.isDuplicateCompensation) {
+        newlyUnlockedNames.push(entry.name);
+      }
+      items.push(entry);
+    }
+  }
+
+  return {
+    chestId: chest.uid,
+    source: chest.sourceTag || 'tower_run',
+    bodegaKind: chest.kind,
+    title: meta.name,
+    tierLabel: chest.origin || meta.rarityLabel,
+    accentColor: chest.accentColor || meta.accentColor,
+    coinsEarned,
+    secondaryEarned,
+    xpEarned,
+    exclusivePrize,
+    items,
+    newlyUnlockedNames,
+  };
+}
+
+export interface OpenBodegaChestResult {
+  ok: true;
+  chest: BodegaChestItem;
+  summary: ChestRewardSummary;
+  nextUser: UserProfile;
+  unlockedWarriorId: string | null;
+  unlockedAccessoryIds: string[];
+  unlockedPetId: string | null;
+}
+
+export function openBodegaChestTransaction(
+  user: UserProfile,
+  chestUid: string,
+  rng: () => number = Math.random
+): OpenBodegaChestResult | { ok: false; error: string } {
+  const queue = Array.isArray(user.bodegaChests) ? user.bodegaChests : [];
+  const idx = queue.findIndex((c) => c.uid === chestUid);
+  if (idx < 0) {
+    return { ok: false, error: 'Este cofre ya no está disponible en tu Bodega.' };
+  }
+  const chest = queue[idx];
+  const prevChars = new Set(getUnlockedCharacterIds(user));
+  const prevAcc = new Set(getOwnedAccessoryIds(user));
+  const prevPets = new Set(getOwnedPetIds(user));
+
+  const summary = rollBodegaChestByItem(chest, user, rng);
+  const remaining = [...queue.slice(0, idx), ...queue.slice(idx + 1)];
+
+  const baseAfterRemove: UserProfile = {
+    ...user,
+    bodegaChests: remaining,
+    bodegaOpenedCount: Math.max(0, Math.floor(Number(user.bodegaOpenedCount || 0))) + 1,
+  };
+  const nextUser = applyChestRewardsToUser(baseAfterRemove, [summary]);
+
+  const unlockedWarriorId =
+    getUnlockedCharacterIds(nextUser).find((id) => !prevChars.has(id)) || null;
+  const unlockedAccessoryIds = getOwnedAccessoryIds(nextUser).filter(
+    (id) => !prevAcc.has(id)
+  );
+  const unlockedPetId =
+    getOwnedPetIds(nextUser).find((id) => !prevPets.has(id)) || null;
+
+  return {
+    ok: true,
+    chest,
+    summary,
+    nextUser,
+    unlockedWarriorId,
+    unlockedAccessoryIds,
+    unlockedPetId,
+  };
+}
+

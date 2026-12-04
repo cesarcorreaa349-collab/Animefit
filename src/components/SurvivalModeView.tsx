@@ -20,6 +20,8 @@ import {
 import { pickRotatingVictoryQuote } from '../data/victoryQuotes';
 import { PhaseMoveset, ShopItemDef, UserProfile } from '../types/animefit';
 import {
+  computePlayerCombatScaling,
+  formatFuryCountdown,
   getActiveCharacterStage,
   getCharacterById,
   getLevelInfo,
@@ -138,23 +140,9 @@ export function SurvivalModeView({
     st.effectiveLevel,
     st.stageName
   );
-  const currentMaxHp = useMemo(
-    () =>
-      Math.round(
-        150 +
-          lv.level * 18 +
-          (user.workoutsDone || 0) * 5 +
-          Object.keys(user.prs || {}).length * 8
-      ),
-    [lv.level, user.workoutsDone, user.prs]
-  );
-  const currentBaseAtk = useMemo(
-    () =>
-      Math.round(
-        20 + lv.level * 4 + Math.min(28, (user.workoutsDone || 0) * 1.5)
-      ),
-    [lv.level, user.workoutsDone]
-  );
+  const combatScaling = useMemo(() => computePlayerCombatScaling(user), [user]);
+  const currentMaxHp = combatScaling.maxHp;
+  const currentBaseAtk = combatScaling.atk;
 
   const bestWave = Math.max(0, Number(user.survivalBestWave || 0));
 
@@ -301,7 +289,9 @@ export function SurvivalModeView({
     setShieldNextHit(false);
     setLastWaveResult(null);
     setBattleLog([
-      `🔥 ¡Supervivencia iniciada! Oleada 1: ${locked.name} (${locked.stageName}) vs ${firstEnemy.name}.`,
+      combatScaling.furyActive
+        ? `🔥 ¡Supervivencia iniciada con Modo Furia (+${combatScaling.furyAtkBonusPct}% ATK · ${formatFuryCountdown(combatScaling.furyRemainingMs)})! Oleada 1 vs ${firstEnemy.name}.`
+        : `🔥 ¡Supervivencia iniciada! Oleada 1: ${locked.name} (${locked.stageName}) vs ${firstEnemy.name}.`,
     ]);
     setPhase('battle');
   };

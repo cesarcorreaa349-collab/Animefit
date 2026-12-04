@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Check,
@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
+  Flame,
   KeyRound,
   Pencil,
   Search,
@@ -47,7 +48,9 @@ import {
 import {
   TRAINING_STYLE_OPTIONS,
   computeDailyStreakSummary,
+  computePlayerCombatScaling,
   formatDuration,
+  formatFuryCountdown,
   getActiveCharacterStage,
   getGlobalDisplayRecords,
   getLevelInfo,
@@ -138,6 +141,18 @@ export function CharacterTab({
     setNewPassInput('');
     setConfirmPassInput('');
   };
+
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const combatScaling = useMemo(
+    () => computePlayerCombatScaling(user, nowTick),
+    [user, nowTick]
+  );
+
+  useEffect(() => {
+    if (!user.furyMode?.expiresAt || user.furyMode.expiresAt <= Date.now()) return;
+    const t = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [user.furyMode?.expiresAt]);
 
   const lv = getLevelInfo(user.xp);
   const st = getActiveCharacterStage(user);
@@ -424,6 +439,35 @@ export function CharacterTab({
                 </p>
               </div>
             </div>
+          )}
+        </div>
+
+        <div className="max-w-md mx-auto mt-3.5 rounded-2xl border border-[#1B1E26] bg-[#07080B] px-3.5 py-2.5 text-left space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <span className="font-black text-[#F1F5F9]">
+              ⚔️ Poder de Combate Escalado (Nv.{lv.level})
+            </span>
+            <div className="flex items-center gap-2 font-black">
+              <span className="text-emerald-300">❤️ {combatScaling.maxHp} HP</span>
+              <span className="text-amber-300">
+                💥 {combatScaling.atk} ATK
+              </span>
+            </div>
+          </div>
+          {combatScaling.furyActive ? (
+            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-rose-500/45 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-200 tabular-nums">
+              <span className="inline-flex items-center gap-1">
+                <Flame className="w-3.5 h-3.5 text-rose-400" />
+                Modo Furia +{combatScaling.furyAtkBonusPct}% ATK activo
+              </span>
+              <span className="text-rose-300">
+                ⏱️ {formatFuryCountdown(combatScaling.furyRemainingMs)}
+              </span>
+            </div>
+          ) : (
+            <p className="text-[10.5px] text-[#8A92A2]">
+              Completa un entrenamiento en <strong className="text-slate-300">Entrenar</strong> para activar <strong className="text-rose-300">Modo Furia (+18% ATK por 6h)</strong>.
+            </p>
           )}
         </div>
 
