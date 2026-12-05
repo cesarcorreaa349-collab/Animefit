@@ -828,7 +828,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.14;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -860,14 +860,14 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Sculptural Archero diorama lighting: low ambient + sky hemisphere + angled shadow-casting directional key + rim contour
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+    // Sculptural Archero diorama lighting: clean ambient + bright sky hemisphere + crisp shadow-casting directional key + vivid rim contour
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.32);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.42);
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.58);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.88);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.95);
     this.keyLight.position.set(12, 18.5, 11);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -885,11 +885,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.96);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 1.22);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.24);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.44);
     this.fillLight.position.set(0, 11, 17);
     this.scene.add(this.fillLight);
 
