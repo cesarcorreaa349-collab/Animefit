@@ -10,6 +10,37 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      // When HMR is disabled (e.g. DISABLE_HMR=true in AI Studio preview),
+      // vite-plugin-pwa's dev entry module calls import.meta.hot.send(), which
+      // crashes @vite/client because no HMR WebSocket transport exists.
+      // Service worker registration is handled directly via virtual:pwa-register
+      // in src/main.tsx, so stubbing the dev HMR helper avoids the runtime error
+      // while preserving manifest and dev-sw serving.
+      (() => {
+        let hmrDisabled = process.env.DISABLE_HMR === 'true';
+        const DEV_SW_VIRTUAL = '/@vite-plugin-pwa/pwa-entry-point-loaded';
+        const RESOLVED_DEV_SW_VIRTUAL = `\0${DEV_SW_VIRTUAL}`;
+        return {
+          name: 'pwa-disable-hmr-guard',
+          apply: 'serve' as const,
+          configResolved(config: {server?: {hmr?: unknown}}) {
+            hmrDisabled =
+              config.server?.hmr === false || process.env.DISABLE_HMR === 'true';
+          },
+          resolveId(id: string) {
+            if (hmrDisabled && id.split('?')[0] === DEV_SW_VIRTUAL) {
+              return RESOLVED_DEV_SW_VIRTUAL;
+            }
+            return undefined;
+          },
+          load(id: string) {
+            if (hmrDisabled && id === RESOLVED_DEV_SW_VIRTUAL) {
+              return 'export default function registerDevSW() {}\n';
+            }
+            return undefined;
+          },
+        };
+      })(),
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
