@@ -26,6 +26,7 @@ export const WORLD_SCALE = 1 / 24;
 const _v3 = new THREE.Vector3();
 const _v3Proj = new THREE.Vector3();
 const _flashColor = new THREE.Color(0xffffff);
+const _playerHitColor = new THREE.Color(0xef4444);
 
 export interface SyncEnemyInput {
   id: number;
@@ -142,6 +143,7 @@ export interface ArenaFrameSyncPayload {
       }
     >;
     floatLayer: HTMLDivElement | null;
+    hurtVignette?: HTMLDivElement | null;
   };
 }
 
@@ -1285,7 +1287,7 @@ export class ArenaScene3DController {
       this.scene.fog.near = this.camDist + 16;
       this.scene.fog.far = this.camDist + 78;
     }
-    const elevRad = THREE.MathUtils.degToRad(49.5);
+    const elevRad = THREE.MathUtils.degToRad(51.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     this.camera.position.set(
       this.smoothCamTargetX,
@@ -2458,6 +2460,8 @@ export class ArenaScene3DController {
       attackAnimTimer: number;
       hitFlashTimer: number;
       animTime: number;
+      isPlayer?: boolean;
+      portalOpen?: boolean;
       dashTimer?: number;
       invulnTimer?: number;
       shieldCharges?: number;
@@ -2471,18 +2475,33 @@ export class ArenaScene3DController {
     // Character front faces +Z in local space, so yaw = Math.PI / 2 - facingAngle
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
 
+    const celebrateHop =
+      opts.isPlayer && opts.portalOpen && !opts.isMoving
+        ? Math.abs(Math.sin(opts.animTime * 6.2)) * 0.08
+        : 0;
     const bob = opts.isMoving
       ? Math.abs(Math.sin(opts.walkPhase)) * 0.11
-      : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.04;
+      : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.04 + celebrateHop;
     const hitRatio = opts.hitFlashTimer > 0 ? Math.min(1, opts.hitFlashTimer / 0.22) : 0;
-    const atkT = opts.attackAnimTimer > 0 ? Math.min(1, opts.attackAnimTimer / 0.16) : 0;
+    const atkT = opts.attackAnimTimer > 0 ? Math.min(1, opts.attackAnimTimer / 0.18) : 0;
     const atkArc = atkT > 0 ? Math.sin(atkT * Math.PI) : 0;
-    const lunge = 1.0 + atkArc * 0.13;
+    const isBlade =
+      rig.handItem === 'katana' ||
+      rig.handItem === 'dual_katana' ||
+      rig.handItem === 'great_sword' ||
+      rig.handItem === 'scythe';
+    const isRangedCast =
+      rig.handItem === 'kunai' ||
+      rig.handItem === 'cards' ||
+      rig.handItem === 'bow' ||
+      rig.handItem === 'staff' ||
+      rig.handItem === 'gun_finger';
+    const lunge = 1.0 + atkArc * (isBlade ? 0.15 : 0.12);
     const isDashing = (opts.dashTimer || 0) > 0;
     const dashStretch = isDashing ? 1.18 : 1.0;
-    const recoilTilt = hitRatio > 0 ? -0.34 * hitRatio : 0;
-    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.13 : 1;
-    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.11 : 1;
+    const recoilTilt = hitRatio > 0 ? -0.38 * hitRatio : 0;
+    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.15 : 1;
+    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.13 : 1;
 
     const roleLean =
       rig.enemyRole === 'dasher'
@@ -2494,7 +2513,7 @@ export class ArenaScene3DController {
         : 0.04;
     rig.bodyPivot.position.y = bob;
     rig.proceduralGroup.rotation.x =
-      (isDashing ? 0.24 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
+      (isDashing ? 0.26 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
       recoilTilt;
     rig.bodyPivot.scale.set(
       rig.baseScale * lunge * squashX,
@@ -2502,32 +2521,52 @@ export class ArenaScene3DController {
       rig.baseScale * lunge * squashX
     );
 
-    // Archero combat-ready stance: fluid stride, twisted guard & curved strike motion
-    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.62 : 0;
-    const strideTwist = opts.isMoving ? Math.cos(opts.walkPhase) * 0.08 : 0;
+    // Archero combat-ready stance: weapon-aware slash/punch/cast, fluid stride & recoil flinch
+    const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.64 : 0;
+    const strideTwist = opts.isMoving ? Math.cos(opts.walkPhase) * 0.09 : 0;
     const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.045;
     const shooterArmBoost = rig.enemyRole === 'shooter' ? -0.26 : 0;
+    const atkTorsoYaw =
+      atkArc > 0 ? (isBlade ? -0.44 * atkArc : isRangedCast ? -0.2 * atkArc : -0.34 * atkArc) : 0;
+    const hitArmFlinch = hitRatio > 0 ? 0.42 * hitRatio : 0;
+
     if (opts.isMoving) {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
-      rig.torsoGroup.rotation.y = (atkArc > 0 ? -0.22 * atkArc : 0.1) + strideTwist;
-      rig.headGroup.rotation.y = (atkArc > 0 ? 0.18 * atkArc : -0.08) - strideTwist * 0.7;
-      rig.leftArm.rotation.set(-0.42 - swing * 0.62, 0.22, -0.2);
+      rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.1) + strideTwist;
+      rig.headGroup.rotation.y = (atkArc > 0 ? -atkTorsoYaw * 0.72 : -0.08) - strideTwist * 0.7;
+      rig.leftArm.rotation.set(
+        -0.42 - swing * 0.62 - (isBlade ? atkArc * 0.45 : 0) - hitArmFlinch,
+        0.22,
+        -0.2 - hitArmFlinch * 0.4
+      );
       rig.rightArm.rotation.set(
-        (atkArc > 0 ? -0.62 - atkArc * 1.05 : -0.62 + swing * 0.62) + shooterArmBoost,
-        -0.18,
-        0.24
+        (atkArc > 0
+          ? -0.62 - atkArc * (isBlade ? 1.28 : isRangedCast ? 0.92 : 1.12)
+          : -0.62 + swing * 0.62) +
+          shooterArmBoost -
+          hitArmFlinch,
+        isBlade && atkArc > 0 ? -0.45 * atkArc : -0.18,
+        0.24 + (isBlade && atkArc > 0 ? 0.35 * atkArc : 0) + hitArmFlinch * 0.4
       );
     } else {
       rig.leftLeg.rotation.set(-0.18, 0, -0.07);
       rig.rightLeg.rotation.set(0.22, 0, 0.07);
-      rig.torsoGroup.rotation.y = atkArc > 0 ? -0.28 * atkArc : 0.18;
-      rig.headGroup.rotation.y = atkArc > 0 ? 0.22 * atkArc : -0.15;
-      rig.leftArm.rotation.set(-0.56 + idleGuard, 0.28, -0.24);
+      rig.torsoGroup.rotation.y = atkArc > 0 ? atkTorsoYaw : 0.18;
+      rig.headGroup.rotation.y = atkArc > 0 ? -atkTorsoYaw * 0.75 : -0.15;
+      rig.leftArm.rotation.set(
+        -0.56 + idleGuard - (isBlade ? atkArc * 0.55 : atkArc * 0.25) - hitArmFlinch,
+        0.28,
+        -0.24 - hitArmFlinch * 0.4
+      );
       rig.rightArm.rotation.set(
-        (atkArc > 0 ? -0.78 - atkArc * 0.96 : -0.84 - idleGuard) + shooterArmBoost,
-        -0.2,
-        0.26
+        (atkArc > 0
+          ? -0.78 - atkArc * (isBlade ? 1.24 : isRangedCast ? 0.88 : 1.08)
+          : -0.84 - idleGuard) +
+          shooterArmBoost -
+          hitArmFlinch,
+        isBlade && atkArc > 0 ? -0.48 * atkArc : -0.2,
+        0.26 + (isBlade && atkArc > 0 ? 0.38 * atkArc : 0) + hitArmFlinch * 0.4
       );
     }
 
@@ -2545,7 +2584,8 @@ export class ArenaScene3DController {
     }
 
     // Rotating floor aura ring
-    rig.auraRing.rotation.z = opts.animTime * (opts.bossPhase2 ? 3.2 : 1.4);
+    rig.auraRing.rotation.z =
+      opts.animTime * (opts.bossPhase2 ? 3.2 : opts.portalOpen && opts.isPlayer ? 2.6 : 1.4);
     if (opts.bossPhase2) {
       (rig.auraRing.material as THREE.MeshBasicMaterial).color.set('#EF4444');
       (rig.auraShell.material as THREE.MeshBasicMaterial).color.set('#EF4444');
@@ -2558,27 +2598,31 @@ export class ArenaScene3DController {
       rig.shieldDome.rotation.y = opts.animTime * 0.8;
     }
 
-    // Hit flash & invuln pulse (always keep hero 3D model visible so it never disappears on hit)
+    // Hit flash & invuln pulse (player flashes crimson-red on damage taken; enemies flash crisp white)
     rig.bodyPivot.visible = true;
     const invulnPulse =
       (opts.invulnTimer || 0) > 0 && Math.floor(opts.animTime * 16) % 2 === 0;
 
     const flashing = opts.hitFlashTimer > 0;
+    const activeFlashColor = opts.isPlayer ? _playerHitColor : _flashColor;
     for (let i = 0; i < rig.flashMaterials.length; i += 1) {
       const mat = rig.flashMaterials[i];
+      if (!mat) continue;
       if (flashing) {
-        mat.emissive.copy(_flashColor);
-        mat.emissiveIntensity = 0.95;
+        mat.emissive.copy(activeFlashColor);
+        mat.emissiveIntensity = opts.isPlayer ? 1.1 : 0.95;
       } else if (invulnPulse) {
         mat.emissive.set('#38BDF8');
         mat.emissiveIntensity = 0.45;
-      } else {
+      } else if (rig.baseEmissives[i]) {
         mat.emissive.copy(rig.baseEmissives[i].color);
         mat.emissiveIntensity = rig.baseEmissives[i].intensity;
       }
     }
     if (rig.spriteMat) {
-      rig.spriteMat.color.setHex(flashing ? 0xffcccc : invulnPulse ? 0xbae6fd : 0xffffff);
+      rig.spriteMat.color.setHex(
+        flashing ? (opts.isPlayer ? 0xff7777 : 0xffcccc) : invulnPulse ? 0xbae6fd : 0xffffff
+      );
     }
   }
 
@@ -2663,7 +2707,7 @@ export class ArenaScene3DController {
     const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
     const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
 
-    const elevRad = THREE.MathUtils.degToRad(49.5);
+    const elevRad = THREE.MathUtils.degToRad(51.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     const camY = activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
@@ -2695,7 +2739,15 @@ export class ArenaScene3DController {
       this.waterMeshes[i].position.y = 1.48 + Math.sin(payload.animTime * 2.8 + i) * 0.07;
     }
 
-    // 1. Player Rig + behind-body phase aura light + projected HP bar
+    // 1. Player Rig + behind-body phase aura light + projected HP bar + crimson hurt vignette
+    if (payload.hudOverlay.hurtVignette) {
+      const hurtOp =
+        payload.player.hitFlashTimer > 0
+          ? Math.min(0.75, (payload.player.hitFlashTimer / 0.22) * 0.72)
+          : 0;
+      payload.hudOverlay.hurtVignette.style.opacity = hurtOp.toFixed(2);
+    }
+
     this.playerAuraLight.position.set(pWX, 0.55, pWZ - 0.55);
     if (this.playerRig) {
       this.animateRig(this.playerRig, {
@@ -2707,6 +2759,8 @@ export class ArenaScene3DController {
         attackAnimTimer: payload.player.attackAnimTimer,
         hitFlashTimer: payload.player.hitFlashTimer,
         animTime: payload.animTime,
+        isPlayer: true,
+        portalOpen: payload.portalOpen,
         dashTimer: payload.player.dashTimer,
         invulnTimer: payload.player.invulnTimer,
         shieldCharges: payload.player.shieldCharges,
@@ -3127,29 +3181,40 @@ export class ArenaScene3DController {
       }
     }
 
-    // 8. Projected Floating Damage Numbers
+    // 8. Projected Floating Damage Numbers (prioritize player damage floats so they are never evicted)
     const flLayer = payload.hudOverlay.floatLayer;
     if (flLayer) {
       const children = flLayer.children;
-      const fCount = Math.min(payload.floats.length, children.length);
-      for (let i = 0; i < fCount; i += 1) {
+      const orderedFloats: SyncFloatInput[] = [];
+      for (let i = 0; i < payload.floats.length; i += 1) {
         const fl = payload.floats[i];
+        if (fl.isPlayerDamage || fl.text.startsWith('-')) orderedFloats.push(fl);
+      }
+      for (let i = 0; i < payload.floats.length && orderedFloats.length < children.length; i += 1) {
+        const fl = payload.floats[i];
+        if (!fl.isPlayerDamage && !fl.text.startsWith('-')) orderedFloats.push(fl);
+      }
+      const fCount = Math.min(orderedFloats.length, children.length);
+      for (let i = 0; i < fCount; i += 1) {
+        const fl = orderedFloats[i];
         const el = children[i] as HTMLElement;
         const isPlDmg = Boolean(fl.isPlayerDamage) || fl.text.startsWith('-');
         const scr = this.projectToScreen(
           this.toWorldX(fl.x),
-          isPlDmg ? 1.98 : 1.82,
+          isPlDmg ? 2.1 : 1.82,
           this.toWorldZ(fl.y)
         );
         if (scr.visible) {
           el.style.display = 'block';
           if (el.textContent !== fl.text) el.textContent = fl.text;
-          el.style.color = fl.color;
-          el.style.fontSize = isPlDmg ? '14px' : '11px';
+          el.style.color = isPlDmg ? '#FF4D4F' : fl.color;
+          el.style.fontSize = isPlDmg ? '15px' : '11px';
+          el.style.fontWeight = '900';
+          el.style.zIndex = isPlDmg ? '5' : '1';
           el.style.textShadow = isPlDmg
-            ? '0 2px 4px #000000, 0 -1px 2px #000000, 1.5px 0 3px #000000, -1.5px 0 3px #000000'
+            ? '0 2px 4px #000000, 0 -1px 3px #000000, 1.5px 0 3px #000000, -1.5px 0 3px #000000'
             : '0 1px 2px #020617, 0 -1px 2px #020617, 1px 0 2px #020617, -1px 0 2px #020617';
-          const popScale = isPlDmg && fl.life > 0.68 ? 1.24 : 1.0;
+          const popScale = isPlDmg && fl.life > 0.65 ? 1.32 : isPlDmg ? 1.08 : 1.0;
           el.style.opacity = String(Math.min(1, fl.life * 2.2).toFixed(2));
           el.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${popScale})`;
         } else {

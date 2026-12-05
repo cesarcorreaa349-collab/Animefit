@@ -875,6 +875,44 @@ function getChibiFaceTexture(
       ctx.fill();
     }
 
+    // Widow's peak & Majin M forehead details
+    if (mark === 'widow_peak' || mark === 'majin_m') {
+      const peakColor =
+        new THREE.Color(profile.hairColor || '#090D16').getHSL({ h: 0, s: 0, l: 0 }).l < 0.16
+          ? '#090D16'
+          : boostAnimeHex(profile.hairColor, { minSat: 0.92, minLight: 0.32, maxLight: 0.56 });
+      ctx.fillStyle = peakColor;
+      ctx.beginPath();
+      ctx.moveTo(212, 118);
+      ctx.lineTo(300, 118);
+      ctx.lineTo(256, 174);
+      ctx.closePath();
+      ctx.fill();
+      if (mark === 'majin_m') {
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 7;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(234, 184);
+        ctx.lineTo(240, 154);
+        ctx.lineTo(256, 174);
+        ctx.lineTo(272, 154);
+        ctx.lineTo(278, 184);
+        ctx.stroke();
+      }
+    }
+
+    // Sage mode orange eyeshadow around eyes
+    if (mark === 'sage_eyes') {
+      for (const side of [-1, 1]) {
+        const ex = 256 + side * 78;
+        ctx.fillStyle = 'rgba(234, 88, 12, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(ex, 244, 52, 42, side * -0.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // Expressive Anime Eyes (unless blindfold/tobi_mask)
     if (profile.headgear !== 'blindfold' && profile.headgear !== 'tobi_mask') {
       const vividEye = boostAnimeHex(profile.eyeColor, { minSat: 0.88, minLight: 0.44, maxLight: 0.66 });
@@ -910,11 +948,37 @@ function getChibiFaceTexture(
         const cx = 256 + side * 78;
         const cy = 248;
 
+        if (mark === 'saitama_deadpan') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + 4, 38, 28, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#0F172A';
+          ctx.beginPath();
+          ctx.arc(cx - side * 2, cy + 4, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 28, cy - 36);
+          ctx.quadraticCurveTo(cx, cy - 42, cx + 28, cy - 36);
+          ctx.stroke();
+          continue;
+        }
+
         // Sclera white (slightly darkened at top from upper lid shadow)
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cx, cy, 42, 46, 0, 0, Math.PI * 2);
-        ctx.fillStyle = mark === 'cyborg_eyes' ? '#111827' : '#FFFFFF';
+        ctx.fillStyle =
+          mark === 'cyborg_eyes'
+            ? '#111827'
+            : mark === 'six_eyes'
+            ? '#E0F2FE'
+            : '#FFFFFF';
         ctx.fill();
         ctx.clip();
 
@@ -929,25 +993,72 @@ function getChibiFaceTexture(
         const ix = cx - side * 4;
         const iy = cy + 2;
         const irisGrad = ctx.createLinearGradient(ix, iy - 34, ix, iy + 34);
-        irisGrad.addColorStop(0, irisDark);
-        irisGrad.addColorStop(0.5, vividEye);
-        irisGrad.addColorStop(1, irisLight);
+        if (mark === 'rinnegan') {
+          irisGrad.addColorStop(0, '#A855F7');
+          irisGrad.addColorStop(0.5, '#C084FC');
+          irisGrad.addColorStop(1, '#E9D5FF');
+        } else if (mark === 'six_eyes') {
+          irisGrad.addColorStop(0, '#0284C7');
+          irisGrad.addColorStop(0.5, '#00D4FF');
+          irisGrad.addColorStop(1, '#E0F2FE');
+        } else {
+          irisGrad.addColorStop(0, irisDark);
+          irisGrad.addColorStop(0.5, vividEye);
+          irisGrad.addColorStop(1, irisLight);
+        }
         ctx.fillStyle = irisGrad;
         ctx.beginPath();
         ctx.ellipse(ix, iy, 29, 35, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Glowing lower iris crescent
-        ctx.fillStyle = 'rgba(255,255,255,0.44)';
-        ctx.beginPath();
-        ctx.ellipse(ix, iy + 16, 18, 10, 0, 0, Math.PI * 2);
-        ctx.fill();
+        if (mark === 'rinnegan') {
+          ctx.strokeStyle = '#3B0764';
+          ctx.lineWidth = 3;
+          for (const rad of [24, 16, 9]) {
+            ctx.beginPath();
+            ctx.ellipse(ix, iy, rad, rad * 1.15, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (mark === 'sharingan') {
+          ctx.strokeStyle = '#7F1D1D';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(ix, iy, 19, 22, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#05070D';
+          for (let t = 0; t < 3; t += 1) {
+            const ang = (t * Math.PI * 2) / 3 - Math.PI / 2;
+            ctx.beginPath();
+            ctx.arc(ix + Math.cos(ang) * 18, iy + Math.sin(ang) * 20, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (mark === 'six_eyes') {
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(ix, iy, 20, 24, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          // Glowing lower iris crescent
+          ctx.fillStyle = 'rgba(255,255,255,0.44)';
+          ctx.beginPath();
+          ctx.ellipse(ix, iy + 16, 18, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
-        // Crisp dark pupil
+        // Crisp dark pupil (or Sage horizontal bar / Kurama slit)
         ctx.fillStyle = '#05070D';
-        ctx.beginPath();
-        ctx.ellipse(ix, iy - 1, 12, 15, 0, 0, Math.PI * 2);
-        ctx.fill();
+        if (mark === 'sage_eyes') {
+          ctx.fillRect(ix - 16, iy - 5, 32, 10);
+        } else if (mark === 'kurama_whiskers') {
+          ctx.beginPath();
+          ctx.ellipse(ix, iy, 5.5, 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.ellipse(ix, iy - 1, 12, 15, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         // Double Anime Catchlights (large top-left + small lower-right)
         ctx.fillStyle = '#FFFFFF';
@@ -987,6 +1098,21 @@ function getChibiFaceTexture(
           ctx.quadraticCurveTo(cx, cy - 72, cx + side * 34, cy - 66);
         }
         ctx.stroke();
+
+        // Sukuna's second lower pair of crimson slit eyes
+        if (mark === 'sukuna') {
+          ctx.fillStyle = '#991B1B';
+          ctx.strokeStyle = '#0F172A';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(cx + side * 4, cy + 52, 22, 10, side * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FACC15';
+          ctx.beginPath();
+          ctx.arc(cx + side * 4, cy + 52, 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
@@ -1036,6 +1162,14 @@ function getChibiFaceTexture(
         ctx.closePath();
         ctx.fill();
       }
+    } else if (mark === 'saitama_deadpan') {
+      ctx.strokeStyle = '#3F1D1D';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(238, 342);
+      ctx.lineTo(274, 342);
+      ctx.stroke();
     } else {
       // Confident anime smirk
       ctx.strokeStyle = '#3F1D1D';
@@ -1048,9 +1182,9 @@ function getChibiFaceTexture(
     }
 
     // Remaining iconic painted marks (whiskers, scars, dots, third eye, sukuna, freckles)
-    if (mark === 'whiskers') {
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 4;
+    if (mark === 'whiskers' || mark === 'kurama_whiskers') {
+      ctx.strokeStyle = mark === 'kurama_whiskers' ? '#7C2D12' : '#334155';
+      ctx.lineWidth = mark === 'kurama_whiskers' ? 6.5 : 4;
       ctx.lineCap = 'round';
       for (const side of [-1, 1]) {
         for (let k = -1; k <= 1; k += 1) {
@@ -2345,6 +2479,7 @@ export interface ChibiRig3D {
   baseEmissives: Array<{ color: THREE.Color; intensity: number }>;
   isBoss: boolean;
   enemyRole?: FighterRoleKind;
+  handItem: ChibiVisualProfile['handItem'];
   baseScale: number;
 }
 
@@ -2372,7 +2507,7 @@ export function buildChibiRig3D(opts: {
   root.add(bodyPivot);
 
   // Strict 2-heads-tall Archero-style compact 3D chibi proportions + crisp thin cel rim
-  const baseScale = isBoss ? 1.36 : isPlayer ? 0.94 : profile.bulky ? 0.94 : 0.88;
+  const baseScale = isBoss ? 1.32 : isPlayer ? 0.9 : profile.bulky ? 0.9 : 0.84;
   bodyPivot.scale.setScalar(baseScale);
 
   const outlineColor = isBoss ? '#220612' : isPlayer ? '#04121E' : '#090714';
@@ -2798,6 +2933,7 @@ export function buildChibiRig3D(opts: {
     baseEmissives,
     isBoss,
     enemyRole,
+    handItem: profile.handItem,
     baseScale,
   };
 

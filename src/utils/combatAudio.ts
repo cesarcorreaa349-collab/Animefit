@@ -116,31 +116,35 @@ let combatSoundEnabled: boolean = (() => {
 
 export function getCombatAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new AudioCtx();
-    sharedMasterGain = sharedAudioCtx.createGain();
-    sharedMasterGain.gain.value = combatSoundEnabled ? 1 : 0;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+      sharedMasterGain = sharedAudioCtx.createGain();
+      sharedMasterGain.gain.value = combatSoundEnabled ? 1 : 0;
 
-    // Gentle compressor prevents distortion when combat cues overlap on mobile speakers
-    if (typeof sharedAudioCtx.createDynamicsCompressor === 'function') {
-      const comp = sharedAudioCtx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.knee.value = 18;
-      comp.ratio.value = 6;
-      comp.attack.value = 0.005;
-      comp.release.value = 0.12;
-      sharedMasterGain.connect(comp);
-      comp.connect(sharedAudioCtx.destination);
-    } else {
-      sharedMasterGain.connect(sharedAudioCtx.destination);
+      // Gentle compressor prevents distortion when combat cues overlap on mobile speakers
+      if (typeof sharedAudioCtx.createDynamicsCompressor === 'function') {
+        const comp = sharedAudioCtx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 6;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.12;
+        sharedMasterGain.connect(comp);
+        comp.connect(sharedAudioCtx.destination);
+      } else {
+        sharedMasterGain.connect(sharedAudioCtx.destination);
+      }
     }
+    return sharedAudioCtx;
+  } catch {
+    return null;
   }
-  return sharedAudioCtx;
 }
 
 function getMasterOutput(ctx: AudioContext): AudioNode {
@@ -1223,12 +1227,13 @@ export function playRoomTowerSound(
         playSimpleSynthTone(ctx, 165, 78, 0.14, 'sawtooth', 0.08, 0);
         break;
       case 'damage':
-        playSimpleSynthTone(ctx, 195, 66, 0.15, 'sawtooth', 0.11, 0);
-        playSimpleSynthTone(ctx, 410, 175, 0.09, 'triangle', 0.065, 0.015);
+        playFilteredNoise(ctx, ctx.currentTime, 0.06, 'lowpass', 240, 820, 1.1, 0.075);
+        playSimpleSynthTone(ctx, 210, 68, 0.15, 'sawtooth', 0.115, 0);
+        playSimpleSynthTone(ctx, 420, 170, 0.09, 'triangle', 0.07, 0.015);
         break;
       case 'dash':
-        playFilteredNoise(ctx, ctx.currentTime, 0.085, 'bandpass', 680, 2400, 1.3, 0.05);
-        playSimpleSynthTone(ctx, 410 * p, 890 * p, 0.085, 'sine', 0.07, 0);
+        playFilteredNoise(ctx, ctx.currentTime, 0.085, 'bandpass', 680, 2400, 1.3, 0.055);
+        playSimpleSynthTone(ctx, 420 * p, 920 * p, 0.085, 'sine', 0.072, 0);
         break;
       case 'pet':
         playSimpleSynthTone(ctx, 680, 1080, 0.07, 'sine', 0.055, 0);

@@ -78,8 +78,10 @@ import {
 } from './WellnessTrackerSection';
 import {
   computeProgressiveOverloadSuggestion,
+  computeRampUpSets,
   evaluateSleepRirReadiness,
   getLastRecordedWeightFromHistory,
+  isMainCompoundRampUpExercise,
 } from '../utils/trainingIntelligence';
 
 interface TrainTabProps {
@@ -296,6 +298,12 @@ export function TrainTab({
   const [openNoteExKeys, setOpenNoteExKeys] = useState<Record<string, boolean>>(
     {}
   );
+  const [expandedRampUpKeys, setExpandedRampUpKeys] = useState<
+    Record<string, boolean>
+  >({});
+  const [checkedRampUpSteps, setCheckedRampUpSteps] = useState<
+    Record<string, boolean>
+  >({});
   const [circuitNextHint, setCircuitNextHint] = useState<{
     fromIdx: number;
     targetIdx: number;
@@ -1159,6 +1167,39 @@ export function TrainTab({
               const prevMaxWeight = prevHist
                 ? Math.max(0, ...prevHist.sets.map((ps) => Number(ps.weight) || 0))
                 : 0;
+              const showRampUpSection = isMainCompoundRampUpExercise(ex);
+              const rampKey = `${activeWorkout.startedAt}_${exIdx}_${item.exId}`;
+              const isRampUpOpen = Boolean(expandedRampUpKeys[rampKey]);
+              const enteredWorkingWeights = item.sets
+                .map((row) => Number(row.weight))
+                .filter((w) => Number.isFinite(w) && w > 0);
+              const rampBaseWeight =
+                enteredWorkingWeights.length > 0
+                  ? Math.max(...enteredWorkingWeights)
+                  : overloadSuggestion.suggestedWeight !== null &&
+                    overloadSuggestion.suggestedWeight > 0
+                  ? overloadSuggestion.suggestedWeight
+                  : prevMaxWeight > 0
+                  ? prevMaxWeight
+                  : lastRecordedWeight !== null && lastRecordedWeight > 0
+                  ? lastRecordedWeight
+                  : 0;
+              const rampBaseSource =
+                enteredWorkingWeights.length > 0
+                  ? 'Peso actual'
+                  : overloadSuggestion.suggestedWeight !== null &&
+                    overloadSuggestion.suggestedWeight > 0
+                  ? 'Sugerido hoy'
+                  : prevMaxWeight > 0 ||
+                    (lastRecordedWeight !== null && lastRecordedWeight > 0)
+                  ? 'Última sesión'
+                  : '';
+              const rampUpSets = showRampUpSection
+                ? computeRampUpSets({
+                    exercise: ex,
+                    workingWeight: rampBaseWeight,
+                  })
+                : [];
               const prevMaxRepsAtTop = prevHist
                 ? Math.max(
                     0,
@@ -1648,6 +1689,141 @@ export function TrainTab({
                       </p>
                     )}
                   </div>
+
+                  {/* Ramp up desplegable (plegado por defecto, solo ejercicios principales y multiarticulares) */}
+                  {showRampUpSection && (
+                    <div className="mt-2 rounded-xl bg-[#07080B] border border-[#F59E0B]/30 overflow-hidden">
+                      <button
+                        type="button"
+                        aria-expanded={isRampUpOpen}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedRampUpKeys((prev) => ({
+                            ...prev,
+                            [rampKey]: !prev[rampKey],
+                          }));
+                        }}
+                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <Flame className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
+                          <span className="text-[11px] font-black uppercase tracking-wide text-[#FCD34D]">
+                            Ramp up
+                          </span>
+                          <span className="text-[10px] font-semibold text-[#94A3B8]">
+                            · Aproximación
+                          </span>
+                          {rampUpSets.length > 0 ? (
+                            <span className="text-[10.5px] font-extrabold text-[#FDE68A] tabular-nums">
+                              ({rampUpSets[0].weight} →{' '}
+                              {rampUpSets[rampUpSets.length - 1].weight} kg)
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-[#64748B]">
+                              (ingresa peso para calcular)
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-[#F59E0B]/12 border border-[#F59E0B]/30 text-[#FBBF24]">
+                            No suma
+                          </span>
+                          <ChevronRight
+                            className={`w-3.5 h-3.5 text-[#FCD34D] transition-transform duration-200 ${
+                              isRampUpOpen ? 'rotate-90' : ''
+                            }`}
+                          />
+                        </div>
+                      </button>
+
+                      <div
+                        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                          isRampUpOpen
+                            ? 'grid-rows-[1fr] opacity-100'
+                            : 'grid-rows-[0fr] opacity-0'
+                        }`}
+                      >
+                        <div className="overflow-hidden">
+                          <div className="px-3 pb-2.5 pt-1 border-t border-[#1B1E26]/80 flex flex-col gap-1.5">
+                            {rampUpSets.length > 0 ? (
+                              <>
+                                <div className="flex items-center justify-between gap-2 flex-wrap text-[10px] text-[#94A3B8] tabular-nums">
+                                  <span>
+                                    Base:{' '}
+                                    <strong className="text-[#F1F5F9]">
+                                      {rampBaseWeight} kg
+                                    </strong>{' '}
+                                    · {rampBaseSource}
+                                  </span>
+                                  <span className="text-[#64748B]">
+                                    Calentamiento progresivo · no cuenta como serie
+                                    efectiva
+                                  </span>
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                  {rampUpSets.map((step) => {
+                                    const stepCheckKey = `${rampKey}_s${step.stepNumber}`;
+                                    const stepChecked = Boolean(
+                                      checkedRampUpSteps[stepCheckKey]
+                                    );
+                                    return (
+                                      <div
+                                        key={step.stepNumber}
+                                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] tabular-nums transition-colors ${
+                                          stepChecked
+                                            ? 'bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FDE68A]'
+                                            : 'bg-[#0A0B0F] border-[#1B1E26] text-[#E2E8F0]'
+                                        }`}
+                                      >
+                                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                          <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#F59E0B]/15 text-[#FBBF24] min-w-[36px] text-center">
+                                            {step.pct}%
+                                          </span>
+                                          <span className="font-extrabold text-[#F1F5F9]">
+                                            {step.weight} kg
+                                          </span>
+                                          <span className="text-[#94A3B8] font-bold">
+                                            × {step.repsLabel}
+                                          </span>
+                                          <span className="hidden sm:inline text-[10px] text-[#64748B]">
+                                            · {step.focusNote}
+                                          </span>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          aria-label={`Marcar aproximación ${step.pct}% (${step.weight} kg)`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setCheckedRampUpSteps((prev) => ({
+                                              ...prev,
+                                              [stepCheckKey]: !prev[stepCheckKey],
+                                            }));
+                                          }}
+                                          className={`min-h-[24px] min-w-[26px] px-1.5 rounded-md border text-[10px] font-black flex items-center justify-center transition-colors shrink-0 ${
+                                            stepChecked
+                                              ? 'bg-[#F59E0B] border-[#F59E0B] text-[#030406]'
+                                              : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:border-[#F59E0B]/50'
+                                          }`}
+                                        >
+                                          ✓
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </>
+                            ) : (
+                              <p className="text-[11px] text-[#94A3B8] leading-snug py-0.5">
+                                Ingresa tu peso de trabajo (kg) en las series de
+                                abajo para calcular al instante los escalones de
+                                aproximación (~40%, ~60%, ~75%, ~85%).
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center mt-3 text-[11px] font-bold text-[#8A92A2] text-center">
                     <div>Serie</div>

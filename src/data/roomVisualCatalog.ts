@@ -159,7 +159,15 @@ export type ChibiFacialMark =
   | 'freckles'
   | 'long_nose'
   | 'cyborg_eyes'
-  | 'shark_grin';
+  | 'shark_grin'
+  | 'sharingan'
+  | 'rinnegan'
+  | 'six_eyes'
+  | 'sage_eyes'
+  | 'kurama_whiskers'
+  | 'widow_peak'
+  | 'majin_m'
+  | 'saitama_deadpan';
 
 export interface ChibiVisualProfile {
   charId: string;
@@ -341,17 +349,17 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   vegeta: {
     hairStyle: 'vegeta_flame',
-    hairColor: '#0B0F1A',
+    hairColor: '#090D16',
     skinColor: '#FDE2C4',
     eyeColor: '#0F172A',
     outfitStyle: 'saiyan_armor',
-    primaryColor: '#1E40AF',
+    primaryColor: '#1D4ED8',
     secondaryColor: '#F8FAFC',
     headgear: 'none',
     backGear: 'none',
     handItem: 'aura_fist',
     hover: false,
-    facialMark: 'none',
+    facialMark: 'widow_peak',
   },
   gohan: {
     hairStyle: 'spiky_saiyan',
@@ -553,7 +561,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     backGear: 'sword',
     handItem: 'katana',
     hover: false,
-    facialMark: 'none',
+    facialMark: 'sharingan',
   },
   sakura: {
     hairStyle: 'bob_cut',
@@ -638,7 +646,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     backGear: 'none',
     handItem: 'kunai',
     hover: true,
-    facialMark: 'tear_lines',
+    facialMark: 'sharingan',
   },
   minato: {
     hairStyle: 'spiky_naruto',
@@ -713,7 +721,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   madara: {
     hairStyle: 'madara_mane',
-    hairColor: '#111827',
+    hairColor: '#0B0F1A',
     skinColor: '#FDE2C4',
     eyeColor: '#EF4444',
     outfitStyle: 'saiyan_armor',
@@ -723,7 +731,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     backGear: 'none',
     handItem: 'staff',
     hover: true,
-    facialMark: 'none',
+    facialMark: 'sharingan',
   },
   obito: {
     hairStyle: 'spiky_naruto',
@@ -1723,7 +1731,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
     backGear: 'cape',
     handItem: 'aura_fist',
     hover: false,
-    facialMark: 'none',
+    facialMark: 'saitama_deadpan',
   },
   genos: {
     hairStyle: 'spiky_naruto',
@@ -1971,22 +1979,31 @@ export function getChibiVisualProfile(
     }
   } else if (charId === 'vegeta') {
     if (st.includes('ultra ego')) {
-      spec.hairColor = '#C04CFF';
-      spec.eyeColor = '#C04CFF';
-      spec.trimColor = '#A855F7';
-      spec.auraColor = '#A855F7';
+      spec.hairColor = '#A855F7';
+      spec.eyeColor = '#E879F9';
+      spec.trimColor = '#C04CFF';
+      spec.auraColor = '#C04CFF';
+      spec.facialMark = 'widow_peak';
       spec.hover = true;
     } else if (st.includes('blue')) {
       spec.hairColor = '#00D4FF';
       spec.eyeColor = '#38BDF8';
       spec.trimColor = '#00D4FF';
       spec.auraColor = '#00D4FF';
+      spec.facialMark = 'widow_peak';
       spec.hover = true;
-    } else if (st.includes('super') || st.includes('majin') || st.includes('ssj')) {
+    } else if (st.includes('majin')) {
       spec.hairColor = '#FFE033';
       spec.eyeColor = '#10B981';
       spec.trimColor = '#FFE033';
       spec.auraColor = '#FFE033';
+      spec.facialMark = 'majin_m';
+    } else if (st.includes('super') || st.includes('ssj')) {
+      spec.hairColor = '#FFE033';
+      spec.eyeColor = '#10B981';
+      spec.trimColor = '#FFE033';
+      spec.auraColor = '#FFE033';
+      spec.facialMark = 'widow_peak';
     }
   } else if (charId === 'gohan') {
     if (st.includes('beast')) {
@@ -2038,16 +2055,19 @@ export function getChibiVisualProfile(
       spec.backGear = 'orbs_truth';
       spec.trimColor = '#FF7A00';
       spec.auraColor = st.includes('baryon') ? '#FF3B30' : '#FFE033';
+      spec.facialMark = 'kurama_whiskers';
       spec.hover = true;
     } else if (st.includes('sabio')) {
       spec.outfitStyle = 'sage_robe';
       spec.primaryColor = '#EF4444';
       spec.secondaryColor = '#111827';
       spec.backGear = 'scroll';
+      spec.facialMark = 'sage_eyes';
       spec.auraColor = '#FF7A00';
     } else if (st.includes('kurama') || st.includes('chakra')) {
       spec.primaryColor = '#FF9E00';
       spec.trimColor = '#FFE033';
+      spec.facialMark = 'kurama_whiskers';
       spec.auraColor = '#FF9E00';
     }
   } else if (charId === 'madara' && (st.includes('diez colas') || st.includes('jinchuriki'))) {
@@ -2058,6 +2078,7 @@ export function getChibiVisualProfile(
     spec.secondaryColor = '#312E81';
     spec.backGear = 'orbs_truth';
     spec.headgear = 'horns';
+    spec.facialMark = 'rinnegan';
     spec.auraColor = '#C084FC';
     spec.hover = true;
   } else if (charId === 'luffy') {
@@ -2127,6 +2148,7 @@ export function getChibiVisualProfile(
       spec.headgear = 'none';
       spec.hairStyle = 'gojo_tall';
       spec.eyeColor = '#00D4FF';
+      spec.facialMark = 'six_eyes';
       spec.trimColor = st.includes('purpura') ? '#C04CFF' : '#00D4FF';
       spec.auraColor = spec.trimColor;
       spec.hover = true;
@@ -2145,6 +2167,7 @@ export function getChibiVisualProfile(
       spec.secondaryColor = '#C04CFF';
       spec.trimColor = '#C04CFF';
       spec.auraColor = '#C04CFF';
+      spec.facialMark = 'rinnegan';
       spec.hover = true;
     }
   } else if (charId === 'jinwoo') {

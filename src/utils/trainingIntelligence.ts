@@ -651,3 +651,197 @@ export function computeProgressiveOverloadSuggestion(params: {
     accentColor: '#22C55E',
   };
 }
+
+export interface RampUpSetSuggestion {
+  stepNumber: number;
+  pct: number;
+  weight: number;
+  repsLabel: string;
+  focusNote: string;
+}
+
+/**
+ * Identifica únicamente ejercicios principales y multiarticulares aptos para
+ * series progresivas de aproximación (ramp up), excluyendo cardio, peso
+ * corporal libre, máquinas asistidas (Gravitron) y ejercicios aislados/menores.
+ */
+export function isMainCompoundRampUpExercise(ex: ExerciseDef): boolean {
+  if (ex.isCardio || ex.isBodyweight) return false;
+
+  const n = ex.name.toLowerCase();
+  const id = ex.id.toLowerCase();
+
+  // Excluir máquinas con contrapeso asistido (más kg = menor carga real) y acarreos/balísticos
+  if (
+    id.includes('gravitron') ||
+    n.includes('asistid') ||
+    n.includes('gravitron') ||
+    n.includes('swing') ||
+    n.includes('granjero') ||
+    n.includes('farmer')
+  ) {
+    return false;
+  }
+
+  // Excepción válida: press cerrado con barra / Smith sí es multiarticular pesado
+  if (
+    (n.includes('press') && n.includes('cerrado')) ||
+    id === 'f_close_bench' ||
+    id === 'm_smith_close_bench'
+  ) {
+    return true;
+  }
+
+  // Excluir grupos aislados/accesorios menores (bíceps, tríceps salvo press cerrado, abdomen)
+  if (
+    ex.muscle === 'Bíceps' ||
+    ex.muscle === 'Tríceps' ||
+    ex.muscle === 'Abdomen'
+  ) {
+    return false;
+  }
+
+  // Excluir movimientos de aislamiento o accesorios menores
+  const isIsolationOrAccessory =
+    n.includes('extensión') ||
+    n.includes('extension') ||
+    n.includes('femoral') ||
+    n.includes('curl') ||
+    n.includes('abductor') ||
+    n.includes('aductor') ||
+    n.includes('gemelo') ||
+    n.includes('patada') ||
+    n.includes('kickback') ||
+    n.includes('donkey kick') ||
+    n.includes('vuelos') ||
+    n.includes('elevaciones') ||
+    n.includes('elevación') ||
+    n.includes('pájaro') ||
+    n.includes('pajaro') ||
+    n.includes('deltoides posterior') ||
+    n.includes('face pull') ||
+    n.includes('peck deck') ||
+    n.includes('contractora') ||
+    n.includes('cruce') ||
+    n.includes('apertura') ||
+    n.includes('pullover') ||
+    n.includes('remo al mentón') ||
+    n.includes('remo al menton') ||
+    n.includes('encogimiento') ||
+    n.includes('hiperextens') ||
+    n.includes('crunch') ||
+    n.includes('rotación') ||
+    n.includes('plancha') ||
+    n.includes('subidas') ||
+    n.includes('step-up');
+
+  if (isIsolationOrAccessory) return false;
+
+  return (
+    n.includes('press') ||
+    n.includes('sentadilla') ||
+    n.includes('squat') ||
+    n.includes('peso muerto') ||
+    n.includes('deadlift') ||
+    n.includes('rdl') ||
+    n.includes('rack pull') ||
+    n.includes('buenos días') ||
+    n.includes('buenos dias') ||
+    n.includes('good morning') ||
+    n.includes('prensa') ||
+    n.includes('leg press') ||
+    n.includes('hip thrust') ||
+    n.includes('puente de glúteos') ||
+    n.includes('remo') ||
+    n.includes('row') ||
+    n.includes('jalón') ||
+    n.includes('jalon') ||
+    n.includes('pulldown') ||
+    n.includes('zancada') ||
+    n.includes('estocada') ||
+    n.includes('lunge')
+  );
+}
+
+function roundToGymIncrement(rawWeight: number, increment: number): number {
+  if (increment <= 0) return Math.round(rawWeight * 2) / 2;
+  const rounded = Math.round(rawWeight / increment) * increment;
+  return Math.round(rounded * 100) / 100;
+}
+
+/**
+ * Calcula series progresivas de aproximación (ramp up) a partir del peso de trabajo actual,
+ * redondeadas de forma práctica para discos/mancuernas y sin sumar como series efectivas.
+ */
+export function computeRampUpSets(params: {
+  exercise: ExerciseDef;
+  workingWeight: number;
+}): RampUpSetSuggestion[] {
+  const { exercise, workingWeight } = params;
+  if (!isMainCompoundRampUpExercise(exercise)) return [];
+  if (!Number.isFinite(workingWeight) || workingWeight <= 0) return [];
+
+  const n = exercise.name.toLowerCase();
+  const sub = exercise.subTag.toLowerCase();
+  const isDumbbell =
+    sub.includes('manc') ||
+    sub.includes('kettlebell') ||
+    n.includes('mancuerna') ||
+    n.includes('kettlebell');
+
+  const increment = isDumbbell
+    ? workingWeight < 18
+      ? 1
+      : 2
+    : workingWeight < 18
+    ? 1
+    : 2.5;
+
+  // Para cargas muy ligeras (< 16 kg) evitamos 4 escalones repetidos
+  const template =
+    workingWeight < 16
+      ? [
+          { pct: 50, repsLabel: '6–8 reps', focusNote: 'Activación y técnica' },
+          { pct: 75, repsLabel: '3–4 reps', focusNote: 'Aproximación previa' },
+        ]
+      : [
+          { pct: 40, repsLabel: '6–8 reps', focusNote: 'Activación y técnica' },
+          { pct: 60, repsLabel: '4–5 reps', focusNote: 'Fluidez y velocidad' },
+          { pct: 75, repsLabel: '2–3 reps', focusNote: 'Aproximación media' },
+          { pct: 85, repsLabel: '1–2 reps', focusNote: 'Potenciación sin fatiga' },
+        ];
+
+  const steps: RampUpSetSuggestion[] = [];
+  let prevWeight = 0;
+
+  for (const item of template) {
+    const raw = (workingWeight * item.pct) / 100;
+    let rounded = roundToGymIncrement(raw, increment);
+
+    // Mantener el peso de aproximación útil y estrictamente por debajo del peso de trabajo
+    if (rounded < increment) rounded = increment;
+    if (rounded >= workingWeight) {
+      const cap = roundToGymIncrement(workingWeight - increment, increment);
+      if (cap <= 0) continue;
+      rounded = cap;
+    }
+
+    if (rounded <= prevWeight) {
+      const bumped = Math.round((prevWeight + increment) * 100) / 100;
+      if (bumped >= workingWeight) continue;
+      rounded = bumped;
+    }
+
+    prevWeight = rounded;
+    steps.push({
+      stepNumber: steps.length + 1,
+      pct: item.pct,
+      weight: rounded,
+      repsLabel: item.repsLabel,
+      focusNote: item.focusNote,
+    });
+  }
+
+  return steps;
+}
+

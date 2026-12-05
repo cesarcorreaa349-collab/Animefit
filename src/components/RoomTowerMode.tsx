@@ -1125,6 +1125,7 @@ export function RoomTowerMode({
     stageRoot: null,
     playerBarWrap: null,
     playerHpFill: null,
+    hurtVignette: null,
     floatLayer: null,
     joystickWrap: null,
     joystickKnob: null,
@@ -1367,6 +1368,7 @@ export function RoomTowerMode({
       }
     }
     if (reg.playerBarWrap) reg.playerBarWrap.style.display = 'none';
+    if (reg.hurtVignette) reg.hurtVignette.style.opacity = '0';
     if (reg.joystickWrap) reg.joystickWrap.style.display = 'none';
     reg.enemyBars.clear();
   }, []);
@@ -2480,11 +2482,13 @@ export function RoomTowerMode({
       ) {
         if (screenRef.current === 'PLAYING') {
           e.preventDefault();
+          unlockPvpAudio();
         }
         keysRef.current.add(key);
       } else if (key === ' ' || key === 'shift') {
         if (screenRef.current === 'PLAYING') {
           e.preventDefault();
+          unlockPvpAudio();
           triggerDash();
         }
       } else if (key === 'escape') {
@@ -2531,7 +2535,12 @@ export function RoomTowerMode({
   }, [clearInputs, exitImmersiveFullscreen]);
 
   useEffect(() => {
-    if (screen !== 'PLAYING') return;
+    if (screen !== 'PLAYING') {
+      if (domRegistryRef.current.hurtVignette) {
+        domRegistryRef.current.hurtVignette.style.opacity = '0';
+      }
+      return;
+    }
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -2686,15 +2695,23 @@ export function RoomTowerMode({
       p.hp = Math.max(0, p.hp - dmg);
       rs.roomTookDamage = true;
       p.invulnTimer = 0.68;
-      p.hitFlashTimer = 0.22;
+      p.hitFlashTimer = 0.24;
       rs.shakeTimer = Math.max(rs.shakeTimer, 0.22);
-      rs.hitStopTimer = 0.048;
+      rs.hitStopTimer = Math.min(0.042, Math.max(rs.hitStopTimer, 0.04));
+      if (rs.floats.length >= 24) {
+        const dropIdx = rs.floats.findIndex((fl) => !fl.isPlayerDamage);
+        if (dropIdx >= 0) {
+          rs.floats.splice(dropIdx, 1);
+        } else {
+          rs.floats.shift();
+        }
+      }
       rs.floats.push({
         x: p.x,
         y: p.y - 22,
         text: labelOverride ? `${labelOverride} -${dmg}` : `-${dmg}`,
         color: '#FF4D4F',
-        life: 0.88,
+        life: 0.9,
         vy: 44,
         isPlayerDamage: true,
       });
@@ -4075,6 +4092,14 @@ export function RoomTowerMode({
         fl.life -= dt;
         return fl.life > 0;
       });
+      while (rs.floats.length > 24) {
+        const dropIdx = rs.floats.findIndex((fl) => !fl.isPlayerDamage);
+        if (dropIdx >= 0) {
+          rs.floats.splice(dropIdx, 1);
+        } else {
+          rs.floats.shift();
+        }
+      }
     };
 
     const renderArenaDom = () => {
@@ -4166,6 +4191,7 @@ export function RoomTowerMode({
           hudOverlay: {
             playerHpFill: reg.playerHpFill,
             playerBarWrap: reg.playerBarWrap,
+            hurtVignette: reg.hurtVignette,
             enemyBars: reg.enemyBars,
             floatLayer: reg.floatLayer,
           },
@@ -5312,8 +5338,8 @@ export function RoomTowerMode({
             />
 
             <div
-              className="flex-1 min-w-0"
-              style={{ textShadow: '0 1px 3px rgba(0,0,0,0.95)' }}
+              className="flex-1 min-w-0 rounded-xl bg-[#060913]/84 border border-[#1E2638]/85 px-2.5 py-1 shadow-md"
+              style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
             >
               <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs font-black tracking-tight tabular-nums leading-tight">
                 <span className="shrink-0" style={{ color: activeTier.accentColor }}>
@@ -5324,7 +5350,7 @@ export function RoomTowerMode({
                   {activeSagaObj.shortTitle}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[10.5px] font-semibold text-slate-300 leading-tight mt-0.5">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 leading-tight mt-0.5">
                 <span className="break-words">
                   {activeTier.name} · {playerProjVisual.skillName}
                 </span>
@@ -5337,8 +5363,8 @@ export function RoomTowerMode({
                   </span>
                 )}
                 {computePlayerCombatScaling(user).furyActive && (
-                  <span className="font-black text-rose-300 shrink-0">
-                    · 🔥 Furia +{computePlayerCombatScaling(user).furyAtkBonusPct}%
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2A0914]/95 border border-rose-400/70 text-[10px] font-black text-rose-200 shrink-0 shadow-sm">
+                    🔥 Furia +{computePlayerCombatScaling(user).furyAtkBonusPct}%
                   </span>
                 )}
               </div>
@@ -5468,60 +5494,86 @@ export function RoomTowerMode({
       )}
 
       {screen === 'PLAYING' && (
-        <div className="fixed bottom-[max(14px,env(safe-area-inset-bottom))] right-3 z-20 flex items-center gap-2">
-          {hudState.portalOpen && (
-            <button
-              type="button"
-              onClick={handleRoomClearedTransition}
-              className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition"
-            >
-              Portal ▲
-            </button>
+        <div className="pointer-events-none fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-2.5 right-2.5 z-20 max-w-[560px] mx-auto flex items-end justify-between gap-2">
+          {equippedAccessories.length > 0 || equippedPet ? (
+            <div className="min-w-0 shrink flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#050811]/92 border border-[#1E2638] text-[11px] shadow-md overflow-hidden">
+              {equippedPet && (
+                <PetAvatar
+                  pet={equippedPet}
+                  size="xs"
+                  className="w-5 h-5 shrink-0"
+                  force3DOnly
+                />
+              )}
+              {equippedAccessories.slice(0, 3).map((a) => (
+                <span key={a.id} title={a.name} className="shrink-0 leading-none">
+                  {a.icon}
+                </span>
+              ))}
+              {equippedAccessories.length > 3 && (
+                <>
+                  {equippedAccessories.slice(3).map((a) => (
+                    <span
+                      key={a.id}
+                      title={a.name}
+                      className="hidden sm:inline shrink-0 leading-none"
+                    >
+                      {a.icon}
+                    </span>
+                  ))}
+                  <span
+                    className="sm:hidden text-[10px] font-black text-slate-300 shrink-0 pl-0.5"
+                    title={equippedAccessories
+                      .slice(3)
+                      .map((a) => a.name)
+                      .join(', ')}
+                  >
+                    +{equippedAccessories.length - 3}
+                  </span>
+                </>
+              )}
+            </div>
+          ) : (
+            <div />
           )}
-          {hudState.orbCharges > 0 && (
-            <button
-              type="button"
-              onClick={triggerEquippedOrb}
-              title={hudState.orbName || 'Activar Orbe de Sala'}
-              className="min-h-[44px] px-3 rounded-xl border border-amber-400/70 bg-[#12101C]/90 text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition"
-            >
-              <span>{hudState.orbIcon || '💠'}</span>
-              <span>Orbe ({hudState.orbCharges})</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={triggerDash}
-            disabled={hudState.dashReadyPct < 100}
-            className={`min-h-[44px] min-w-[78px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition ${
-              hudState.dashReadyPct >= 100
-                ? 'bg-[#0A0B0F]/90 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
-                : 'bg-[#07080B]/80 border-[#1B1E26] text-slate-500'
-            }`}
-          >
-            <Wind className="w-3.5 h-3.5" />
-            <span>
-              {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
-            </span>
-          </button>
-        </div>
-      )}
 
-      {(equippedAccessories.length > 0 || equippedPet) && screen === 'PLAYING' && (
-        <div className="pointer-events-none fixed bottom-[max(14px,env(safe-area-inset-bottom))] left-3 z-20 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#030406]/75 border border-[#1B1E26] text-[11px]">
-          {equippedPet && (
-            <PetAvatar
-              pet={equippedPet}
-              size="xs"
-              className="w-5 h-5"
-              force3DOnly
-            />
-          )}
-          {equippedAccessories.map((a) => (
-            <span key={a.id} title={a.name}>
-              {a.icon}
-            </span>
-          ))}
+          <div className="pointer-events-auto shrink-0 flex flex-wrap items-center justify-end gap-1.5">
+            {hudState.portalOpen && (
+              <button
+                type="button"
+                onClick={handleRoomClearedTransition}
+                className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition whitespace-nowrap"
+              >
+                Portal ▲
+              </button>
+            )}
+            {hudState.orbCharges > 0 && (
+              <button
+                type="button"
+                onClick={triggerEquippedOrb}
+                title={hudState.orbName || 'Activar Orbe de Sala'}
+                className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-amber-400/70 bg-[#12101C]/92 text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition whitespace-nowrap"
+              >
+                <span>{hudState.orbIcon || '💠'}</span>
+                <span>Orbe ({hudState.orbCharges})</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={triggerDash}
+              disabled={hudState.dashReadyPct < 100}
+              className={`min-h-[44px] min-w-[74px] sm:min-w-[78px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                hudState.dashReadyPct >= 100
+                  ? 'bg-[#0A0B0F]/92 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
+                  : 'bg-[#07080B]/85 border-[#1B1E26] text-slate-500'
+              }`}
+            >
+              <Wind className="w-3.5 h-3.5" />
+              <span>
+                {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
+              </span>
+            </button>
+          </div>
         </div>
       )}
 

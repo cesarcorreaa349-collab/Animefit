@@ -49,6 +49,7 @@ export interface ArenaDomRegistry {
   playerBarWrap: HTMLDivElement | null;
   playerHpFill: HTMLDivElement | null;
   floatLayer: HTMLDivElement | null;
+  hurtVignette: HTMLDivElement | null;
   joystickWrap: HTMLDivElement | null;
   joystickKnob: HTMLDivElement | null;
   enemyBars: Map<number, EnemyHudBarNodes>;
@@ -116,7 +117,7 @@ export function ChibiArenaStage({
   const controllerRef = useRef<ArenaScene3DController | null>(null);
   const [webglError, setWebglError] = useState(false);
 
-  const floatPool = useMemo(() => Array.from({ length: 18 }, (_, i) => i), []);
+  const floatPool = useMemo(() => Array.from({ length: 24 }, (_, i) => i), []);
 
   // Mount persistent Three.js 3D WebGL viewport once per run (no teardown between waves)
   useEffect(() => {
@@ -257,6 +258,18 @@ export function ChibiArenaStage({
 
       {/* Projected Screen-Space Combat HUD Overlay (No backdrop-blur over WebGL) */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+        {/* Crisp Crimson Damage Vignette (zero React re-render per frame) */}
+        <div
+          ref={(el) => {
+            domRegistryRef.current.hurtVignette = el;
+          }}
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: 0,
+            boxShadow:
+              'inset 0 0 64px 18px rgba(239, 68, 68, 0.72), inset 0 0 18px 4px rgba(248, 113, 113, 0.55)',
+          }}
+        />
         {/* Player Floating HP & Level Bar */}
         <ChibiHudBadge
           name={playerMeta.name}
