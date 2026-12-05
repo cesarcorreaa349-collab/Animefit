@@ -1754,10 +1754,11 @@ export function RoomTowerMode({
           let picked = candidates[startIdx] || CHARACTERS[0];
           let bestScore = -1;
 
+          const stageBonus = i === 0 && roomNum >= 6 && roomNum % 2 === 0 ? 1 : 0;
           const scanCount = candidates.length;
           for (let k = 0; k < scanCount; k += 1) {
             const cand = candidates[(startIdx + k) % candidates.length];
-            const candStageIdx = Math.min(cand.stages.length - 1, Math.floor(roomNum / 18));
+            const candStageIdx = Math.min(cand.stages.length - 1, Math.floor(roomNum / 18) + stageBonus);
             const candStage = cand.stages[candStageIdx] || cand.stages[0];
             const prof = getChibiVisualProfile(
               cand.id,
@@ -1788,7 +1789,7 @@ export function RoomTowerMode({
 
           const stageIdx = Math.min(
             picked.stages.length - 1,
-            Math.floor(roomNum / 18)
+            Math.floor(roomNum / 18) + stageBonus
           );
           const stageObj = picked.stages[stageIdx] || picked.stages[0];
           const rawPos = spawnSlots[i % spawnSlots.length];
