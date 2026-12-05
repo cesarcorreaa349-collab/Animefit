@@ -2534,6 +2534,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
       rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.1) + strideTwist;
+      rig.headGroup.rotation.x = -0.1;
       rig.headGroup.rotation.y = (atkArc > 0 ? -atkTorsoYaw * 0.72 : -0.08) - strideTwist * 0.7;
       rig.leftArm.rotation.set(
         -0.42 - swing * 0.62 - (isBlade ? atkArc * 0.45 : 0) - hitArmFlinch,
@@ -2553,6 +2554,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(-0.18, 0, -0.07);
       rig.rightLeg.rotation.set(0.22, 0, 0.07);
       rig.torsoGroup.rotation.y = atkArc > 0 ? atkTorsoYaw : 0.18;
+      rig.headGroup.rotation.x = -0.1;
       rig.headGroup.rotation.y = atkArc > 0 ? -atkTorsoYaw * 0.75 : -0.15;
       rig.leftArm.rotation.set(
         -0.56 + idleGuard - (isBlade ? atkArc * 0.55 : atkArc * 0.25) - hitArmFlinch,

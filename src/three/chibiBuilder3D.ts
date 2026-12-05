@@ -10,7 +10,7 @@ import { buildDetailedPetMesh3D, disposePetMesh3D } from './petBuilder3D';
 // ============================================================================
 
 function createSculptedChibiHeadGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.43, 40, 28);
+  const geo = new THREE.SphereGeometry(0.43, 44, 32);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
 
@@ -22,40 +22,44 @@ function createSculptedChibiHeadGeo(): THREE.BufferGeometry {
     const ny = y / 0.43; // -1..1
     const nx = x / 0.43;
 
-    // Non-spherical anime facial contour: tapered temples, fuller cheeks, sculpted V-jaw & subtle chin
-    const templeNarrow = 1.0 - Math.max(0, ny - 0.12) * 0.14;
-    const cheekFactor = Math.exp(-Math.pow((ny + 0.18) / 0.34, 2));
-    const jawTaper = Math.pow(Math.max(0, -ny - 0.24) / 0.76, 1.32) * 0.46;
-    const widthMult = Math.max(0.48, templeNarrow + cheekFactor * 0.12 - jawTaper);
+    // Sharp non-spherical anime head: tapered upper temples, crisp cheekbone peak, diagonal V-jaw & sculpted chin
+    const templeNarrow = 1.0 - Math.max(0, ny - 0.14) * 0.16;
+    const cheekSwell = Math.exp(-Math.pow((ny + 0.15) / 0.28, 2)) * 0.14;
+    const jawTaper = Math.pow(Math.max(0, -ny - 0.18) / 0.82, 1.15) * 0.56;
+    const widthMult = Math.max(0.38, templeNarrow + cheekSwell - jawTaper);
     x *= widthMult;
 
     if (z > 0) {
-      // Flattened anime front facial plane + gentle cheekbone bevel toward ears
-      const foreheadRecess = Math.max(0, ny - 0.1) * 0.08;
-      const sideBevel = Math.pow(Math.abs(nx), 1.65) * 0.09;
-      z *= Math.max(0.7, (0.88 - foreheadRecess) * (1.0 - sideBevel));
+      // Sculpted anime facial mask plane with angled cheek facets toward ears
+      const foreheadRecess = Math.max(0, ny - 0.14) * 0.1;
+      const cheekFacet = Math.pow(Math.abs(nx), 1.45) * 0.13;
+      z *= Math.max(0.64, (0.83 - foreheadRecess) * (1.0 - cheekFacet));
 
-      // Delicate forward chin prominence & angled jawline slope
-      if (ny < -0.42) {
-        const chinCenter = Math.max(0, 1.0 - Math.abs(nx) * 2.05);
-        const chinT = Math.max(0, -ny - 0.44);
-        z += chinT * 0.085 * chinCenter;
-        y -= Math.max(0, -ny - 0.66) * 0.038 * chinCenter;
-        y += chinT * Math.min(1.0, Math.abs(nx) * 1.45) * 0.048;
+      // Slight anime brow & nose bridge relief + crisp chin V-point
+      if (ny > -0.15 && ny < 0.15 && Math.abs(nx) < 0.18) {
+        z += (1.0 - Math.abs(nx) / 0.18) * 0.014;
+      }
+      if (ny < -0.32) {
+        const chinCenter = Math.max(0, 1.0 - Math.abs(nx) * 2.15);
+        const chinT = Math.max(0, -ny - 0.34);
+        z += chinT * 0.105 * chinCenter;
+        y -= Math.max(0, -ny - 0.56) * 0.052 * chinCenter;
+        // Diagonal jawline cut rising cleanly from chin toward cheek corners
+        y += chinT * Math.min(1.0, Math.abs(nx) * 1.65) * 0.072;
       }
     } else {
-      // Sculpted occiput tucking cleanly into nape at bottom back
-      const napeTuck = Math.max(0, -ny - 0.2) * 0.25;
-      z *= 1.02 - napeTuck;
+      // Sculpted occiput tapering cleanly into anime nape
+      const napeTuck = Math.max(0, -ny - 0.16) * 0.3;
+      z *= 1.03 - napeTuck;
     }
 
-    y *= 0.96;
+    y *= 1.01;
     pos.setXYZ(i, x, y, z);
 
-    // Custom front-projected UVs aligned cleanly onto sculpted face plane
-    if (z >= 0.015) {
-      const u = THREE.MathUtils.clamp(0.5 + x / 0.82, 0.06, 0.94);
-      const v = THREE.MathUtils.clamp(0.51 + y / 0.8, 0.06, 0.94);
+    // Front-projected UVs matched to sculpted anime facial plane
+    if (z >= 0.012) {
+      const u = THREE.MathUtils.clamp(0.5 + x / 0.8, 0.06, 0.94);
+      const v = THREE.MathUtils.clamp(0.52 + y / 0.84, 0.06, 0.94);
       uv.setXY(i, u, v);
     } else {
       uv.setXY(i, 0.03, 0.03);
@@ -67,7 +71,7 @@ function createSculptedChibiHeadGeo(): THREE.BufferGeometry {
 }
 
 function createSculptedHairCapGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.456, 36, 24);
+  const geo = new THREE.SphereGeometry(0.458, 38, 26);
   const pos = geo.attributes.position;
 
   for (let i = 0; i < pos.count; i += 1) {
@@ -75,35 +79,33 @@ function createSculptedHairCapGeo(): THREE.BufferGeometry {
     let y = pos.getY(i);
     let z = pos.getZ(i);
 
-    const ny = y / 0.456;
-    const nx = x / 0.456;
+    const ny = y / 0.458;
+    const nx = x / 0.458;
 
-    // Match sculpted cranium width + subtle crown volume lift & clean nape taper
-    const templeNarrow = 1.0 - Math.max(0, ny - 0.16) * 0.09;
-    const cheekFrame = Math.exp(-Math.pow((ny + 0.1) / 0.36, 2)) * 0.08;
-    const lowerTuck = Math.pow(Math.max(0, -ny - 0.3) / 0.7, 1.35) * 0.34;
-    x *= Math.max(0.56, templeNarrow + cheekFrame - lowerTuck);
+    // Match sculpted anime head silhouette with lifted crown & crisp open facial framing
+    const templeNarrow = 1.0 - Math.max(0, ny - 0.16) * 0.12;
+    const cheekFrame = Math.exp(-Math.pow((ny + 0.12) / 0.32, 2)) * 0.1;
+    const lowerTuck = Math.pow(Math.max(0, -ny - 0.24) / 0.76, 1.25) * 0.42;
+    x *= Math.max(0.5, templeNarrow + cheekFrame - lowerTuck);
 
-    // Lifted crown crest + clean recessed open face window so scalp cap frames rather than covers face
-    if (ny > 0.05) {
-      y += ny * 0.035;
+    if (ny > 0.06) {
+      y += ny * 0.042;
     }
-    if (z > 0.04 && ny < 0.24) {
+    if (z > 0.03 && ny < 0.26) {
       const faceWindow =
-        THREE.MathUtils.clamp((z - 0.04) / 0.22, 0, 1) *
-        THREE.MathUtils.clamp((0.24 - ny) / 0.32, 0, 1) *
+        THREE.MathUtils.clamp((z - 0.03) / 0.2, 0, 1) *
+        THREE.MathUtils.clamp((0.26 - ny) / 0.34, 0, 1) *
         Math.max(0, 1 - Math.abs(nx) * 0.72);
-      z *= 1.0 - faceWindow * 0.42;
-      x *= 1.0 - faceWindow * 0.08;
+      z *= 1.0 - faceWindow * 0.46;
+      x *= 1.0 - faceWindow * 0.09;
     } else if (z <= 0) {
-      // Sculpted back hair shell draping down toward nape
-      z *= 1.04 - Math.max(0, -ny - 0.35) * 0.22;
-      if (ny < -0.25) {
-        y -= Math.max(0, -ny - 0.25) * 0.055;
+      z *= 1.05 - Math.max(0, -ny - 0.3) * 0.26;
+      if (ny < -0.22) {
+        y -= Math.max(0, -ny - 0.22) * 0.06;
       }
     }
 
-    y *= 0.96;
+    y *= 1.01;
     pos.setXYZ(i, x, y, z);
   }
 
@@ -375,6 +377,24 @@ function createSculptedEarGeo(): THREE.BufferGeometry {
   return geo;
 }
 
+function createPointedEarGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.04, -0.05);
+  shape.quadraticCurveTo(0.06, -0.04, 0.14, 0.12);
+  shape.quadraticCurveTo(0.03, 0.08, -0.04, 0.04);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.028,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.012,
+    bevelSegments: 3,
+  });
+  geo.center();
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createStrawHatGeo(): THREE.BufferGeometry {
   const pts = [
     new THREE.Vector2(0.0, 0.22),
@@ -537,6 +557,7 @@ const GEO = {
   greatSwordBlade: createCurvedBladeGeo(0.95, 0.13, 0.04),
   wing: createSculptedWingGeo(),
   ear: createSculptedEarGeo(),
+  pointedEar: createPointedEarGeo(),
   strawHat: createStrawHatGeo(),
   auraFlame: createCurvedAuraFlameGeo(),
 
@@ -905,7 +926,7 @@ function getChibiFaceTexture(
   const richSkin = boostSkinToneHex(profile.skinColor);
   const eyeShape = profile.eyeShape || 'heroic';
   const key = [
-    'v10',
+    'v11',
     profile.charId,
     richSkin,
     profile.eyeColor,
@@ -923,7 +944,7 @@ function getChibiFaceTexture(
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Base skin fill with subtle warm cheek & jaw cel-shading
+    // Base skin fill with warm cheek & jaw cel-shading
     ctx.fillStyle = richSkin;
     ctx.fillRect(0, 0, 512, 512);
 
@@ -936,48 +957,47 @@ function getChibiFaceTexture(
     ctx.fillRect(40, 40, 432, 432);
 
     // Subtle forehead bang cast shadow gradient for anime figure depth
-    const browShadow = ctx.createLinearGradient(0, 44, 0, 178);
+    const browShadow = ctx.createLinearGradient(0, 44, 0, 174);
     browShadow.addColorStop(0, 'rgba(110, 56, 28, 0.22)');
     browShadow.addColorStop(1, 'rgba(110, 56, 28, 0)');
     ctx.fillStyle = browShadow;
-    ctx.fillRect(60, 44, 392, 134);
+    ctx.fillRect(60, 44, 392, 130);
 
     // Soft anime chin & cheekbone light accent
-    const cheekLight = ctx.createRadialGradient(256, 366, 6, 256, 366, 64);
-    cheekLight.addColorStop(0, 'rgba(255, 250, 244, 0.2)');
+    const cheekLight = ctx.createRadialGradient(256, 362, 6, 256, 362, 62);
+    cheekLight.addColorStop(0, 'rgba(255, 250, 244, 0.22)');
     cheekLight.addColorStop(1, 'rgba(255, 250, 244, 0)');
     ctx.fillStyle = cheekLight;
     ctx.beginPath();
-    ctx.arc(256, 366, 64, 0, Math.PI * 2);
+    ctx.arc(256, 362, 62, 0, Math.PI * 2);
     ctx.fill();
 
     const mark = profile.facialMark;
 
-    // Rosy anime cheek blush with crisp subtle highlight ticks (skip on skeleton/masked horror characters)
-    if (mark !== 'skull_face' && mark !== 'allmight_eyes') {
+    // Rosy anime cheek blush with crisp subtle highlight ticks (skipped on monster/horror characters)
+    if (mark !== 'skull_face' && mark !== 'allmight_eyes' && mark !== 'freezer_face' && mark !== 'cell_face') {
       for (const side of [-1, 1]) {
         const bx = 256 + side * 102;
-        const by = 304;
-        const blush = ctx.createRadialGradient(bx, by, 4, bx, by, 40);
-        blush.addColorStop(0, 'rgba(251, 113, 133, 0.42)');
+        const by = 298;
+        const blush = ctx.createRadialGradient(bx, by, 4, bx, by, 38);
+        blush.addColorStop(0, 'rgba(251, 113, 133, 0.4)');
         blush.addColorStop(1, 'rgba(251, 113, 133, 0)');
         ctx.fillStyle = blush;
         ctx.beginPath();
-        ctx.arc(bx, by, 40, 0, Math.PI * 2);
+        ctx.arc(bx, by, 38, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Facial Underlays (burns, sockets, masks, eyeshadow)
+    // Facial Underlays (burns, sockets, masks, eyeshadow, tattoos)
     if (mark === 'todoroki_burn' || mark === 'heterochromia') {
-      // Matches Todoroki's anatomical left side (+X = red hair side, u > 0.5 -> cx = 338)
-      const burnGrad = ctx.createRadialGradient(338, 248, 12, 338, 248, 66);
-      burnGrad.addColorStop(0, 'rgba(153, 27, 27, 0.92)');
-      burnGrad.addColorStop(0.65, 'rgba(185, 28, 28, 0.72)');
+      const burnGrad = ctx.createRadialGradient(338, 242, 12, 338, 242, 66);
+      burnGrad.addColorStop(0, 'rgba(153, 27, 27, 0.94)');
+      burnGrad.addColorStop(0.65, 'rgba(185, 28, 28, 0.74)');
       burnGrad.addColorStop(1, 'rgba(153, 27, 27, 0)');
       ctx.fillStyle = burnGrad;
       ctx.beginPath();
-      ctx.ellipse(338, 248, 62, 54, -0.14, 0, Math.PI * 2);
+      ctx.ellipse(338, 242, 62, 54, -0.14, 0, Math.PI * 2);
       ctx.fill();
     } else if (mark === 'hollow_mask') {
       ctx.fillStyle = '#F8FAFC';
@@ -997,34 +1017,41 @@ function getChibiFaceTexture(
       ctx.lineTo(210, 362);
       ctx.stroke();
     } else if (mark === 'jester_paint') {
+      // Hisoka's crimson 5-point star & cyan teardrop
       ctx.fillStyle = '#EC4899';
       ctx.beginPath();
-      ctx.arc(170, 310, 16, 0, Math.PI * 2);
+      for (let i = 0; i < 10; i += 1) {
+        const ang = (i * Math.PI) / 5 - Math.PI / 2;
+        const rad = i % 2 === 0 ? 19 : 8.5;
+        const px = 168 + Math.cos(ang) * rad;
+        const py = 304 + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
       ctx.fill();
+
       ctx.fillStyle = '#0EA5E9';
       ctx.beginPath();
-      ctx.moveTo(342, 294);
-      ctx.lineTo(356, 318);
-      ctx.lineTo(342, 332);
-      ctx.lineTo(328, 318);
+      ctx.moveTo(344, 286);
+      ctx.quadraticCurveTo(362, 314, 344, 328);
+      ctx.quadraticCurveTo(326, 314, 344, 286);
       ctx.closePath();
       ctx.fill();
     } else if (mark === 'gaara_kanji') {
-      // Dark tanuki-like charcoal eye rings
       for (const side of [-1, 1]) {
         const ex = 256 + side * 82;
         ctx.fillStyle = '#0F172A';
         ctx.beginPath();
-        ctx.ellipse(ex, 256, 56, 48, side * -0.1, 0, Math.PI * 2);
+        ctx.ellipse(ex, 248, 56, 48, side * -0.1, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (mark === 'allmight_eyes') {
-      // Deep comic shadowed sockets
       for (const side of [-1, 1]) {
         const ex = 256 + side * 82;
         ctx.fillStyle = '#05070D';
         ctx.beginPath();
-        ctx.ellipse(ex, 254, 58, 48, side * 0.14, 0, Math.PI * 2);
+        ctx.ellipse(ex, 248, 58, 48, side * 0.14, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (mark === 'sage_eyes') {
@@ -1032,30 +1059,80 @@ function getChibiFaceTexture(
         const ex = 256 + side * 82;
         ctx.fillStyle = 'rgba(234, 88, 12, 0.85)';
         ctx.beginPath();
-        ctx.ellipse(ex, 252, 56, 44, side * -0.16, 0, Math.PI * 2);
+        ctx.ellipse(ex, 246, 56, 44, side * -0.16, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (mark === 'tengen_tattoo') {
+      // Bold crimson festival burst tattoo around Tengen's left eye (u > 0.5)
+      ctx.fillStyle = '#BE123C';
+      for (const ang of [-0.6, 0.0, 0.65, 2.5, 3.1]) {
+        ctx.save();
+        ctx.translate(338, 248);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(28, -9);
+        ctx.lineTo(66, 0);
+        ctx.lineTo(28, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (mark === 'freezer_face') {
+      // Purple forehead bio-gem + dark purple cheek stripes
+      ctx.fillStyle = '#7E22CE';
+      ctx.strokeStyle = '#3B0764';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(256, 146, 26, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (const side of [-1, 1]) {
+        ctx.strokeStyle = '#6B21A8';
+        ctx.lineWidth = 8.5;
+        ctx.beginPath();
+        ctx.moveTo(256 + side * 82, 286);
+        ctx.lineTo(256 + side * 88, 358);
+        ctx.stroke();
+      }
+    } else if (mark === 'cell_face') {
+      // Dark violet cheek ridges & forehead crown gem
+      ctx.fillStyle = '#312E81';
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(256 + side * 116, 250);
+        ctx.lineTo(256 + side * 144, 272);
+        ctx.lineTo(256 + side * 102, 368);
+        ctx.lineTo(256 + side * 82, 356);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#EC4899';
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(256, 148, 16, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     } else if (mark === 'blind_tears') {
-      // Streaming curved tears down cheeks
       for (const side of [-1, 1]) {
         const ex = 256 + side * 82;
         ctx.strokeStyle = '#38BDF8';
         ctx.lineWidth = 10;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(ex - side * 12, 286);
-        ctx.quadraticCurveTo(ex - side * 6, 336, ex - side * 22, 386);
+        ctx.moveTo(ex - side * 12, 280);
+        ctx.quadraticCurveTo(ex - side * 6, 330, ex - side * 22, 380);
         ctx.stroke();
         ctx.strokeStyle = '#E0F2FE';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(ex - side * 12, 286);
-        ctx.quadraticCurveTo(ex - side * 6, 336, ex - side * 22, 386);
+        ctx.moveTo(ex - side * 12, 280);
+        ctx.quadraticCurveTo(ex - side * 6, 330, ex - side * 22, 380);
         ctx.stroke();
       }
     }
 
-    // Widow's peak, Majin M & SSJ3 heavy brow ridge
+    // Widow's peak, Majin M, Majin vents & SSJ3 heavy brow ridge
     if (mark === 'widow_peak' || mark === 'majin_m') {
       const peakColor =
         new THREE.Color(profile.hairColor || '#090D16').getHSL({ h: 0, s: 0, l: 0 }).l < 0.16
@@ -1063,9 +1140,9 @@ function getChibiFaceTexture(
           : boostAnimeHex(profile.hairColor, { minSat: 0.92, minLight: 0.32, maxLight: 0.56 });
       ctx.fillStyle = peakColor;
       ctx.beginPath();
-      ctx.moveTo(208, 114);
-      ctx.lineTo(304, 114);
-      ctx.lineTo(256, 174);
+      ctx.moveTo(208, 110);
+      ctx.lineTo(304, 110);
+      ctx.lineTo(256, 170);
       ctx.closePath();
       ctx.fill();
       if (mark === 'majin_m') {
@@ -1073,21 +1150,27 @@ function getChibiFaceTexture(
         ctx.lineWidth = 8.5;
         ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(232, 186);
-        ctx.lineTo(239, 152);
-        ctx.lineTo(256, 174);
-        ctx.lineTo(273, 152);
-        ctx.lineTo(280, 186);
+        ctx.moveTo(232, 182);
+        ctx.lineTo(239, 148);
+        ctx.lineTo(256, 170);
+        ctx.lineTo(273, 148);
+        ctx.lineTo(280, 182);
         ctx.stroke();
       }
+    } else if (mark === 'majin_eyes') {
+      ctx.fillStyle = '#7F1D1D';
+      for (const dx of [-58, 58]) {
+        ctx.beginPath();
+        ctx.arc(256 + dx, 142, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (mark === 'no_brow_ssj3') {
-      // Sculpted heavy SSJ3 brow ridge shadow instead of painted eyebrows
       ctx.fillStyle = shiftHex(richSkin, -46);
       ctx.beginPath();
-      ctx.moveTo(132, 198);
-      ctx.quadraticCurveTo(256, 224, 380, 198);
-      ctx.lineTo(372, 222);
-      ctx.quadraticCurveTo(256, 240, 140, 222);
+      ctx.moveTo(132, 192);
+      ctx.quadraticCurveTo(256, 218, 380, 192);
+      ctx.lineTo(372, 216);
+      ctx.quadraticCurveTo(256, 234, 140, 216);
       ctx.closePath();
       ctx.fill();
     }
@@ -1099,6 +1182,8 @@ function getChibiFaceTexture(
         mark === 'bushy_brows' ||
         new THREE.Color(profile.hairColor || '#1E293B').getHSL({ h: 0, s: 0, l: 0 }).l < 0.18
           ? '#070A12'
+          : mark === 'rengoku_brows'
+          ? '#DC2626'
           : shiftHex(boostAnimeHex(profile.hairColor), -18);
 
       const isDeadpan = eyeShape === 'deadpan' || mark === 'saitama_deadpan';
@@ -1109,24 +1194,23 @@ function getChibiFaceTexture(
 
       for (const side of [-1, 1]) {
         const cx = 256 + side * 82;
-        const cy = 256;
+        const cy = 248;
 
         if (side === 1 && profile.headgear === 'eyepatch') {
           ctx.strokeStyle = '#0F172A';
           ctx.lineWidth = 11;
           ctx.beginPath();
-          ctx.moveTo(260, 196);
-          ctx.lineTo(448, 166);
+          ctx.moveTo(260, 190);
+          ctx.lineTo(448, 160);
           ctx.stroke();
           ctx.fillStyle = '#0F172A';
           ctx.beginPath();
-          ctx.ellipse(338, 254, 46, 40, 0, 0, Math.PI * 2);
+          ctx.ellipse(338, 248, 46, 40, 0, 0, Math.PI * 2);
           ctx.fill();
           continue;
         }
 
         if (side === 1 && mark === 'zoro_scar') {
-          // Closed scarred left eye + crisp vertical slash
           ctx.strokeStyle = '#0B0F19';
           ctx.lineWidth = 8.5;
           ctx.lineCap = 'round';
@@ -1141,16 +1225,15 @@ function getChibiFaceTexture(
           ctx.quadraticCurveTo(cx + 2, cy - 56, cx + 36, cy - 60);
           ctx.stroke();
           ctx.strokeStyle = '#7F1D1D';
-          ctx.lineWidth = 7.5;
+          ctx.lineWidth = 8;
           ctx.beginPath();
-          ctx.moveTo(cx - 10, 184);
-          ctx.lineTo(cx + 8, 326);
+          ctx.moveTo(cx - 10, 176);
+          ctx.lineTo(cx + 8, 322);
           ctx.stroke();
           continue;
         }
 
         if (mark === 'skull_face') {
-          // Brook's hollow skeletal eye sockets
           ctx.fillStyle = '#090D16';
           ctx.strokeStyle = '#CBD5E1';
           ctx.lineWidth = 4;
@@ -1183,17 +1266,17 @@ function getChibiFaceTexture(
         }
 
         const rx = isWide ? 45 : 44;
-        const ry = isWide ? 51 : isCool ? 42 : isFierce ? 45 : 48;
+        const ry = isWide ? 51 : isCool ? 40 : isFierce ? 45 : 48;
 
         const isGhoulLeftEye = profile.charId === 'kaneki' && side === 1;
-        const useDarkSclera = mark === 'cyborg_eyes' || isGhoulLeftEye;
+        const useDarkSclera = mark === 'cyborg_eyes' || mark === 'majin_eyes' || isGhoulLeftEye;
         const isBlindWhite = mark === 'blind_tears';
 
         ctx.save();
         ctx.beginPath();
         ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         ctx.fillStyle = useDarkSclera
-          ? '#111827'
+          ? '#090D16'
           : mark === 'allmight_eyes'
           ? '#05070D'
           : mark === 'six_eyes'
@@ -1205,14 +1288,12 @@ function getChibiFaceTexture(
         ctx.clip();
 
         if (!isBlindWhite) {
-          // Upper lid drop shadow over sclera (stronger on cool / fierce eyes)
           const lidGrad = ctx.createLinearGradient(cx, cy - ry, cx, cy + 12);
-          lidGrad.addColorStop(0, isCool ? 'rgba(15, 23, 42, 0.36)' : 'rgba(15, 23, 42, 0.24)');
+          lidGrad.addColorStop(0, isCool ? 'rgba(15, 23, 42, 0.38)' : 'rgba(15, 23, 42, 0.24)');
           lidGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
           ctx.fillStyle = lidGrad;
           ctx.fillRect(cx - rx - 4, cy - ry - 4, rx * 2 + 8, ry + 18);
 
-          // Determine per-side iris visual (for heterochromia, rinnegan+sharingan, kakashi, etc.)
           let eyeBaseHex = vividEye;
           let eyeSpecial:
             | 'normal'
@@ -1240,7 +1321,7 @@ function getChibiFaceTexture(
             }
           } else if (mark === 'heterochromia') {
             eyeBaseHex = side === -1 ? '#0EA5E9' : '#64748B';
-          } else if (isGhoulLeftEye) {
+          } else if (isGhoulLeftEye || mark === 'majin_eyes') {
             eyeBaseHex = '#EF4444';
           } else if (mark === 'rinnegan') {
             eyeBaseHex = '#C084FC';
@@ -1268,7 +1349,7 @@ function getChibiFaceTexture(
           const ix = cx - side * 4;
           const iy = cy + (isCool ? 3 : 1);
           const irisRx = eyeSpecial === 'allmight' ? 24 : 31;
-          const irisRy = eyeSpecial === 'allmight' ? 26 : isCool ? 32 : 36;
+          const irisRy = eyeSpecial === 'allmight' ? 26 : isCool ? 31 : 36;
 
           const irisGrad = ctx.createLinearGradient(ix, iy - irisRy, ix, iy + irisRy);
           if (eyeSpecial === 'rinnegan') {
@@ -1283,6 +1364,10 @@ function getChibiFaceTexture(
             irisGrad.addColorStop(0, '#EF4444');
             irisGrad.addColorStop(0.55, '#FACC15');
             irisGrad.addColorStop(1, '#FEF08A');
+          } else if (mark === 'rengoku_brows') {
+            irisGrad.addColorStop(0, '#DC2626');
+            irisGrad.addColorStop(0.55, '#F97316');
+            irisGrad.addColorStop(1, '#FACC15');
           } else {
             irisGrad.addColorStop(0, irisDark);
             irisGrad.addColorStop(0.5, eyeBaseHex);
@@ -1293,7 +1378,6 @@ function getChibiFaceTexture(
           ctx.ellipse(ix, iy, irisRx, irisRy, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Dark outer limbal ring so vivid iris never bleeds into sclera
           ctx.strokeStyle = eyeSpecial === 'byakugan' ? '#C084FC' : '#090D16';
           ctx.lineWidth = eyeSpecial === 'byakugan' ? 2.5 : 3;
           ctx.stroke();
@@ -1326,7 +1410,6 @@ function getChibiFaceTexture(
             ctx.ellipse(ix, iy, 21, 25, 0, 0, Math.PI * 2);
             ctx.stroke();
           } else if (eyeSpecial === 'power') {
-            // Power's signature crosshair (+) inside pupil
             ctx.strokeStyle = '#7F1D1D';
             ctx.lineWidth = 5;
             ctx.beginPath();
@@ -1336,14 +1419,12 @@ function getChibiFaceTexture(
             ctx.lineTo(ix, iy + 19);
             ctx.stroke();
           } else if (eyeSpecial !== 'byakugan') {
-            // Glowing lower iris crescent
             ctx.fillStyle = 'rgba(255,255,255,0.44)';
             ctx.beginPath();
             ctx.ellipse(ix, iy + 17, 18, 10, 0, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Crisp dark pupil (or Sage horizontal bar / Demon-Kurama slit)
           if (eyeSpecial !== 'byakugan' && eyeSpecial !== 'power') {
             ctx.fillStyle = eyeSpecial === 'allmight' ? '#FFFFFF' : '#05070D';
             if (mark === 'sage_eyes') {
@@ -1354,12 +1435,19 @@ function getChibiFaceTexture(
               ctx.fill();
             } else {
               ctx.beginPath();
-              ctx.ellipse(ix, iy - 1, eyeSpecial === 'allmight' ? 9 : 12.5, eyeSpecial === 'allmight' ? 10 : 15.5, 0, 0, Math.PI * 2);
+              ctx.ellipse(
+                ix,
+                iy - 1,
+                eyeSpecial === 'allmight' ? 9 : 12.5,
+                eyeSpecial === 'allmight' ? 10 : 15.5,
+                0,
+                0,
+                Math.PI * 2
+              );
               ctx.fill();
             }
           }
 
-          // Double Anime Catchlights
           if (eyeSpecial !== 'byakugan') {
             ctx.fillStyle = '#FFFFFF';
             ctx.beginPath();
@@ -1378,20 +1466,20 @@ function getChibiFaceTexture(
         ctx.lineCap = 'round';
         ctx.beginPath();
         if (isCool) {
-          ctx.moveTo(cx - side * 42, cy - 12);
-          ctx.quadraticCurveTo(cx, cy - 31, cx + side * 45, cy - 16);
+          ctx.moveTo(cx - side * 42, cy - 11);
+          ctx.quadraticCurveTo(cx, cy - 30, cx + side * 45, cy - 15);
         } else if (isFierce || isDemon) {
           ctx.moveTo(cx - side * 41, cy - 6);
-          ctx.quadraticCurveTo(cx, cy - 43, cx + side * 46, cy - 23);
+          ctx.quadraticCurveTo(cx, cy - 42, cx + side * 46, cy - 22);
         } else {
           ctx.moveTo(cx - side * 42, cy - 12);
-          ctx.quadraticCurveTo(cx, cy - 56, cx + side * 46, cy - 17);
+          ctx.quadraticCurveTo(cx, cy - 54, cx + side * 46, cy - 17);
         }
         ctx.stroke();
 
         // Delicate anime double-eyelid crease line above upper lash
         if (mark !== 'allmight_eyes') {
-          ctx.strokeStyle = 'rgba(110, 56, 28, 0.46)';
+          ctx.strokeStyle = 'rgba(110, 56, 28, 0.48)';
           ctx.lineWidth = 2.6;
           ctx.beginPath();
           ctx.moveTo(cx - side * 30, cy - (isCool ? 28 : 44));
@@ -1399,28 +1487,74 @@ function getChibiFaceTexture(
           ctx.stroke();
         }
 
-        // Crisp lower outer corner & lower lash rim
+        // Crisp lower outer corner & lower lash rim (plus Levi / Hawks / Mitsuri outer accents)
         ctx.strokeStyle = '#0B0F19';
         ctx.lineWidth = isDemon ? 5.2 : 4.2;
         ctx.beginPath();
         ctx.arc(cx, cy + 2, 41, 0.22 * Math.PI, 0.78 * Math.PI);
         ctx.stroke();
 
-        // Expressive Eyebrow (omitted on SSJ3 heavy brow ridge)
-        if (mark !== 'no_brow_ssj3') {
+        if (mark === 'hawks_mark') {
+          ctx.fillStyle = '#090D16';
+          ctx.beginPath();
+          ctx.moveTo(cx + side * 34, cy + 16);
+          ctx.lineTo(cx + side * 56, cy + 12);
+          ctx.lineTo(cx + side * 42, cy + 36);
+          ctx.closePath();
+          ctx.fill();
+        } else if (mark === 'levi_eyes') {
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.65)';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(cx, cy + 14, 34, 0.3 * Math.PI, 0.7 * Math.PI);
+          ctx.stroke();
+        } else if (mark === 'mitsuri_moles') {
+          ctx.fillStyle = '#3F1D1D';
+          ctx.beginPath();
+          ctx.arc(cx + side * 12, cy + 52, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Expressive Eyebrow (Sanji spiral, Rengoku forked flame, Rock Lee thick, or standard shaped)
+        if (mark === 'sanji_brow') {
+          ctx.strokeStyle = '#B45309';
+          ctx.lineWidth = 6.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - side * 30, cy - 52);
+          ctx.quadraticCurveTo(cx, cy - 68, cx + side * 28, cy - 58);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx + side * 22, cy - 50, 10, 0, Math.PI * 1.75);
+          ctx.stroke();
+        } else if (mark === 'rengoku_brows') {
+          ctx.strokeStyle = '#991B1B';
+          ctx.lineWidth = 13;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(cx - side * 38, cy - 42);
+          ctx.quadraticCurveTo(cx, cy - 64, cx + side * 38, cy - 76);
+          ctx.stroke();
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(cx - side * 34, cy - 42);
+          ctx.quadraticCurveTo(cx, cy - 64, cx + side * 34, cy - 74);
+          ctx.stroke();
+        } else if (mark !== 'no_brow_ssj3') {
           ctx.strokeStyle = browColor;
           ctx.lineWidth = mark === 'bushy_brows' ? 17 : isFierce || isDemon ? 10 : 7.8;
           ctx.lineCap = 'round';
           ctx.beginPath();
           if (isFierce || isDemon) {
-            ctx.moveTo(cx - side * 38, cy - 45);
-            ctx.quadraticCurveTo(cx - side * 2, cy - 65, cx + side * 37, cy - 73);
+            ctx.moveTo(cx - side * 38, cy - 44);
+            ctx.quadraticCurveTo(cx - side * 2, cy - 64, cx + side * 37, cy - 72);
           } else if (isWide) {
-            ctx.moveTo(cx - side * 34, cy - 63);
-            ctx.quadraticCurveTo(cx, cy - 79, cx + side * 34, cy - 69);
+            ctx.moveTo(cx - side * 34, cy - 62);
+            ctx.quadraticCurveTo(cx, cy - 78, cx + side * 34, cy - 68);
           } else {
-            ctx.moveTo(cx - side * 36, cy - 55);
-            ctx.quadraticCurveTo(cx, cy - 73, cx + side * 36, cy - 67);
+            ctx.moveTo(cx - side * 36, cy - 54);
+            ctx.quadraticCurveTo(cx, cy - 72, cx + side * 36, cy - 66);
           }
           ctx.stroke();
         }
@@ -1428,7 +1562,7 @@ function getChibiFaceTexture(
         // Character-specific per-eye scars / veins / Sukuna extra eyes
         if (side === 1 && mark === 'shanks_scar') {
           ctx.strokeStyle = '#7F1D1D';
-          ctx.lineWidth = 5.5;
+          ctx.lineWidth = 6;
           ctx.lineCap = 'round';
           for (const dx of [-13, 0, 13]) {
             ctx.beginPath();
@@ -1446,10 +1580,10 @@ function getChibiFaceTexture(
           ctx.stroke();
         } else if (mark === 'sharingan_tears') {
           ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 6;
+          ctx.lineWidth = 6.5;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(cx - side * 24, cy + 22);
+          ctx.moveTo(cx - side * 24, cy + 20);
           ctx.lineTo(cx - side * 6, cy + 68);
           ctx.stroke();
         } else if (mark === 'byakugan') {
@@ -1482,61 +1616,69 @@ function getChibiFaceTexture(
       }
     }
 
-    // Crisp Anime Cel-Shaded Nose Bridge & Tip Shadow (skipped on Krilin, Brook skull_face, and Chopper)
+    // Crisp Anime Cel-Shaded Nose Bridge & Tip Shadow
     if (profile.charId !== 'krilin' && mark !== 'skull_face' && mark !== 'chopper_nose') {
       ctx.fillStyle = shiftHex(richSkin, -46);
       ctx.beginPath();
-      ctx.moveTo(255, 298);
-      ctx.lineTo(262, 314);
-      ctx.lineTo(249, 315);
+      ctx.moveTo(255, 294);
+      ctx.lineTo(262, 310);
+      ctx.lineTo(249, 311);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 250, 245, 0.36)';
+      ctx.strokeStyle = 'rgba(255, 250, 245, 0.38)';
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(255, 276);
-      ctx.lineTo(255, 294);
+      ctx.moveTo(255, 272);
+      ctx.lineTo(255, 290);
       ctx.stroke();
     } else if (mark === 'skull_face') {
       ctx.fillStyle = '#090D16';
       ctx.beginPath();
-      ctx.moveTo(256, 294);
-      ctx.lineTo(270, 322);
-      ctx.lineTo(242, 322);
+      ctx.moveTo(256, 290);
+      ctx.lineTo(270, 318);
+      ctx.lineTo(242, 318);
       ctx.closePath();
       ctx.fill();
     } else if (mark === 'chopper_nose') {
-      // Soft cream muzzle + bright sky-blue round reindeer nose
       ctx.fillStyle = '#FDE6C4';
       ctx.beginPath();
-      ctx.ellipse(256, 336, 48, 34, 0, 0, Math.PI * 2);
+      ctx.ellipse(256, 332, 48, 34, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#0284C7';
       ctx.strokeStyle = '#075985';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(256, 312, 22, 16, 0, 0, Math.PI * 2);
+      ctx.ellipse(256, 308, 22, 16, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Expressive Anime Mouth + subtle lower-lip chin shadow dot
+    // Expressive Character-Matched Anime Mouth + Goatee
     if (mark === 'bamboo') {
       ctx.fillStyle = '#16A34A';
       ctx.strokeStyle = '#14532D';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.roundRect(194, 332, 124, 32, 12);
+      ctx.moveTo(206, 330);
+      ctx.lineTo(306, 330);
+      ctx.quadraticCurveTo(318, 330, 318, 342);
+      ctx.lineTo(318, 350);
+      ctx.quadraticCurveTo(318, 362, 306, 362);
+      ctx.lineTo(206, 362);
+      ctx.quadraticCurveTo(194, 362, 194, 350);
+      ctx.lineTo(194, 342);
+      ctx.quadraticCurveTo(194, 330, 206, 330);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = '#DC2626';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(150, 348);
-      ctx.lineTo(194, 348);
-      ctx.moveTo(318, 348);
-      ctx.lineTo(362, 348);
+      ctx.moveTo(150, 346);
+      ctx.lineTo(194, 346);
+      ctx.moveTo(318, 346);
+      ctx.lineTo(362, 346);
       ctx.stroke();
     } else if (mark === 'visor' || mark === 'high_collar' || mark === 'kakashi_scar') {
       ctx.fillStyle =
@@ -1545,21 +1687,30 @@ function getChibiFaceTexture(
           : mark === 'kakashi_scar'
           ? '#1E293B'
           : profile.secondaryColor || '#1E293B';
-      ctx.fillRect(40, 314, 432, 160);
+      ctx.fillRect(40, 310, 432, 164);
     } else if (mark === 'skull_face') {
       ctx.fillStyle = '#FFFFFF';
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.roundRect(198, 336, 116, 34, 14);
+      ctx.moveTo(212, 334);
+      ctx.lineTo(300, 334);
+      ctx.quadraticCurveTo(314, 334, 314, 348);
+      ctx.lineTo(314, 354);
+      ctx.quadraticCurveTo(314, 368, 300, 368);
+      ctx.lineTo(212, 368);
+      ctx.quadraticCurveTo(198, 368, 198, 354);
+      ctx.lineTo(198, 348);
+      ctx.quadraticCurveTo(198, 334, 212, 334);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(198, 353);
-      ctx.lineTo(314, 353);
+      ctx.moveTo(198, 351);
+      ctx.lineTo(314, 351);
       for (let tx = 216; tx <= 296; tx += 20) {
-        ctx.moveTo(tx, 336);
-        ctx.lineTo(tx, 370);
+        ctx.moveTo(tx, 334);
+        ctx.lineTo(tx, 368);
       }
       ctx.stroke();
     } else if (mark === 'allmight_eyes') {
@@ -1567,25 +1718,25 @@ function getChibiFaceTexture(
       ctx.strokeStyle = '#05070D';
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(202, 338);
-      ctx.quadraticCurveTo(256, 378, 310, 338);
-      ctx.quadraticCurveTo(256, 352, 202, 338);
+      ctx.moveTo(202, 336);
+      ctx.quadraticCurveTo(256, 376, 310, 336);
+      ctx.quadraticCurveTo(256, 350, 202, 336);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else if (mark === 'shark_grin' || mark === 'power_eyes') {
       ctx.fillStyle = '#991B1B';
       ctx.beginPath();
-      ctx.arc(256, 340, 34, 0, Math.PI);
+      ctx.arc(256, 338, 34, 0, Math.PI);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       for (let t = -2; t <= 2; t += 1) {
         const tx = 256 + t * 11.5;
         ctx.beginPath();
-        ctx.moveTo(tx - 5.5, 340);
-        ctx.lineTo(tx, 354);
-        ctx.lineTo(tx + 5.5, 340);
+        ctx.moveTo(tx - 5.5, 338);
+        ctx.lineTo(tx, 352);
+        ctx.lineTo(tx + 5.5, 338);
         ctx.closePath();
         ctx.fill();
       }
@@ -1594,32 +1745,73 @@ function getChibiFaceTexture(
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(243, 342, 13, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.arc(243, 338, 13, 0.1 * Math.PI, 0.9 * Math.PI);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(269, 342, 13, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.arc(269, 338, 13, 0.1 * Math.PI, 0.9 * Math.PI);
       ctx.stroke();
     } else if (mark === 'saitama_deadpan' || eyeShape === 'deadpan') {
       ctx.strokeStyle = '#3F1D1D';
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(238, 348);
-      ctx.lineTo(274, 348);
+      ctx.moveTo(238, 346);
+      ctx.lineTo(274, 346);
+      ctx.stroke();
+    } else if (eyeShape === 'wide' && (profile.charId === 'luffy' || profile.charId === 'gon' || profile.charId === 'naruto')) {
+      // Bright beaming shonen smile
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#3F1D1D';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(222, 336);
+      ctx.quadraticCurveTo(256, 366, 290, 336);
+      ctx.quadraticCurveTo(256, 342, 222, 336);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (eyeShape === 'cool') {
+      // Stoic composed straight anime mouth
+      ctx.strokeStyle = '#3F1D1D';
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(236, 344);
+      ctx.quadraticCurveTo(256, 348, 276, 342);
       ctx.stroke();
     } else {
+      // Fierce / heroic confident smirk
       ctx.strokeStyle = '#3F1D1D';
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(232, 346);
-      ctx.quadraticCurveTo(256, 358, 282, 340);
+      ctx.moveTo(230, 344);
+      ctx.quadraticCurveTo(258, 355, 284, 336);
       ctx.stroke();
       ctx.strokeStyle = shiftHex(richSkin, -44);
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(248, 366);
-      ctx.lineTo(264, 366);
+      ctx.moveTo(248, 363);
+      ctx.lineTo(264, 363);
+      ctx.stroke();
+    }
+
+    // Law's signature dark goatee + thin mustache + sideburns
+    if (mark === 'mustache_beard') {
+      ctx.fillStyle = '#0F172A';
+      ctx.beginPath();
+      ctx.moveTo(236, 356);
+      ctx.lineTo(276, 356);
+      ctx.lineTo(256, 396);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(148, 240);
+      ctx.lineTo(156, 326);
+      ctx.moveTo(364, 240);
+      ctx.lineTo(356, 326);
       ctx.stroke();
     }
 
@@ -1631,8 +1823,8 @@ function getChibiFaceTexture(
       for (const side of [-1, 1]) {
         for (let k = -1; k <= 1; k += 1) {
           ctx.beginPath();
-          ctx.moveTo(256 + side * 102, 294 + k * 14);
-          ctx.quadraticCurveTo(256 + side * 128, 292 + k * 16, 256 + side * 152, 296 + k * 19);
+          ctx.moveTo(256 + side * 102, 290 + k * 14);
+          ctx.quadraticCurveTo(256 + side * 128, 288 + k * 16, 256 + side * 152, 292 + k * 19);
           ctx.stroke();
         }
       }
@@ -1641,19 +1833,19 @@ function getChibiFaceTexture(
       ctx.lineWidth = 5.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(144, 304);
-      ctx.quadraticCurveTo(176, 318, 206, 308);
-      ctx.moveTo(164, 296);
-      ctx.lineTo(162, 319);
-      ctx.moveTo(186, 298);
-      ctx.lineTo(184, 321);
+      ctx.moveTo(144, 300);
+      ctx.quadraticCurveTo(176, 314, 206, 304);
+      ctx.moveTo(164, 292);
+      ctx.lineTo(162, 315);
+      ctx.moveTo(186, 294);
+      ctx.lineTo(184, 317);
       ctx.stroke();
     } else if (mark === 'tanjiro_mark') {
       ctx.fillStyle = '#991B1B';
       ctx.beginPath();
-      ctx.moveTo(150, 154);
-      ctx.quadraticCurveTo(182, 132, 212, 160);
-      ctx.quadraticCurveTo(194, 190, 160, 182);
+      ctx.moveTo(148, 152);
+      ctx.quadraticCurveTo(182, 128, 214, 158);
+      ctx.quadraticCurveTo(194, 188, 158, 180);
       ctx.closePath();
       ctx.fill();
     } else if (mark === 'gaara_kanji') {
@@ -1662,18 +1854,18 @@ function getChibiFaceTexture(
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = '#7F1D1D';
       ctx.lineWidth = 4;
-      ctx.strokeText('愛', 186, 166);
+      ctx.strokeText('愛', 186, 162);
       ctx.fillStyle = '#EF4444';
-      ctx.fillText('愛', 186, 166);
+      ctx.fillText('愛', 186, 162);
     } else if (mark === 'byakugo_diamond') {
       ctx.fillStyle = '#7C3AED';
       ctx.strokeStyle = '#E9D5FF';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(256, 146);
-      ctx.lineTo(270, 166);
-      ctx.lineTo(256, 186);
-      ctx.lineTo(242, 166);
+      ctx.moveTo(256, 142);
+      ctx.lineTo(270, 162);
+      ctx.lineTo(256, 182);
+      ctx.lineTo(242, 162);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -1681,59 +1873,69 @@ function getChibiFaceTexture(
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.moveTo(210, 148);
-      ctx.lineTo(302, 148);
-      ctx.moveTo(234, 278);
-      ctx.lineTo(278, 278);
-      ctx.moveTo(158, 304);
-      ctx.lineTo(202, 312);
-      ctx.moveTo(354, 304);
-      ctx.lineTo(310, 312);
+      ctx.moveTo(210, 144);
+      ctx.lineTo(302, 144);
+      ctx.moveTo(234, 274);
+      ctx.lineTo(278, 274);
+      ctx.moveTo(158, 300);
+      ctx.lineTo(202, 308);
+      ctx.moveTo(354, 300);
+      ctx.lineTo(310, 308);
       ctx.stroke();
     } else if (mark === 'third_eye') {
       ctx.fillStyle = '#FFFFFF';
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(256, 158, 16, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(256, 154, 16, 22, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#EF4444';
       ctx.beginPath();
-      ctx.arc(256, 158, 10, 0, Math.PI * 2);
+      ctx.arc(256, 154, 10, 0, Math.PI * 2);
       ctx.fill();
     } else if (mark === 'shaolin_dots') {
       ctx.fillStyle = '#78350F';
       for (let c = -1; c <= 1; c += 1) {
         ctx.beginPath();
-        ctx.arc(256 + c * 24, 144, 6.5, 0, Math.PI * 2);
-        ctx.arc(256 + c * 24, 168, 6.5, 0, Math.PI * 2);
+        ctx.arc(256 + c * 24, 140, 6.5, 0, Math.PI * 2);
+        ctx.arc(256 + c * 24, 164, 6.5, 0, Math.PI * 2);
         ctx.fill();
       }
+    } else if (mark === 'sanemi_scars') {
+      ctx.strokeStyle = '#991B1B';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(156, 212);
+      ctx.lineTo(212, 314);
+      ctx.moveTo(210, 294);
+      ctx.lineTo(314, 308);
+      ctx.stroke();
     } else if (mark === 'scar' || mark === 'eye_scar') {
       ctx.strokeStyle = '#991B1B';
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(158, 200);
-      ctx.lineTo(192, 304);
+      ctx.moveTo(158, 196);
+      ctx.lineTo(192, 300);
       ctx.stroke();
     } else if (mark === 'freckles') {
       ctx.fillStyle = '#9A3412';
       for (const side of [-1, 1]) {
         for (const [dx, dy] of [[-12, 0], [0, -7], [12, 2], [-5, 9]]) {
           ctx.beginPath();
-          ctx.arc(256 + side * 98 + dx, 302 + dy, 4, 0, Math.PI * 2);
+          ctx.arc(256 + side * 98 + dx, 298 + dy, 4, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     } else if (mark === 'tear_lines') {
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 5.5;
+      ctx.strokeStyle = profile.charId === 'jiraiya' ? '#DC2626' : '#475569';
+      ctx.lineWidth = profile.charId === 'jiraiya' ? 9.5 : 5.5;
       ctx.lineCap = 'round';
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(256 + side * 68, 294);
+        ctx.moveTo(256 + side * 68, 286);
         ctx.lineTo(256 + side * 66, 344);
         ctx.stroke();
       }
@@ -1799,14 +2001,14 @@ function getHairSheenTexture(hairHex: string, secHex?: string): THREE.CanvasText
 }
 
 function getGarmentTexture(
-  primaryHex: string,
-  secondaryHex: string,
-  outfitStyle: string,
-  skinHex = '#F3BC8C'
+  profile: ChibiVisualProfile,
+  skinHex = '#F3BC8C',
+  stageIndex = 0
 ): THREE.CanvasTexture {
+  const { primaryColor: primaryHex, secondaryColor: secondaryHex, outfitStyle, charId } = profile;
   const vividPrimary = boostAnimeHex(primaryHex, { minSat: 0.9, minLight: 0.3, maxLight: 0.64 });
   const vividSecondary = boostAnimeHex(secondaryHex, { minSat: 0.92, minLight: 0.34, maxLight: 0.68 });
-  const key = `v7:${outfitStyle}:${vividPrimary}:${vividSecondary}:${skinHex}`;
+  const key = `v8:${charId}:${stageIndex}:${outfitStyle}:${vividPrimary}:${vividSecondary}:${skinHex}`;
   const cached = GARMENT_TEXTURE_CACHE.get(key);
   if (cached) return cached;
 
@@ -1823,19 +2025,50 @@ function getGarmentTexture(
     ctx.fillRect(0, 0, 256, 256);
 
     if (outfitStyle === 'haori_checker') {
-      ctx.fillStyle = '#0F172A';
-      for (let y = 0; y < 256; y += 32) {
-        for (let x = 0; x < 256; x += 32) {
-          if (((x + y) / 32) % 2 === 0) ctx.fillRect(x, y, 32, 32);
+      if (charId === 'nezuko') {
+        // Nezuko pink Asanoha geometric star kimono + red/white checkered obi + green cord
+        ctx.fillStyle = '#F472B6';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.strokeStyle = '#FCE7F3';
+        ctx.lineWidth = 2.5;
+        for (let y = 16; y < 256; y += 36) {
+          for (let x = 16; x < 256; x += 36) {
+            ctx.beginPath();
+            ctx.moveTo(x, y - 14);
+            ctx.lineTo(x + 12, y + 6);
+            ctx.lineTo(x - 12, y + 6);
+            ctx.closePath();
+            ctx.stroke();
+          }
         }
+        // Dark brown haori outer panels
+        ctx.fillStyle = '#1E1B18';
+        ctx.fillRect(0, 0, 56, 256);
+        ctx.fillRect(200, 0, 56, 256);
+        // Red & white checkered obi belt
+        for (let x = 40; x < 216; x += 16) {
+          ctx.fillStyle = ((x / 16) % 2 === 0) ? '#DC2626' : '#F8FAFC';
+          ctx.fillRect(x, 168, 16, 18);
+          ctx.fillStyle = ((x / 16) % 2 === 1) ? '#DC2626' : '#F8FAFC';
+          ctx.fillRect(x, 186, 16, 18);
+        }
+        ctx.fillStyle = '#16A34A';
+        ctx.fillRect(56, 164, 144, 7);
+      } else {
+        ctx.fillStyle = '#0F172A';
+        for (let y = 0; y < 256; y += 32) {
+          for (let x = 0; x < 256; x += 32) {
+            if (((x + y) / 32) % 2 === 0) ctx.fillRect(x, y, 32, 32);
+          }
+        }
+        ctx.fillStyle = '#0B0F19';
+        ctx.fillRect(102, 0, 52, 256);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(96, 174, 64, 22);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(121, 36, 14, 14);
+        ctx.fillRect(121, 82, 14, 14);
       }
-      ctx.fillStyle = '#0B0F19';
-      ctx.fillRect(102, 0, 52, 256);
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(96, 174, 64, 22);
-      ctx.fillStyle = '#FACC15';
-      ctx.fillRect(121, 36, 14, 14);
-      ctx.fillRect(121, 82, 14, 14);
     } else if (outfitStyle === 'haori_triangle') {
       const zGrad = ctx.createLinearGradient(0, 0, 0, 256);
       zGrad.addColorStop(0, '#FEF08A');
@@ -1924,18 +2157,22 @@ function getGarmentTexture(
       ctx.lineTo(186, 0);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#F8FAFC';
-      ctx.beginPath();
-      ctx.arc(154, 72, 19, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#0F172A';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(144, 66);
-      ctx.lineTo(164, 66);
-      ctx.moveTo(154, 58);
-      ctx.lineTo(154, 84);
-      ctx.stroke();
+      if (charId === 'goku' || charId === 'krilin' || charId === 'yamcha' || charId === 'roshi') {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.arc(154, 72, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0F172A';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(143, 64);
+        ctx.lineTo(165, 64);
+        ctx.moveTo(145, 74);
+        ctx.lineTo(163, 74);
+        ctx.moveTo(154, 57);
+        ctx.lineTo(154, 85);
+        ctx.stroke();
+      }
       ctx.fillStyle = vividSecondary;
       ctx.fillRect(0, 174, 256, 34);
     } else if (outfitStyle === 'gi_purple') {
@@ -1959,6 +2196,62 @@ function getGarmentTexture(
       ctx.fillStyle = '#FACC15';
       ctx.fillRect(56, 0, 24, 72);
       ctx.fillRect(176, 0, 24, 72);
+    } else if (outfitStyle === 'bio_carapace') {
+      if (charId === 'freezer') {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#7E22CE';
+        ctx.beginPath();
+        ctx.ellipse(128, 86, 46, 38, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#C084FC';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(64, 144);
+        ctx.lineTo(192, 144);
+        ctx.moveTo(76, 172);
+        ctx.lineTo(180, 172);
+        ctx.stroke();
+      } else if (charId === 'cell') {
+        ctx.fillStyle = '#16A34A';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = '#064E3B';
+        for (const [cx, cy, r] of [[52, 54, 12], [198, 62, 11], [62, 154, 10], [194, 158, 12]]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(88, 28, 80, 116);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(102, 178, 52, 24);
+      } else if (charId === 'buu') {
+        ctx.fillStyle = skinHex;
+        ctx.fillRect(0, 0, 256, 256);
+        // Dark Majin open vest
+        ctx.fillStyle = '#1E293B';
+        ctx.fillRect(0, 0, 74, 178);
+        ctx.fillRect(182, 0, 74, 178);
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(0, 0, 74, 18);
+        ctx.fillRect(182, 0, 74, 18);
+        // Belt & M emblem
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(0, 176, 256, 28);
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(128, 190, 22, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = vividPrimary;
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.fillStyle = vividSecondary;
+        ctx.fillRect(68, 28, 120, 124);
+        ctx.fillRect(0, 176, 256, 26);
+      }
     } else if (outfitStyle === 'naruto_track') {
       ctx.fillStyle = '#111827';
       ctx.fillRect(0, 0, 256, 60);
@@ -1985,25 +2278,47 @@ function getGarmentTexture(
       ctx.arc(128, 128, 17, 0, Math.PI * 1.8);
       ctx.stroke();
     } else if (outfitStyle === 'pirate_vest') {
-      ctx.fillStyle = skinHex;
-      ctx.fillRect(84, 0, 88, 186);
-      ctx.strokeStyle = '#B91C1C';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(106, 44);
-      ctx.lineTo(150, 94);
-      ctx.moveTo(150, 44);
-      ctx.lineTo(106, 94);
-      ctx.stroke();
-      ctx.fillStyle = '#FACC15';
-      ctx.beginPath();
-      ctx.arc(78, 54, 7, 0, Math.PI * 2);
-      ctx.arc(78, 108, 7, 0, Math.PI * 2);
-      ctx.arc(178, 54, 7, 0, Math.PI * 2);
-      ctx.arc(178, 108, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = vividSecondary;
-      ctx.fillRect(0, 182, 256, 30);
+      if (charId === 'ace') {
+        // Ace shirtless with red beaded necklace & orange sash
+        ctx.fillStyle = skinHex;
+        ctx.fillRect(0, 0, 256, 184);
+        ctx.fillStyle = '#DC2626';
+        for (let a = -3; a <= 3; a += 1) {
+          ctx.beginPath();
+          ctx.arc(128 + a * 18, 26 + Math.abs(a) * 3, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#F97316';
+        ctx.fillRect(0, 178, 256, 36);
+      } else if (charId === 'inosuke') {
+        // Inosuke bare torso & wild fur waist wrap
+        ctx.fillStyle = skinHex;
+        ctx.fillRect(0, 0, 256, 176);
+        ctx.fillStyle = '#78350F';
+        ctx.fillRect(0, 168, 256, 46);
+      } else {
+        ctx.fillStyle = skinHex;
+        ctx.fillRect(84, 0, 88, 186);
+        if (charId === 'luffy') {
+          ctx.strokeStyle = '#B91C1C';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(106, 44);
+          ctx.lineTo(150, 94);
+          ctx.moveTo(150, 44);
+          ctx.lineTo(106, 94);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(78, 54, 7, 0, Math.PI * 2);
+        ctx.arc(78, 108, 7, 0, Math.PI * 2);
+        ctx.arc(178, 54, 7, 0, Math.PI * 2);
+        ctx.arc(178, 108, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = vividSecondary;
+        ctx.fillRect(0, 182, 256, 30);
+      }
     } else if (outfitStyle === 'shihakusho') {
       ctx.fillStyle = vividPrimary;
       ctx.fillRect(0, 0, 256, 256);
@@ -2041,10 +2356,11 @@ function getGarmentTexture(
     } else if (outfitStyle === 'jujutsu_uniform') {
       ctx.fillStyle = vividPrimary;
       ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = vividSecondary;
-      ctx.fillRect(0, 0, 256, 38);
-      ctx.strokeStyle = vividSecondary;
-      ctx.lineWidth = 12;
+      const trimCol = profile.facialMark === 'hoodie_red' ? '#EF4444' : vividSecondary;
+      ctx.fillStyle = trimCol;
+      ctx.fillRect(0, 0, 256, 42);
+      ctx.strokeStyle = trimCol;
+      ctx.lineWidth = 13;
       ctx.beginPath();
       ctx.moveTo(86, 0);
       ctx.lineTo(128, 118);
@@ -2518,7 +2834,7 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockBangArch, hairMat, [0.15, 0.19, 0.23], [-1.0, 1.02, 1.0], [0.04, -0.12, -0.18], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.36, 0.04, 0.08], [-0.92, 0.88, 0.92], [0.04, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.36, 0.04, 0.08], [0.92, 0.88, 0.92], [0.04, 0, -0.08], true, 0);
-  } else if (style === 'spiky_naruto' || style === 'ichigo_spiky') {
+  } else if (style === 'spiky_naruto') {
     const spikeRing = [-0.24, -0.12, 0.0, 0.12, 0.24];
     for (let i = 0; i < spikeRing.length; i += 1) {
       const x = spikeRing[i];
@@ -2529,7 +2845,7 @@ function buildHair3D(
         mat,
         [x * 0.78, 0.2 + (1 - Math.abs(x) * 1.3) * 0.08, -0.04],
         [x < 0 ? -0.9 : 0.9, 0.84 + (i % 2) * 0.14, 0.9],
-        [-0.22, 0, -x * 1.85 + (style === 'ichigo_spiky' ? -0.15 : 0)],
+        [-0.22, 0, -x * 1.85],
         true,
         0
       );
@@ -2542,6 +2858,120 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.2, 0.23], [-0.95, 0.92, 0.92], [0.06, -0.15, -0.16], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.92, 0.88, 0.92], [0.04, 0, 0.1], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.08], [0.92, 0.88, 0.92], [0.04, 0, -0.1], true, 0);
+  } else if (style === 'ichigo_spiky') {
+    // Ichigo's sharper, forward-angled wild orange/hollow-white anime hair blades
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(
+        hairGroup,
+        GEO.lockSpikeOut,
+        i % 2 === 0 ? hairMat : secHairMat,
+        [i * 0.095, 0.21, -0.02],
+        [i < 0 ? -0.84 : 0.84, 0.88 + (2 - Math.abs(i)) * 0.08, 0.84],
+        [0.06, -i * 0.12, -i * 0.45 - 0.18],
+        true,
+        0
+      );
+    }
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.2, 0.24], [-1.02, 1.06, 0.98], [0.1, 0.12, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.1, 0.2, 0.24], [0.96, 1.02, 0.96], [0.08, -0.14, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.05, 0.09], [-0.96, 0.94, 0.94], [0.04, 0, 0.1], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.09], [0.96, 0.94, 0.94], [0.04, 0, -0.1], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.1, -0.28], [1.1, 0.82, 0.96], [-0.28, 0, 0], true, 0);
+  } else if (style === 'megumi_urchin') {
+    // Radial sea-urchin anime quills bursting outward in every direction (Megumi, Yuji, Sanemi, Kirishima)
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i * Math.PI * 2) / 8 + 0.18;
+      const mat = i % 2 === 0 ? hairMat : secHairMat;
+      addPart(
+        hairGroup,
+        GEO.lockSpikeOut,
+        mat,
+        [Math.cos(ang) * 0.18, 0.18, Math.sin(ang) * 0.18 - 0.02],
+        [Math.cos(ang) < 0 ? -0.9 : 0.9, 0.92, 0.88],
+        [Math.sin(ang) * 0.52, 0, -Math.cos(ang) * 0.72],
+        true,
+        0
+      );
+    }
+    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.24, -0.02], [0.95, 0.86, 0.95], [-0.08, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.2, 0.24], [0.95, 1.0, 0.95], [0.06, 0.14, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.14, 0.2, 0.24], [-0.95, 1.0, 0.95], [0.06, -0.14, -0.18], true, 0);
+  } else if (style === 'broly_wild') {
+    // Wild voluminous Broly Saiyan mane + sweeping horned crown + layered back locks
+    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.26, -0.02], [1.34, 1.24, 1.2], [-0.18, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.2, 0.2, -0.04], [-1.22, 1.18, 1.1], [-0.12, 0.1, 0.68], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.2, 0.2, -0.04], [1.22, 1.18, 1.1], [-0.12, -0.1, -0.68], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.26, 0.04, -0.12], [-1.14, 1.08, 1.02], [-0.2, 0.14, 1.12], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.26, 0.04, -0.12], [1.14, 1.08, 1.02], [-0.2, -0.14, -1.12], true, 0);
+    addPart(hairGroup, GEO.lockBackFlow, hairMat, [-0.14, 0.08, -0.29], [-1.08, 1.14, 1.04], [-0.18, 0, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [0.14, 0.08, -0.29], [1.08, 1.14, 1.04], [-0.18, 0, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.02, 0.22, 0.25], [1.08, 1.12, 1.02], [0.08, -0.05, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [-0.36, 0.04, 0.09], [-1.02, 1.04, 1.0], [0.06, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [0.36, 0.04, 0.09], [1.02, 1.04, 1.0], [0.06, 0, -0.08], true, 0);
+  } else if (style === 'killua_fluffy') {
+    // Killua / Toshiro fluffy layered swooping bangs & flared tousled crown
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(hairGroup, GEO.lockBangSweep, i % 2 === 0 ? hairMat : secHairMat, [i * 0.1, 0.2, 0.23], [i < 0 ? -0.96 : 0.96, 1.02, 0.96], [0.08, -i * 0.1, -i * 0.14], true, 0);
+    }
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [-0.2, 0.2, -0.04], [-0.88, 0.84, 0.88], [-0.14, 0, 0.36], true, 0);
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [0.2, 0.2, -0.04], [0.88, 0.84, 0.88], [-0.14, 0, -0.36], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.36, 0.06, 0.07], [-0.98, 0.92, 0.96], [0.06, 0, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.36, 0.06, 0.07], [0.98, 0.92, 0.96], [0.06, 0, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.29], [1.14, 0.78, 0.98], [-0.26, 0, 0], true, 0);
+  } else if (style === 'rengoku_flame') {
+    // Rengoku / Endeavor golden lion-mane curtain with crimson flame tips
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(hairGroup, GEO.lockSaiyanMain, i === 0 ? hairMat : secHairMat, [i * 0.11, 0.21, -0.06], [i < 0 ? -0.96 : 0.96, 1.02, 0.96], [-0.28, 0, -i * 0.28], true, 0);
+    }
+    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [-0.16, 0.08, -0.28], [-1.06, 1.12, 1.02], [-0.08, 0, 0.22], true, 0);
+    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [0.16, 0.08, -0.28], [1.06, 1.12, 1.02], [-0.08, 0, -0.22], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.36, 0.04, 0.09], [-1.04, 1.16, 1.0], [0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.36, 0.04, 0.09], [1.04, 1.16, 1.0], [0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.21, 0.24], [0.96, 1.0, 0.96], [0.06, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.21, 0.24], [-0.96, 1.0, 0.96], [0.06, -0.12, -0.16], true, 0);
+  } else if (style === 'hisoka_slick') {
+    // Hisoka tall swept-back pompadour wave + sharp temple frame
+    addPart(hairGroup, GEO.lockFlameUp, hairMat, [0, 0.22, -0.04], [1.04, 1.02, 1.04], [-0.62, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.16, 0.2, -0.14], [-0.9, 0.92, 0.92], [-0.68, 0, 0.3], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.16, 0.2, -0.14], [0.9, 0.92, 0.92], [-0.68, 0, -0.3], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.06, 0.07], [-0.88, 0.78, 0.88], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.06, 0.07], [0.88, 0.78, 0.88], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.22, 0.23], [-0.72, 0.72, 0.78], [0.06, -0.1, -0.16], true, 0);
+  } else if (style === 'garou_horns') {
+    // Garou iconic twin outward flared wolf-horn hair wings
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [-0.18, 0.2, -0.02], [-1.18, 1.12, 1.06], [-0.08, 0, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [0.18, 0.2, -0.02], [1.18, 1.12, 1.06], [-0.08, 0, -0.2], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.22, 0.14, -0.16], [-0.95, 0.9, 0.92], [-0.35, 0, 0.56], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.22, 0.14, -0.16], [0.95, 0.9, 0.92], [-0.35, 0, -0.56], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.1, 0.2, 0.23], [-0.96, 1.02, 0.94], [0.08, -0.12, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.2, 0.23], [0.96, 1.02, 0.94], [0.08, 0.12, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.1, 0.78, 0.96], [-0.34, 0, 0], true, 0);
+  } else if (style === 'trunks_parted') {
+    // Trunks / Uryu sharp center-parted sleek curtain bangs + clean nape undercut
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.1, 0.2, 0.24], [-1.12, 1.14, 1.02], [0.1, -0.14, 0.1], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.2, 0.24], [1.12, 1.14, 1.02], [0.1, 0.14, -0.1], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.35, 0.05, 0.08], [-1.0, 1.02, 0.98], [0.08, 0, 0.06], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.35, 0.05, 0.08], [1.0, 1.02, 0.98], [0.08, 0, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.28], [1.16, 0.76, 0.96], [-0.1, 0, 0], true, 0);
+  } else if (style === 'mitsuri_braids') {
+    // Mitsuri Sakura-pink crown + 3 lush pink/lime-green twin+back braids
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.2, 0.23], [0.98, 0.98, 0.96], [0.06, 0.1, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.2, 0.23], [-0.98, 0.98, 0.96], [0.06, -0.1, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [-0.36, 0.05, 0.08], [-1.02, 1.12, 1.0], [0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [0.36, 0.05, 0.08], [1.02, 1.12, 1.0], [0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockTwinLush, secHairMat, [-0.35, -0.08, 0.06], [-0.88, 1.12, 0.88], [0.22, 0.16, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0.35, -0.08, 0.06], [0.88, 1.12, 0.88], [0.22, -0.16, -0.2], true, 0);
+    addPart(hairGroup, GEO.lockPonytail, secHairMat, [0, 0.1, -0.32], [1.06, 1.18, 1.06], [-0.1, 0, 0], true, 0);
+  } else if (style === 'gohan_beast_hair') {
+    // Gohan SSJ2 / Beast towering vertical crown spikes + single sharp forehead bang lock
+    addPart(hairGroup, GEO.lockFlameUp, hairMat, [0, 0.26, -0.02], [1.2, 1.38, 1.14], [-0.14, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.16, 0.24, -0.04], [-1.08, 1.24, 1.02], [-0.14, 0, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.16, 0.24, -0.04], [1.08, 1.24, 1.02], [-0.14, 0, -0.34], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.22, 0.14, -0.14], [-0.96, 1.02, 0.94], [-0.36, 0, 0.56], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.22, 0.14, -0.14], [0.96, 1.02, 0.94], [-0.36, 0, -0.56], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.02, 0.21, 0.25], [1.04, 1.22, 1.02], [0.12, -0.06, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.05, 0.08], [-0.9, 0.9, 0.9], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.08], [0.9, 0.9, 0.9], [0.04, 0, -0.08], true, 0);
   } else if (style === 'luffy_bangs') {
     for (let i = -2; i <= 2; i += 1) {
       addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.19, 0.23], [i < 0 ? 0.92 : -0.92, 0.96, 0.92], [0.06, -i * 0.08, -i * 0.16], true, 0);
@@ -2656,6 +3086,10 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.04, 0.09], [1.06, 1.15, 1.04], [0.08, 0, -0.08], true, 0);
     addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.12, 0.2, 0.24], [-1.02, 1.05, 0.98], [0.08, 0.1, 0.15], true, 0);
     addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.12, 0.2, 0.24], [1.02, 1.05, 0.98], [0.08, -0.1, -0.15], true, 0);
+    if (profile.charId === 'nezuko') {
+      const bowMat = makeMat('#F472B6', { roughness: 0.34, emissive: '#EC4899', emissiveIntensity: 0.24 });
+      addPart(hairGroup, GEO.octa, bowMat, [-0.24, 0.28, 0.16], [0.08, 0.06, 0.05], [0.2, 0.2, 0.3], false);
+    }
   } else if (style === 'kakashi_slant' || style === 'blindfold') {
     for (let i = -2; i <= 2; i += 1) {
       addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [i * 0.085, 0.21, -0.04], [0.95, 0.96, 0.94], [-0.16, 0, -0.42 - i * 0.22], true, 0);
@@ -2832,8 +3266,10 @@ function buildHeadgear3D(
     const bandColor =
       profile.charId === 'sakura' || profile.charId === 'kakashi' || profile.charId === 'sasuke'
         ? '#1E293B'
+        : profile.charId === 'tengen'
+        ? '#CBD5E1'
         : '#0F172A';
-    const bandMat = makeMat(bandColor, { roughness: 0.56 });
+    const bandMat = makeMat(bandColor, { roughness: profile.charId === 'tengen' ? 0.24 : 0.56, metalness: profile.charId === 'tengen' ? 0.72 : 0.05 });
     const isRogue =
       profile.charId === 'itachi' ||
       profile.charId === 'kisame' ||
@@ -2846,6 +3282,14 @@ function buildHeadgear3D(
     });
     addPart(headGroup, GEO.torus, bandMat, [0, 0.19, -0.02], [0.405, 0.405, 0.24], [Math.PI / 2, 0, 0]);
     addPart(headGroup, GEO.lapel, plateMat, [0, 0.19, 0.382], [1.85, 0.28, 0.85], [0, 0, Math.PI / 2]);
+    if (profile.charId === 'tengen') {
+      const rubyMat = makeMat('#DC2626', { roughness: 0.16, metalness: 0.65, emissive: '#EF4444', emissiveIntensity: 0.36 });
+      const goldGemMat = makeMat('#FACC15', { roughness: 0.18, metalness: 0.86 });
+      addPart(headGroup, GEO.octa, rubyMat, [-0.15, 0.19, 0.39], [0.045, 0.06, 0.035], undefined, false);
+      addPart(headGroup, GEO.octa, rubyMat, [0.15, 0.19, 0.39], [0.045, 0.06, 0.035], undefined, false);
+      addPart(headGroup, GEO.sphereLow, goldGemMat, [-0.24, 0.16, 0.36], [0.03, 0.04, 0.03], undefined, false);
+      addPart(headGroup, GEO.sphereLow, goldGemMat, [0.24, 0.16, 0.36], [0.03, 0.04, 0.03], undefined, false);
+    }
   } else if (hg === 'blindfold') {
     const maskMat = makeMat('#0F172A', { roughness: 0.52 });
     addPart(headGroup, GEO.collar, maskMat, [0, 0.04, 0.0], [1.92, 0.85, 1.88], [0, Math.PI, 0]);
@@ -2999,7 +3443,8 @@ function buildBackGear3D(
     bg === 'wings_cell' ||
     bg === 'wings_crimson' ||
     bg === 'wings_butterfly' ||
-    bg === 'wings_devil'
+    bg === 'wings_devil' ||
+    bg === 'wings_ice'
   ) {
     const wingColor =
       bg === 'wings_cell'
@@ -3008,12 +3453,17 @@ function buildBackGear3D(
         ? '#DC2626'
         : bg === 'wings_butterfly'
         ? '#C084FC'
+        : bg === 'wings_ice'
+        ? '#7DD3FC'
         : '#111827';
     const wingMat = makeMat(wingColor, {
-      roughness: 0.35,
-      metalness: 0.25,
-      emissive: bg === 'wings_butterfly' ? '#A855F7' : '#000000',
-      emissiveIntensity: bg === 'wings_butterfly' ? 0.35 : 0,
+      roughness: bg === 'wings_ice' ? 0.14 : 0.35,
+      metalness: bg === 'wings_ice' ? 0.18 : 0.25,
+      clearcoat: bg === 'wings_ice' ? 0.85 : 0,
+      emissive: bg === 'wings_butterfly' ? '#A855F7' : bg === 'wings_ice' ? '#38BDF8' : '#000000',
+      emissiveIntensity: bg === 'wings_butterfly' ? 0.35 : bg === 'wings_ice' ? 0.45 : 0,
+      transparent: bg === 'wings_ice',
+      opacity: bg === 'wings_ice' ? 0.88 : 1,
     });
     addPart(torsoGroup, GEO.wing, wingMat, [-0.14, 0.18, -0.26], [-1.05, 1.05, 1.0], [0.1, 0.32, 0.08]);
     addPart(torsoGroup, GEO.wing, wingMat, [0.14, 0.18, -0.26], [1.05, 1.05, 1.0], [0.1, -0.32, -0.08]);
@@ -3338,12 +3788,7 @@ export function buildChibiRig3D(opts: {
   const vividPrimary = boostAnimeHex(profile.primaryColor, { minSat: 0.9, minLight: 0.3, maxLight: 0.64 });
   const vividSecondary = boostAnimeHex(profile.secondaryColor, { minSat: 0.92, minLight: 0.34, maxLight: 0.68 });
 
-  const garmentTex = getGarmentTexture(
-    profile.primaryColor,
-    profile.secondaryColor,
-    profile.outfitStyle,
-    richSkinHex
-  );
+  const garmentTex = getGarmentTexture(profile, richSkinHex, stageIndex);
   const faceTex = getChibiFaceTexture(profile, stageIndex);
 
   const headSkinMat = makeMat('#FFFFFF', {
@@ -3478,7 +3923,7 @@ export function buildChibiRig3D(opts: {
   }
   buildBackGear3D(torsoGroup, profile);
 
-  // Iconic 3D neck scarf / high collar (Mikasa crimson scarf, Byakuya scarf, Inumaki collar)
+  // Iconic 3D neck scarf / high collar (Mikasa crimson scarf, Byakuya scarf, Inumaki collar, Yuji red hoodie)
   if (profile.facialMark === 'high_collar') {
     const scarfColor =
       profile.charId === 'mikasa'
@@ -3491,6 +3936,21 @@ export function buildChibiRig3D(opts: {
     if (profile.charId === 'mikasa' || profile.charId === 'byakuya') {
       addPart(torsoGroup, GEO.lapel, scarfMat, [0.12, 0.06, -0.24], [1.1, 0.72, 1.0], [0.35, 0, -0.22]);
     }
+  } else if (profile.facialMark === 'hoodie_red') {
+    const hoodieMat = makeMat('#EF4444', { roughness: 0.48, emissive: '#DC2626', emissiveIntensity: 0.16 });
+    addPart(torsoGroup, GEO.torus, hoodieMat, [0, 0.23, -0.02], [0.22, 0.22, 0.16], [Math.PI / 2 - 0.18, 0, 0]);
+    addPart(torsoGroup, GEO.collar, hoodieMat, [0, 0.2, -0.06], [1.04, 0.78, 1.04]);
+  }
+
+  // Canonical Piccolo weighted white shoulder pauldrons & Freezer purple bio-domes
+  if (profile.charId === 'piccolo') {
+    const pPadMat = makeMat('#F8FAFC', { roughness: 0.24, metalness: 0.18, clearcoat: 0.3 });
+    addPart(torsoGroup, GEO.pauldron, pPadMat, [-torsoW * 0.96, 0.2, 0], [1.22, 0.95, 1.08], [0, 0, 0.18]);
+    addPart(torsoGroup, GEO.pauldron, pPadMat, [torsoW * 0.96, 0.2, 0], [-1.22, 0.95, 1.08], [0, 0, -0.18]);
+  } else if (profile.charId === 'freezer') {
+    const bioDomeMat = makeMat('#7E22CE', { roughness: 0.16, metalness: 0.35, clearcoat: 0.72 });
+    addPart(torsoGroup, GEO.sphereLow, bioDomeMat, [-torsoW * 0.88, 0.17, 0.02], [0.1, 0.075, 0.1]);
+    addPart(torsoGroup, GEO.sphereLow, bioDomeMat, [torsoW * 0.88, 0.17, 0.02], [0.1, 0.075, 0.1]);
   }
 
   // Keep authentic character shoulders intact; mark bosses & casters cleanly without overriding outfits
@@ -3559,8 +4019,9 @@ export function buildChibiRig3D(opts: {
   headGroup.position.set(0, 1.15, 0);
   headGroup.scale.setScalar(1.22);
   addPart(headGroup, GEO.head, headSkinMat, [0, 0, 0], [1, 1, 1], undefined, true, 0.018);
-  addPart(headGroup, GEO.ear, skinMat, [-0.435, -0.025, 0.0], [1, 1, 1], [0, Math.PI / 2, 0]);
-  addPart(headGroup, GEO.ear, skinMat, [0.435, -0.025, 0.0], [1, 1, 1], [0, -Math.PI / 2, 0]);
+  const earGeo = profile.charId === 'piccolo' ? GEO.pointedEar : GEO.ear;
+  addPart(headGroup, earGeo, skinMat, [-0.435, -0.025, 0.0], [1, 1, 1], [0, Math.PI / 2, 0]);
+  addPart(headGroup, earGeo, skinMat, [0.435, -0.025, 0.0], [1, 1, 1], [0, -Math.PI / 2, 0]);
   if (profile.facialMark === 'long_nose') {
     addPart(headGroup, GEO.lockHornCurved, skinMat, [0, -0.05, 0.385], [0.55, 0.75, 0.55], [Math.PI * 0.45, 0, 0]);
   } else if (profile.facialMark === 'chopper_nose') {
