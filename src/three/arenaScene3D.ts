@@ -861,15 +861,15 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Sculptural Archero diorama lighting: clean ambient + bright sky hemisphere + crisp shadow-casting directional key + vivid rim contour
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.32);
+    // Sculptural Archero diorama lighting: clean ambient + bright sky hemisphere + crisp shadow-casting directional key + strong frontal fill
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.58);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.58);
+    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x64748b, 0.88);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.95);
-    this.keyLight.position.set(12, 18.5, 11);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.65);
+    this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
     this.keyLight.castShadow = true;
@@ -886,12 +886,12 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 1.22);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 1.1);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.44);
-    this.fillLight.position.set(0, 11, 17);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
+    this.fillLight.position.set(-4, 11, 20);
     this.scene.add(this.fillLight);
 
     this.momentFlashLight = new THREE.PointLight('#FACC15', 0, 22);
@@ -1370,7 +1370,7 @@ export class ArenaScene3DController {
 
     // Shift scene lighting temperature to match current saga/tier biome
     this.hemiLight.color.set(theme.ambientColor || '#E0F2FE');
-    this.hemiLight.groundColor.set(horizonHex);
+    this.hemiLight.groundColor.set(horizonHex).lerp(new THREE.Color('#94A3B8'), 0.6);
     this.keyLight.color.set(theme.keyLightColor || '#FFF3DE');
     this.rimLight.color.set(theme.rimLightColor || '#93C5FD');
 

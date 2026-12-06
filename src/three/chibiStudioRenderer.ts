@@ -66,7 +66,7 @@ function ensureStudio(): boolean {
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.12;
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
@@ -74,18 +74,18 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#1E293B', 0.58);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#64748B', 0.88);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#FFF7ED', 1.52);
-    key.position.set(2.6, 4.8, 3.6);
+    const key = new THREE.DirectionalLight('#FFF7ED', 1.45);
+    key.position.set(2.4, 4.2, 4.0);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#94A3B8', 0.28);
-    bounce.position.set(-2.5, 1.0, 3.2);
+    const bounce = new THREE.DirectionalLight('#FFF5EB', 0.78);
+    bounce.position.set(-2.0, 1.4, 4.2);
     scene.add(bounce);
 
-    const rim = new THREE.DirectionalLight('#38BDF8', 1.22);
+    const rim = new THREE.DirectionalLight('#38BDF8', 1.15);
     rim.position.set(-2.8, 2.6, -3.2);
     scene.add(rim);
 
@@ -133,6 +133,7 @@ function renderChibiImmediate(
   rig.bodyPivot.scale.setScalar(profile.bulky ? 1.14 : 1.06);
   rig.bodyPivot.rotation.y = 0.34;
   rig.torsoGroup.rotation.y = -0.18;
+  rig.headGroup.rotation.x = -0.06;
   rig.headGroup.rotation.y = 0.14;
   rig.leftArm.rotation.set(-0.52, 0.25, -0.2);
   rig.rightArm.rotation.set(-0.82, -0.2, 0.24);
@@ -269,7 +270,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi3:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(

@@ -214,10 +214,21 @@ export type ChibiFacialMark =
   | 'levi_eyes'
   | 'hoodie_red';
 
+export type ChibiHeadShape = 'balanced' | 'sharp_v' | 'square_jaw' | 'slender_oval';
+
+export type ChibiBodyBuild =
+  | 'standard'
+  | 'slender'
+  | 'heroic_tall'
+  | 'muscular'
+  | 'compact';
+
 export interface ChibiVisualProfile {
   charId: string;
   archetype: ChibiArchetype;
   eyeShape?: ChibiEyeShape;
+  headShape?: ChibiHeadShape;
+  bodyBuild?: ChibiBodyBuild;
   hairStyle: ChibiHairStyle;
   hairColor: string;
   hairSecondaryColor?: string;
@@ -359,6 +370,29 @@ const TITAN_IDS = new Set([
 const MYSTIC_IDS = new Set([
   'gojo', 'sukuna', 'itachi', 'aizen', 'kurapika', 'hisoka', 'megumi',
   'yuta', 'freezer', 'hit', 'obito', 'madara', 'edward', 'law', 'robin',
+]);
+
+const SLENDER_BUILD_IDS = new Set([
+  'nezuko', 'sakura', 'nami', 'robin', 'mitsuri', 'shinobu', 'rukia',
+  'mikasa', 'uraraka', 'tsunade', 'historia', 'maki', 'annie', 'power',
+]);
+
+const HEROIC_TALL_BUILD_IDS = new Set([
+  'jotaro', 'gojo', 'aizen', 'jinwoo', 'shanks', 'byakuya', 'madara',
+  'piccolo', 'erwin', 'netero', 'endeavor', 'sanji', 'kakashi', 'itachi',
+  'minato', 'nanami', 'seiya', 'yami',
+]);
+
+const COMPACT_BUILD_IDS = new Set([
+  'krilin', 'chopper', 'toshiro', 'gon', 'killua', 'zenitsu', 'armin',
+  'edward', 'inumaki',
+]);
+
+const SHARP_HEAD_IDS = new Set([
+  'vegeta', 'sasuke', 'gojo', 'levi', 'jinwoo', 'itachi', 'freezer', 'hit',
+  'hisoka', 'law', 'megumi', 'aizen', 'sukuna', 'byakuya', 'shanks', 'sanji',
+  'trunks', 'kakashi', 'madara', 'obito', 'minato', 'gaara', 'yuta', 'aki',
+  'yuno', 'nanami', 'uryu',
 ]);
 
 function normalizeStage(s?: string): string {
@@ -1208,7 +1242,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   gyomei: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'moss_crop',
     hairColor: '#18181B',
     skinColor: '#FDE2C4',
     eyeColor: '#F8FAFC',
@@ -1601,7 +1635,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   reiner: {
     eyeShape: 'fierce',
-    hairStyle: 'short_crop',
+    hairStyle: 'vegeta_flame',
     hairColor: '#FDE047',
     skinColor: '#FDE2C4',
     eyeColor: '#D97706',
@@ -1990,7 +2024,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   yuno: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'levi_undercut',
     hairColor: '#18181B',
     skinColor: '#FCE7D6',
     eyeColor: '#FACC15',
@@ -2050,7 +2084,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   jotaro: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'levi_undercut',
     hairColor: '#18181B',
     hairSecondaryColor: '#334155',
     skinColor: '#FDE2C4',
@@ -2095,6 +2129,36 @@ export function getChibiVisualProfile(
   }
 
   const baseSpec = CHARACTER_CHIBI_SPECS[charId] || CHARACTER_CHIBI_SPECS.goku;
+  const resolvedBodyBuild: ChibiBodyBuild =
+    baseSpec.bulky ||
+    charId === 'broly' ||
+    charId === 'allmight' ||
+    charId === 'gyomei' ||
+    charId === 'jinbe' ||
+    charId === 'franky' ||
+    charId === 'reiner' ||
+    charId === 'kenpachi' ||
+    charId === 'todo' ||
+    charId === 'endeavor' ||
+    charId === 'jotaro'
+      ? 'muscular'
+      : SLENDER_BUILD_IDS.has(charId)
+      ? 'slender'
+      : COMPACT_BUILD_IDS.has(charId)
+      ? 'compact'
+      : HEROIC_TALL_BUILD_IDS.has(charId)
+      ? 'heroic_tall'
+      : 'standard';
+
+  const resolvedHeadShape: ChibiHeadShape =
+    resolvedBodyBuild === 'muscular'
+      ? 'square_jaw'
+      : resolvedBodyBuild === 'slender'
+      ? 'slender_oval'
+      : SHARP_HEAD_IDS.has(charId)
+      ? 'sharp_v'
+      : 'balanced';
+
   const spec: ChibiVisualProfile = {
     charId,
     archetype: baseSpec.archetype || archetype,
@@ -2107,6 +2171,8 @@ export function getChibiVisualProfile(
         : archetype === 'martial' || archetype === 'titan'
         ? 'fierce'
         : 'heroic'),
+    headShape: resolvedHeadShape,
+    bodyBuild: resolvedBodyBuild,
     hairStyle: baseSpec.hairStyle,
     hairColor: baseSpec.hairColor,
     hairSecondaryColor: baseSpec.hairSecondaryColor,
@@ -2968,6 +3034,19 @@ export function getChibiVisualProfile(
         spec.hover = true;
       }
     }
+  }
+
+  // Sync headShape & bodyBuild if transformation turned character bulky/tall (e.g. Gon Adulto, Luffy G4, Monster Chopper)
+  if (spec.bulky) {
+    spec.bodyBuild = 'muscular';
+    if (spec.headShape === 'balanced') spec.headShape = 'square_jaw';
+  }
+  if (charId === 'gon' && st.includes('adulto')) {
+    spec.bodyBuild = 'muscular';
+    spec.headShape = 'sharp_v';
+  } else if (charId === 'toshiro' && (st.includes('adulta') || st.includes('daiguren'))) {
+    spec.bodyBuild = 'heroic_tall';
+    spec.headShape = 'sharp_v';
   }
 
   // Guarantee high-visibility back emblem/accent on final stage evolutions if character had no back gear yet
