@@ -9,106 +9,240 @@ import { buildDetailedPetMesh3D, disposePetMesh3D } from './petBuilder3D';
 // Zero blocky Box/Cylinder/Cone primitive figures.
 // ============================================================================
 
-function createSculptedChibiHeadGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.43, 44, 32);
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
+export function createSculptedAnimeHeadGeo(): THREE.BufferGeometry {
+  // Multi-ring sculpted anime head (ZERO SphereGeometry):
+  // Flat-angled front facial plane, crisp cheek facets, diagonal V-jaw, chiseled chin & tapered nape
+  const rows = 26;
+  const cols = 44;
+  const vertices: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
 
-  for (let i = 0; i < pos.count; i += 1) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
-
-    const ny = y / 0.43; // -1..1
-    const nx = x / 0.43;
-
-    // Sharp non-spherical anime head: tapered upper temples, crisp cheekbone peak, diagonal V-jaw & sculpted chin
-    const templeNarrow = 1.0 - Math.max(0, ny - 0.14) * 0.16;
-    const cheekSwell = Math.exp(-Math.pow((ny + 0.15) / 0.28, 2)) * 0.14;
-    const jawTaper = Math.pow(Math.max(0, -ny - 0.18) / 0.82, 1.15) * 0.56;
-    const widthMult = Math.max(0.38, templeNarrow + cheekSwell - jawTaper);
-    x *= widthMult;
-
-    if (z > 0) {
-      // Sculpted anime facial mask plane with angled cheek facets toward ears
-      const foreheadRecess = Math.max(0, ny - 0.14) * 0.1;
-      const cheekFacet = Math.pow(Math.abs(nx), 1.45) * 0.13;
-      z *= Math.max(0.64, (0.83 - foreheadRecess) * (1.0 - cheekFacet));
-
-      // Slight anime brow & nose bridge relief + crisp chin V-point
-      if (ny > -0.15 && ny < 0.15 && Math.abs(nx) < 0.18) {
-        z += (1.0 - Math.abs(nx) / 0.18) * 0.014;
-      }
-      if (ny < -0.32) {
-        const chinCenter = Math.max(0, 1.0 - Math.abs(nx) * 2.15);
-        const chinT = Math.max(0, -ny - 0.34);
-        z += chinT * 0.105 * chinCenter;
-        y -= Math.max(0, -ny - 0.56) * 0.052 * chinCenter;
-        // Diagonal jawline cut rising cleanly from chin toward cheek corners
-        y += chinT * Math.min(1.0, Math.abs(nx) * 1.65) * 0.072;
-      }
+  const pushVertex = (x: number, y: number, z: number) => {
+    vertices.push(x, y, z);
+    if (z >= -0.015) {
+      const u = THREE.MathUtils.clamp(0.5 + x / 0.78, 0.06, 0.94);
+      const v = THREE.MathUtils.clamp(0.52 + y / 0.84, 0.06, 0.94);
+      uvs.push(u, v);
     } else {
-      // Sculpted occiput tapering cleanly into anime nape
-      const napeTuck = Math.max(0, -ny - 0.16) * 0.3;
-      z *= 1.03 - napeTuck;
+      uvs.push(0.03, 0.03);
+    }
+  };
+
+  // Bottom chiseled chin pole (index 0)
+  pushVertex(0, -0.44, 0.21);
+
+  for (let i = 1; i < rows; i += 1) {
+    const t = i / rows; // 0 (chin) -> 1 (crown)
+    const baseY = -0.43 + t * 0.86;
+
+    // Non-spherical width silhouette: sharp V-jaw taper -> cheekbone peak -> narrower anime temples
+    let rx: number;
+    if (t < 0.16) {
+      rx = THREE.MathUtils.lerp(0.065, 0.265, Math.pow(t / 0.16, 0.82));
+    } else if (t < 0.42) {
+      rx = THREE.MathUtils.lerp(0.265, 0.412, (t - 0.16) / 0.26);
+    } else if (t < 0.68) {
+      rx = THREE.MathUtils.lerp(0.412, 0.386, (t - 0.42) / 0.26);
+    } else {
+      const topT = (t - 0.68) / 0.32;
+      rx = 0.386 * Math.pow(Math.cos(topT * Math.PI * 0.5), 0.74);
     }
 
-    y *= 1.01;
-    pos.setXYZ(i, x, y, z);
+    // Front vs back cranial depths (non-circular XZ footprint)
+    const rzFront =
+      t < 0.34
+        ? THREE.MathUtils.lerp(0.19, 0.345, Math.pow(t / 0.34, 0.78))
+        : t < 0.7
+        ? THREE.MathUtils.lerp(0.345, 0.335, (t - 0.34) / 0.36)
+        : 0.335 * Math.pow(Math.cos(((t - 0.7) / 0.3) * Math.PI * 0.5), 0.76);
 
-    // Front-projected UVs matched to sculpted anime facial plane
-    if (z >= 0.012) {
-      const u = THREE.MathUtils.clamp(0.5 + x / 0.8, 0.06, 0.94);
-      const v = THREE.MathUtils.clamp(0.52 + y / 0.84, 0.06, 0.94);
-      uv.setXY(i, u, v);
-    } else {
-      uv.setXY(i, 0.03, 0.03);
+    const rzBack =
+      t < 0.32
+        ? THREE.MathUtils.lerp(0.11, 0.31, Math.pow(t / 0.32, 0.88))
+        : t < 0.68
+        ? THREE.MathUtils.lerp(0.31, 0.395, (t - 0.32) / 0.36)
+        : 0.395 * Math.pow(Math.cos(((t - 0.68) / 0.32) * Math.PI * 0.5), 0.74);
+
+    // Subtle forward chin projection tapering back to head center at cheek height
+    const chinZShift = t < 0.28 ? (1.0 - t / 0.28) * 0.065 : 0;
+
+    for (let j = 0; j <= cols; j += 1) {
+      const theta = (j / cols) * Math.PI * 2;
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+
+      let x = cosT * rx;
+      let y = baseY;
+      let z: number;
+
+      if (sinT >= 0) {
+        // Faceted flat-angled anime face mask + prominent cheek corners
+        const absCos = Math.abs(cosT);
+        const flatMask = 1.0 - Math.max(0, 1.0 - absCos * 1.45) * 0.085;
+        const cheekBevel = Math.pow(absCos, 1.55) * 0.11;
+        z = sinT * rzFront * flatMask * (1.0 - cheekBevel) + chinZShift;
+
+        // Subtle anime nose-bridge & brow ridge relief along central face
+        if (t > 0.33 && t < 0.66 && absCos < 0.22) {
+          z += (1.0 - absCos / 0.22) * 0.016;
+        }
+
+        // Crisp diagonal V-jaw rising cleanly from pointed chin toward side cheek corners
+        if (t < 0.34) {
+          const jawFactor = 1.0 - t / 0.34;
+          const sideRise = Math.min(1.0, absCos * 1.55);
+          y += jawFactor * sideRise * 0.068;
+          // Sharpen front chin point subtly
+          const chinCenter = Math.max(0, 1.0 - absCos * 2.2);
+          z += jawFactor * chinCenter * 0.032;
+        }
+      } else {
+        // Tapered angular back skull + tucked anime nape
+        const backCorner = 1.0 - Math.pow(Math.abs(cosT), 2.0) * 0.06;
+        z = sinT * rzBack * backCorner + chinZShift * 0.35;
+      }
+
+      // Slight vertical flatten at very top crown so top-down silhouette never reads as a globe
+      if (t > 0.84) {
+        y -= (t - 0.84) * 0.09;
+      }
+
+      pushVertex(x, y, z);
     }
   }
 
+  // Top crown pole
+  const topPoleIdx = vertices.length / 3;
+  pushVertex(0, 0.415, -0.025);
+
+  const stride = cols + 1;
+  // Bottom chin cap
+  for (let j = 0; j < cols; j += 1) {
+    indices.push(0, 1 + j + 1, 1 + j);
+  }
+  // Body rings
+  for (let i = 0; i < rows - 2; i += 1) {
+    const rowA = 1 + i * stride;
+    const rowB = 1 + (i + 1) * stride;
+    for (let j = 0; j < cols; j += 1) {
+      const a = rowA + j;
+      const b = rowB + j;
+      const c = rowB + j + 1;
+      const d = rowA + j + 1;
+      indices.push(a, d, b);
+      indices.push(b, d, c);
+    }
+  }
+  // Top crown cap
+  const lastRingStart = 1 + (rows - 2) * stride;
+  for (let j = 0; j < cols; j += 1) {
+    indices.push(lastRingStart + j, lastRingStart + j + 1, topPoleIdx);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
 }
 
 function createSculptedHairCapGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.458, 38, 26);
-  const pos = geo.attributes.position;
+  // Sculpted angular anime hair shell (ZERO SphereGeometry):
+  // Parted ridged crown, swept temple side-plates, open arched brow cutout & tapered nape
+  const rows = 20;
+  const cols = 38;
+  const vertices: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
 
-  for (let i = 0; i < pos.count; i += 1) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
+  vertices.push(0, -0.26, -0.16);
+  uvs.push(0.5, 0);
 
-    const ny = y / 0.458;
-    const nx = x / 0.458;
+  for (let i = 1; i < rows; i += 1) {
+    const t = i / rows; // 0 (nape bottom) -> 1 (crown ridge)
+    const baseY = -0.25 + t * 0.72;
 
-    // Match sculpted anime head silhouette with lifted crown & crisp open facial framing
-    const templeNarrow = 1.0 - Math.max(0, ny - 0.16) * 0.12;
-    const cheekFrame = Math.exp(-Math.pow((ny + 0.12) / 0.32, 2)) * 0.1;
-    const lowerTuck = Math.pow(Math.max(0, -ny - 0.24) / 0.76, 1.25) * 0.42;
-    x *= Math.max(0.5, templeNarrow + cheekFrame - lowerTuck);
-
-    if (ny > 0.06) {
-      y += ny * 0.042;
+    let rx: number;
+    if (t < 0.28) {
+      rx = THREE.MathUtils.lerp(0.29, 0.432, t / 0.28);
+    } else if (t < 0.72) {
+      rx = THREE.MathUtils.lerp(0.432, 0.415, (t - 0.28) / 0.44);
+    } else {
+      rx = 0.415 * Math.pow(Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5), 0.72);
     }
-    if (z > 0.03 && ny < 0.26) {
-      const faceWindow =
-        THREE.MathUtils.clamp((z - 0.03) / 0.2, 0, 1) *
-        THREE.MathUtils.clamp((0.26 - ny) / 0.34, 0, 1) *
-        Math.max(0, 1 - Math.abs(nx) * 0.72);
-      z *= 1.0 - faceWindow * 0.46;
-      x *= 1.0 - faceWindow * 0.09;
-    } else if (z <= 0) {
-      z *= 1.05 - Math.max(0, -ny - 0.3) * 0.26;
-      if (ny < -0.22) {
-        y -= Math.max(0, -ny - 0.22) * 0.06;
+
+    const rzFront =
+      t < 0.72
+        ? THREE.MathUtils.lerp(0.24, 0.36, Math.sin(Math.min(1, t / 0.65) * Math.PI * 0.5))
+        : 0.36 * Math.pow(Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5), 0.74);
+    const rzBack =
+      t < 0.7
+        ? THREE.MathUtils.lerp(0.26, 0.435, Math.sin((t / 0.7) * Math.PI * 0.5))
+        : 0.435 * Math.pow(Math.cos(((t - 0.7) / 0.3) * Math.PI * 0.5), 0.72);
+
+    for (let j = 0; j <= cols; j += 1) {
+      const theta = (j / cols) * Math.PI * 2;
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      const absCos = Math.abs(cosT);
+
+      // Slight anime crown parting crest & faceted temple silhouette
+      const crownPart = t > 0.72 ? Math.abs(cosT) * 0.028 - (1 - absCos) * 0.012 : 0;
+      let x = cosT * rx;
+      let y = baseY + crownPart;
+      let z: number;
+
+      if (sinT > 0) {
+        // Tuck front face window smoothly inside facial mask below hairline so bangs frame openly
+        const windowT =
+          THREE.MathUtils.clamp((0.68 - t) / 0.42, 0, 1) *
+          Math.max(0, 1 - absCos * 0.78);
+        z = sinT * rzFront * (1.0 - windowT * 0.62);
+        x *= 1.0 - windowT * 0.14;
+      } else {
+        // Layered angular back hair nape
+        z = sinT * rzBack * (1.0 - Math.pow(absCos, 2.2) * 0.06);
+        if (t < 0.26) {
+          y -= (0.26 - t) * 0.14 * (1 - absCos * 0.5);
+        }
       }
-    }
 
-    y *= 1.01;
-    pos.setXYZ(i, x, y, z);
+      vertices.push(x, y, z);
+      uvs.push(j / cols, t);
+    }
   }
 
+  const topPoleIdx = vertices.length / 3;
+  vertices.push(0, 0.465, -0.02);
+  uvs.push(0.5, 1);
+
+  const stride = cols + 1;
+  for (let j = 0; j < cols; j += 1) {
+    indices.push(0, 1 + j + 1, 1 + j);
+  }
+  for (let i = 0; i < rows - 2; i += 1) {
+    const rowA = 1 + i * stride;
+    const rowB = 1 + (i + 1) * stride;
+    for (let j = 0; j < cols; j += 1) {
+      const a = rowA + j;
+      const b = rowB + j;
+      const c = rowB + j + 1;
+      const d = rowA + j + 1;
+      indices.push(a, d, b);
+      indices.push(b, d, c);
+    }
+  }
+  const lastRingStart = 1 + (rows - 2) * stride;
+  for (let j = 0; j < cols; j += 1) {
+    indices.push(lastRingStart + j, lastRingStart + j + 1, topPoleIdx);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
 }
@@ -251,8 +385,87 @@ function createSculptedBracerGeo(): THREE.BufferGeometry {
 }
 
 function createSculptedFistGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.1, 18, 14);
-  geo.scale(0.98, 1.06, 1.1);
+  const geo = new THREE.IcosahedronGeometry(0.102, 1);
+  geo.scale(0.96, 1.04, 1.1);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createAnimeNoseWedgeGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.018, -0.022);
+  shape.lineTo(0.018, -0.022);
+  shape.lineTo(0, 0.028);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.028,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  geo.center();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createBrowStripGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.065, -0.011);
+  shape.quadraticCurveTo(0, 0.016, 0.068, -0.004);
+  shape.lineTo(0.062, 0.014);
+  shape.quadraticCurveTo(0, 0.032, -0.062, 0.008);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  geo.center();
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createCapVisorBrimGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.24, 0);
+  shape.quadraticCurveTo(0, 0.24, 0.24, 0);
+  shape.quadraticCurveTo(0, 0.07, -0.24, 0);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.024,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.008,
+    bevelSegments: 2,
+  });
+  geo.center();
+  geo.rotateX(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTurtleShellGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const rx = Math.cos(a) * 0.36;
+    const ry = Math.sin(a) * 0.42;
+    if (i === 0) shape.moveTo(rx, ry);
+    else shape.lineTo(rx, ry);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.16,
+    bevelEnabled: true,
+    bevelThickness: 0.065,
+    bevelSize: 0.05,
+    bevelSegments: 3,
+  });
+  geo.center();
+  geo.computeVertexNormals();
   return geo;
 }
 
@@ -535,7 +748,7 @@ function createVolumetricConeSpikeGeo(
 
 // Shared sculpted geometries (never disposed per fighter)
 const GEO = {
-  head: createSculptedChibiHeadGeo(),
+  head: createSculptedAnimeHeadGeo(),
   hairCap: createSculptedHairCapGeo(),
   torso: createSculptedTorsoGeo(false),
   torsoBulky: createSculptedTorsoGeo(true),
@@ -548,6 +761,10 @@ const GEO = {
   beltBuckle: createSculptedBeltBuckleGeo(),
   bracer: createSculptedBracerGeo(),
   fist: createSculptedFistGeo(),
+  noseWedge: createAnimeNoseWedgeGeo(),
+  browStrip: createBrowStripGeo(),
+  capBrim: createCapVisorBrimGeo(),
+  turtleShell: createTurtleShellGeo(),
   coatSkirt: createFlaredCoatSkirtGeo(false),
   coatSkirtBulky: createFlaredCoatSkirtGeo(true),
   collar: createStandingCollarGeo(),
@@ -561,9 +778,9 @@ const GEO = {
   strawHat: createStrawHatGeo(),
   auraFlame: createCurvedAuraFlameGeo(),
 
-  // Smooth curved organics & utility shapes
-  sphere: new THREE.SphereGeometry(1, 24, 18),
-  sphereLow: new THREE.SphereGeometry(1, 14, 10),
+  // Faceted & curved geometric primitives (ZERO SphereGeometry anywhere in character rigs)
+  facetedOrb: new THREE.IcosahedronGeometry(1, 1),
+  bevelDisc: new THREE.CylinderGeometry(1, 1, 0.45, 16),
   capsule: new THREE.CapsuleGeometry(0.5, 0.8, 8, 16),
   cylinder: new THREE.CylinderGeometry(1, 1, 1, 20),
   octa: new THREE.OctahedronGeometry(1, 0),
@@ -926,7 +1143,7 @@ function getChibiFaceTexture(
   const richSkin = boostSkinToneHex(profile.skinColor);
   const eyeShape = profile.eyeShape || 'heroic';
   const key = [
-    'v11',
+    'v12',
     profile.charId,
     richSkin,
     profile.eyeColor,
@@ -1150,18 +1367,18 @@ function getChibiFaceTexture(
         ctx.lineWidth = 8.5;
         ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(232, 182);
-        ctx.lineTo(239, 148);
-        ctx.lineTo(256, 170);
-        ctx.lineTo(273, 148);
-        ctx.lineTo(280, 182);
+        ctx.moveTo(232, 166);
+        ctx.lineTo(239, 132);
+        ctx.lineTo(256, 154);
+        ctx.lineTo(273, 132);
+        ctx.lineTo(280, 166);
         ctx.stroke();
       }
     } else if (mark === 'majin_eyes') {
       ctx.fillStyle = '#7F1D1D';
       for (const dx of [-58, 58]) {
         ctx.beginPath();
-        ctx.arc(256 + dx, 142, 8.5, 0, Math.PI * 2);
+        ctx.arc(256 + dx, 128, 8.5, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (mark === 'no_brow_ssj3') {
@@ -1193,19 +1410,19 @@ function getChibiFaceTexture(
       const isDemon = eyeShape === 'demon';
 
       for (const side of [-1, 1]) {
-        const cx = 256 + side * 82;
-        const cy = 248;
+        const cx = 256 + side * 84;
+        const cy = 232;
 
         if (side === 1 && profile.headgear === 'eyepatch') {
           ctx.strokeStyle = '#0F172A';
           ctx.lineWidth = 11;
           ctx.beginPath();
-          ctx.moveTo(260, 190);
-          ctx.lineTo(448, 160);
+          ctx.moveTo(260, 174);
+          ctx.lineTo(448, 148);
           ctx.stroke();
           ctx.fillStyle = '#0F172A';
           ctx.beginPath();
-          ctx.ellipse(338, 248, 46, 40, 0, 0, Math.PI * 2);
+          ctx.ellipse(340, 232, 48, 42, 0, 0, Math.PI * 2);
           ctx.fill();
           continue;
         }
@@ -1265,8 +1482,8 @@ function getChibiFaceTexture(
           continue;
         }
 
-        const rx = isWide ? 45 : 44;
-        const ry = isWide ? 51 : isCool ? 40 : isFierce ? 45 : 48;
+        const rx = isWide ? 47 : 46;
+        const ry = isWide ? 53 : isCool ? 42 : isFierce ? 47 : 50;
 
         const isGhoulLeftEye = profile.charId === 'kaneki' && side === 1;
         const useDarkSclera = mark === 'cyborg_eyes' || mark === 'majin_eyes' || isGhoulLeftEye;
@@ -1462,18 +1679,18 @@ function getChibiFaceTexture(
 
         // Shaped Upper Eyelash + Wing + Outer Eye Rim by eyeShape
         ctx.strokeStyle = '#0B0F19';
-        ctx.lineWidth = isFierce || isDemon ? 10.5 : 9.5;
+        ctx.lineWidth = isFierce || isDemon ? 12 : 10.5;
         ctx.lineCap = 'round';
         ctx.beginPath();
         if (isCool) {
-          ctx.moveTo(cx - side * 42, cy - 11);
-          ctx.quadraticCurveTo(cx, cy - 30, cx + side * 45, cy - 15);
+          ctx.moveTo(cx - side * 44, cy - 11);
+          ctx.quadraticCurveTo(cx, cy - 32, cx + side * 47, cy - 15);
         } else if (isFierce || isDemon) {
-          ctx.moveTo(cx - side * 41, cy - 6);
-          ctx.quadraticCurveTo(cx, cy - 42, cx + side * 46, cy - 22);
+          ctx.moveTo(cx - side * 43, cy - 6);
+          ctx.quadraticCurveTo(cx, cy - 44, cx + side * 48, cy - 22);
         } else {
-          ctx.moveTo(cx - side * 42, cy - 12);
-          ctx.quadraticCurveTo(cx, cy - 54, cx + side * 46, cy - 17);
+          ctx.moveTo(cx - side * 44, cy - 12);
+          ctx.quadraticCurveTo(cx, cy - 56, cx + side * 48, cy - 17);
         }
         ctx.stroke();
 
@@ -1843,29 +2060,29 @@ function getChibiFaceTexture(
     } else if (mark === 'tanjiro_mark') {
       ctx.fillStyle = '#991B1B';
       ctx.beginPath();
-      ctx.moveTo(148, 152);
-      ctx.quadraticCurveTo(182, 128, 214, 158);
-      ctx.quadraticCurveTo(194, 188, 158, 180);
+      ctx.moveTo(146, 132);
+      ctx.quadraticCurveTo(182, 108, 214, 138);
+      ctx.quadraticCurveTo(194, 166, 158, 158);
       ctx.closePath();
       ctx.fill();
     } else if (mark === 'gaara_kanji') {
-      ctx.font = '900 50px sans-serif';
+      ctx.font = '900 46px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = '#7F1D1D';
       ctx.lineWidth = 4;
-      ctx.strokeText('愛', 186, 162);
+      ctx.strokeText('愛', 186, 136);
       ctx.fillStyle = '#EF4444';
-      ctx.fillText('愛', 186, 162);
+      ctx.fillText('愛', 186, 136);
     } else if (mark === 'byakugo_diamond') {
       ctx.fillStyle = '#7C3AED';
       ctx.strokeStyle = '#E9D5FF';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(256, 142);
-      ctx.lineTo(270, 162);
-      ctx.lineTo(256, 182);
-      ctx.lineTo(242, 162);
+      ctx.moveTo(256, 126);
+      ctx.lineTo(270, 146);
+      ctx.lineTo(256, 166);
+      ctx.lineTo(242, 146);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -1873,8 +2090,8 @@ function getChibiFaceTexture(
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.moveTo(210, 144);
-      ctx.lineTo(302, 144);
+      ctx.moveTo(210, 132);
+      ctx.lineTo(302, 132);
       ctx.moveTo(234, 274);
       ctx.lineTo(278, 274);
       ctx.moveTo(158, 300);
@@ -1887,12 +2104,12 @@ function getChibiFaceTexture(
       ctx.strokeStyle = '#0F172A';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.ellipse(256, 154, 16, 22, 0, 0, Math.PI * 2);
+      ctx.ellipse(256, 138, 16, 21, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#EF4444';
       ctx.beginPath();
-      ctx.arc(256, 154, 10, 0, Math.PI * 2);
+      ctx.arc(256, 138, 10, 0, Math.PI * 2);
       ctx.fill();
     } else if (mark === 'shaolin_dots') {
       ctx.fillStyle = '#78350F';
@@ -2750,25 +2967,20 @@ function buildHair3D(
     const cloudMat = makeMat('#F8FAFC', {
       roughness: 0.34,
       emissive: '#E0F2FE',
-      emissiveIntensity: 0.32,
+      emissiveIntensity: 0.34,
     });
     addPart(hairGroup, GEO.hairCap, cloudMat, [0, 0.02, -0.01], [0.99, 0.96, 0.99], undefined, true, 0);
-    const puffs: Array<[number, number, number, number]> = [
-      [0, 0.36, 0.04, 0.19],
-      [-0.22, 0.3, 0.05, 0.17],
-      [0.22, 0.3, 0.05, 0.17],
-      [-0.35, 0.15, -0.05, 0.17],
-      [0.35, 0.15, -0.05, 0.17],
-      [0, 0.24, -0.25, 0.21],
-    ];
-    for (const [x, y, z, r] of puffs) {
-      addPart(hairGroup, GEO.sphereLow, cloudMat, [x, y, z], [r, r * 0.88, r], undefined, true, 0);
-    }
-    // Swirling upward Nika flame wisps & curled bangs
-    addPart(hairGroup, GEO.lockSaiyanMain, cloudMat, [-0.16, 0.26, -0.04], [-0.95, 1.0, 0.95], [-0.15, 0, 0.42], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, cloudMat, [0.16, 0.26, -0.04], [0.95, 1.0, 0.95], [-0.15, 0, -0.42], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, cloudMat, [-0.14, 0.2, 0.24], [0.95, 0.95, 0.95], [0.12, 0.2, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, cloudMat, [0.14, 0.2, 0.24], [-0.95, 0.95, 0.95], [0.12, -0.2, -0.18], true, 0);
+    // Swirling sculpted Gear 5 cloud-flame locks (zero spherical puffs)
+    addPart(hairGroup, GEO.lockSaiyanFlame, cloudMat, [0, 0.25, -0.03], [1.14, 0.92, 1.04], [-0.18, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanMain, cloudMat, [-0.18, 0.24, -0.02], [-1.08, 1.05, 1.02], [-0.14, 0, 0.48], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanMain, cloudMat, [0.18, 0.24, -0.02], [1.08, 1.05, 1.02], [-0.14, 0, -0.48], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, cloudMat, [-0.24, 0.1, -0.14], [-1.05, 0.96, 1.0], [-0.26, 0.12, 0.85], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, cloudMat, [0.24, 0.1, -0.14], [1.05, 0.96, 1.0], [-0.26, -0.12, -0.85], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, cloudMat, [-0.15, 0.23, 0.24], [0.98, 0.98, 0.95], [0.06, 0.22, 0.24], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, cloudMat, [0.15, 0.23, 0.24], [-0.98, 0.98, 0.95], [0.06, -0.22, -0.24], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, cloudMat, [-0.36, 0.05, 0.08], [-0.98, 0.94, 0.95], [0.04, 0, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, cloudMat, [0.36, 0.05, 0.08], [0.98, 0.94, 0.95], [0.04, 0, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, cloudMat, [0, 0.12, -0.29], [1.14, 0.82, 1.0], [-0.28, 0, 0], true, 0);
     return;
   }
 
@@ -3029,36 +3241,39 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.08], [0.96, 0.92, 0.96], [0.06, 0, -0.08], true, 0);
     addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.28], [1.18, 0.7, 0.96], [-0.12, 0, 0], true, 0);
   } else if (style === 'deku_curls') {
-    const curls: Array<[number, number, number, number, number]> = [
-      [0, 0.34, 0.06, 0.18, 0],
-      [-0.22, 0.27, 0.1, 0.16, 1],
-      [0.22, 0.27, 0.1, 0.16, 0],
-      [-0.34, 0.13, 0.02, 0.15, 1],
-      [0.34, 0.13, 0.02, 0.15, 0],
-      [-0.16, 0.25, -0.22, 0.18, 1],
-      [0.16, 0.25, -0.22, 0.18, 0],
-    ];
-    for (const [cx, cy, cz, r, mi] of curls) {
-      addPart(hairGroup, GEO.sphereLow, mi === 1 ? secHairMat : hairMat, [cx, cy, cz], [r, r * 0.9, r], undefined, true, 0);
+    // Sculpted layered wild forest-green curly tufts (zero spherical balls)
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i / 6) * Math.PI * 2 + 0.3;
+      addPart(
+        hairGroup,
+        GEO.lockSpikeOut,
+        i % 2 === 1 ? secHairMat : hairMat,
+        [Math.cos(ang) * 0.17, 0.21, Math.sin(ang) * 0.16 - 0.02],
+        [Math.cos(ang) < 0 ? -0.92 : 0.92, 0.82, 0.88],
+        [Math.sin(ang) * 0.42, 0, -Math.cos(ang) * 0.62],
+        true,
+        0
+      );
     }
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.2, 0.23], [0.95, 0.92, 0.92], [0.06, 0.14, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.02, 0.21, 0.24], [0.9, 0.88, 0.9], [0.06, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.15, 0.2, 0.23], [-0.95, 0.92, 0.92], [0.06, -0.14, -0.18], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [-0.22, 0.2, -0.06], [-0.82, 0.78, 0.85], [-0.15, 0, 0.56], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.22, 0.2, -0.06], [0.82, 0.78, 0.85], [-0.15, 0, -0.56], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.15, 0.22, 0.23], [0.96, 0.92, 0.92], [0.04, 0.16, 0.22], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.02, 0.23, 0.24], [0.9, 0.88, 0.9], [0.04, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.16, 0.22, 0.23], [-0.96, 0.92, 0.92], [0.04, -0.16, -0.22], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.36, 0.05, 0.08], [-0.95, 0.9, 0.92], [0.04, 0, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.36, 0.05, 0.08], [0.95, 0.9, 0.92], [0.04, 0, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.29], [1.14, 0.8, 0.98], [-0.24, 0, 0], true, 0);
   } else if (style === 'tanjiro_swept') {
     for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockSaiyanBroad, i % 2 === 0 ? hairMat : secHairMat, [i * 0.1, 0.18, -0.08], [i < 0 ? -0.96 : 0.96, 0.92, 0.94], [-0.48, 0, -i * 0.42], true, 0);
+      addPart(hairGroup, GEO.lockSaiyanBroad, i % 2 === 0 ? hairMat : secHairMat, [i * 0.1, 0.19, -0.08], [i < 0 ? -0.96 : 0.96, 0.92, 0.94], [-0.48, 0, -i * 0.42], true, 0);
     }
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.13, 0.2, 0.23], [0.94, 0.92, 0.92], [0.06, -0.12, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.13, 0.22, 0.23], [0.94, 0.92, 0.92], [0.05, -0.12, -0.18], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.34, 0.06, 0.06], [-0.92, 0.84, 0.9], [0, 0, 0.1], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.34, 0.06, 0.06], [0.92, 0.84, 0.9], [0, 0, -0.1], true, 0);
   } else if (style === 'tall_gon') {
     addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.22, -0.02], [1.18, 1.32, 1.12], [-0.08, 0, 0], true, 0);
     addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [-0.14, 0.18, 0.02], [-0.92, 1.0, 0.92], [0.06, 0, 0.4], true, 0);
     addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0.14, 0.18, 0.02], [0.92, 1.0, 0.92], [0.06, 0, -0.4], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.1, 0.19, 0.23], [0.88, 0.86, 0.88], [0.05, 0.1, 0.15], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.1, 0.19, 0.23], [-0.88, 0.86, 0.88], [0.05, -0.1, -0.15], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.1, 0.21, 0.23], [0.88, 0.84, 0.88], [0.04, 0.1, 0.15], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.1, 0.21, 0.23], [-0.88, 0.84, 0.88], [0.04, -0.1, -0.15], true, 0);
   } else if (style === 'madara_mane' || style === 'long_wild') {
     for (let i = -2; i <= 2; i += 1) {
       addPart(
@@ -3084,17 +3299,17 @@ function buildHair3D(
     }
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.35, 0.04, 0.09], [-1.06, 1.15, 1.04], [0.08, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.04, 0.09], [1.06, 1.15, 1.04], [0.08, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.12, 0.2, 0.24], [-1.02, 1.05, 0.98], [0.08, 0.1, 0.15], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.12, 0.2, 0.24], [1.02, 1.05, 0.98], [0.08, -0.1, -0.15], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.13, 0.22, 0.24], [-1.0, 1.02, 0.96], [0.06, 0.12, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.13, 0.22, 0.24], [1.0, 1.02, 0.96], [0.06, -0.12, -0.18], true, 0);
     if (profile.charId === 'nezuko') {
       const bowMat = makeMat('#F472B6', { roughness: 0.34, emissive: '#EC4899', emissiveIntensity: 0.24 });
       addPart(hairGroup, GEO.octa, bowMat, [-0.24, 0.28, 0.16], [0.08, 0.06, 0.05], [0.2, 0.2, 0.3], false);
     }
   } else if (style === 'kakashi_slant' || style === 'blindfold') {
     for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [i * 0.085, 0.21, -0.04], [0.95, 0.96, 0.94], [-0.16, 0, -0.42 - i * 0.22], true, 0);
+      addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [i * 0.085, 0.22, -0.04], [0.95, 0.96, 0.94], [-0.16, 0, -0.42 - i * 0.22], true, 0);
     }
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.18, 0.23], [0.94, 0.98, 0.92], [0.08, -0.1, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.21, 0.23], [0.94, 0.98, 0.92], [0.06, -0.1, -0.16], true, 0);
     addPart(hairGroup, GEO.lockBackLayer, hairMat, [0.04, 0.08, -0.28], [1.06, 0.78, 0.95], [-0.18, 0, -0.18], true, 0);
   } else if (style === 'twintails') {
     const tieMat = makeMat(profile.trimColor || '#FACC15', { roughness: 0.25, metalness: 0.65 });
@@ -3102,8 +3317,8 @@ function buildHair3D(
     addPart(hairGroup, GEO.torus, tieMat, [0.36, 0.14, -0.08], [0.09, 0.09, 0.08], [0.2, -0.4, -0.3], true, 0);
     addPart(hairGroup, GEO.lockTwinLush, secHairMat, [-0.36, 0.14, -0.08], [-1.05, 1.05, 1.05], [0.12, 0.18, 0.34], true, 0);
     addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0.36, 0.14, -0.08], [1.05, 1.05, 1.05], [0.12, -0.18, -0.34], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.13, 0.2, 0.23], [0.95, 0.96, 0.95], [0.06, 0.1, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.2, 0.23], [-0.95, 0.96, 0.95], [0.06, -0.1, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.22, 0.23], [0.95, 0.94, 0.95], [0.04, 0.1, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.22, 0.23], [-0.95, 0.94, 0.95], [0.04, -0.1, -0.16], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.92, 0.92, 0.92], [0.04, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.08], [0.92, 0.92, 0.92], [0.04, 0, -0.08], true, 0);
   } else if (style === 'ponytail') {
@@ -3112,43 +3327,61 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0, 0.18, -0.34], [1.14, 1.15, 1.14], [-0.12, 0, 0], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.05, 0.09], [-0.96, 0.98, 0.94], [0.08, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.05, 0.09], [0.96, 0.98, 0.94], [0.08, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.1, 0.2, 0.23], [-0.92, 0.94, 0.92], [0.06, 0.1, 0.12], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.2, 0.23], [0.92, 0.94, 0.92], [0.06, -0.1, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.22, 0.23], [-0.92, 0.92, 0.92], [0.04, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.22, 0.23], [0.92, 0.92, 0.92], [0.04, -0.12, -0.16], true, 0);
   } else if (style === 'topknot') {
-    addPart(hairGroup, GEO.sphereLow, hairMat, [0, 0.44, -0.08], [0.14, 0.17, 0.14], undefined, true, 0);
-    addPart(hairGroup, GEO.lockTwinLush, hairMat, [0, 0.46, -0.1], [0.76, 0.72, 0.76], [0.32, 0, 0], true, 0);
+    const tieMat = makeMat(profile.trimColor || '#FACC15', { roughness: 0.3, metalness: 0.55 });
+    addPart(hairGroup, GEO.torus, tieMat, [0, 0.4, -0.09], [0.09, 0.09, 0.07], [Math.PI / 2, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0, 0.41, -0.09], [0.85, 0.72, 0.85], [-0.35, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockTwinLush, hairMat, [0, 0.45, -0.12], [0.76, 0.72, 0.76], [0.32, 0, 0], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.88, 0.84, 0.88], [0, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.08], [0.88, 0.84, 0.88], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.1, 0.22, 0.23], [-0.86, 0.88, 0.88], [0.04, 0.12, 0.14], true, 0);
   } else if (style === 'pompadour') {
-    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.18, 0.12], [1.15, 0.78, 1.15], [0.96, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.22, 0.12], [1.18, 0.84, 1.15], [0.98, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.06], [-0.9, 0.84, 0.9], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.06], [0.9, 0.84, 0.9], [0, 0, -0.08], true, 0);
   } else if (style === 'afro') {
-    addPart(hairGroup, GEO.sphere, hairMat, [0, 0.19, -0.07], [0.54, 0.48, 0.52], undefined, true, 0);
+    // Textured layered curly crown (zero giant sphere ball)
+    addPart(hairGroup, GEO.hairCap, hairMat, [0, 0.06, -0.02], [1.14, 1.08, 1.12], undefined, true, 0);
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i / 6) * Math.PI * 2;
+      addPart(hairGroup, GEO.lockSideCurl, i % 2 === 0 ? hairMat : secHairMat, [Math.cos(ang) * 0.3, 0.22, Math.sin(ang) * 0.28 - 0.04], [Math.cos(ang) < 0 ? -1.04 : 1.04, 0.92, 1.04], [Math.sin(ang) * 0.22, ang, -Math.cos(ang) * 0.22], true, 0);
+    }
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.13, 0.24, 0.24], [0.98, 0.72, 0.96], [0.06, 0.1, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.24, 0.24], [-0.98, 0.72, 0.96], [0.06, -0.1, -0.14], true, 0);
   } else if (style === 'bob_cut' || style === 'bowl_cut') {
     // Sleek sculpted curved bob shell + layered front bangs hugging jawline
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.36, 0.06, 0.04], [-1.14, 0.98, 1.12], [0.04, 0, 0.04], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.36, 0.06, 0.04], [1.14, 0.98, 1.12], [0.04, 0, -0.04], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.21, 0.23], [1.08, 0.76, 0.96], [0.04, 0.08, 0.06], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.0, 0.22, 0.24], [1.08, 0.76, 0.96], [0.04, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.14, 0.21, 0.23], [-1.08, 0.76, 0.96], [0.04, -0.08, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.23, 0.23], [1.08, 0.72, 0.96], [0.04, 0.08, 0.06], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.0, 0.24, 0.24], [1.08, 0.72, 0.96], [0.04, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.14, 0.23, 0.23], [-1.08, 0.72, 0.96], [0.04, -0.08, -0.06], true, 0);
     addPart(hairGroup, GEO.lockBackLayer, secHairMat, [-0.14, 0.08, -0.29], [-1.1, 0.7, 0.98], [-0.08, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0.14, 0.08, -0.29], [1.1, 0.7, 0.98], [-0.08, 0, -0.08], true, 0);
   } else if (style === 'sanji_swoop') {
     // Iconic golden swept bang draping diagonally across one eye
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.2, 0.24], [1.26, 1.14, 1.04], [0.08, -0.14, -0.24], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.15, 0.2, 0.23], [0.95, 0.88, 0.94], [0.06, 0.14, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.22, 0.24], [1.26, 1.12, 1.04], [0.06, -0.14, -0.24], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.15, 0.22, 0.23], [0.95, 0.84, 0.94], [0.04, 0.14, 0.18], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.94, 0.92, 0.92], [0.04, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.14, 0.68, 0.96], [-0.12, 0, 0], true, 0);
   } else if (style === 'moss_crop') {
     for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.2, 0.22], [0.84, 0.66, 0.86], [0.05, -i * 0.08, -i * 0.14], true, 0);
+      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.22, 0.22], [0.84, 0.62, 0.86], [0.04, -i * 0.08, -i * 0.14], true, 0);
     }
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.06, 0.06], [-0.88, 0.76, 0.88], [0, 0, 0.08], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.06, 0.06], [0.88, 0.76, 0.88], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.08, 0.66, 0.92], [-0.12, 0, 0], true, 0);
   } else {
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.2, 0.23], [-0.96, 0.92, 0.94], [0.06, 0.1, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.11, 0.2, 0.23], [0.96, 0.92, 0.94], [0.06, -0.1, -0.14], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.35, 0.05, 0.07], [-0.9, 0.84, 0.9], [0, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.05, 0.07], [0.9, 0.84, 0.9], [0, 0, -0.08], true, 0);
+    // Rich layered short anime cut (never bare)
+    for (let i = -1; i <= 1; i += 1) {
+      addPart(hairGroup, GEO.lockSpikeOut, i === 0 ? secHairMat : hairMat, [i * 0.12, 0.21, -0.04], [i < 0 ? -0.82 : 0.82, 0.78, 0.84], [-0.14, 0, -i * 0.34], true, 0);
+    }
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.12, 0.22, 0.23], [-0.96, 0.9, 0.94], [0.04, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.12, 0.22, 0.23], [0.96, 0.9, 0.94], [0.04, -0.12, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.35, 0.05, 0.07], [-0.92, 0.86, 0.9], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.05, 0.07], [0.92, 0.86, 0.9], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.1, 0.72, 0.94], [-0.14, 0, 0], true, 0);
   }
 
   // Denji transformed forehead chainsaw crest
@@ -3280,19 +3513,32 @@ function buildHeadgear3D(
       roughness: 0.2,
       metalness: 0.85,
     });
-    addPart(headGroup, GEO.torus, bandMat, [0, 0.19, -0.02], [0.405, 0.405, 0.24], [Math.PI / 2, 0, 0]);
-    addPart(headGroup, GEO.lapel, plateMat, [0, 0.19, 0.382], [1.85, 0.28, 0.85], [0, 0, Math.PI / 2]);
+    addPart(headGroup, GEO.torus, bandMat, [0, 0.21, -0.02], [0.405, 0.405, 0.24], [Math.PI / 2, 0, 0]);
+    addPart(headGroup, GEO.lapel, plateMat, [0, 0.21, 0.372], [1.85, 0.28, 0.85], [0, 0, Math.PI / 2]);
     if (profile.charId === 'tengen') {
       const rubyMat = makeMat('#DC2626', { roughness: 0.16, metalness: 0.65, emissive: '#EF4444', emissiveIntensity: 0.36 });
       const goldGemMat = makeMat('#FACC15', { roughness: 0.18, metalness: 0.86 });
-      addPart(headGroup, GEO.octa, rubyMat, [-0.15, 0.19, 0.39], [0.045, 0.06, 0.035], undefined, false);
-      addPart(headGroup, GEO.octa, rubyMat, [0.15, 0.19, 0.39], [0.045, 0.06, 0.035], undefined, false);
-      addPart(headGroup, GEO.sphereLow, goldGemMat, [-0.24, 0.16, 0.36], [0.03, 0.04, 0.03], undefined, false);
-      addPart(headGroup, GEO.sphereLow, goldGemMat, [0.24, 0.16, 0.36], [0.03, 0.04, 0.03], undefined, false);
+      addPart(headGroup, GEO.octa, rubyMat, [-0.15, 0.21, 0.382], [0.045, 0.06, 0.035], undefined, false);
+      addPart(headGroup, GEO.octa, rubyMat, [0.15, 0.21, 0.382], [0.045, 0.06, 0.035], undefined, false);
+      addPart(headGroup, GEO.octa, goldGemMat, [-0.24, 0.18, 0.35], [0.03, 0.045, 0.03], undefined, false);
+      addPart(headGroup, GEO.octa, goldGemMat, [0.24, 0.18, 0.35], [0.03, 0.045, 0.03], undefined, false);
     }
   } else if (hg === 'blindfold') {
     const maskMat = makeMat('#0F172A', { roughness: 0.52 });
-    addPart(headGroup, GEO.collar, maskMat, [0, 0.04, 0.0], [1.92, 0.85, 1.88], [0, Math.PI, 0]);
+    addPart(headGroup, GEO.collar, maskMat, [0, 0.06, 0.0], [1.92, 0.85, 1.88], [0, Math.PI, 0]);
+  } else if (hg === 'scouter') {
+    const bodyMat = makeMat('#E2E8F0', { roughness: 0.24, metalness: 0.72 });
+    const visorMat = makeMat('#22C55E', {
+      roughness: 0.08,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.72,
+      emissive: '#10B981',
+      emissiveIntensity: 0.45,
+      side: THREE.DoubleSide,
+    });
+    addPart(headGroup, GEO.capsule, bodyMat, [-0.41, 0.05, 0.06], [0.06, 0.14, 0.08], [0.3, 0, 0]);
+    addPart(headGroup, GEO.lapel, visorMat, [-0.17, 0.06, 0.378], [1.35, 0.26, 0.55], [0, 0.12, Math.PI / 2], false);
   } else if (hg === 'chopper_hat') {
     const pinkMat = makeMat('#F472B6', { roughness: 0.58 });
     const xMat = makeMat('#F8FAFC', { roughness: 0.32 });
@@ -3306,19 +3552,24 @@ function buildHeadgear3D(
     addPart(headGroup, GEO.capsule, antlerMat, [-0.46, 0.4, 0.02], [0.032, 0.14, 0.032], [0, 0, 0.28]);
     addPart(headGroup, GEO.capsule, antlerMat, [0.46, 0.4, 0.02], [0.032, 0.14, 0.032], [0, 0, -0.28]);
   } else if (hg === 'spotted_hat') {
+    // Law's plush spotted northern hat: cylinder crown + fur rim + faceted spots (zero sphere)
     const hatMat = makeMat('#F8FAFC', { roughness: 0.72 });
     const spotMat = makeMat('#0F172A', { roughness: 0.6 });
-    addPart(headGroup, GEO.sphere, hatMat, [0, 0.26, -0.02], [0.48, 0.32, 0.47]);
-    addPart(headGroup, GEO.sphereLow, spotMat, [-0.22, 0.34, 0.3], [0.08, 0.08, 0.08]);
-    addPart(headGroup, GEO.sphereLow, spotMat, [0.2, 0.32, 0.32], [0.08, 0.08, 0.08]);
+    addPart(headGroup, GEO.cylinder, hatMat, [0, 0.32, -0.02], [0.38, 0.28, 0.36]);
+    addPart(headGroup, GEO.torus, hatMat, [0, 0.24, -0.01], [0.41, 0.41, 0.24], [Math.PI / 2, 0, 0]);
+    addPart(headGroup, GEO.bevelDisc, spotMat, [-0.21, 0.31, 0.32], [0.075, 0.05, 0.075], [Math.PI / 2, 0, -0.4]);
+    addPart(headGroup, GEO.bevelDisc, spotMat, [0.19, 0.29, 0.33], [0.075, 0.05, 0.075], [Math.PI / 2, 0, 0.4]);
   } else if (hg === 'boar_mask') {
     const boarMat = makeMat('#94A3B8', { roughness: 0.66 });
+    const earMat = makeMat('#64748B', { roughness: 0.64 });
     const snoutMat = makeMat('#F472B6', { roughness: 0.52 });
     const tuskMat = makeMat('#F8FAFC', { roughness: 0.26 });
-    addPart(headGroup, GEO.sphere, boarMat, [0, 0.03, 0], [0.46, 0.44, 0.45]);
-    addPart(headGroup, GEO.capsule, snoutMat, [0, -0.06, 0.42], [0.16, 0.12, 0.16], [Math.PI / 2, 0, 0]);
-    addPart(headGroup, GEO.lockHornCurved, tuskMat, [-0.14, -0.08, 0.44], [0.6, 0.55, 0.6], [0.55, 0, 0.4]);
-    addPart(headGroup, GEO.lockHornCurved, tuskMat, [0.14, -0.08, 0.44], [-0.6, 0.55, 0.6], [0.55, 0, -0.4]);
+    addPart(headGroup, GEO.head, boarMat, [0, 0.03, 0], [1.1, 1.02, 1.08]);
+    addPart(headGroup, GEO.pointedEar, earMat, [-0.32, 0.32, 0.02], [0.9, 1.15, 0.9], [0, 0, 0.32]);
+    addPart(headGroup, GEO.pointedEar, earMat, [0.32, 0.32, 0.02], [-0.9, 1.15, 0.9], [0, 0, -0.32]);
+    addPart(headGroup, GEO.capsule, snoutMat, [0, -0.06, 0.41], [0.16, 0.12, 0.16], [Math.PI / 2, 0, 0]);
+    addPart(headGroup, GEO.lockHornCurved, tuskMat, [-0.14, -0.08, 0.43], [0.6, 0.55, 0.6], [0.55, 0, 0.4]);
+    addPart(headGroup, GEO.lockHornCurved, tuskMat, [0.14, -0.08, 0.43], [-0.6, 0.55, 0.6], [0.55, 0, -0.4]);
   } else if (hg === 'horns') {
     const hornMat = makeMat('#E2E8F0', { roughness: 0.28, metalness: 0.22 });
     addPart(headGroup, GEO.lockHornCurved, hornMat, [-0.2, 0.28, 0.08], [1.0, 1.1, 1.0], [0.2, 0, 0.36]);
@@ -3333,7 +3584,7 @@ function buildHeadgear3D(
       roughness: 0.32,
       clearcoat: 0.45,
     });
-    addPart(headGroup, GEO.sphere, tobiMat, [0, 0, 0.04], [0.43, 0.41, 0.39]);
+    addPart(headGroup, GEO.head, tobiMat, [0, 0, 0.03], [1.05, 1.02, 0.98]);
   } else if (hg === 'sunglasses' || hg === 'glasses') {
     const lensColor =
       profile.charId === 'roshi'
@@ -3356,27 +3607,29 @@ function buildHeadgear3D(
         : profile.charId === 'roshi'
         ? [0.09, 0.09, 0.03]
         : [0.085, 0.08, 0.03];
-    addPart(headGroup, GEO.capsule, frameMat, [-0.145, 0.03, 0.386], lensScale, [0, 0, Math.PI / 2]);
-    addPart(headGroup, GEO.capsule, frameMat, [0.145, 0.03, 0.386], lensScale, [0, 0, Math.PI / 2]);
-    addPart(headGroup, GEO.capsule, frameMat, [0, 0.04, 0.396], [0.018, 0.11, 0.018], [0, 0, Math.PI / 2]);
+    addPart(headGroup, GEO.capsule, frameMat, [-0.145, 0.055, 0.376], lensScale, [0, 0, Math.PI / 2]);
+    addPart(headGroup, GEO.capsule, frameMat, [0.145, 0.055, 0.376], lensScale, [0, 0, Math.PI / 2]);
+    addPart(headGroup, GEO.capsule, frameMat, [0, 0.065, 0.386], [0.018, 0.11, 0.018], [0, 0, Math.PI / 2]);
   } else if (hg === 'goggles') {
     const strapMat = makeMat('#475569', { roughness: 0.5 });
     const lensMat = makeMat('#38BDF8', { roughness: 0.12, metalness: 0.65, emissive: '#0284C7', emissiveIntensity: 0.35 });
     addPart(headGroup, GEO.torus, strapMat, [0, 0.24, -0.01], [0.4, 0.4, 0.22], [Math.PI / 2, 0, 0]);
     addPart(headGroup, GEO.torus, strapMat, [-0.14, 0.24, 0.365], [0.085, 0.085, 0.12]);
     addPart(headGroup, GEO.torus, strapMat, [0.14, 0.24, 0.365], [0.085, 0.085, 0.12]);
-    addPart(headGroup, GEO.sphereLow, lensMat, [-0.14, 0.24, 0.375], [0.075, 0.075, 0.04]);
-    addPart(headGroup, GEO.sphereLow, lensMat, [0.14, 0.24, 0.375], [0.075, 0.075, 0.04]);
+    addPart(headGroup, GEO.bevelDisc, lensMat, [-0.14, 0.24, 0.375], [0.072, 0.072, 0.072], [Math.PI / 2, 0, 0]);
+    addPart(headGroup, GEO.bevelDisc, lensMat, [0.14, 0.24, 0.375], [0.072, 0.072, 0.072], [Math.PI / 2, 0, 0]);
   } else if (hg === 'student_cap' || hg === 'pirate_hat' || hg === 'knight_helm') {
     const capMat = makeMat(hg === 'knight_helm' ? '#CBD5E1' : '#0F172A', {
       roughness: hg === 'knight_helm' ? 0.22 : 0.56,
       metalness: hg === 'knight_helm' ? 0.85 : 0.14,
     });
-    addPart(headGroup, GEO.strawHat, capMat, [0, 0.26, 0], [0.85, 0.95, 0.85]);
     if (hg === 'student_cap') {
       const goldMat = makeMat('#FACC15', { roughness: 0.22, metalness: 0.86 });
-      addPart(headGroup, GEO.sphereLow, capMat, [0, 0.18, 0.36], [0.22, 0.03, 0.16]);
-      addPart(headGroup, GEO.octa, goldMat, [0, 0.27, 0.38], [0.045, 0.045, 0.025]);
+      addPart(headGroup, GEO.cylinder, capMat, [0, 0.32, -0.02], [0.36, 0.22, 0.36]);
+      addPart(headGroup, GEO.capBrim, capMat, [0, 0.22, 0.34], [1.0, 1.0, 1.0], [0.18, 0, 0]);
+      addPart(headGroup, GEO.octa, goldMat, [0, 0.3, 0.36], [0.048, 0.048, 0.025]);
+    } else {
+      addPart(headGroup, GEO.strawHat, capMat, [0, 0.26, 0], [0.85, 0.95, 0.85]);
     }
   } else if (hg === 'bandana') {
     const clothMat = makeMat(profile.secondaryColor || '#F8FAFC', { roughness: 0.62 });
@@ -3386,12 +3639,12 @@ function buildHeadgear3D(
       profile.skinColor === '#FB923C';
     if (isNamekian) {
       addPart(headGroup, GEO.torus, clothMat, [0, 0.2, 0], [0.41, 0.41, 0.28], [Math.PI / 2, 0, 0]);
-      addPart(headGroup, GEO.sphere, clothMat, [0, 0.3, -0.02], [0.43, 0.25, 0.43]);
+      addPart(headGroup, GEO.hairCap, clothMat, [0, 0.22, -0.02], [0.96, 0.64, 0.96]);
       const antMat = makeMat(profile.skinColor, { roughness: 0.4 });
       addPart(headGroup, GEO.lockHornCurved, antMat, [-0.13, 0.28, 0.32], [0.65, 0.65, 0.65], [0.65, 0, 0.18]);
       addPart(headGroup, GEO.lockHornCurved, antMat, [0.13, 0.28, 0.32], [-0.65, 0.65, 0.65], [0.65, 0, -0.18]);
     } else {
-      addPart(headGroup, GEO.sphere, clothMat, [0, 0.24, 0], [0.45, 0.25, 0.45]);
+      addPart(headGroup, GEO.hairCap, clothMat, [0, 0.18, 0], [0.98, 0.62, 0.98]);
     }
   }
 }
@@ -3478,7 +3731,7 @@ function buildBackGear3D(
       const ang = (i / 5) * Math.PI - Math.PI / 2;
       const ox = Math.sin(ang) * 0.68;
       const oy = 0.45 + Math.cos(ang) * 0.54;
-      addPart(torsoGroup, GEO.sphereLow, orbMat, [ox, oy, -0.34], [0.11, 0.11, 0.11]);
+      addPart(torsoGroup, GEO.facetedOrb, orbMat, [ox, oy, -0.34], [0.11, 0.11, 0.11]);
     }
   } else if (bg === 'nika_cloud') {
     const scarfMat = makeMat('#F8FAFC', {
@@ -3495,7 +3748,7 @@ function buildBackGear3D(
     addPart(torsoGroup, GEO.capsule, scrollMat, [0, 0.1, -0.34], [0.15, 0.65, 0.15], [0, 0, Math.PI / 2]);
   } else if (bg === 'turtle_shell') {
     const shellMat = makeMat('#B45309', { roughness: 0.55 });
-    addPart(torsoGroup, GEO.sphere, shellMat, [0, 0.08, -0.28], [0.42, 0.46, 0.24]);
+    addPart(torsoGroup, GEO.turtleShell, shellMat, [0, 0.08, -0.28], [1.0, 1.0, 1.0]);
   } else if (bg === 'halo_gold') {
     const goldMat = makeMat('#FACC15', {
       roughness: 0.2,
@@ -3534,7 +3787,7 @@ function buildHandItem3D(
       emissive: powerHex,
       emissiveIntensity: 0.82,
     });
-    addPart(rightArm, GEO.sphereLow, wispMat, [0, handY - 0.01, 0.05], [0.11, 0.11, 0.11], undefined, false);
+    addPart(rightArm, GEO.facetedOrb, wispMat, [0, handY - 0.01, 0.05], [0.11, 0.11, 0.11], undefined, false);
     addPart(rightArm, GEO.torus, wispMat, [0, handY - 0.01, 0.05], [0.13, 0.13, 0.05], [Math.PI / 2, 0.4, 0], false);
     return;
   }
@@ -3561,9 +3814,9 @@ function buildHandItem3D(
       emissive: profile.trimColor || profile.auraColor,
       emissiveIntensity: 0.85,
     });
-    addPart(rightArm, GEO.sphereLow, fistMat, [0, handY, 0.04], [0.15, 0.15, 0.15], undefined, false);
+    addPart(rightArm, GEO.facetedOrb, fistMat, [0, handY, 0.04], [0.15, 0.15, 0.15], undefined, false);
     if (item === 'gauntlets') {
-      addPart(leftArm, GEO.sphereLow, fistMat, [0, handY, 0.04], [0.15, 0.15, 0.15], undefined, false);
+      addPart(leftArm, GEO.facetedOrb, fistMat, [0, handY, 0.04], [0.15, 0.15, 0.15], undefined, false);
     }
   } else if (item === 'staff' || item === 'scythe') {
     const staffMat = makeMat('#78350F', {});
@@ -3594,7 +3847,7 @@ function buildHandItem3D(
     addPart(rightArm, GEO.arm, metalMat, [0, 0, 0], [1.06, 0.84, 1.06]);
   } else if (item === 'gun_finger') {
     const kiMat = makeMat('#38BDF8', { emissive: '#38BDF8', emissiveIntensity: 0.95 });
-    addPart(rightArm, GEO.sphereLow, kiMat, [0, handY - 0.01, 0.14], [0.095, 0.095, 0.095], undefined, false);
+    addPart(rightArm, GEO.facetedOrb, kiMat, [0, handY - 0.01, 0.14], [0.095, 0.095, 0.095], undefined, false);
   }
 }
 
@@ -3735,7 +3988,7 @@ export function buildChibiRig3D(opts: {
     depthWrite: false,
     side: THREE.BackSide,
   });
-  const auraShell = new THREE.Mesh(GEO.sphereLow, auraShellMat);
+  const auraShell = new THREE.Mesh(GEO.facetedOrb, auraShellMat);
   auraShell.position.set(0, 0.82, -0.22);
   auraShell.visible = false;
   bodyPivot.add(auraShell);
@@ -3773,7 +4026,7 @@ export function buildChibiRig3D(opts: {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    shieldDome = new THREE.Mesh(GEO.sphereLow, shieldMat);
+    shieldDome = new THREE.Mesh(GEO.facetedOrb, shieldMat);
     shieldDome.position.y = 0.84;
     shieldDome.scale.setScalar(1.08);
     shieldDome.visible = false;
@@ -3949,8 +4202,8 @@ export function buildChibiRig3D(opts: {
     addPart(torsoGroup, GEO.pauldron, pPadMat, [torsoW * 0.96, 0.2, 0], [-1.22, 0.95, 1.08], [0, 0, -0.18]);
   } else if (profile.charId === 'freezer') {
     const bioDomeMat = makeMat('#7E22CE', { roughness: 0.16, metalness: 0.35, clearcoat: 0.72 });
-    addPart(torsoGroup, GEO.sphereLow, bioDomeMat, [-torsoW * 0.88, 0.17, 0.02], [0.1, 0.075, 0.1]);
-    addPart(torsoGroup, GEO.sphereLow, bioDomeMat, [torsoW * 0.88, 0.17, 0.02], [0.1, 0.075, 0.1]);
+    addPart(torsoGroup, GEO.bevelDisc, bioDomeMat, [-torsoW * 0.88, 0.17, 0.02], [0.1, 0.11, 0.1]);
+    addPart(torsoGroup, GEO.bevelDisc, bioDomeMat, [torsoW * 0.88, 0.17, 0.02], [0.1, 0.11, 0.1]);
   }
 
   // Keep authentic character shoulders intact; mark bosses & casters cleanly without overriding outfits
@@ -4020,23 +4273,55 @@ export function buildChibiRig3D(opts: {
   headGroup.scale.setScalar(1.22);
   addPart(headGroup, GEO.head, headSkinMat, [0, 0, 0], [1, 1, 1], undefined, true, 0.018);
   const earGeo = profile.charId === 'piccolo' ? GEO.pointedEar : GEO.ear;
-  addPart(headGroup, earGeo, skinMat, [-0.435, -0.025, 0.0], [1, 1, 1], [0, Math.PI / 2, 0]);
-  addPart(headGroup, earGeo, skinMat, [0.435, -0.025, 0.0], [1, 1, 1], [0, -Math.PI / 2, 0]);
+  addPart(headGroup, earGeo, skinMat, [-0.415, -0.02, 0.0], [1, 1, 1], [0, Math.PI / 2, 0]);
+  addPart(headGroup, earGeo, skinMat, [0.415, -0.02, 0.0], [1, 1, 1], [0, -Math.PI / 2, 0]);
+
+  // Sculpted 3D Anime Nose Wedge & Expressive 3D Eyebrow Relief (reads crisply from 51.5 deg overhead camera)
   if (profile.facialMark === 'long_nose') {
-    addPart(headGroup, GEO.lockHornCurved, skinMat, [0, -0.05, 0.385], [0.55, 0.75, 0.55], [Math.PI * 0.45, 0, 0]);
+    addPart(headGroup, GEO.lockHornCurved, skinMat, [0, -0.06, 0.35], [0.55, 0.75, 0.55], [Math.PI * 0.45, 0, 0]);
   } else if (profile.facialMark === 'chopper_nose') {
-    const blueNoseMat = makeMat('#0284C7', { roughness: 0.34, emissive: '#0284C7', emissiveIntensity: 0.15 });
-    addPart(headGroup, GEO.sphereLow, blueNoseMat, [0, -0.055, 0.39], [0.055, 0.045, 0.045], undefined, false);
-  } else if (profile.charId !== 'krilin' && profile.facialMark !== 'skull_face') {
-    addPart(headGroup, GEO.sphereLow, skinMat, [0, -0.055, 0.388], [0.03, 0.024, 0.026], undefined, false);
+    const blueNoseMat = makeMat('#0284C7', { roughness: 0.34, emissive: '#0284C7', emissiveIntensity: 0.18 });
+    addPart(headGroup, GEO.bevelDisc, blueNoseMat, [0, -0.075, 0.355], [0.052, 0.06, 0.045], [Math.PI / 2, 0, 0], false);
+  } else if (profile.charId !== 'krilin' && profile.facialMark !== 'skull_face' && profile.headgear !== 'tobi_mask' && profile.headgear !== 'boar_mask') {
+    addPart(headGroup, GEO.noseWedge, skinMat, [0, -0.072, 0.348], [1.0, 1.0, 1.0], [-0.14, 0, 0], false);
+  }
+
+  if (
+    profile.facialMark !== 'no_brow_ssj3' &&
+    profile.facialMark !== 'saitama_deadpan' &&
+    profile.facialMark !== 'skull_face' &&
+    profile.headgear !== 'blindfold' &&
+    profile.headgear !== 'tobi_mask' &&
+    profile.headgear !== 'boar_mask'
+  ) {
+    const browColorHex =
+      profile.facialMark === 'rengoku_brows'
+        ? '#DC2626'
+        : profile.facialMark === 'bushy_brows' ||
+          new THREE.Color(profile.hairColor || '#1E293B').getHSL({ h: 0, s: 0, l: 0 }).l < 0.18
+        ? '#070A12'
+        : shiftHex(boostAnimeHex(profile.hairColor), -18);
+    const browMat3D = makeMat(browColorHex, { roughness: 0.38 });
+    const eyeShape = profile.eyeShape || 'heroic';
+    const browTilt =
+      eyeShape === 'fierce' || eyeShape === 'demon'
+        ? 0.24
+        : eyeShape === 'cool'
+        ? 0.1
+        : eyeShape === 'wide'
+        ? -0.14
+        : 0.14;
+    const browThickY = profile.facialMark === 'bushy_brows' ? 1.85 : profile.facialMark === 'rengoku_brows' ? 1.55 : 1.05;
+    addPart(headGroup, GEO.browStrip, browMat3D, [-0.125, 0.122, 0.334], [1.02, browThickY, 1.0], [-0.08, -0.18, -browTilt], false);
+    addPart(headGroup, GEO.browStrip, browMat3D, [0.125, 0.122, 0.334], [-1.02, browThickY, 1.0], [-0.08, 0.18, browTilt], false);
   }
 
   if (profile.facialMark === 'tanjiro_mark') {
     const hanaMat = makeMat('#F8FAFC', {});
     const sunMat = makeMat('#EF4444', { emissive: '#EF4444', emissiveIntensity: 0.4 });
     for (const side of [-1, 1]) {
-      addPart(headGroup, GEO.lapel, hanaMat, [side * 0.44, -0.18, 0.02], [0.35, 0.22, 0.7], [0, Math.PI / 2, 0], false);
-      addPart(headGroup, GEO.sphereLow, sunMat, [side * 0.455, -0.16, 0.02], [0.018, 0.024, 0.024], undefined, false);
+      addPart(headGroup, GEO.lapel, hanaMat, [side * 0.42, -0.18, 0.02], [0.35, 0.22, 0.7], [0, Math.PI / 2, 0], false);
+      addPart(headGroup, GEO.octa, sunMat, [side * 0.435, -0.16, 0.02], [0.02, 0.028, 0.02], undefined, false);
     }
   } else if (profile.facialMark === 'beard_white' || profile.facialMark === 'beard_flame') {
     const beardMat = makeMat(profile.facialMark === 'beard_flame' ? '#FF7A00' : '#F8FAFC', {

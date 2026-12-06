@@ -228,7 +228,7 @@ export type ShopItemCategory =
   | 'pvp_emote'
   | 'pvp_finisher';
 
-export type ShopItemRarity = 'común' | 'raro' | 'épico' | 'legendario';
+export type ShopItemRarity = 'común' | 'raro' | 'épico' | 'legendario' | 'mítico';
 
 export type ShopItemEffectKind =
   | 'xp'
@@ -517,6 +517,13 @@ export interface ChestRewardSummary {
   newlyUnlockedNames: string[];
 }
 
+export interface BossMilestoneDropResult {
+  accessory: AnimeAccessoryDef;
+  isDuplicate: boolean;
+  masteryLevel: number;
+  bonusSecondary: number;
+}
+
 export interface NewContentIndicators {
   chars?: string[];
   pets?: string[];
@@ -752,6 +759,7 @@ export interface WorkoutSummaryInfo {
   earnedCoins?: number;
   baseVolumeXp: number;
   prBonusXp: number;
+  prBonusSecondary?: number;
   surpassedExerciseCount: number;
   completedSets: number;
   durationMs?: number;

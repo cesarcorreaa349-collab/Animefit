@@ -65,6 +65,8 @@ type ShopSubTab = 'daily' | 'inventory' | 'warriors' | 'accessories';
 
 function getRarityLabel(rarity: ShopItemRarity): { label: string; colorClass: string } {
   switch (rarity) {
+    case 'mítico':
+      return { label: 'Mítico', colorClass: 'text-rose-300' };
     case 'legendario':
       return { label: 'Legendario', colorClass: 'text-amber-300' };
     case 'épico':
@@ -78,6 +80,8 @@ function getRarityLabel(rarity: ShopItemRarity): { label: string; colorClass: st
 
 function getRarityAccent(rarity: ShopItemRarity): string {
   switch (rarity) {
+    case 'mítico':
+      return '#FB7185';
     case 'legendario':
       return '#F59E0B';
     case 'épico':

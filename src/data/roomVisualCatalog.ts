@@ -691,8 +691,9 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   gaara: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'tanjiro_swept',
     hairColor: '#DC2626',
+    hairSecondaryColor: '#991B1B',
     skinColor: '#FCE7D6',
     eyeColor: '#2DD4BF',
     outfitStyle: 'sage_robe',
@@ -986,7 +987,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   law: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'spiky_naruto',
     hairColor: '#18181B',
     hairSecondaryColor: '#334155',
     skinColor: '#FDE2C4',
@@ -1287,7 +1288,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   yuta: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'levi_undercut',
     hairColor: '#111827',
     hairSecondaryColor: '#475569',
     skinColor: '#FCE7D6',
@@ -1460,7 +1461,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   },
   iida: {
     eyeShape: 'cool',
-    hairStyle: 'short_crop',
+    hairStyle: 'trunks_parted',
     hairColor: '#1E3A8A',
     skinColor: '#FDE2C4',
     eyeColor: '#38BDF8',
@@ -1525,7 +1526,7 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === ATTACK ON TITAN (8) ===
   eren: {
     eyeShape: 'fierce',
-    hairStyle: 'short_crop',
+    hairStyle: 'levi_undercut',
     hairColor: '#451A03',
     skinColor: '#FDE2C4',
     eyeColor: '#22C55E',

@@ -87,20 +87,26 @@ import type {
   AccessorySlot,
   AnimeAccessoryDef,
   BodegaChestItem,
+  BossMilestoneDropResult,
   ChestRewardSummary,
   NewContentIndicators,
   UserProfile,
 } from '../types/animefit';
 import {
+  computeEffectiveWarriorStatsSummary,
   computePlayerCombatScaling,
   formatFuryCountdown,
   getActiveCharacterStage,
   getLevelInfo,
+  getNextBossWaveAfter,
   getNormalizedSagaProgress,
+  isTowerBossWave,
+  isTowerRespiteWave,
   playRoomTowerSound,
   unlockPvpAudio,
   type AccessoryTransactionResult,
 } from '../utils/animefit';
+import { loadDailyMissionsState } from '../utils/dailyMissions';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { ChestRewardCard } from './ChestRewardCard';
 import { ChibiPortrait3D } from './ChibiPortrait3D';
@@ -129,6 +135,7 @@ export interface RoomClearRewardResult {
   unlockedNextSagaTitle?: string | null;
   milestoneChest?: ChestRewardSummary | null;
   bodegaMilestoneChest?: BodegaChestItem | null;
+  bossMilestoneDrop?: BossMilestoneDropResult | null;
 }
 
 export interface RunMissionRewardPayload {
@@ -600,13 +607,13 @@ function buildQuickRunMissions(startWave: number): RunQuickMission[] {
     secondary: 10,
     xp: 30,
   };
-  const nearBoss = startWave % 10 === 0 || startWave % 10 >= 6;
+  const nearBoss = isTowerBossWave(startWave) || getNextBossWaveAfter(startWave) - startWave <= 4;
   const third: RunQuickMission = nearBoss
     ? {
         id: 'm_boss_slayer',
         icon: '👑',
         title: 'Cazador de Jefes',
-        desc: 'Derrota al Jefe de oleada ×10 y castiga su apertura',
+        desc: 'Derrota al Jefe de oleada (×10 / ×25) y castiga su apertura',
         target: 1,
         progress: 0,
         completed: false,
@@ -917,7 +924,9 @@ export function RoomTowerMode({
 }: RoomTowerModeProps) {
   const [screen, setScreen] = useState<TowerScreenState>('LOBBY');
   const [pauseSubView, setPauseSubView] = useState<'menu' | 'synergies'>('menu');
-  const [lobbyDrawer, setLobbyDrawer] = useState<'none' | 'accessories' | 'pets'>('none');
+  const [lobbyDrawer, setLobbyDrawer] = useState<
+    'none' | 'technique' | 'pets' | 'accessories' | 'checkpoints' | 'missions'
+  >('none');
   const [codexOpen, setCodexOpen] = useState(false);
   const [codexTab, setCodexTab] = useState<'synergies' | 'boosts'>('synergies');
   const [codexCatFilter, setCodexCatFilter] = useState<'all' | RunUpgradeCategory>('all');
@@ -1093,6 +1102,7 @@ export function RoomTowerMode({
     useState<ChestRewardSummary | null>(null);
   const [bodegaVictoryMilestoneChest, setBodegaVictoryMilestoneChest] =
     useState<BodegaChestItem | null>(null);
+  const [runBossDrops, setRunBossDrops] = useState<BossMilestoneDropResult[]>([]);
   const [milestoneFlashKey, setMilestoneFlashKey] = useState(0);
   const [lobbyNowTick, setLobbyNowTick] = useState(() => Date.now());
   useEffect(() => {
@@ -1103,6 +1113,20 @@ export function RoomTowerMode({
   const lobbyCombatScaling = useMemo(
     () => computePlayerCombatScaling(user, lobbyNowTick),
     [user, lobbyNowTick]
+  );
+  const lobbyEffectiveStats = useMemo(
+    () => computeEffectiveWarriorStatsSummary(user, lobbyNowTick),
+    [user, lobbyNowTick]
+  );
+  const dailyMissionsSnapshot = useMemo(
+    () => loadDailyMissionsState(user.username),
+    [
+      user.username,
+      user.workoutsDone,
+      user.roomBestFloor,
+      user.secondaryCoins,
+      screen,
+    ]
   );
   const [activeWaveMeta, setActiveWaveMeta] = useState<{
     waveKey: number;
@@ -1452,8 +1476,8 @@ export function RoomTowerMode({
       const saga = getSagaById(activeSagaId);
       const p = playerRef.current;
       const theme = getTowerBiomeTheme(roomNum, saga.id);
-      const isBossRoom = roomNum % 10 === 0;
-      const isRespiteRoom = roomNum % 5 === 0 && !isBossRoom;
+      const isBossRoom = isTowerBossWave(roomNum);
+      const isRespiteRoom = isTowerRespiteWave(roomNum);
 
       rs.sagaId = saga.id;
       rs.room = roomNum;
@@ -1557,7 +1581,7 @@ export function RoomTowerMode({
       if (isBossRoom) {
         const bossSlotIdx = Math.max(
           0,
-          Math.min(saga.bossRoster.length - 1, Math.floor(roomNum / 10) - 1)
+          Math.min(saga.bossRoster.length - 1, Math.round(roomNum / 10) - 1)
         );
         const rosterId = saga.bossRoster[bossSlotIdx];
         const bossChar =
@@ -1631,7 +1655,9 @@ export function RoomTowerMode({
         });
 
         rs.bannerText =
-          roomNum >= 20
+          roomNum % 25 === 0
+            ? `👑 JEFE HITO ${roomNum}/100 · ${bossChar.name} · Drop Épico/Legendario/Mítico`
+            : roomNum >= 20
             ? `👑 JEFE ${roomNum}/100 · ${bossChar.name} · ¡Esquiva y castiga!`
             : `👑 JEFE ${roomNum}/100 · ${bossChar.name}`;
         rs.bannerTimer = 1.9;
@@ -2046,7 +2072,9 @@ export function RoomTowerMode({
 
       const equippedOrb = getAccessoryById(u.equippedAccessories?.orbId);
       const initialOrbCharges = equippedOrb
-        ? equippedOrb.rarity === 'legendario'
+        ? equippedOrb.rarity === 'mítico'
+          ? 4
+          : equippedOrb.rarity === 'legendario'
           ? 3
           : 2
         : 0;
@@ -2097,6 +2125,7 @@ export function RoomTowerMode({
       setBodegaMilestoneModal(null);
       setVictoryMilestoneChest(null);
       setBodegaVictoryMilestoneChest(null);
+      setRunBossDrops([]);
       setSelectedSagaId(saga.id);
       setLastClearSummary(null);
       setLobbyDrawer('none');
@@ -2119,7 +2148,7 @@ export function RoomTowerMode({
     }
 
     const clearedRoom = rs.room;
-    const isRespiteWave = clearedRoom % 5 === 0 && clearedRoom % 10 !== 0;
+    const isRespiteWave = isTowerRespiteWave(clearedRoom);
     if (!isRespiteWave && !rs.roomTookDamage) {
       advanceRunMission('m_no_hit', 1);
     }
@@ -2148,6 +2177,9 @@ export function RoomTowerMode({
     }
 
     setLastClearSummary(reward);
+    if (reward.bossMilestoneDrop) {
+      setRunBossDrops((prev) => [...prev, reward.bossMilestoneDrop!]);
+    }
     clearInputs();
 
     if (clearedRoom >= TOTAL_WAVES_PER_SAGA) {
@@ -2867,8 +2899,8 @@ export function RoomTowerMode({
       const stepTier = Math.floor((rs.room - 1) / 5);
 
       // 1b. Periodic Falling Meteorites on Selected Waves (always 2.0-3.0s ground warning first)
-      const isBossWave = rs.room % 10 === 0;
-      const isRespiteWave = rs.room % 5 === 0 && !isBossWave;
+      const isBossWave = isTowerBossWave(rs.room);
+      const isRespiteWave = isTowerRespiteWave(rs.room);
       const activePact = RISK_PACT_MAP[rs.riskPact] || RISK_PACT_MAP.normal;
       const meteorWaveActive =
         !isRespiteWave &&
@@ -4041,7 +4073,7 @@ export function RoomTowerMode({
 
       if (rs.enemies.length === 0 && !rs.portalOpen && !rs.finisherTriggered) {
         rs.finisherTriggered = true;
-        const wasBossFinisher = rs.room % 10 === 0;
+        const wasBossFinisher = isTowerBossWave(rs.room);
         rs.finisherIsBoss = wasBossFinisher;
         rs.finisherTimer = wasBossFinisher ? 0.92 : 0.72;
         rs.projectiles = [];
@@ -4401,14 +4433,21 @@ export function RoomTowerMode({
       (s) => sagaProgressMap[s.id]?.unlocked
     ).length;
 
+    const unlockedCheckpoints = selectedSagaEntry.checkpoints || [];
+    const latestCheckpoint =
+      unlockedCheckpoints.length > 0 ? Math.max(...unlockedCheckpoints) : null;
+    const completedDailyCount = dailyMissionsSnapshot.missions.filter(
+      (m) => m.completed
+    ).length;
+
     return (
-      <div className="flex flex-col gap-4">
-        {/* Hero & Currency Header */}
+      <div className="flex flex-col gap-3">
+        {/* Compact Hero & Currency Header */}
         <section
-          className="rounded-2xl border p-4 sm:p-5 bg-[radial-gradient(circle_at_15%_15%,rgba(45,212,191,0.09),#0A0B0F_75%)]"
+          className="rounded-2xl border p-3.5 sm:p-4 bg-[radial-gradient(circle_at_15%_15%,rgba(45,212,191,0.09),#0A0B0F_75%)]"
           style={{ borderColor: `${SECONDARY_CURRENCY_COLOR}55` }}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <ChibiPortrait3D
                 charId={warrior.id}
@@ -4420,12 +4459,12 @@ export function RoomTowerMode({
               />
               <div className="min-w-0 flex-1">
                 <div
-                  className="text-[11px] font-black uppercase tracking-wider leading-tight"
+                  className="text-[10.5px] font-black uppercase tracking-wider leading-tight"
                   style={{ color: SECONDARY_CURRENCY_COLOR }}
                 >
-                  Modo Salas Archero · 12 Sagas × 100 Oleadas
+                  Modo Salas · 12 Sagas × 100 Oleadas · Jefes ×10 y ×25
                 </div>
-                <h2 className="text-base sm:text-xl font-black text-[#F1F5F9] leading-tight flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
+                <h2 className="text-base sm:text-lg font-black text-[#F1F5F9] leading-tight flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
                   <span>{warrior.name}</span>
                   <span
                     className="text-xs sm:text-sm font-extrabold"
@@ -4434,18 +4473,29 @@ export function RoomTowerMode({
                     {activeStage.stageName}
                   </span>
                 </h2>
-                <p className="text-xs text-[#8A92A2] mt-0.5 tabular-nums leading-snug">
-                  Nv.{lv.level} · Sagas abiertas: {unlockedCount}/12 · Jefes ×10 cada 10 salas
-                </p>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#8A92A2] mt-0.5 tabular-nums">
+                  <span>Nv.{lv.level}</span>
+                  <span>·</span>
+                  <span>Sagas {unlockedCount}/12</span>
+                  <span>·</span>
+                  <span className="text-teal-300 font-bold">
+                    ATK {lobbyEffectiveStats.totalAtkWithEquip} · HP {lobbyEffectiveStats.totalHpWithEquip}
+                  </span>
+                  {lobbyEffectiveStats.activeSets.length > 0 && (
+                    <span className="text-amber-300 font-bold">
+                      · {lobbyEffectiveStats.activeSets.length} set(s)
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 self-start lg:self-center">
               <button
                 type="button"
                 onClick={onToggleSound}
                 aria-label={soundEnabled ? 'Silenciar efectos' : 'Activar efectos'}
-                className="min-h-[44px] px-3 rounded-xl bg-[#07080B] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5"
+                className="min-h-[42px] px-3 rounded-xl bg-[#07080B] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5"
               >
                 {soundEnabled ? (
                   <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
@@ -4455,7 +4505,7 @@ export function RoomTowerMode({
               </button>
               <div className="rounded-xl border border-[#FACC15]/40 bg-[#07080B] px-3 py-1.5 text-right tabular-nums">
                 <div className="text-[9px] font-bold uppercase text-[#FACC15]">Monedas</div>
-                <div className="text-sm font-black text-[#FACC15]">
+                <div className="text-xs sm:text-sm font-black text-[#FACC15]">
                   🪙 {primaryCoinsBalance.toLocaleString('es-ES')}
                 </div>
               </div>
@@ -4470,7 +4520,7 @@ export function RoomTowerMode({
                   {SECONDARY_CURRENCY_NAME}
                 </div>
                 <div
-                  className="text-sm font-black"
+                  className="text-xs sm:text-sm font-black"
                   style={{ color: SECONDARY_CURRENCY_COLOR }}
                 >
                   {SECONDARY_CURRENCY_ICON} {secondaryBalance.toLocaleString('es-ES')}
@@ -4480,16 +4530,16 @@ export function RoomTowerMode({
           </div>
 
           {/* 12-Saga Selector Carousel */}
-          <div className="mt-4">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-black text-white uppercase tracking-wider">
-                Selecciona una Saga (100 Oleadas c/u)
+          <div className="mt-3.5">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[11px] font-black text-white uppercase tracking-wider">
+                Zona de Combate · Sagas (100 Oleadas)
               </span>
-              <span className="text-[11px] text-slate-400">
-                Desbloqueo secuencial al superar Sala 100
+              <span className="text-[10.5px] text-slate-400">
+                Botín garantizado Épico/Legendario/Mítico cada 25 salas
               </span>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 snap-x">
+            <div className="flex gap-2 overflow-x-auto pb-1.5 snap-x">
               {ANIME_SAGAS.map((saga) => {
                 const entry = sagaProgressMap[saga.id];
                 const isUnlocked = Boolean(entry?.unlocked);
@@ -4501,7 +4551,7 @@ export function RoomTowerMode({
                     key={saga.id}
                     type="button"
                     onClick={() => setSelectedSagaId(saga.id)}
-                    className={`snap-start shrink-0 w-[162px] rounded-xl border p-2.5 text-left transition ${
+                    className={`snap-start shrink-0 w-[154px] rounded-xl border p-2 text-left transition ${
                       isSelected
                         ? 'bg-[#101827] ring-1 ring-teal-400/60'
                         : isUnlocked
@@ -4529,7 +4579,7 @@ export function RoomTowerMode({
                         <Lock className="w-3.5 h-3.5 text-slate-500" />
                       )}
                     </div>
-                    <div className="text-xs font-black text-white truncate mt-1">
+                    <div className="text-xs font-black text-white truncate mt-0.5">
                       {saga.order}. {saga.shortTitle}
                     </div>
                     <div className="text-[10px] text-slate-400 truncate">
@@ -4541,12 +4591,12 @@ export function RoomTowerMode({
             </div>
           </div>
 
-          {/* Selected Saga Details + Checkpoints */}
+          {/* Primary Combat Card: Risk Pact + Boost Banners + Launch + Quick Checkpoint */}
           <div
-            className="mt-2 rounded-xl border bg-[#07080B] p-3.5"
+            className="mt-2 rounded-xl border bg-[#07080B] p-3.5 space-y-3"
             style={{ borderColor: `${selectedSaga.accentColor}44` }}
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-lg">{selectedSaga.badgeIcon}</span>
@@ -4554,17 +4604,15 @@ export function RoomTowerMode({
                     {selectedSaga.title}
                   </h3>
                 </div>
-                <p className="text-xs text-slate-400 mt-0.5">{selectedSaga.subtitle}</p>
+                <p className="text-[11px] text-slate-400">{selectedSaga.subtitle}</p>
               </div>
-              <div className="text-xs font-black tabular-nums shrink-0 flex items-center gap-2">
-                <span className="text-teal-300">
-                  Mejor oleada: {selectedSagaEntry.bestWave}/100
-                </span>
+              <div className="text-xs font-black tabular-nums shrink-0 text-teal-300">
+                Mejor oleada: {selectedSagaEntry.bestWave}/100
               </div>
             </div>
 
             {!selectedSagaEntry.unlocked ? (
-              <div className="mt-3 rounded-xl border border-rose-500/30 bg-rose-950/20 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2">
+              <div className="rounded-xl border border-rose-500/30 bg-rose-950/20 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2">
                 <Lock className="w-4 h-4 text-rose-400 shrink-0" />
                 <span>
                   Saga bloqueada. Completa la <strong>Sala 100</strong> de{' '}
@@ -4573,193 +4621,140 @@ export function RoomTowerMode({
               </div>
             ) : (
               <>
-                {/* Modificador Riesgo vs Recompensa + Impulso de Entrenamiento */}
-                <div className="mt-3 pt-3 border-t border-[#171B24] space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-[11px] font-black text-slate-200 flex items-center gap-1.5">
-                      <Zap className="w-3.5 h-3.5 text-[#F97316]" />
-                      Modificador Riesgo vs. Recompensa
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      Inicio Normal por defecto
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {RISK_PACT_OPTIONS.map((pact) => {
-                      const isSel = selectedRiskPact === pact.id;
-                      return (
-                        <button
-                          key={pact.id}
-                          type="button"
-                          onClick={() => setSelectedRiskPact(pact.id)}
-                          className={`min-h-[56px] rounded-xl border px-3 py-2 text-left transition ${
-                            isSel
-                              ? 'bg-[#101625] text-white'
-                              : 'bg-[#05070B] border-[#181D29] text-slate-300 hover:border-slate-600'
-                          }`}
-                          style={
-                            isSel
-                              ? {
-                                  borderColor: pact.color,
-                                  boxShadow: `0 0 14px ${pact.color}24`,
-                                }
-                              : undefined
-                          }
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span
-                              className="text-xs font-black truncate"
-                              style={{ color: isSel ? pact.color : '#E2E8F0' }}
-                            >
-                              {pact.label}
-                            </span>
-                            <span className="text-[10px] font-black text-amber-300 shrink-0">
-                              {pact.badge}
-                            </span>
-                          </div>
-                          <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
-                            {pact.desc}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {lobbyCombatScaling.furyActive && (
-                    <div className="rounded-xl border border-rose-500/55 bg-gradient-to-r from-[#22090D] to-[#120A10] px-3 py-2 flex items-center justify-between gap-2.5">
-                      <div className="min-w-0">
-                        <div className="text-xs font-black text-rose-300 flex items-center gap-1.5">
-                          <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                          <span>
-                            Modo Furia Activo (+{lobbyCombatScaling.furyAtkBonusPct}% ATK)
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {RISK_PACT_OPTIONS.map((pact) => {
+                    const isSel = selectedRiskPact === pact.id;
+                    return (
+                      <button
+                        key={pact.id}
+                        type="button"
+                        onClick={() => setSelectedRiskPact(pact.id)}
+                        className={`min-h-[52px] rounded-xl border px-3 py-2 text-left transition ${
+                          isSel
+                            ? 'bg-[#101625] text-white'
+                            : 'bg-[#05070B] border-[#181D29] text-slate-300 hover:border-slate-600'
+                        }`}
+                        style={
+                          isSel
+                            ? {
+                                borderColor: pact.color,
+                                boxShadow: `0 0 14px ${pact.color}24`,
+                              }
+                            : undefined
+                        }
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span
+                            className="text-xs font-black truncate"
+                            style={{ color: isSel ? pact.color : '#E2E8F0' }}
+                          >
+                            {pact.label}
+                          </span>
+                          <span className="text-[10px] font-black text-amber-300 shrink-0">
+                            {pact.badge}
                           </span>
                         </div>
-                        <p className="text-[10.5px] text-rose-100/80 leading-snug">
-                          Potencia tus golpes y técnicas en Salas durante toda la vigencia.
+                        <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
+                          {pact.desc}
                         </p>
-                      </div>
-                      <span className="text-[10.5px] font-black px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 tabular-nums shrink-0">
-                        ⏱️ {formatFuryCountdown(lobbyCombatScaling.furyRemainingMs)}
-                      </span>
-                    </div>
-                  )}
-
-                  {(user.salasWorkoutBoost?.charges || 0) > 0 && (
-                    <div className="rounded-xl border border-[#FACC15]/55 bg-[#161306] px-3 py-2 flex items-center justify-between gap-2.5">
-                      <div className="min-w-0">
-                        <div className="text-xs font-black text-[#FACC15] flex items-center gap-1.5">
-                          <Flame className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            Impulso de Entrenamiento Listo (×
-                            {user.salasWorkoutBoost?.charges})
-                          </span>
-                        </div>
-                        <p className="text-[10.5px] text-amber-100/80 leading-snug">
-                          Se activa al iniciar: +25 HP máx, +12% daño, +1 🛡️ Escudo e Iniciativa de Sala.
-                        </p>
-                      </div>
-                      <span className="text-[10px] font-black uppercase px-2 py-1 rounded-lg bg-[#FACC15] text-slate-950 shrink-0">
-                        Listo
-                      </span>
-                    </div>
-                  )}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                {(lobbyCombatScaling.furyActive || (user.salasWorkoutBoost?.charges || 0) > 0) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {lobbyCombatScaling.furyActive && (
+                      <div className="rounded-xl border border-rose-500/55 bg-gradient-to-r from-[#22090D] to-[#120A10] px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-black text-rose-300 flex items-center gap-1">
+                            <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                            <span>Furia +{lobbyCombatScaling.furyAtkBonusPct}% ATK</span>
+                          </div>
+                          <div className="text-[10px] text-rose-100/75 truncate">
+                            Activa en combate
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/45 text-rose-200 tabular-nums shrink-0">
+                          {formatFuryCountdown(lobbyCombatScaling.furyRemainingMs)}
+                        </span>
+                      </div>
+                    )}
+                    {(user.salasWorkoutBoost?.charges || 0) > 0 && (
+                      <div className="rounded-xl border border-[#FACC15]/55 bg-[#161306] px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-black text-[#FACC15] flex items-center gap-1">
+                            <Flame className="w-3.5 h-3.5 shrink-0" />
+                            <span>Impulso Entreno ×{user.salasWorkoutBoost?.charges}</span>
+                          </div>
+                          <div className="text-[10px] text-amber-100/75 truncate">
+                            +25 HP, +12% daño, +1 Escudo
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-[#FACC15] text-slate-950 shrink-0">
+                          Listo
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => startNewTowerRun(selectedSaga.id, 1)}
-                    className="min-h-[46px] flex-1 min-w-[180px] px-4 rounded-xl text-slate-950 font-black text-sm inline-flex items-center justify-center gap-2 transition hover:brightness-110 active:scale-[0.98]"
+                    className="sm:col-span-2 min-h-[46px] px-4 rounded-xl text-slate-950 font-black text-sm inline-flex items-center justify-center gap-2 transition hover:brightness-110 active:scale-[0.98]"
                     style={{ backgroundColor: selectedSaga.accentColor }}
                   >
                     <Swords className="w-4 h-4" />
                     <span>Iniciar {selectedSaga.shortTitle} (Sala 1)</span>
                   </button>
-                </div>
-
-                {/* Checkpoints 25 / 50 / 75 / 100 */}
-                <div className="mt-3 pt-3 border-t border-[#171B24]">
-                  <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
-                    <span className="text-[11px] font-black text-slate-300">
-                      Checkpoints de Saga (Reanudar nueva incursión sin boosts previos):
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      En partida continua conservas todos tus boosts al cruzarlos
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-2">
-                    {SAGA_CHECKPOINTS.map((cp) => {
-                      const unlockedCp = selectedSagaEntry.checkpoints.includes(cp);
-                      return (
-                        <button
-                          key={cp}
-                          type="button"
-                          disabled={!unlockedCp}
-                          onClick={() => startNewTowerRun(selectedSaga.id, cp)}
-                          className={`min-h-[42px] rounded-xl border px-2 py-1.5 text-xs font-black flex flex-col items-center justify-center transition ${
-                            unlockedCp
-                              ? 'bg-[#0E1726] border-[#2DD4BF]/55 text-teal-200 hover:bg-[#15243A] active:scale-95'
-                              : 'bg-[#050609] border-[#161922] text-slate-600 cursor-not-allowed'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            {!unlockedCp && <Lock className="w-3 h-3" />}
-                            Sala {cp}
-                          </span>
-                          <span className="text-[9px] font-semibold opacity-75">
-                            {unlockedCp ? 'Sin boosts' : 'Bloqueado'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <button
+                    type="button"
+                    disabled={!latestCheckpoint}
+                    onClick={() =>
+                      latestCheckpoint && startNewTowerRun(selectedSaga.id, latestCheckpoint)
+                    }
+                    className={`min-h-[46px] px-3 rounded-xl border font-black text-xs inline-flex items-center justify-center gap-1.5 transition ${
+                      latestCheckpoint
+                        ? 'bg-[#0E1726] border-[#2DD4BF]/60 text-teal-200 hover:bg-[#15243A] active:scale-[0.98]'
+                        : 'bg-[#050609] border-[#161922] text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {latestCheckpoint ? (
+                      <>
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Checkpoint Sala {latestCheckpoint}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Checkpoint S.25+</span>
+                      </>
+                    )}
+                  </button>
                 </div>
               </>
             )}
           </div>
 
-          {/* Equipped Technique Selector */}
-          <div className="mt-3.5 rounded-xl border border-[#1B1E26] bg-[#07080B] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="text-xs font-black text-white">
-                Técnica de Auto-Ataque ({activeStage.stageName})
-              </span>
-              <span
-                className="text-[11px] font-bold"
-                style={{ color: playerProjVisual.color }}
-              >
-                {playerProjVisual.skillName}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['physical', 'special', 'ultimate'] as RoomSkillSlot[]).map((slot) => {
-                const skill = warriorMoveset[slot];
-                const isSelected = selectedSkillSlot === slot;
-                return (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => handleChangeSkillSlot(slot)}
-                    className={`min-h-[44px] text-left rounded-xl border px-2.5 py-1.5 transition ${
-                      isSelected
-                        ? 'bg-[#101827] border-[#2DD4BF] text-white'
-                        : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-teal-300">
-                      {SKILL_SLOT_LABELS[slot]}
-                    </div>
-                    <div className="text-[11px] sm:text-xs font-black leading-tight line-clamp-2 mt-0.5">
-                      {skill.name}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {/* Clean Tabbed Loadout & Extras Strip (NO Bestiary) */}
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setLobbyDrawer((d) => (d === 'technique' ? 'none' : 'technique'))
+              }
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+                lobbyDrawer === 'technique'
+                  ? 'bg-[#101827] border-[#2DD4BF] text-teal-200'
+                  : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-slate-600'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span>Técnica: {SKILL_SLOT_LABELS[selectedSkillSlot]}</span>
+            </button>
 
-          {/* Active Pet + Accessories Summary & Drawers */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3.5">
             <button
               type="button"
               onClick={() => {
@@ -4768,41 +4763,15 @@ export function RoomTowerMode({
                   onAcknowledgeNewContent?.('pets');
                 }
               }}
-              className={`min-h-[54px] rounded-xl border px-3.5 py-2.5 text-left flex items-center justify-between gap-3 transition ${
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
                 lobbyDrawer === 'pets'
-                  ? 'bg-[#12192A] border-[#FACC15]'
-                  : 'bg-[#07080B] border-[#1B1E26] hover:border-amber-400/50'
+                  ? 'bg-[#12192A] border-[#FACC15] text-amber-200'
+                  : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-amber-400/50'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {equippedPet ? (
-                  <PetAvatar
-                    pet={equippedPet}
-                    size="sm"
-                    className="w-9 h-9"
-                    force3DOnly
-                  />
-                ) : (
-                  <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                    <span>Mascota ({ownedPetIds.length}/{MINI_PETS_CATALOG.length})</span>
-                    {(user.newContentIndicators?.pets?.length || 0) > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
-                        ¡Nuevo!
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs font-black text-white truncate">
-                    {equippedPet
-                      ? equippedPet.name
-                      : 'Pokémon · Digimon · Bakugan'}
-                  </div>
-                </div>
-              </div>
-              <span className="text-[11px] font-black text-amber-300 shrink-0">
-                {lobbyDrawer === 'pets' ? 'Cerrar' : 'Ver / Comprar'}
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>
+                Mascota{equippedPet ? `: ${equippedPet.name}` : ` (${ownedPetIds.length})`}
               </span>
             </button>
 
@@ -4814,66 +4783,202 @@ export function RoomTowerMode({
                   onAcknowledgeNewContent?.('accessories');
                 }
               }}
-              className={`min-h-[54px] rounded-xl border px-3.5 py-2.5 text-left flex items-center justify-between gap-3 transition ${
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
                 lobbyDrawer === 'accessories'
-                  ? 'bg-[#101C24] border-[#2DD4BF]'
-                  : 'bg-[#07080B] border-[#1B1E26] hover:border-teal-400/50'
+                  ? 'bg-[#101C24] border-[#2DD4BF] text-teal-200'
+                  : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-teal-400/50'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <ShoppingBag className="w-5 h-5 text-[#2DD4BF] shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[#2DD4BF] flex items-center gap-1.5">
-                    <span>Equipo Anime ({equippedAccessories.length}/9)</span>
-                    {(user.newContentIndicators?.accessories?.length || 0) > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[9px] font-black text-emerald-300 normal-case">
-                        ¡Nuevo!
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs font-black text-white truncate">
-                    {equippedAccessories.length > 0
-                      ? `Poder ${accessoryLoadoutSummary.powerScore} · ${formatAccessoryStatChips(accessoryLoadoutSummary.totalStats, 3).join(' · ')}`
-                      : `Catálogo ${ANIME_ACCESSORIES.length} piezas · 9 Slots`}
-                  </div>
-                </div>
-              </div>
-              <span className="text-[11px] font-black text-[#2DD4BF] shrink-0">
-                {lobbyDrawer === 'accessories' ? 'Cerrar' : 'Abrir'}
-              </span>
+              <ShoppingBag className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <span>Equipo ({equippedAccessories.length}/9)</span>
+              {(user.newContentIndicators?.accessories?.length || 0) > 0 && (
+                <span className="px-1 rounded bg-emerald-500/20 text-[9px] text-emerald-300">
+                  Nuevo
+                </span>
+              )}
             </button>
-          </div>
 
-          {/* Boosts & Synergies Collection Gallery Trigger */}
-          <div className="mt-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                setLobbyDrawer((d) => (d === 'checkpoints' ? 'none' : 'checkpoints'))
+              }
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+                lobbyDrawer === 'checkpoints'
+                  ? 'bg-[#0E1726] border-teal-400 text-teal-200'
+                  : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-slate-600'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5 text-teal-300" />
+              <span>Checkpoints ({unlockedCheckpoints.length}/4)</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setCodexTab('synergies');
                 setCodexOpen(true);
               }}
-              className="min-h-[46px] w-full rounded-xl border border-[#2DD4BF]/35 bg-[#07080B] hover:bg-[#0D1420] px-3.5 py-2 flex items-center justify-between gap-3 transition"
+              className="min-h-[38px] px-3 rounded-xl border border-[#1B1E26] bg-[#07080B] hover:border-[#FACC15]/50 text-xs font-black text-slate-300 inline-flex items-center gap-1.5 transition"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <BookOpen className="w-4 h-4 text-[#FACC15] shrink-0" />
-                <div className="text-left min-w-0">
-                  <div className="text-xs font-black text-white">
-                    Colección de Boosts y Sinergias
-                  </div>
-                  <div className="text-[10.5px] text-slate-400 truncate tabular-nums">
-                    Boosts descubiertos: {(user.discoveredRoomUpgrades || []).length}/
-                    {RUN_UPGRADES_CATALOG.length} · Sinergias:{' '}
-                    {(user.discoveredRoomSynergies || []).length}/
-                    {BOOST_SYNERGIES.length}
-                  </div>
-                </div>
-              </div>
-              <span className="text-[11px] font-black text-[#FACC15] shrink-0">
-                Ver Códice
+              <BookOpen className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>
+                Boosts y Sinergias ({(user.discoveredRoomUpgrades || []).length}/
+                {RUN_UPGRADES_CATALOG.length})
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setLobbyDrawer((d) => (d === 'missions' ? 'none' : 'missions'))
+              }
+              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+                lobbyDrawer === 'missions'
+                  ? 'bg-[#12192A] border-emerald-400 text-emerald-200'
+                  : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-emerald-400/50'
+              }`}
+            >
+              <Target className="w-3.5 h-3.5 text-emerald-300" />
+              <span>Misiones ({completedDailyCount}/3)</span>
             </button>
           </div>
         </section>
+
+        {lobbyDrawer === 'technique' && (
+          <section className="rounded-2xl border border-[#2DD4BF]/35 bg-[#0A0B0F] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-black text-white">
+                Técnica de Auto-Ataque ({activeStage.stageName})
+              </span>
+              <span
+                className="text-[11px] font-bold"
+                style={{ color: playerProjVisual.color }}
+              >
+                {playerProjVisual.skillName}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(['physical', 'special', 'ultimate'] as RoomSkillSlot[]).map((slot) => {
+                const skill = warriorMoveset[slot];
+                const isSelected = selectedSkillSlot === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => handleChangeSkillSlot(slot)}
+                    className={`min-h-[48px] text-left rounded-xl border px-3 py-2 transition ${
+                      isSelected
+                        ? 'bg-[#101827] border-[#2DD4BF] text-white'
+                        : 'bg-[#07080B] border-[#1B1E26] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-teal-300">
+                      {SKILL_SLOT_LABELS[slot]}
+                    </div>
+                    <div className="text-xs font-black leading-tight mt-0.5">
+                      {skill.name}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {lobbyDrawer === 'checkpoints' && (
+          <section className="rounded-2xl border border-[#2DD4BF]/35 bg-[#0A0B0F] p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="text-xs font-black text-white">
+                Checkpoints de {selectedSaga.shortTitle} (25 / 50 / 75 / 100)
+              </span>
+              <span className="text-[10.5px] text-slate-400">
+                Reanuda una incursión nueva sin boosts previos
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {SAGA_CHECKPOINTS.map((cp) => {
+                const unlockedCp = selectedSagaEntry.checkpoints.includes(cp);
+                return (
+                  <button
+                    key={cp}
+                    type="button"
+                    disabled={!unlockedCp}
+                    onClick={() => startNewTowerRun(selectedSaga.id, cp)}
+                    className={`min-h-[46px] rounded-xl border px-2.5 py-2 text-xs font-black flex flex-col items-center justify-center transition ${
+                      unlockedCp
+                        ? 'bg-[#0E1726] border-[#2DD4BF]/55 text-teal-200 hover:bg-[#15243A] active:scale-95'
+                        : 'bg-[#050609] border-[#161922] text-slate-600 cursor-not-allowed'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      {!unlockedCp && <Lock className="w-3 h-3" />}
+                      Sala {cp}
+                    </span>
+                    <span className="text-[9.5px] font-semibold opacity-75">
+                      {unlockedCp ? 'Entrar ahora' : 'Bloqueado'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {lobbyDrawer === 'missions' && (
+          <section className="rounded-2xl border border-emerald-400/35 bg-[#0A0B0F] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-white flex items-center gap-1.5">
+                <Target className="w-4 h-4 text-emerald-300" />
+                Misiones Diarias ({completedDailyCount}/3)
+              </span>
+              <span className="text-[10.5px] text-slate-400">
+                Se reinician automáticamente cada día
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {dailyMissionsSnapshot.missions.map((m) => {
+                const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+                return (
+                  <div
+                    key={m.id}
+                    className={`rounded-xl border p-2.5 space-y-1.5 ${
+                      m.completed
+                        ? 'bg-emerald-950/20 border-emerald-400/45'
+                        : 'bg-[#07080B] border-[#1B1E26]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-xs font-black">
+                      <span className="text-white truncate">
+                        {m.icon} {m.title}
+                      </span>
+                      <span className={m.completed ? 'text-emerald-300' : 'text-slate-400'}>
+                        {m.progress}/{m.target}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[#151822] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: m.completed ? '#34D399' : '#2DD4BF',
+                        }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+                      <span>
+                        {SECONDARY_CURRENCY_ICON} +{m.rewardSecondary} · 🪙 +{m.rewardCoins} · +{m.rewardXp} XP
+                      </span>
+                      <span className={m.completed ? 'text-emerald-300 font-bold' : 'text-slate-500'}>
+                        {m.completed ? '✓ Listo' : 'Activa'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Boosts & Synergies Collection Modal */}
         {codexOpen && (
@@ -5261,7 +5366,7 @@ export function RoomTowerMode({
         obstacles={activeWaveMeta.obstacles}
         portalOpen={activeWaveMeta.portalOpen}
         waveKey={activeWaveMeta.waveKey}
-        isBossRoom={hudState.room % 10 === 0}
+        isBossRoom={isTowerBossWave(hudState.room)}
         milestoneFlashKey={milestoneFlashKey}
         finisherFlashKey={finisherFlashKey}
         finisherIsBoss={finisherOverlay.isBoss}
@@ -5887,6 +5992,29 @@ export function RoomTowerMode({
                         Te espera en <strong className="text-amber-300">Bodega</strong> para abrirlo con animación 3D.
                       </p>
                     </div>
+                    {lastClearSummary?.bossMilestoneDrop && (
+                      <div className="rounded-xl border border-amber-400/50 bg-[#101624] p-3 text-left flex items-center gap-2.5">
+                        <span className="text-2xl shrink-0">
+                          {lastClearSummary.bossMilestoneDrop.accessory.icon}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                            💎 Botín Garantizado de Jefe (×25)
+                          </div>
+                          <div className="text-xs font-black text-white truncate">
+                            {lastClearSummary.bossMilestoneDrop.accessory.name} ·{' '}
+                            <span className="capitalize text-teal-300">
+                              {lastClearSummary.bossMilestoneDrop.accessory.rarity}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-300">
+                            {lastClearSummary.bossMilestoneDrop.isDuplicate
+                              ? `Maestría Nv.${lastClearSummary.bossMilestoneDrop.masteryLevel} (+${lastClearSummary.bossMilestoneDrop.bonusSecondary} ${SECONDARY_CURRENCY_ICON})`
+                              : 'Desbloqueado en tu inventario de Equipo Anime'}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -5963,6 +6091,22 @@ export function RoomTowerMode({
               <h4 className="text-sm font-black text-white mt-2">
                 Elige 1 mejora temporal (se conserva toda la incursión):
               </h4>
+              {lastClearSummary?.bossMilestoneDrop && (
+                <div className="mt-2 rounded-xl border border-amber-400/50 bg-[#101624] px-3 py-2 text-left flex items-center gap-2">
+                  <span className="text-xl shrink-0">
+                    {lastClearSummary.bossMilestoneDrop.accessory.icon}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-black uppercase text-amber-300">
+                      💎 Botín Jefe Hito (×25)
+                    </div>
+                    <div className="text-xs font-black text-white truncate">
+                      {lastClearSummary.bossMilestoneDrop.accessory.name} [
+                      {lastClearSummary.bossMilestoneDrop.accessory.rarity}]
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-2">
@@ -6105,7 +6249,7 @@ export function RoomTowerMode({
             </h4>
             <p className="text-xs text-slate-400">
               Prepárate para enfrentar al Jefe de la Sala{' '}
-              {Math.ceil(hudState.room / 10) * 10}.
+              {getNextBossWaveAfter(hudState.room)}.
             </p>
 
             <div className="flex flex-col gap-2.5 pt-1">
@@ -6222,6 +6366,24 @@ export function RoomTowerMode({
             )}
             {runChest && <ChestRewardCard chest={runChest} compact />}
 
+            {runBossDrops.length > 0 && (
+              <div className="rounded-xl border border-amber-400/45 bg-[#101624] p-2.5 text-left space-y-1">
+                <div className="text-[10px] font-black uppercase text-amber-300">
+                  💎 Botines de Jefes ×25 obtenidos ({runBossDrops.length})
+                </div>
+                {runBossDrops.map((d, i) => (
+                  <div key={`${d.accessory.id}-${i}`} className="text-xs text-white flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {d.accessory.icon} {d.accessory.name}
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-teal-300 shrink-0">
+                      {d.accessory.rarity}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
               {(bodegaVictoryMilestoneChest || bodegaRunChest) && onOpenBodega && (
                 <button
@@ -6248,6 +6410,15 @@ export function RoomTowerMode({
                   Ir a {lastClearSummary.unlockedNextSagaTitle} (Sala 1)
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => startNewTowerRun(runReport.sagaId, runReport.startWave)}
+                className="min-h-[44px] rounded-xl font-black text-xs text-slate-950 inline-flex items-center justify-center gap-1.5"
+                style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
+              >
+                <RotateCcw className="w-4 h-4" />
+                Reintentar ahora (Sala {runReport.startWave})
+              </button>
               <button
                 type="button"
                 onClick={finishExitToLobby}
@@ -6324,6 +6495,24 @@ export function RoomTowerMode({
             )}
             {runChest && <ChestRewardCard chest={runChest} compact />}
 
+            {runBossDrops.length > 0 && (
+              <div className="rounded-xl border border-amber-400/45 bg-[#101624] p-2.5 text-left space-y-1">
+                <div className="text-[10px] font-black uppercase text-amber-300">
+                  💎 Botines de Jefes ×25 obtenidos ({runBossDrops.length})
+                </div>
+                {runBossDrops.map((d, i) => (
+                  <div key={`${d.accessory.id}-${i}`} className="text-xs text-white flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {d.accessory.icon} {d.accessory.name}
+                    </span>
+                    <span className="text-[10px] font-black uppercase text-teal-300 shrink-0">
+                      {d.accessory.rarity}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
               {bodegaRunChest && onOpenBodega && (
                 <button
@@ -6345,8 +6534,23 @@ export function RoomTowerMode({
                 style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
               >
                 <RotateCcw className="w-4 h-4" />
-                Reintentar desde Sala {runReport.startWave}
+                Reintentar ahora (Sala {runReport.startWave})
               </button>
+              {(() => {
+                const cps = sagaProgressMap[runReport.sagaId]?.checkpoints || [];
+                const topCp = cps.length > 0 ? Math.max(...cps) : null;
+                if (!topCp || topCp === runReport.startWave) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => startNewTowerRun(runReport.sagaId, topCp)}
+                    className="min-h-[44px] rounded-xl bg-[#0E1726] border border-[#2DD4BF]/55 text-xs font-black text-teal-200 inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Compass className="w-4 h-4" />
+                    Entrar desde Checkpoint (Sala {topCp})
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 onClick={finishExitToLobby}

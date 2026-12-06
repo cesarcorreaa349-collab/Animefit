@@ -21,6 +21,7 @@ const SHOP_PRICE_MULT_BY_RARITY: Record<ShopItemDef['rarity'], number> = {
   raro: 2.15,      // +115%
   épico: 2.3,      // +130%
   legendario: 2.5, // +150%
+  mítico: 2.8,     // +180%
 };
 
 function scaleShopItemPrice(basePrice: number, rarity: ShopItemDef['rarity']): number {

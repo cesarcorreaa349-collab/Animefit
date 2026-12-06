@@ -44,7 +44,9 @@ import {
   getLocalDateKey,
 } from './components/WellnessTrackerSection';
 import {
+  ACCESSORY_MAX_MASTERY,
   getAccessoryById,
+  getOwnedAccessoryIds,
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from './data/accessoriesCatalog';
@@ -95,8 +97,15 @@ import {
 import {
   grantBodegaChestsToUser,
   openBodegaChestTransaction,
+  rollTwentyFiveWaveBossDrop,
   type OpenBodegaChestResult,
 } from './utils/chestRewards';
+import { type AnimeFitUserBackupPayload } from './utils/backupJson';
+import { saveBilboState } from './utils/bilboMethod';
+import {
+  progressDailyMissions,
+  saveDailyMissionsState,
+} from './utils/dailyMissions';
 import {
   AuthSessionPayload,
   FURY_MODE_ATK_BONUS_PCT,
@@ -150,6 +159,7 @@ import {
   pushDBToServer,
   removeUserFromDB,
   resolveUsername,
+  sanitizeDB,
   sellInventoryItemTransaction,
   syncDBFromBackups,
 } from './utils/animefit';
@@ -1045,11 +1055,20 @@ export default function App() {
     const roundedVolume = Math.round(totalVolume);
     const baseVolumeXp = Math.floor(totalVolume / 20);
     const prBonusXp = surpassedExerciseCount * 15;
+    const prBonusSecondary = surpassedExerciseCount * 6;
     const earnedXp = baseVolumeXp + prBonusXp;
     const earnedCoins = computeWorkoutCoinReward(
       baseVolumeXp,
       surpassedExerciseCount
     );
+
+    const dmRes = progressDailyMissions(currentUser.username, {
+      workouts: 1,
+      bossesOrPrs: surpassedExerciseCount > 0 ? 1 : 0,
+    });
+    const missionCoins = dmRes.totalRewardCoins;
+    const missionSecondary = dmRes.totalRewardSecondary;
+    const missionXp = dmRes.totalRewardXp;
 
     const streakUpdate = computeNextDailyStreakOnWorkout(currentUser, new Date());
     const streakGainedToday =
@@ -1080,7 +1099,7 @@ export default function App() {
       : null;
 
     const nextFuryMode = activateFuryModeState(activeWorkout.name);
-    const nextXp = currentUser.xp + earnedXp;
+    const nextXp = currentUser.xp + earnedXp + missionXp;
     const newLevel = getLevelInfo(nextXp).level;
     const newStageObj = getActiveCharacterStage({ ...currentUser, xp: nextXp });
     const evolved = newStageObj.stageName !== prevStage;
@@ -1098,7 +1117,7 @@ export default function App() {
       durationMs: finalDurationMs,
       sets: completedSets,
       volume: roundedVolume,
-      xp: earnedXp,
+      xp: earnedXp + missionXp,
       exercises: activeWorkout.exercises,
     };
 
@@ -1118,8 +1137,12 @@ export default function App() {
 
       const baseUpdatedUser: UserProfile = {
         ...u,
-        xp: u.xp + earnedXp,
-        coins: Math.max(0, Number(u.coins || 0)) + earnedCoins,
+        xp: u.xp + earnedXp + missionXp,
+        coins: Math.max(0, Number(u.coins || 0)) + earnedCoins + missionCoins,
+        secondaryCoins:
+          Math.max(0, Number(u.secondaryCoins || 0)) +
+          prBonusSecondary +
+          missionSecondary,
         workoutsDone: (u.workoutsDone || 0) + 1,
         prs: updatedPrs,
         oneRmRecords: updatedOneRm,
@@ -1159,6 +1182,19 @@ export default function App() {
     pushToast(
       `🔥 ¡Modo Furia activado por 6h (+${FURY_MODE_ATK_BONUS_PCT}% ATK)! Y recibiste ${BODEGA_CHEST_META[bodegaChestGranted.kind].badgeIcon} ${BODEGA_CHEST_META[bodegaChestGranted.kind].name} en Bodega.`
     );
+
+    if (prBonusSecondary > 0) {
+      pushToast(
+        `🏅 ¡${surpassedExerciseCount} PR(s) superado(s)! +${prBonusXp} XP y ${SECONDARY_CURRENCY_ICON} +${prBonusSecondary} ${SECONDARY_CURRENCY_NAME}.`
+      );
+    }
+
+    if (dmRes.newlyCompleted.length > 0) {
+      const titles = dmRes.newlyCompleted.map((m) => `${m.icon} ${m.title}`).join(' · ');
+      pushToast(
+        `🎯 Misión diaria completada (${titles}): ${SECONDARY_CURRENCY_ICON} +${missionSecondary}, +${missionCoins} monedas, +${missionXp} XP.`
+      );
+    }
 
     if (bodegaStreakChestGranted) {
       pushToast(
@@ -1205,6 +1241,7 @@ export default function App() {
       earnedCoins,
       baseVolumeXp,
       prBonusXp,
+      prBonusSecondary,
       surpassedExerciseCount,
       completedSets,
       durationMs: finalDurationMs,
@@ -1859,6 +1896,14 @@ export default function App() {
               sourceTag: 'tower_milestone',
             })
           : null;
+      const bossMilestoneDrop =
+        clearedRoom > 0 && clearedRoom % 25 === 0
+          ? rollTwentyFiveWaveBossDrop(clearedRoom, latestUser)
+          : null;
+      const dmRes = progressDailyMissions(currentUser.username, {
+        salasWaves: 1,
+        bossesOrPrs: calc.isBossRoom ? 1 : 0,
+      });
 
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
@@ -1869,14 +1914,48 @@ export default function App() {
           sagaId,
           rewardMult
         );
+        const ownedList = getOwnedAccessoryIds(u);
+        const ownedSet = new Set(ownedList);
+        let nextOwnedAccessories = ownedList;
+        let nextDupMap = { ...(u.accessoryDuplicates || {}) };
+        let nextIndicators: NewContentIndicators = {
+          ...(u.newContentIndicators || {}),
+        };
+
+        if (bossMilestoneDrop) {
+          const dropId = bossMilestoneDrop.accessory.id;
+          if (!ownedSet.has(dropId)) {
+            nextOwnedAccessories = [...ownedList, dropId];
+            nextIndicators = {
+              ...nextIndicators,
+              accessories: Array.from(
+                new Set([...(nextIndicators.accessories || []), dropId])
+              ),
+            };
+          } else {
+            const curMastery = Math.max(0, Math.floor(Number(nextDupMap[dropId] || 0)));
+            nextDupMap = {
+              ...nextDupMap,
+              [dropId]: Math.min(ACCESSORY_MAX_MASTERY, curMastery + 1),
+            };
+          }
+        }
+
         let nextUser: UserProfile = {
           ...u,
+          xp: Math.max(0, Number(u.xp || 0)) + dmRes.totalRewardXp,
+          coins: Math.max(0, Number(u.coins || 0)) + dmRes.totalRewardCoins,
           secondaryCoins:
             Math.max(0, Number(u.secondaryCoins || 0)) +
-            freshCalc.totalSecondaryEarned,
+            freshCalc.totalSecondaryEarned +
+            (bossMilestoneDrop?.bonusSecondary || 0) +
+            dmRes.totalRewardSecondary,
           roomBestFloor: freshCalc.nextBestFloor,
           roomBossMilestonesDefeated: freshCalc.nextBossMilestones,
           roomSagaProgress: freshCalc.nextSagaProgress,
+          ownedAccessories: nextOwnedAccessories,
+          accessoryDuplicates: nextDupMap,
+          newContentIndicators: nextIndicators,
         };
         if (bodegaMilestoneChest) {
           nextUser = grantBodegaChestsToUser(nextUser, [bodegaMilestoneChest]);
@@ -1890,8 +1969,23 @@ export default function App() {
         };
       }, true);
 
-      if (bodegaMilestoneChest) {
+      if (bodegaMilestoneChest || bossMilestoneDrop) {
         playShopCoinSound('buy');
+      }
+
+      if (bossMilestoneDrop) {
+        pushToast(
+          bossMilestoneDrop.isDuplicate
+            ? `💎 ¡Botín de Jefe (${clearedRoom})! ${bossMilestoneDrop.accessory.icon} ${bossMilestoneDrop.accessory.name} [${bossMilestoneDrop.accessory.rarity}] → Maestría Nv.${bossMilestoneDrop.masteryLevel} (+${bossMilestoneDrop.bonusSecondary} ${SECONDARY_CURRENCY_ICON})`
+            : `💎 ¡Botín garantizado de Jefe (${clearedRoom})! ${bossMilestoneDrop.accessory.icon} ${bossMilestoneDrop.accessory.name} [${bossMilestoneDrop.accessory.rarity}]`
+        );
+      }
+
+      if (dmRes.newlyCompleted.length > 0) {
+        const titles = dmRes.newlyCompleted.map((m) => `${m.icon} ${m.title}`).join(' · ');
+        pushToast(
+          `🎯 Misión diaria (${titles}): ${SECONDARY_CURRENCY_ICON} +${dmRes.totalRewardSecondary}, +${dmRes.totalRewardCoins} monedas`
+        );
       }
 
       if (calc.sagaCompletedNow) {
@@ -1919,7 +2013,12 @@ export default function App() {
         );
       }
 
-      return { ...calc, milestoneChest: null, bodegaMilestoneChest };
+      return {
+        ...calc,
+        milestoneChest: null,
+        bodegaMilestoneChest,
+        bossMilestoneDrop,
+      };
     },
     [currentUser, pushToast, updateDb]
   );
@@ -3352,6 +3451,7 @@ export default function App() {
         {mainTab === 'personaje' && (
           <CharacterTab
             user={currentUser}
+            activeWorkout={activeWorkout}
             onDeleteAccount={handleDeleteAccount}
             onChangePassword={handleChangePassword}
             onEditProfile={() => setEditingProfileOpen(true)}
@@ -3359,6 +3459,39 @@ export default function App() {
             onEquipAccessory={handleEquipAccessory}
             onEquipBestAccessories={handleEquipBestAccessories}
             onEquipStreakCosmetic={handleEquipStreakCosmetic}
+            onRestoreBackup={(payload: AnimeFitUserBackupPayload) => {
+              updateDb((prev) => {
+                const existing = prev.users[currentUser.username];
+                if (!existing) return prev;
+                const restoredProfile: UserProfile = {
+                  ...payload.user,
+                  username: existing.username,
+                  pass: existing.pass ?? payload.user.pass,
+                };
+                const nextActiveWorkouts = { ...prev.activeWorkouts };
+                if (payload.activeWorkout) {
+                  nextActiveWorkouts[existing.username] = {
+                    ...payload.activeWorkout,
+                  };
+                }
+                return sanitizeDB({
+                  ...prev,
+                  users: {
+                    ...prev.users,
+                    [existing.username]: restoredProfile,
+                  },
+                  activeWorkouts: nextActiveWorkouts,
+                });
+              }, true);
+              if (payload.bilbo) {
+                saveBilboState(currentUser.username, payload.bilbo);
+              }
+              if (payload.dailyMissions) {
+                saveDailyMissionsState(currentUser.username, payload.dailyMissions);
+              }
+              pushToast('✅ Respaldo JSON restaurado correctamente sin perder tu sesión.');
+              return true;
+            }}
           />
         )}
 

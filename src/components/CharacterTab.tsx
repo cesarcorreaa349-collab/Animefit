@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
   ChevronDown,
   ChevronUp,
+  Download,
   Eye,
   EyeOff,
   Flame,
@@ -12,10 +13,12 @@ import {
   Search,
   ShieldCheck,
   Store,
+  Target,
   Trash2,
+  Upload,
   Wand2,
 } from 'lucide-react';
-import { AccessorySlot, UserProfile } from '../types/animefit';
+import { AccessorySlot, ActiveWorkout, UserProfile } from '../types/animefit';
 import {
   ACCESSORY_SLOT_ICONS,
   ACCESSORY_SLOT_LABELS,
@@ -48,6 +51,7 @@ import {
 import {
   TRAINING_STYLE_OPTIONS,
   computeDailyStreakSummary,
+  computeEffectiveWarriorStatsSummary,
   computePlayerCombatScaling,
   formatDuration,
   formatFuryCountdown,
@@ -55,6 +59,12 @@ import {
   getGlobalDisplayRecords,
   getLevelInfo,
 } from '../utils/animefit';
+import {
+  type AnimeFitUserBackupPayload,
+  buildUserBackupJson,
+  validateUserBackupJson,
+} from '../utils/backupJson';
+import { loadDailyMissionsState } from '../utils/dailyMissions';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
@@ -64,6 +74,7 @@ import { getTodayWellnessLog } from './WellnessTrackerSection';
 
 interface CharacterTabProps {
   user: UserProfile;
+  activeWorkout?: ActiveWorkout | null;
   onDeleteAccount: () => void;
   onChangePassword: (
     newPassword: string
@@ -79,10 +90,12 @@ interface CharacterTabProps {
     slot: 'frameId' | 'streakAuraId' | 'streakTitleId',
     rewardId: string | null
   ) => void;
+  onRestoreBackup?: (payload: AnimeFitUserBackupPayload) => boolean | void;
 }
 
 export function CharacterTab({
   user,
+  activeWorkout = null,
   onDeleteAccount,
   onChangePassword,
   onEditProfile,
@@ -90,6 +103,7 @@ export function CharacterTab({
   onEquipAccessory,
   onEquipBestAccessories,
   onEquipStreakCosmetic,
+  onRestoreBackup,
 }: CharacterTabProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -106,6 +120,11 @@ export function CharacterTab({
   const [streakRewardFilter, setStreakRewardFilter] = useState<
     'all' | StreakRewardCategory
   >('all');
+  const [backupFeedback, setBackupFeedback] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const openPasswordModal = () => {
     setNewPassInput('');
@@ -146,6 +165,14 @@ export function CharacterTab({
   const combatScaling = useMemo(
     () => computePlayerCombatScaling(user, nowTick),
     [user, nowTick]
+  );
+  const effectiveStatsSummary = useMemo(
+    () => computeEffectiveWarriorStatsSummary(user, nowTick),
+    [user, nowTick]
+  );
+  const dailyMissionsSnapshot = useMemo(
+    () => loadDailyMissionsState(user.username),
+    [user.username, user.workoutsDone, user.roomBestFloor, user.secondaryCoins]
   );
 
   useEffect(() => {
@@ -442,18 +469,48 @@ export function CharacterTab({
           )}
         </div>
 
-        <div className="max-w-md mx-auto mt-3.5 rounded-2xl border border-[#1B1E26] bg-[#07080B] px-3.5 py-2.5 text-left space-y-1.5">
+        <div className="max-w-lg mx-auto mt-3.5 rounded-2xl border border-[#1B1E26] bg-[#07080B] px-3.5 py-2.5 text-left space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
             <span className="font-black text-[#F1F5F9]">
-              ⚔️ Poder de Combate Escalado (Nv.{lv.level})
+              ⚔️ Poder Total (Nv.{lv.level})
             </span>
-            <div className="flex items-center gap-2 font-black">
-              <span className="text-emerald-300">❤️ {combatScaling.maxHp} HP</span>
-              <span className="text-amber-300">
-                💥 {combatScaling.atk} ATK
+            <div className="flex flex-wrap items-center gap-2 font-black">
+              <span className="text-emerald-300">
+                ❤️ {effectiveStatsSummary.totalHpWithEquip} HP
               </span>
+              <span className="text-amber-300">
+                💥 {effectiveStatsSummary.totalAtkWithEquip} ATK
+              </span>
+              {effectiveStatsSummary.equipDef > 0 && (
+                <span className="text-sky-300">
+                  🛡️ {effectiveStatsSummary.equipDef} DEF
+                </span>
+              )}
+              {effectiveStatsSummary.equipCrit > 0 && (
+                <span className="text-purple-300">
+                  🎯 {effectiveStatsSummary.equipCrit}% Crít
+                </span>
+              )}
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-2 text-[10.5px] tabular-nums">
+            <div className="rounded-lg bg-[#0A0B0F] border border-[#1B1E26] px-2.5 py-1.5">
+              <div className="text-[#8A92A2] font-bold">Base Guerrero</div>
+              <div className="text-slate-200 font-black">
+                {effectiveStatsSummary.scaling.maxHp} HP · {effectiveStatsSummary.scaling.atk} ATK
+              </div>
+            </div>
+            <div className="rounded-lg bg-[#0A0B0F] border border-[#2DD4BF]/30 px-2.5 py-1.5">
+              <div className="text-teal-300 font-bold">
+                Equipo + Sets ({effectiveStatsSummary.activeSets.length})
+              </div>
+              <div className="text-teal-100 font-black">
+                +{effectiveStatsSummary.equipHp} HP · +{effectiveStatsSummary.equipAtk} ATK
+              </div>
+            </div>
+          </div>
+
           {combatScaling.furyActive ? (
             <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-rose-500/45 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-200 tabular-nums">
               <span className="inline-flex items-center gap-1">
@@ -683,6 +740,19 @@ export function CharacterTab({
                     )
                   )}
                 </div>
+                {effectiveStatsSummary.activeSets.length > 0 && (
+                  <div className="pt-1.5 border-t border-[#151822] flex flex-wrap gap-1.5">
+                    {effectiveStatsSummary.activeSets.map((sb) => (
+                      <span
+                        key={sb.set.id}
+                        className="px-2 py-0.5 rounded-lg bg-amber-500/12 border border-amber-400/35 text-[10px] font-black text-amber-200"
+                      >
+                        {sb.set.icon} {sb.set.name} ({sb.count}p):{' '}
+                        {sb.activeTiers.map((t) => t.label).join(' · ')}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -691,6 +761,54 @@ export function CharacterTab({
 
       {(activeSection === 'all' || activeSection === 'progress') && (
         <>
+          <section className="bg-[#0A0B0F] border border-emerald-400/30 rounded-2xl p-4 sm:p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-black text-[#F1F5F9] flex items-center gap-1.5">
+                <Target className="w-4 h-4 text-emerald-300" />
+                Misiones Diarias ({dailyMissionsSnapshot.missions.filter((m) => m.completed).length}/3)
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Recompensas automáticas al completarlas
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {dailyMissionsSnapshot.missions.map((m) => {
+                const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+                return (
+                  <div
+                    key={m.id}
+                    className={`rounded-xl border p-3 space-y-1.5 ${
+                      m.completed
+                        ? 'bg-emerald-950/20 border-emerald-400/45'
+                        : 'bg-[#07080B] border-[#1B1E26]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 text-xs font-black">
+                      <span className="text-white truncate">
+                        {m.icon} {m.title}
+                      </span>
+                      <span className={m.completed ? 'text-emerald-300' : 'text-slate-400'}>
+                        {m.progress}/{m.target}
+                      </span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-400 leading-snug">{m.desc}</p>
+                    <div className="h-1.5 rounded-full bg-[#151822] overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: m.completed ? '#34D399' : '#2DD4BF',
+                        }}
+                      />
+                    </div>
+                    <div className="text-[10px] text-slate-300 font-bold tabular-nums">
+                      {SECONDARY_CURRENCY_ICON} +{m.rewardSecondary} · 🪙 +{m.rewardCoins} · +{m.rewardXp} XP
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
           <WeeklyVolumeChart history={user.history || []} />
           <WeeklySundaySummaryCard user={user} />
         </>
@@ -1123,6 +1241,109 @@ export function CharacterTab({
                     </div>
                   </section>
                 )}
+
+                {/* Respaldo y Restauración JSON */}
+                <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#F1F5F9]">
+                        Respaldo y Restauración (JSON)
+                      </h3>
+                      <p className="text-xs text-[#8A92A2]">
+                        Exporta tu progreso completo (rutinas, historial, equipo, Bilbo y misiones) o restaura un archivo validado sin borrar tus datos si el JSON es inválido.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            const jsonStr = buildUserBackupJson(user, activeWorkout || null);
+                            const blob = new Blob([jsonStr], {
+                              type: 'application/json',
+                            });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = `animefit_backup_${user.username}_${new Date().toISOString().slice(0, 10)}.json`;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                            setBackupFeedback({
+                              kind: 'ok',
+                              text: '✅ Respaldo JSON descargado correctamente.',
+                            });
+                          } catch {
+                            setBackupFeedback({
+                              kind: 'err',
+                              text: 'No se pudo generar el archivo de respaldo.',
+                            });
+                          }
+                        }}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-[#101827] border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#38BDF8] text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Exportar JSON
+                      </button>
+                      {onRestoreBackup && (
+                        <>
+                          <input
+                            ref={backupFileInputRef}
+                            type="file"
+                            accept=".json,application/json"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              try {
+                                const text = await file.text();
+                                const check = validateUserBackupJson(text);
+                                if (!check.ok) {
+                                  setBackupFeedback({
+                                    kind: 'err',
+                                    text: check.error,
+                                  });
+                                  return;
+                                }
+                                onRestoreBackup(check.payload);
+                                setBackupFeedback({
+                                  kind: 'ok',
+                                  text: '✅ Respaldo JSON validado y restaurado.',
+                                });
+                              } catch {
+                                setBackupFeedback({
+                                  kind: 'err',
+                                  text: 'No se pudo leer el archivo seleccionado. Tus datos siguen intactos.',
+                                });
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => backupFileInputRef.current?.click()}
+                            className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-emerald-400/45 hover:border-emerald-400 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            Importar JSON
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {backupFeedback && (
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-xs font-bold ${
+                        backupFeedback.kind === 'ok'
+                          ? 'bg-emerald-950/30 border-emerald-400/45 text-emerald-200'
+                          : 'bg-rose-950/30 border-rose-500/45 text-rose-200'
+                      }`}
+                    >
+                      {backupFeedback.text}
+                    </div>
+                  )}
+                </section>
 
                 <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">

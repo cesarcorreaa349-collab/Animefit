@@ -19,9 +19,11 @@ import {
 import { BODEGA_CHEST_META, createBodegaChestItem } from '../data/bodegaCatalog';
 import type {
   BodegaChestItem,
+  BossMilestoneDropResult,
   ChestRewardEntry,
   ChestRewardSummary,
   NewContentIndicators,
+  ShopItemRarity,
   UserInventoryEntry,
   UserProfile,
 } from '../types/animefit';
@@ -516,6 +518,81 @@ export function rollRoomMilestoneChest(
     exclusivePrize,
     items,
     newlyUnlockedNames,
+  };
+}
+
+/**
+ * Guaranteed Epic / Legendary / Mythic accessory drop for defeating a 25-wave Boss (waves 25, 50, 75, 100).
+ * Filters strictly to ['épico', 'legendario', 'mítico'], weights higher tiers at higher 25-wave milestones,
+ * prefers unowned accessories, and grants +1 mastery + 18 Berries on duplicate.
+ */
+export function rollTwentyFiveWaveBossDrop(
+  wave: number,
+  user: Pick<UserProfile, 'ownedAccessories' | 'accessoryDuplicates'>,
+  rng: () => number = Math.random
+): BossMilestoneDropResult {
+  const safeWave = Math.max(25, Math.floor(Number(wave) || 25));
+  const tier = safeWave >= 100 ? 4 : safeWave >= 75 ? 3 : safeWave >= 50 ? 2 : 1;
+  const ownedSet = new Set(getOwnedAccessoryIds(user));
+
+  const r = rng();
+  const desiredRarity: ShopItemRarity =
+    tier >= 4
+      ? r < 0.35
+        ? 'mítico'
+        : r < 0.8
+        ? 'legendario'
+        : 'épico'
+      : tier === 3
+      ? r < 0.26
+        ? 'mítico'
+        : r < 0.72
+        ? 'legendario'
+        : 'épico'
+      : tier === 2
+      ? r < 0.18
+        ? 'mítico'
+        : r < 0.62
+        ? 'legendario'
+        : 'épico'
+      : r < 0.12
+      ? 'mítico'
+      : r < 0.52
+      ? 'legendario'
+      : 'épico';
+
+  const highRarityPool = ANIME_ACCESSORIES.filter(
+    (a) => a.rarity === 'épico' || a.rarity === 'legendario' || a.rarity === 'mítico'
+  );
+  const exactPool = highRarityPool.filter((a) => a.rarity === desiredRarity);
+  const unownedExact = exactPool.filter((a) => !ownedSet.has(a.id));
+  const unownedHigh = highRarityPool.filter((a) => !ownedSet.has(a.id));
+
+  const pool =
+    unownedExact.length > 0
+      ? unownedExact
+      : exactPool.length > 0
+      ? exactPool
+      : unownedHigh.length > 0
+      ? unownedHigh
+      : highRarityPool;
+
+  const accessory = pickRandom(pool, rng);
+  const isDuplicate = ownedSet.has(accessory.id);
+  const prevMastery = Math.max(
+    0,
+    Math.floor(Number(user.accessoryDuplicates?.[accessory.id] || 0))
+  );
+  const masteryLevel = isDuplicate
+    ? Math.min(ACCESSORY_MAX_MASTERY, prevMastery + 1)
+    : prevMastery;
+  const bonusSecondary = isDuplicate ? 18 : 0;
+
+  return {
+    accessory,
+    isDuplicate,
+    masteryLevel,
+    bonusSecondary,
   };
 }
 

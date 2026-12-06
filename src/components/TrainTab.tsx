@@ -34,6 +34,10 @@ import {
 } from 'lucide-react';
 import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import {
+  SECONDARY_CURRENCY_ICON,
+  SECONDARY_CURRENCY_NAME,
+} from '../data/accessoriesCatalog';
+import {
   ActiveWorkout,
   DailyWellnessState,
   ExerciseDef,
@@ -76,6 +80,29 @@ import {
   buildSleepHoursUpdate,
   WellnessTrackerSection,
 } from './WellnessTrackerSection';
+import {
+  BILBO_INCREMENT_PRESETS,
+  type BilboState,
+  computeBilboStartWeight,
+  estimateBilbo1RM,
+  getBilboCycleEntries,
+  isPressBancaExercise,
+  loadBilboState,
+  logBilboExplosiveSet,
+  saveBilboState,
+  startNewBilboCycle,
+  undoLastBilboEntry,
+  updateBilboIncrement,
+  updateBilboRm,
+  updateBilboRoundingStep,
+  validatePositiveBilboNumber,
+} from '../utils/bilboMethod';
+import { loadDailyMissionsState } from '../utils/dailyMissions';
+import {
+  BAR_WEIGHT_PRESETS_KG,
+  calculatePlatesPerSide,
+  isBarbellExercise,
+} from '../utils/plateCalculator';
 import {
   computeProgressiveOverloadSuggestion,
   computeRampUpSets,
@@ -311,6 +338,48 @@ export function TrainTab({
     nextSetNum: number;
   } | null>(null);
   const [confirmPausedDiscard, setConfirmPausedDiscard] = useState(false);
+
+  // Bilbo Method state (Press Banca collapsible module)
+  const [bilboState, setBilboState] = useState<BilboState>(() =>
+    loadBilboState(user.username)
+  );
+  const [bilboOpenKeys, setBilboOpenKeys] = useState<Record<string, boolean>>({});
+  const [bilboRmInput, setBilboRmInput] = useState<string>(() =>
+    String(loadBilboState(user.username).rmKg)
+  );
+  const [bilboRepsInput, setBilboRepsInput] = useState<string>('');
+  const [bilboCustomIncInput, setBilboCustomIncInput] = useState<string>('');
+  const [bilboNewCycleRmInput, setBilboNewCycleRmInput] = useState<string>('');
+  const [bilboError, setBilboError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loaded = loadBilboState(user.username);
+    setBilboState(loaded);
+    setBilboRmInput(String(loaded.rmKg));
+    setBilboError(null);
+  }, [user.username]);
+
+  const commitBilboState = (next: BilboState) => {
+    setBilboState(next);
+    saveBilboState(user.username, next);
+  };
+
+  // Plate Calculator state (barbell exercises)
+  const [plateCalcOpenKeys, setPlateCalcOpenKeys] = useState<
+    Record<string, boolean>
+  >({});
+  const [plateCalcBarByKey, setPlateCalcBarByKey] = useState<
+    Record<string, number>
+  >({});
+  const [plateCalcWeightByKey, setPlateCalcWeightByKey] = useState<
+    Record<string, string>
+  >({});
+
+  const dailyMissionsSnapshot = useMemo(
+    () => loadDailyMissionsState(user.username),
+    [user.username, user.workoutsDone, user.roomBestFloor, user.secondaryCoins, summaryInfo]
+  );
+
   const restSoundEnabledRef = useRef(restSoundEnabled);
   restSoundEnabledRef.current = restSoundEnabled;
 
@@ -1541,31 +1610,45 @@ export function TrainTab({
                     </div>
                   )}
 
-                  {!cleanWorkoutMode && (
-                    prevHist ? (
-                      <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#38BDF8]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-[#38BDF8] font-bold tabular-nums">
+                  {cleanWorkoutMode ? (
+                    prevHist && (
+                      <div className="mt-2 px-3 py-1.5 rounded-xl bg-[#07080B] border border-[#38BDF8]/30 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                        <span className="text-[#38BDF8] font-bold">
                           📈 Última vez:{' '}
                           {prevBestMetric > 0
-                            ? `Máx ${prevBestMetric} ${metricUnit}`
+                            ? `${prevBestMetric} ${metricUnit}`
                             : `${prevHist.sets.length} series`}
                         </span>
-                        <span className="text-[#FACC15] font-extrabold tabular-nums">
-                          {sessionHasPrior && priorPrBest > 0
-                            ? `⚡ Supera ${priorPrBest} ${metricUnit} para +15 XP`
-                            : '⚡ Supera tu récord para +15 XP'}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="text-[#8A92A2] font-semibold">
-                          🏅 1.ª sesión: guardaremos tu marca base de PR y 1RM
-                        </span>
-                        <span className="text-[#38BDF8] font-bold">
-                          Sin bono extra hoy
-                        </span>
+                        {sessionHasPrior && priorPrBest > 0 && (
+                          <span className="text-[#FACC15] font-extrabold">
+                            Meta PR: &gt; {priorPrBest} {metricUnit}
+                          </span>
+                        )}
                       </div>
                     )
+                  ) : prevHist ? (
+                    <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#38BDF8]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-[#38BDF8] font-bold tabular-nums">
+                        📈 Última vez:{' '}
+                        {prevBestMetric > 0
+                          ? `Máx ${prevBestMetric} ${metricUnit}`
+                          : `${prevHist.sets.length} series`}
+                      </span>
+                      <span className="text-[#FACC15] font-extrabold tabular-nums">
+                        {sessionHasPrior && priorPrBest > 0
+                          ? `⚡ Supera ${priorPrBest} ${metricUnit} (+15 XP y +6 ${SECONDARY_CURRENCY_ICON})`
+                          : `⚡ Supera tu récord (+15 XP y +6 ${SECONDARY_CURRENCY_ICON})`}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[#8A92A2] font-semibold">
+                        🏅 1.ª sesión: guardaremos tu marca base de PR y 1RM
+                      </span>
+                      <span className="text-[#38BDF8] font-bold">
+                        Sin bono extra hoy
+                      </span>
+                    </div>
                   )}
 
                   {/* Historial de las últimas 2-3 sesiones en un vistazo */}
@@ -1824,6 +1907,510 @@ export function TrainTab({
                       </div>
                     </div>
                   )}
+
+                  {/* Press Banca — Método Bilbo (desplegable compacto, sin calentamiento extra) */}
+                  {isPressBancaExercise(ex) && (() => {
+                    const isBilboOpen = Boolean(bilboOpenKeys[rampKey]);
+                    const cycleEntries = getBilboCycleEntries(bilboState);
+                    const sessionNum = cycleEntries.length + 1;
+                    const recentEntries = cycleEntries.slice(-4).reverse();
+                    const halfRmPreview = computeBilboStartWeight(
+                      bilboState.rmKg,
+                      bilboState.roundingStepKg
+                    );
+                    const latestEstimated1Rm =
+                      cycleEntries.length > 0
+                        ? cycleEntries[cycleEntries.length - 1].estimated1RmKg
+                        : bilboState.rmKg;
+
+                    return (
+                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#38BDF8]/35 overflow-hidden">
+                        <button
+                          type="button"
+                          aria-expanded={isBilboOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setBilboOpenKeys((prev) => ({
+                              ...prev,
+                              [rampKey]: !prev[rampKey],
+                            }));
+                          }}
+                          className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="text-xs">⚡</span>
+                            <span className="text-[11px] font-black uppercase tracking-wide text-[#38BDF8]">
+                              Método Bilbo
+                            </span>
+                            <span className="text-[10.5px] font-extrabold text-[#F1F5F9] tabular-nums">
+                              · {bilboState.currentWeightKg} kg
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`text-[9.5px] font-black px-1.5 py-0.5 rounded border tabular-nums ${
+                                bilboState.cycleCompleted
+                                  ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                                  : 'bg-[#38BDF8]/12 border-[#38BDF8]/35 text-[#7DD3FC]'
+                              }`}
+                            >
+                              {bilboState.cycleCompleted
+                                ? `Ciclo ${bilboState.cycleNumber} ✓`
+                                : `Ciclo ${bilboState.cycleNumber} · S.${sessionNum}`}
+                            </span>
+                            <ChevronRight
+                              className={`w-3.5 h-3.5 text-[#38BDF8] transition-transform duration-200 ${
+                                isBilboOpen ? 'rotate-90' : ''
+                              }`}
+                            />
+                          </div>
+                        </button>
+
+                        {isBilboOpen && (
+                          <div
+                            className="px-3 pb-3 pt-2 border-t border-[#1B1E26] space-y-2.5 text-xs"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="text-[10.5px] text-slate-300 leading-snug">
+                              1 serie explosiva al máximo (objetivo &gt;15 reps). Sube{' '}
+                              <strong className="text-sky-300">+{bilboState.incrementKg} kg</strong>{' '}
+                              cada sesión hasta hacer ≤15 reps.
+                            </div>
+
+                            {/* RM & 50% Calculation + Rounding */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="rounded-lg bg-[#0A0B0F] border border-[#1B1E26] p-2 space-y-1.5">
+                                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                                  <span>Tu 1RM Press Banca (kg)</span>
+                                  <div className="inline-flex gap-1">
+                                    {([2.5, 0.5] as const).map((step) => (
+                                      <button
+                                        key={step}
+                                        type="button"
+                                        onClick={() =>
+                                          commitBilboState(
+                                            updateBilboRoundingStep(bilboState, step)
+                                          )
+                                        }
+                                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-black border ${
+                                          bilboState.roundingStepKg === step
+                                            ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#7DD3FC]'
+                                            : 'bg-[#07080B] border-[#1B1E26] text-slate-400'
+                                        }`}
+                                      >
+                                        ±{step}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.5"
+                                    min="1"
+                                    value={bilboRmInput}
+                                    onChange={(e) => {
+                                      setBilboRmInput(e.target.value);
+                                      setBilboError(null);
+                                    }}
+                                    className="w-20 min-h-[32px] px-2 rounded-lg bg-[#07080B] border border-[#1B1E26] text-xs font-black text-white tabular-nums"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const parsed = validatePositiveBilboNumber(bilboRmInput);
+                                      if (parsed === null) {
+                                        setBilboError('Ingresa un RM positivo válido (mayor a 0).');
+                                        return;
+                                      }
+                                      const next = updateBilboRm(bilboState, parsed);
+                                      if (!next) {
+                                        setBilboError('Ingresa un RM positivo válido (mayor a 0).');
+                                        return;
+                                      }
+                                      commitBilboState(next);
+                                      setBilboError(null);
+                                      onToast(
+                                        `⚡ Bilbo: 50% de ${next.rmKg} kg = ${next.currentWeightKg} kg`
+                                      );
+                                    }}
+                                    className="min-h-[32px] px-2.5 rounded-lg bg-[#101218] border border-[#38BDF8]/45 text-[11px] font-black text-[#38BDF8] hover:border-[#38BDF8]"
+                                  >
+                                    Fijar RM
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="rounded-lg bg-[#0A0B0F] border border-[#1B1E26] p-2 flex flex-col justify-between gap-1.5">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[10px] font-bold text-slate-400">
+                                    Carga objetivo hoy
+                                  </span>
+                                  <span className="text-[10px] text-slate-500 tabular-nums">
+                                    50% = {halfRmPreview} kg
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-base font-black text-[#FACC15] tabular-nums">
+                                    {bilboState.currentWeightKg} kg
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdateActiveWorkout((prevW) => ({
+                                        ...prevW,
+                                        exercises: prevW.exercises.map((exItem, i) =>
+                                          i !== exIdx
+                                            ? exItem
+                                            : {
+                                                ...exItem,
+                                                sets: exItem.sets.map((sRow, sI) =>
+                                                  sI === 0 && !sRow.done
+                                                    ? {
+                                                        ...sRow,
+                                                        weight: bilboState.currentWeightKg,
+                                                      }
+                                                    : sRow
+                                                ),
+                                              }
+                                        ),
+                                      }));
+                                      onToast(
+                                        `⚡ Peso Bilbo (${bilboState.currentWeightKg} kg) aplicado a Serie 1.`
+                                      );
+                                    }}
+                                    className="min-h-[30px] px-2.5 rounded-lg bg-[#FACC15] text-[#030406] text-[10.5px] font-black whitespace-nowrap"
+                                  >
+                                    Aplicar a Serie 1
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Increment & Explosive Set Logger */}
+                            <div className="rounded-lg bg-[#0A0B0F] border border-[#1B1E26] p-2 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  Subida por sesión:
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {BILBO_INCREMENT_PRESETS.map((inc) => (
+                                    <button
+                                      key={inc}
+                                      type="button"
+                                      onClick={() => {
+                                        const next = updateBilboIncrement(bilboState, inc);
+                                        if (next) commitBilboState(next);
+                                        setBilboError(null);
+                                      }}
+                                      className={`px-1.5 py-0.5 rounded text-[10px] font-black border tabular-nums ${
+                                        bilboState.incrementKg === inc
+                                          ? 'bg-[#38BDF8] text-[#030406] border-[#38BDF8]'
+                                          : 'bg-[#07080B] border-[#1B1E26] text-slate-300'
+                                      }`}
+                                    >
+                                      +{inc}
+                                    </button>
+                                  ))}
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.25"
+                                    min="0.25"
+                                    placeholder="Otro"
+                                    value={bilboCustomIncInput}
+                                    onChange={(e) => {
+                                      setBilboCustomIncInput(e.target.value);
+                                      const val = Number(e.target.value);
+                                      if (Number.isFinite(val) && val > 0) {
+                                        const next = updateBilboIncrement(bilboState, val);
+                                        if (next) commitBilboState(next);
+                                        setBilboError(null);
+                                      }
+                                    }}
+                                    className="w-14 px-1.5 py-0.5 rounded bg-[#07080B] border border-[#1B1E26] text-[10px] font-bold text-white tabular-nums"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min="1"
+                                  placeholder="Reps explosivas"
+                                  value={bilboRepsInput}
+                                  onChange={(e) => {
+                                    setBilboRepsInput(e.target.value);
+                                    setBilboError(null);
+                                  }}
+                                  className="flex-1 min-w-[115px] min-h-[34px] px-2.5 rounded-lg bg-[#07080B] border border-[#1B1E26] text-xs font-black text-white tabular-nums"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={bilboState.cycleCompleted}
+                                  onClick={() => {
+                                    const res = logBilboExplosiveSet(
+                                      bilboState,
+                                      Number(bilboRepsInput)
+                                    );
+                                    if (!res.ok) {
+                                      setBilboError(res.error);
+                                      return;
+                                    }
+                                    commitBilboState(res.state);
+                                    setBilboRepsInput('');
+                                    setBilboError(null);
+                                    if (res.cycleEndedNow) {
+                                      const est = estimateBilbo1RM(
+                                        res.entry.weightKg,
+                                        res.entry.reps
+                                      );
+                                      setBilboNewCycleRmInput(String(est));
+                                      onToast(
+                                        `🏁 ¡Ciclo Bilbo ${res.state.cycleNumber} completado con ${res.entry.reps} reps! 1RM est: ${est} kg.`
+                                      );
+                                    } else {
+                                      onToast(
+                                        `⚡ Serie Bilbo registrada (${res.entry.weightKg} kg × ${res.entry.reps}). Próxima: ${res.state.currentWeightKg} kg.`
+                                      );
+                                    }
+                                  }}
+                                  className="min-h-[34px] px-3 rounded-lg bg-[#38BDF8] disabled:opacity-50 text-[#030406] text-[11px] font-black whitespace-nowrap"
+                                >
+                                  Registrar serie
+                                </button>
+                                {bilboState.entries.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = undoLastBilboEntry(bilboState);
+                                      if (!res.ok) {
+                                        setBilboError(res.error);
+                                        return;
+                                      }
+                                      commitBilboState(res.state);
+                                      setBilboError(null);
+                                    }}
+                                    className="min-h-[34px] px-2.5 rounded-lg bg-[#07080B] border border-[#1B1E26] text-[10.5px] font-bold text-slate-300 hover:text-white inline-flex items-center gap-1"
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                    Deshacer último
+                                  </button>
+                                )}
+                              </div>
+
+                              {bilboError && (
+                                <div className="text-[11px] font-bold text-rose-400">
+                                  {bilboError}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Cycle Completed Banner -> Start New Cycle */}
+                            {bilboState.cycleCompleted && (
+                              <div className="rounded-lg border border-emerald-400/50 bg-emerald-950/25 p-2.5 space-y-2">
+                                <div className="text-[11px] font-black text-emerald-300">
+                                  🏁 Ciclo {bilboState.cycleNumber} completado (≤15 reps). Inicia el siguiente ciclo al 50% de tu nuevo RM:
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    step="0.5"
+                                    min="1"
+                                    placeholder={String(latestEstimated1Rm)}
+                                    value={bilboNewCycleRmInput}
+                                    onChange={(e) => {
+                                      setBilboNewCycleRmInput(e.target.value);
+                                      setBilboError(null);
+                                    }}
+                                    className="w-24 min-h-[34px] px-2 rounded-lg bg-[#07080B] border border-emerald-400/40 text-xs font-black text-white tabular-nums"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const raw =
+                                        bilboNewCycleRmInput.trim() ||
+                                        String(latestEstimated1Rm);
+                                      const res = startNewBilboCycle(
+                                        bilboState,
+                                        Number(raw)
+                                      );
+                                      if (!res.ok) {
+                                        setBilboError(res.error);
+                                        return;
+                                      }
+                                      commitBilboState(res.state);
+                                      setBilboRmInput(String(res.state.rmKg));
+                                      setBilboNewCycleRmInput('');
+                                      setBilboError(null);
+                                      onToast(
+                                        `🔥 ¡Ciclo Bilbo ${res.state.cycleNumber} iniciado! 50% de ${res.state.rmKg} kg = ${res.state.currentWeightKg} kg.`
+                                      );
+                                    }}
+                                    className="min-h-[34px] px-3 rounded-lg bg-emerald-400 text-slate-950 text-[11px] font-black"
+                                  >
+                                    Nuevo ciclo con nuevo RM
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Compact Recent Bilbo Log */}
+                            {recentEntries.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] tabular-nums">
+                                <span className="text-slate-400 font-bold">Historial ciclo:</span>
+                                {recentEntries.map((ent) => (
+                                  <span
+                                    key={ent.id}
+                                    className="px-2 py-0.5 rounded bg-[#0A0B0F] border border-[#1B1E26] text-slate-200 font-bold"
+                                  >
+                                    S.{ent.sessionNumber}: {ent.weightKg}kg × {ent.reps}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Calculadora de discos por lado (ejercicios con barra) */}
+                  {isBarbellExercise(ex) && (() => {
+                    const isPlateOpen = Boolean(plateCalcOpenKeys[rampKey]);
+                    const barKg = plateCalcBarByKey[rampKey] ?? 20;
+                    const defaultTarget =
+                      rampBaseWeight > 0
+                        ? rampBaseWeight
+                        : Number(item.sets[0]?.weight) || 60;
+                    const rawTargetStr =
+                      plateCalcWeightByKey[rampKey] ?? String(defaultTarget);
+                    const parsedTarget = Math.max(0, Number(rawTargetStr) || 0);
+                    const plateCalc = calculatePlatesPerSide(parsedTarget, barKg);
+
+                    return (
+                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#A855F7]/30 overflow-hidden">
+                        <button
+                          type="button"
+                          aria-expanded={isPlateOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPlateCalcOpenKeys((prev) => ({
+                              ...prev,
+                              [rampKey]: !prev[rampKey],
+                            }));
+                          }}
+                          className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="text-xs">🏋️</span>
+                            <span className="text-[11px] font-black uppercase tracking-wide text-[#C084FC]">
+                              Discos por lado
+                            </span>
+                            <span className="text-[10.5px] font-bold text-slate-300 tabular-nums">
+                              · {parsedTarget} kg (barra {barKg} kg)
+                            </span>
+                          </div>
+                          <ChevronRight
+                            className={`w-3.5 h-3.5 text-[#C084FC] transition-transform duration-200 ${
+                              isPlateOpen ? 'rotate-90' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {isPlateOpen && (
+                          <div
+                            className="px-3 pb-2.5 pt-2 border-t border-[#1B1E26] space-y-2 text-xs"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  Total kg:
+                                </span>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  step="0.5"
+                                  min="0"
+                                  value={rawTargetStr}
+                                  onChange={(e) =>
+                                    setPlateCalcWeightByKey((prev) => ({
+                                      ...prev,
+                                      [rampKey]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-20 min-h-[30px] px-2 rounded-lg bg-[#0A0B0F] border border-[#1B1E26] text-xs font-black text-white tabular-nums"
+                                />
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <span className="text-[10px] font-bold text-slate-400">
+                                  Barra:
+                                </span>
+                                {BAR_WEIGHT_PRESETS_KG.map((bw) => (
+                                  <button
+                                    key={bw}
+                                    type="button"
+                                    onClick={() =>
+                                      setPlateCalcBarByKey((prev) => ({
+                                        ...prev,
+                                        [rampKey]: bw,
+                                      }))
+                                    }
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-black border tabular-nums ${
+                                      barKg === bw
+                                        ? 'bg-[#A855F7] text-slate-950 border-[#A855F7]'
+                                        : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-300'
+                                    }`}
+                                  >
+                                    {bw}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {plateCalc.plates.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                                <span className="text-[10.5px] font-bold text-slate-300">
+                                  Por lado:
+                                </span>
+                                {plateCalc.plates.map((pl) => (
+                                  <span
+                                    key={pl.weightKg}
+                                    className="px-2 py-0.5 rounded-lg border text-[11px] font-black text-white"
+                                    style={{
+                                      borderColor: `${pl.color}88`,
+                                      backgroundColor: `${pl.color}22`,
+                                    }}
+                                  >
+                                    {pl.count} × {pl.weightKg} kg
+                                  </span>
+                                ))}
+                                <span className="text-[10px] text-slate-400 ml-auto">
+                                  Cargado: {plateCalc.loadedTotalKg} kg
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] text-slate-400">
+                                {plateCalc.barOnly
+                                  ? `Solo barra (${barKg} kg) — sin discos adicionales.`
+                                  : 'Ingresa un peso mayor a la barra.'}
+                              </div>
+                            )}
+
+                            {plateCalc.remainderPerSideKg > 0 && (
+                              <div className="text-[10px] text-amber-300 font-semibold">
+                                Resto sin cubrir por lado: {plateCalc.remainderPerSideKg} kg (disco mínimo 1.25 kg)
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center mt-3 text-[11px] font-bold text-[#8A92A2] text-center">
                     <div>Serie</div>
@@ -2091,7 +2678,7 @@ export function TrainTab({
                                     );
                                   if (!alreadyClaimedBonusInSession) {
                                     onToast(
-                                      `🔥 ¡Superaste tu PR en ${ex.name} (${priorPrBest} → ${score}${unit})! +15 XP al finalizar`
+                                      `🔥 ¡Superaste tu PR en ${ex.name} (${priorPrBest} → ${score}${unit})! +15 XP y +6 🫐 al finalizar`
                                     );
                                   } else {
                                     onToast(
@@ -3521,10 +4108,15 @@ export function TrainTab({
                         </div>
                         <div className="text-sm font-black text-[#FACC15] tabular-nums mt-0.5">
                           +{summaryInfo.prBonusXp} XP
+                          {(summaryInfo.prBonusSecondary || 0) > 0 && (
+                            <span className="ml-1.5 text-teal-300">
+                              · {SECONDARY_CURRENCY_ICON} +{summaryInfo.prBonusSecondary}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] text-[#8A92A2] tabular-nums">
                           {summaryInfo.surpassedExerciseCount > 0
-                            ? `${summaryInfo.surpassedExerciseCount} ej. × +15 XP`
+                            ? `${summaryInfo.surpassedExerciseCount} ej. × (+15 XP, +6 ${SECONDARY_CURRENCY_ICON})`
                             : 'Sin PR previo superado'}
                         </div>
                       </div>
@@ -3824,6 +4416,49 @@ export function TrainTab({
             <Play className="w-4 h-4 fill-current" />
             Entrenamiento Libre
           </button>
+        </div>
+
+        {/* Misiones Diarias (3) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+          {dailyMissionsSnapshot.missions.map((m) => {
+            const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+            return (
+              <div
+                key={m.id}
+                className={`rounded-xl border px-3 py-2 space-y-1 ${
+                  m.completed
+                    ? 'bg-emerald-950/20 border-emerald-400/45'
+                    : 'bg-[#07080B] border-[#1B1E26]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] font-black">
+                  <span className="text-white truncate">
+                    {m.icon} {m.title}
+                  </span>
+                  <span className={m.completed ? 'text-emerald-300' : 'text-slate-400'}>
+                    {m.progress}/{m.target}
+                  </span>
+                </div>
+                <div className="h-1 rounded-full bg-[#151822] overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: m.completed ? '#34D399' : '#2DD4BF',
+                    }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[9.5px] text-slate-400 tabular-nums">
+                  <span>
+                    {SECONDARY_CURRENCY_ICON} +{m.rewardSecondary} · 🪙 +{m.rewardCoins} · +{m.rewardXp} XP
+                  </span>
+                  <span className={m.completed ? 'text-emerald-300 font-bold' : 'text-slate-500'}>
+                    {m.completed ? '✓ Reclamada' : 'Hoy'}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <div className="grid grid-cols-2 gap-2">

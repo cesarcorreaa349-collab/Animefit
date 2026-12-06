@@ -16,14 +16,23 @@ function deriveWsUrlFromApiUrl(apiUrl: string): string {
   }
 }
 
+const VITE_API_URL_ENV =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_API_URL
+    : undefined;
+const VITE_WS_URL_ENV =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_WS_URL
+    : undefined;
+
 export const API_BASE_URL = normalizeBaseUrl(
-  import.meta.env.VITE_API_URL,
+  VITE_API_URL_ENV,
   DEFAULT_API_URL
 );
 
 export const WS_BASE_URL = normalizeBaseUrl(
-  import.meta.env.VITE_WS_URL,
-  import.meta.env.VITE_API_URL
+  VITE_WS_URL_ENV,
+  VITE_API_URL_ENV
     ? deriveWsUrlFromApiUrl(API_BASE_URL)
     : DEFAULT_WS_URL
 );

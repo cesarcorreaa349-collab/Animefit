@@ -97,7 +97,12 @@ function resolveRelicShapeForSummary(
   const rarityCol =
     RARITY_COLOR_MAP[shopEntry?.rarity || ''] || res.summary.accentColor || '#FACC15';
   return {
-    shape: shopEntry?.rarity === 'legendario' || shopEntry?.rarity === 'épico' ? 'halo' : 'crown',
+    shape:
+      shopEntry?.rarity === 'mítico' ||
+      shopEntry?.rarity === 'legendario' ||
+      shopEntry?.rarity === 'épico'
+        ? 'halo'
+        : 'crown',
     accent: rarityCol,
     secondary: '#38BDF8',
   };

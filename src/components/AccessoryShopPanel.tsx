@@ -78,6 +78,13 @@ function getRarityMeta(rarity: ShopItemRarity): {
   borderHex: string;
 } {
   switch (rarity) {
+    case 'mítico':
+      return {
+        label: 'Mítico',
+        textClass: 'text-rose-300',
+        badgeBgClass: 'bg-rose-500/15 border-rose-400/50',
+        borderHex: '#FB7185',
+      };
     case 'legendario':
       return {
         label: 'Legendario',
@@ -115,6 +122,7 @@ const RARITY_FILTERS: Array<{ id: 'all' | ShopItemRarity; label: string }> = [
   { id: 'raro', label: 'Raro' },
   { id: 'épico', label: 'Épico' },
   { id: 'legendario', label: 'Legendario' },
+  { id: 'mítico', label: 'Mítico' },
 ];
 
 export function AccessoryShopPanel({

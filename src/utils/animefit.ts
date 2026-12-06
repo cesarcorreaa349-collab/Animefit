@@ -49,6 +49,7 @@ import {
   ACCESSORY_SLOT_SHORT_LABELS,
   ACCESSORY_SUPPLY_CRATE_COST,
   ANIME_ACCESSORIES,
+  computeAccessoryLoadoutSummary,
   computeBestAccessoryLoadout,
   findBestAccessoryForSlot,
   getAccessoryById,
@@ -3406,7 +3407,7 @@ export function getNormalizedSagaProgress(
       ...(Array.isArray(existing?.bossMilestones)
         ? existing.bossMilestones
             .map((n) => Math.floor(Number(n)))
-            .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && n % 10 === 0)
+            .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && isTowerBossWave(n))
         : []),
       ...(isSaga1 ? legacyMilestones : []),
     ]);
@@ -3457,7 +3458,7 @@ export function mergeSagaProgressMaps(
     const bossMilestones = Array.from(
       new Set([...(ea?.bossMilestones || []), ...(eb?.bossMilestones || [])])
     )
-      .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && n % 10 === 0)
+      .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && isTowerBossWave(n))
       .sort((x, y) => x - y);
 
     merged[saga.id] = {
@@ -3469,6 +3470,24 @@ export function mergeSagaProgressMaps(
     };
   }
   return merged;
+}
+
+export function isTowerBossWave(roomNum: number): boolean {
+  const n = Math.floor(Number(roomNum) || 0);
+  return n > 0 && (n % 10 === 0 || n % 25 === 0);
+}
+
+export function isTowerRespiteWave(roomNum: number): boolean {
+  const n = Math.floor(Number(roomNum) || 0);
+  return n > 0 && n % 5 === 0 && !isTowerBossWave(n);
+}
+
+export function getNextBossWaveAfter(roomNum: number): number {
+  const start = Math.max(1, Math.floor(Number(roomNum) || 1) + 1);
+  for (let w = start; w <= TOTAL_WAVES_PER_SAGA; w += 1) {
+    if (isTowerBossWave(w)) return w;
+  }
+  return TOTAL_WAVES_PER_SAGA;
 }
 
 export function computeRoomClearSecondaryReward(
@@ -3496,8 +3515,8 @@ export function computeRoomClearSecondaryReward(
 } {
   const saga = getSagaById(sagaId);
   const room = Math.max(1, Math.min(TOTAL_WAVES_PER_SAGA, Math.floor(clearedRoom)));
-  const isBossRoom = room % 10 === 0;
-  const isRespiteRoom = room % 5 === 0 && !isBossRoom;
+  const isBossRoom = isTowerBossWave(room);
+  const isRespiteRoom = isTowerRespiteWave(room);
 
   const sagaProgress = getNormalizedSagaProgress(user);
   const prevEntry = sagaProgress[saga.id] || {
@@ -4158,6 +4177,46 @@ export function computePlayerCombatScaling(
     furyAtkBonusPct,
     furyRemainingMs,
     furyExpiresAt: furyActive ? Number(user.furyMode?.expiresAt || 0) : null,
+  };
+}
+
+export function computeEffectiveWarriorStatsSummary(
+  user: Pick<
+    UserProfile,
+    | 'charId'
+    | 'xp'
+    | 'charXpOffsets'
+    | 'workoutsDone'
+    | 'prs'
+    | 'furyMode'
+    | 'equippedAccessories'
+    | 'accessoryDuplicates'
+  >,
+  now = Date.now()
+) {
+  const scaling = computePlayerCombatScaling(user, now);
+  const loadout = computeAccessoryLoadoutSummary(user.equippedAccessories, user);
+  const equipHp = Math.round(loadout.totalStats.hp || 0);
+  const equipAtk = Math.round(loadout.totalStats.atk || 0);
+  const equipDef = Math.round(loadout.totalStats.def || 0);
+  const equipCrit = Math.round(loadout.totalStats.critPct || 0);
+  const equipAtkSpeedPct = Math.round(loadout.totalStats.atkSpeedPct || 0);
+  const equipMoveSpeedPct = Math.round(loadout.totalStats.moveSpeedPct || 0);
+  const activeSets = loadout.setProgress.filter((sp) => sp.activeTiers.length > 0);
+  return {
+    scaling,
+    loadout,
+    equipHp,
+    equipAtk,
+    equipDef,
+    equipCrit,
+    equipAtkSpeedPct,
+    equipMoveSpeedPct,
+    totalHpWithEquip: scaling.maxHp + equipHp,
+    totalAtkWithEquip: scaling.atk + equipAtk,
+    totalAtkWithoutFuryWithEquip: scaling.atkWithoutFury + equipAtk,
+    activeSets,
+    activeSynergiesCount: loadout.activeSynergiesCount,
   };
 }
 

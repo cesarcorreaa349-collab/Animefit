@@ -294,6 +294,7 @@ const RARITY_WEIGHT: Record<ShopItemRarity, number> = {
   raro: 24,
   épico: 45,
   legendario: 75,
+  mítico: 110,
 };
 
 export function scoreSingleAccessory(

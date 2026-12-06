@@ -338,6 +338,7 @@ const ACCESSORY_PRICE_TIER_MULT: Record<ShopItemRarity, number> = {
   raro: 2.15,      // +115%
   épico: 2.3,      // +130%
   legendario: 2.5, // +150%
+  mítico: 2.8,     // +180%
 };
 
 function scaleAccessoryPriceByRarity(
@@ -928,6 +929,7 @@ const RARITY_PRICE_MAP: Record<ShopItemRarity, number> = {
   raro: 52,
   épico: 72,
   legendario: 96,
+  mítico: 132,
 };
 
 function computeStatsForRow(
@@ -937,7 +939,15 @@ function computeStatsForRow(
   orbKind?: OrbActiveKind
 ): AccessoryStats {
   const tierMult =
-    rarity === 'legendario' ? 2.6 : rarity === 'épico' ? 1.95 : rarity === 'raro' ? 1.4 : 1.0;
+    rarity === 'mítico'
+      ? 3.25
+      : rarity === 'legendario'
+      ? 2.6
+      : rarity === 'épico'
+      ? 1.95
+      : rarity === 'raro'
+      ? 1.4
+      : 1.0;
   const v = (idx % 3) - 1; // -1, 0, +1 subtle variety
   switch (slot) {
     case 'helm':
@@ -952,7 +962,11 @@ function computeStatsForRow(
         hp: Math.round((62 + v * 8) * tierMult),
         def: Math.max(3, Math.round(3.8 * tierMult)),
         atk: Math.round(4 * tierMult),
-        ...(rarity === 'legendario' ? { roomShield: 1 } : {}),
+        ...(rarity === 'mítico'
+          ? { roomShield: 2 }
+          : rarity === 'legendario'
+          ? { roomShield: 1 }
+          : {}),
       };
     case 'ring':
       return {
@@ -966,7 +980,16 @@ function computeStatsForRow(
         hp: Math.round(45 * tierMult),
         atk: Math.round(6 * tierMult),
         kiBonus: Math.round(10 * tierMult),
-        roomHealPct: rarity === 'legendario' ? 5 : rarity === 'épico' ? 4 : rarity === 'raro' ? 3 : 2,
+        roomHealPct:
+          rarity === 'mítico'
+            ? 7
+            : rarity === 'legendario'
+            ? 5
+            : rarity === 'épico'
+            ? 4
+            : rarity === 'raro'
+            ? 3
+            : 2,
       };
     case 'gloves':
       return {
@@ -992,10 +1015,24 @@ function computeStatsForRow(
         kiBonus: Math.round((14 + (idx % 3) * 2) * tierMult),
         def: Math.max(2, Math.round(2.8 * tierMult)),
         hp: Math.round(42 * tierMult),
-        roomHealPct: rarity === 'legendario' ? 5 : rarity === 'épico' ? 4 : rarity === 'raro' ? 3 : 2,
+        roomHealPct:
+          rarity === 'mítico'
+            ? 7
+            : rarity === 'legendario'
+            ? 5
+            : rarity === 'épico'
+            ? 4
+            : rarity === 'raro'
+            ? 3
+            : 2,
       };
     case 'orb': {
-      const shieldBonus = orbKind === 'shield' || orbKind === 'barrier' || rarity === 'legendario' ? 1 : 0;
+      const shieldBonus =
+        rarity === 'mítico'
+          ? 2
+          : orbKind === 'shield' || orbKind === 'barrier' || rarity === 'legendario'
+          ? 1
+          : 0;
       return {
         kiBonus: Math.round(11 * tierMult),
         atk: Math.round(5 * tierMult),
@@ -1283,6 +1320,36 @@ const ORB_ROWS: BlueprintRow[] = [
   ['acc_orb_spirit_orb_master', 'Orbe Sagrado de Genkai', 'Yu Yu Hakusho', 'legendario', '🔮', '#2DD4BF', '#A855F7', 'set_celestial', 'Transmite energía espiritual pura en forma de barrera total.', 'Barrera 7s + 2 Escudos (Sala)', 'barrier', 7],
 ];
 
+const MYTHIC_BOSS_ACCESSORIES: AnimeAccessoryDef[] = [
+  ...buildRowsForSlot('helm', 'crown', [
+    ['acc_helm_zeno_crest', 'Corona Suprema del Rey del Todo', 'Dragon Ball', 'mítico', '👑', '#FB7185', '#FACC15', 'set_saiyan', 'Reliquia mítica forjada tras vencer a los grandes jefes de las 25 oleadas.'],
+  ]),
+  ...buildRowsForSlot('armor', 'cape', [
+    ['acc_armor_six_paths_robe', 'Manto Divino de los Seis Caminos', 'Naruto', 'mítico', '🌀', '#FB7185', '#F8FAFC', 'set_shinobi', 'Túnica mítica tejida con chakra primordial y esferas de verdad.'],
+  ]),
+  ...buildRowsForSlot('ring', 'aura_ring', [
+    ['acc_ring_nika_sun_seal', 'Sello Mítico del Dios del Sol', 'One Piece', 'mítico', '☀️', '#FB7185', '#F8FAFC', 'set_pirata', 'Aro solar de liberación absoluta obtenido de los botines de jefes supremos.'],
+  ]),
+  ...buildRowsForSlot('amulet', 'star_crest', [
+    ['acc_amulet_sukuna_shrine', 'Relicario Relicto de Malevolencia', 'Jujutsu Kaisen', 'mítico', '⛩️', '#FB7185', '#DC2626', 'set_maldicion', 'Santuario en miniatura que condensa energía maldita pura e inagotable.'],
+  ]),
+  ...buildRowsForSlot('gloves', 'aura_ring', [
+    ['acc_gloves_shadow_sovereign', 'Guanteletes Soberanos de Ashborn', 'Solo Leveling', 'mítico', '🖤', '#FB7185', '#8B5CF6', 'set_monarca', 'Brazales míticos envueltos en la autoridad absoluta del Monarca de las Sombras.'],
+  ]),
+  ...buildRowsForSlot('boots', 'band', [
+    ['acc_boots_mugetsu_stride', 'Grebas Míticas del Corte Final', 'Bleach', 'mítico', '⚡', '#FB7185', '#0F172A', 'set_segador', 'Calzado trascendental que funde Shunpo y Reiatsu al límite mítico.'],
+  ]),
+  ...buildRowsForSlot('weapon', 'star_crest', [
+    ['acc_weapon_yoriichi_sunblade', 'Katana Solar Ancestral Carmesí', 'Demon Slayer', 'mítico', '🗡️', '#FB7185', '#FACC15', 'set_cazador_demonios', 'Hoja mítica carmesí del primer espadachín que corta el aliento de los jefes.'],
+  ]),
+  ...buildRowsForSlot('halo', 'aura_ring', [
+    ['acc_halo_athena_divine_kamui', 'Aureola Kamui del Olimpo Eterno', 'Saint Seiya', 'mítico', '🌟', '#FB7185', '#FDE047', 'set_cosmos', 'Luz divina mítica que envuelve al portador con el cosmos de un dios.'],
+  ]),
+  ...buildRowsForSlot('orb', 'orb_orbit', [
+    ['acc_orb_celestial_omni', 'Orbe Omnipotente del Multiverso', 'Multiverso Espiritual', 'mítico', '🔮', '#FB7185', '#38BDF8', 'set_celestial', 'Núcleo mítico de energía celestial que protege y libera poder supremo en Salas.', 'Barrera 8s + 2 Escudos (Sala)', 'barrier', 8],
+  ]),
+];
+
 export const GENERATED_ANIME_ACCESSORIES: AnimeAccessoryDef[] = [
   ...LEGACY_ACCESSORIES,
   ...buildRowsForSlot('helm', 'crown', EXTRA_HELM_ROWS),
@@ -1294,4 +1361,5 @@ export const GENERATED_ANIME_ACCESSORIES: AnimeAccessoryDef[] = [
   ...buildRowsForSlot('weapon', 'star_crest', WEAPON_ROWS),
   ...buildRowsForSlot('halo', 'aura_ring', HALO_ROWS),
   ...buildRowsForSlot('orb', 'orb_orbit', ORB_ROWS),
+  ...MYTHIC_BOSS_ACCESSORIES,
 ];
