@@ -1217,26 +1217,36 @@ function boostAnimeHex(
   return `#${c.getHexString()}`;
 }
 
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = (hex || '#7C3F28').replace('#', '');
+  const num = clean.length === 6 ? parseInt(clean, 16) : 0x7c3f28;
+  const r = (num >> 16) & 0xff;
+  const g = (num >> 8) & 0xff;
+  const b = num & 0xff;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 /**
- * Warms pale default peach skin tones so faces stay vibrant and never bleach chalky white.
+ * Preserves each character's curated anime skin tone without collapsing shades,
+ * only softly protecting against chalk-white clipping under 3D lighting.
  */
 function boostSkinToneHex(hex: string): string {
-  const clean = (hex || '#FDE2C4').trim().toUpperCase();
+  const clean = (hex || '#F1BE93').trim().toUpperCase();
   if (clean === '#FDE2C4' || clean === '#FDE6C4' || clean === '#FEF3C7') {
-    return '#F3BC8C';
+    return '#F2C298';
   }
   const c = new THREE.Color(clean);
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
-  if (hsl.s > 0.25 && hsl.l > 0.74) {
-    c.setHSL(hsl.h, Math.min(0.88, hsl.s * 1.15), Math.min(0.72, hsl.l - 0.08));
-    return `#${c.getHexString()}`;
+  if (hsl.l > 0.94) {
+    c.setHSL(hsl.h, hsl.s, 0.92);
+    return `#${c.getHexString().toUpperCase()}`;
   }
   return clean;
 }
 
 /**
- * 512x512 High-Detail Anime Face Texture mapped onto the sculpted chibi head.
+ * 768x768 High-Detail Anime Face Texture mapped onto the sculpted chibi head.
  * Corner (0,0) holds clean base skin tone for back/sides of head.
  */
 function getChibiFaceTexture(
@@ -1246,7 +1256,7 @@ function getChibiFaceTexture(
   const richSkin = boostSkinToneHex(profile.skinColor);
   const eyeShape = profile.eyeShape || 'heroic';
   const key = [
-    'v14',
+    'v15',
     profile.charId,
     richSkin,
     profile.eyeColor,
@@ -1260,60 +1270,89 @@ function getChibiFaceTexture(
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 768;
+  canvas.height = 768;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    // Base skin fill with warm cheek & jaw cel-shading
+    // Base skin fill across full UV canvas before scaling virtual 512x512 face coordinates
     ctx.fillStyle = richSkin;
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, 768, 768);
 
-    const warmSkin = shiftHex(richSkin, -24);
-    const softShade = ctx.createRadialGradient(256, 250, 48, 256, 250, 265);
+    ctx.save();
+    ctx.scale(1.5, 1.5);
+
+    const warmSkin = shiftHex(richSkin, -20);
+    const skinShadow = shiftHex(richSkin, -44);
+    const skinHighlight = shiftHex(richSkin, 18);
+    const skinColorObj = new THREE.Color(richSkin);
+    const skinHsl = { h: 0, s: 0, l: 0 };
+    skinColorObj.getHSL(skinHsl);
+    const isNonHumanSkin =
+      skinHsl.h > 0.14 && skinHsl.h < 0.92 && skinHsl.s > 0.18;
+
+    const softShade = ctx.createRadialGradient(256, 250, 54, 256, 250, 262);
     softShade.addColorStop(0, richSkin);
-    softShade.addColorStop(0.72, richSkin);
+    softShade.addColorStop(0.74, richSkin);
     softShade.addColorStop(1, warmSkin);
     ctx.fillStyle = softShade;
     ctx.fillRect(40, 40, 432, 432);
 
-    // Soft forehead bang contact shadow gradient for crisp anime hair-to-face separation
-    const browShadow = ctx.createLinearGradient(0, 40, 0, 182);
-    browShadow.addColorStop(0, 'rgba(98, 46, 22, 0.28)');
-    browShadow.addColorStop(0.55, 'rgba(98, 46, 22, 0.12)');
-    browShadow.addColorStop(1, 'rgba(98, 46, 22, 0)');
+    // Harmonious forehead bang contact shadow gradient for crisp anime hair-to-face separation
+    const browShadow = ctx.createLinearGradient(0, 40, 0, 184);
+    browShadow.addColorStop(0, hexToRgba(skinShadow, 0.34));
+    browShadow.addColorStop(0.55, hexToRgba(skinShadow, 0.14));
+    browShadow.addColorStop(1, hexToRgba(skinShadow, 0));
     ctx.fillStyle = browShadow;
-    ctx.fillRect(56, 40, 400, 142);
+    ctx.fillRect(56, 40, 400, 144);
 
     // Subtle under-chin contour shadow at lowest edge (keeps face luminous while defining jawline)
-    const chinRim = ctx.createLinearGradient(0, 392, 0, 468);
-    chinRim.addColorStop(0, 'rgba(98, 46, 22, 0)');
-    chinRim.addColorStop(1, 'rgba(98, 46, 22, 0.2)');
+    const chinRim = ctx.createLinearGradient(0, 390, 0, 468);
+    chinRim.addColorStop(0, hexToRgba(skinShadow, 0));
+    chinRim.addColorStop(1, hexToRgba(skinShadow, 0.24));
     ctx.fillStyle = chinRim;
-    ctx.fillRect(96, 392, 320, 76);
+    ctx.fillRect(96, 390, 320, 78);
 
-    // Soft anime chin & cheekbone light accent
-    const cheekLight = ctx.createRadialGradient(256, 362, 6, 256, 362, 62);
-    cheekLight.addColorStop(0, 'rgba(255, 250, 244, 0.24)');
-    cheekLight.addColorStop(1, 'rgba(255, 250, 244, 0)');
+    // Soft anime chin & cheekbone cel accent matching the character's complexion
+    const cheekLight = ctx.createRadialGradient(256, 362, 6, 256, 362, 58);
+    cheekLight.addColorStop(0, hexToRgba(skinHighlight, 0.28));
+    cheekLight.addColorStop(1, hexToRgba(skinHighlight, 0));
     ctx.fillStyle = cheekLight;
     ctx.beginPath();
-    ctx.arc(256, 362, 62, 0, Math.PI * 2);
+    ctx.arc(256, 362, 58, 0, Math.PI * 2);
     ctx.fill();
 
     const mark = profile.facialMark;
 
-    // Rosy anime cheek blush with crisp subtle highlight ticks (skipped on monster/horror characters)
-    if (mark !== 'skull_face' && mark !== 'allmight_eyes' && mark !== 'freezer_face' && mark !== 'cell_face') {
+    // Rosy anime cheek warmth with crisp subtle highlight ticks (harmonized per complexion)
+    if (
+      mark !== 'skull_face' &&
+      mark !== 'allmight_eyes' &&
+      mark !== 'freezer_face' &&
+      mark !== 'cell_face'
+    ) {
+      const blushColor = isNonHumanSkin ? warmSkin : '#F47280';
+      const blushAlpha = isNonHumanSkin ? 0.22 : 0.29;
       for (const side of [-1, 1]) {
         const bx = 256 + side * 102;
         const by = 298;
-        const blush = ctx.createRadialGradient(bx, by, 4, bx, by, 38);
-        blush.addColorStop(0, 'rgba(251, 113, 133, 0.4)');
-        blush.addColorStop(1, 'rgba(251, 113, 133, 0)');
+        const blush = ctx.createRadialGradient(bx, by, 4, bx, by, 34);
+        blush.addColorStop(0, hexToRgba(blushColor, blushAlpha));
+        blush.addColorStop(1, hexToRgba(blushColor, 0));
         ctx.fillStyle = blush;
         ctx.beginPath();
-        ctx.arc(bx, by, 38, 0, Math.PI * 2);
+        ctx.arc(bx, by, 34, 0, Math.PI * 2);
         ctx.fill();
+        if (!isNonHumanSkin && (eyeShape === 'wide' || eyeShape === 'heroic')) {
+          ctx.strokeStyle = hexToRgba(skinHighlight, 0.36);
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(bx - 7, by + 3);
+          ctx.lineTo(bx - 2, by - 4);
+          ctx.moveTo(bx + 3, by + 4);
+          ctx.lineTo(bx + 8, by - 3);
+          ctx.stroke();
+        }
       }
     }
 
@@ -1789,8 +1828,8 @@ function getChibiFaceTexture(
         ctx.restore();
 
         // Shaped Upper Eyelash + Wing + Outer Eye Rim by eyeShape
-        ctx.strokeStyle = '#0B0F19';
-        ctx.lineWidth = isFierce || isDemon ? 12 : 10.5;
+        ctx.strokeStyle = '#070A12';
+        ctx.lineWidth = isFierce || isDemon ? 11.5 : 10;
         ctx.lineCap = 'round';
         ctx.beginPath();
         if (isCool) {
@@ -1805,9 +1844,9 @@ function getChibiFaceTexture(
         }
         ctx.stroke();
 
-        // Delicate anime double-eyelid crease line above upper lash
+        // Delicate anime double-eyelid crease line above upper lash (skin-harmonized)
         if (mark !== 'allmight_eyes') {
-          ctx.strokeStyle = 'rgba(110, 56, 28, 0.48)';
+          ctx.strokeStyle = hexToRgba(shiftHex(richSkin, -66), 0.56);
           ctx.lineWidth = 2.6;
           ctx.beginPath();
           ctx.moveTo(cx - side * 30, cy - (isCool ? 28 : 44));
@@ -1816,8 +1855,8 @@ function getChibiFaceTexture(
         }
 
         // Crisp lower outer corner & lower lash rim (plus Levi / Hawks / Mitsuri outer accents)
-        ctx.strokeStyle = '#0B0F19';
-        ctx.lineWidth = isDemon ? 5.2 : 4.2;
+        ctx.strokeStyle = '#070A12';
+        ctx.lineWidth = isDemon ? 5 : 4;
         ctx.beginPath();
         ctx.arc(cx, cy + 2, 41, 0.22 * Math.PI, 0.78 * Math.PI);
         ctx.stroke();
@@ -1946,15 +1985,15 @@ function getChibiFaceTexture(
 
     // Crisp Anime Cel-Shaded Nose Bridge & Tip Shadow
     if (profile.charId !== 'krilin' && mark !== 'skull_face' && mark !== 'chopper_nose') {
-      ctx.fillStyle = shiftHex(richSkin, -46);
+      ctx.fillStyle = shiftHex(richSkin, -52);
       ctx.beginPath();
       ctx.moveTo(255, 294);
       ctx.lineTo(262, 310);
       ctx.lineTo(249, 311);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 250, 245, 0.38)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = hexToRgba(skinHighlight, 0.42);
+      ctx.lineWidth = 2.8;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(255, 272);
@@ -2079,7 +2118,7 @@ function getChibiFaceTexture(
       ctx.arc(269, 338, 13, 0.1 * Math.PI, 0.9 * Math.PI);
       ctx.stroke();
     } else if (mark === 'saitama_deadpan' || eyeShape === 'deadpan') {
-      ctx.strokeStyle = '#3F1D1D';
+      ctx.strokeStyle = isNonHumanSkin ? '#1E293B' : '#3B1A1A';
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -2089,7 +2128,7 @@ function getChibiFaceTexture(
     } else if (eyeShape === 'wide' && (profile.charId === 'luffy' || profile.charId === 'gon' || profile.charId === 'naruto')) {
       // Bright beaming shonen smile
       ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#3F1D1D';
+      ctx.strokeStyle = '#3B1A1A';
       ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(222, 336);
@@ -2100,7 +2139,7 @@ function getChibiFaceTexture(
       ctx.stroke();
     } else if (eyeShape === 'cool') {
       // Stoic composed straight anime mouth
-      ctx.strokeStyle = '#3F1D1D';
+      ctx.strokeStyle = isNonHumanSkin ? '#1E293B' : '#3B1A1A';
       ctx.lineWidth = 4.5;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -2109,14 +2148,14 @@ function getChibiFaceTexture(
       ctx.stroke();
     } else {
       // Fierce / heroic confident smirk
-      ctx.strokeStyle = '#3F1D1D';
+      ctx.strokeStyle = isNonHumanSkin ? '#1E293B' : '#3B1A1A';
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(230, 344);
       ctx.quadraticCurveTo(258, 355, 284, 336);
       ctx.stroke();
-      ctx.strokeStyle = shiftHex(richSkin, -44);
+      ctx.strokeStyle = shiftHex(richSkin, -48);
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(248, 363);
@@ -2268,11 +2307,12 @@ function getChibiFaceTexture(
         ctx.stroke();
       }
     }
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   FACE_TEXTURE_CACHE.set(key, tex);
   return tex;
 }
@@ -3886,6 +3926,9 @@ function buildHeadgear3D(
     const clothMat = makeMat(profile.secondaryColor || '#F8FAFC', { roughness: 0.62 });
     const isNamekian =
       profile.charId === 'piccolo' ||
+      profile.skinColor === '#46B868' ||
+      profile.skinColor === '#FF8A2B' ||
+      profile.skinColor === '#A3E635' ||
       profile.skinColor === '#4ADE80' ||
       profile.skinColor === '#FB923C';
     if (isNamekian) {
@@ -4322,30 +4365,28 @@ export function buildChibiRig3D(opts: {
 
   const headSkinMat = makeMat('#FFFFFF', {
     map: faceTex,
-    roughness: 0.46,
+    roughness: 0.68,
     metalness: 0.0,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.45,
-    envMapIntensity: 0.45,
-    emissive: '#FFF5EB',
-    emissiveIntensity: 0.14,
+    clearcoat: 0.0,
+    envMapIntensity: 0.14,
+    emissive: '#000000',
+    emissiveIntensity: 0,
   });
   headSkinMat.userData.isFaceSkin = true;
   const skinMat = makeMat(richSkinHex, {
-    roughness: 0.48,
+    roughness: 0.68,
     metalness: 0.0,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.45,
-    envMapIntensity: 0.4,
-    emissive: richSkinHex,
-    emissiveIntensity: 0.1,
+    clearcoat: 0.0,
+    envMapIntensity: 0.14,
+    emissive: '#000000',
+    emissiveIntensity: 0,
   });
-  const neckShadowSkinMat = makeMat(shiftHex(richSkinHex, -26), {
-    roughness: 0.54,
+  const neckShadowSkinMat = makeMat(shiftHex(richSkinHex, -28), {
+    roughness: 0.72,
     metalness: 0.0,
-    envMapIntensity: 0.24,
-    emissive: shiftHex(richSkinHex, -34),
-    emissiveIntensity: 0.05,
+    envMapIntensity: 0.1,
+    emissive: '#000000',
+    emissiveIntensity: 0,
   });
   const primaryMat = makeMat('#FFFFFF', {
     map: garmentTex,

@@ -829,7 +829,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.14;
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -861,14 +861,14 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Sculptural Archero diorama lighting: clean ambient + bright sky hemisphere + crisp shadow-casting directional key + strong frontal fill
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.58);
+    // Balanced Archero diorama lighting: true skin saturation + soft chin/bang depth without overexposure or dark faces
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x64748b, 0.88);
+    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x64748b, 0.72);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.65);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.38);
     this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -886,11 +886,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 1.1);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.95);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
+    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.76);
     this.fillLight.position.set(-4, 11, 20);
     this.scene.add(this.fillLight);
 
@@ -2630,16 +2630,16 @@ export class ArenaScene3DController {
       const isFace = Boolean(mat.userData?.isFaceSkin);
       if (flashing) {
         if (isFace) {
-          // Gentle warm/crimson edge highlight on face skin without ever washing out eyes/features
-          mat.emissive.set(opts.isPlayer ? '#FCA5A5' : '#FFFBEB');
-          mat.emissiveIntensity = 0.18 + hitRatio * 0.12;
+          // Ultra-brief, low-intensity edge pulse on face skin so complexion & features never bleach white
+          mat.emissive.set(opts.isPlayer ? '#FCA5A5' : '#FEF3C7');
+          mat.emissiveIntensity = 0.07 + hitRatio * 0.07;
         } else {
           mat.emissive.copy(activeFlashColor);
           mat.emissiveIntensity = opts.isPlayer ? 0.92 : 0.78 + hitRatio * 0.18;
         }
       } else if (invulnPulse) {
         mat.emissive.set('#38BDF8');
-        mat.emissiveIntensity = isFace ? 0.16 : 0.42;
+        mat.emissiveIntensity = isFace ? 0.1 : 0.42;
       } else if (rig.baseEmissives[i]) {
         mat.emissive.copy(rig.baseEmissives[i].color);
         mat.emissiveIntensity = rig.baseEmissives[i].intensity;
