@@ -66,7 +66,7 @@ function ensureStudio(): boolean {
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 0.98;
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
@@ -74,18 +74,18 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#64748B', 0.76);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#7C6F64', 0.56);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#FFF7ED', 1.24);
+    const key = new THREE.DirectionalLight('#FFF7ED', 1.14);
     key.position.set(2.4, 4.2, 4.0);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#FFF5EB', 0.62);
+    const bounce = new THREE.DirectionalLight('#FFF5EB', 0.54);
     bounce.position.set(-2.0, 1.4, 4.2);
     scene.add(bounce);
 
-    const rim = new THREE.DirectionalLight('#38BDF8', 1.05);
+    const rim = new THREE.DirectionalLight('#38BDF8', 0.88);
     rim.position.set(-2.8, 2.6, -3.2);
     scene.add(rim);
 
@@ -270,7 +270,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi7:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi8:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(
