@@ -293,6 +293,7 @@ export function ChibiArenaStage({
             initialHpPct={e.hpPct}
             isPlayer={false}
             isBoss={e.isBoss}
+            enemyRole={e.enemyRole}
             bossPhase2={e.bossPhase2}
             wrapRef={(el) => {
               const prev = domRegistryRef.current.enemyBars.get(e.id) || {

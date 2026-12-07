@@ -2592,10 +2592,21 @@ export class ArenaScene3DController {
     // Rotating floor aura ring
     rig.auraRing.rotation.z =
       opts.animTime * (opts.bossPhase2 ? 3.2 : opts.portalOpen && opts.isPlayer ? 2.6 : 1.4);
+    const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
     if (opts.bossPhase2) {
-      (rig.auraRing.material as THREE.MeshBasicMaterial).color.set('#EF4444');
+      ringMat.color.set('#EF4444');
       (rig.auraShell.material as THREE.MeshBasicMaterial).color.set('#EF4444');
       (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.14;
+    }
+    if (!opts.isPlayer) {
+      const baseOp =
+        typeof ringMat.userData.baseOpacity === 'number'
+          ? ringMat.userData.baseOpacity
+          : (ringMat.userData.baseOpacity = ringMat.opacity);
+      ringMat.opacity = Math.min(
+        0.96,
+        Math.max(0.55, baseOp + Math.sin(opts.animTime * 4.8 + opts.worldX) * 0.08)
+      );
     }
     rig.auraShell.scale.y = 1.42 + Math.sin(opts.animTime * 6) * 0.1;
 
@@ -2900,7 +2911,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 2.95 : 1.98;
+        const headY = e.isBoss ? 3.35 : 2.38;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';

@@ -131,10 +131,10 @@ function renderChibiImmediate(
 
   // Archero-style combat-ready 3/4 Chibi figurine pose (strict 2-heads-tall framing)
   rig.bodyPivot.scale.setScalar(profile.bulky ? 1.14 : 1.06);
-  rig.bodyPivot.rotation.y = 0.34;
-  rig.torsoGroup.rotation.y = -0.18;
-  rig.headGroup.rotation.x = -0.06;
-  rig.headGroup.rotation.y = 0.14;
+  rig.bodyPivot.rotation.y = 0.28;
+  rig.torsoGroup.rotation.y = -0.14;
+  rig.headGroup.rotation.x = -0.05;
+  rig.headGroup.rotation.y = 0.1;
   rig.leftArm.rotation.set(-0.52, 0.25, -0.2);
   rig.rightArm.rotation.set(-0.82, -0.2, 0.24);
   rig.leftLeg.rotation.set(-0.14, 0, -0.05);
@@ -152,8 +152,8 @@ function renderChibiImmediate(
   if (preset === 'bust') {
     studioCamera.fov = 35;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.24, 1.32, 3.24);
-    studioCamera.lookAt(0, 1.24, 0);
+    studioCamera.position.set(0.2, 1.31, 3.0);
+    studioCamera.lookAt(0, 1.26, 0);
   } else {
     studioCamera.fov = 35;
     studioCamera.updateProjectionMatrix();
@@ -270,7 +270,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi8:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi9:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(

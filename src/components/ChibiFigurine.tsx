@@ -1,6 +1,7 @@
 import type { Ref } from 'react';
 import type { MiniPetDef } from '../data/petsCatalog';
 import type { ChibiVisualProfile } from '../data/roomVisualCatalog';
+import type { FighterRoleKind } from '../three/chibiBuilder3D';
 import type { AnimeAccessoryDef } from '../types/animefit';
 
 // Minimal projected screen-space HUD badge & HP bar for 3D Chibi entities.
@@ -13,6 +14,7 @@ export interface ChibiHudBadgeProps {
   initialHpPct: number;
   isPlayer: boolean;
   isBoss?: boolean;
+  enemyRole?: FighterRoleKind;
   bossPhase2?: boolean;
   wrapRef?: Ref<HTMLDivElement>;
   hpFillRef?: Ref<HTMLDivElement>;
@@ -24,12 +26,56 @@ export function ChibiHudBadge({
   initialHpPct,
   isPlayer,
   isBoss = false,
+  enemyRole,
   bossPhase2 = false,
   wrapRef,
   hpFillRef,
   phase2BadgeRef,
 }: ChibiHudBadgeProps) {
   const clampedHp = Math.max(0, Math.min(100, Math.round(initialHpPct * 100)));
+  const isShooter = !isPlayer && !isBoss && enemyRole === 'shooter';
+  const isDasher = !isPlayer && !isBoss && enemyRole === 'dasher';
+  const isChaser = !isPlayer && !isBoss && enemyRole === 'chaser';
+
+  const labelColor = isBoss
+    ? '#FCA5A5'
+    : isPlayer
+    ? '#FEF08A'
+    : isShooter
+    ? '#E9D5FF'
+    : isDasher
+    ? '#FDE68A'
+    : '#FECDD3';
+
+  const prefixIcon = isBoss
+    ? '👑 '
+    : isShooter
+    ? '✦ '
+    : isDasher
+    ? '⚡ '
+    : isChaser
+    ? '⚔ '
+    : '';
+
+  const barBorder = isPlayer
+    ? '1px solid rgba(52,211,153,0.6)'
+    : isBoss
+    ? '1px solid rgba(248,113,113,0.8)'
+    : isShooter
+    ? '1px solid rgba(192,132,252,0.72)'
+    : isDasher
+    ? '1px solid rgba(251,191,36,0.72)'
+    : '1px solid rgba(251,113,133,0.68)';
+
+  const barGradient = isPlayer
+    ? 'linear-gradient(90deg, #059669, #34D399)'
+    : isBoss
+    ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15)'
+    : isShooter
+    ? 'linear-gradient(90deg, #9333EA, #C084FC)'
+    : isDasher
+    ? 'linear-gradient(90deg, #D97706, #FBBF24)'
+    : 'linear-gradient(90deg, #E11D48, #FB7185)';
 
   return (
     <div
@@ -41,12 +87,12 @@ export function ChibiHudBadge({
         <span
           className="text-[10px] font-black leading-none tracking-tight tabular-nums"
           style={{
-            color: isBoss ? '#FCA5A5' : isPlayer ? '#FEF08A' : '#F8FAFC',
+            color: labelColor,
             textShadow:
               '0 1px 2px #020617, 0 -1px 2px #020617, 1px 0 2px #020617, -1px 0 2px #020617',
           }}
         >
-          {isBoss ? `👑 ${levelLabel}` : levelLabel}
+          {`${prefixIcon}${levelLabel}`}
         </span>
         {isBoss && (
           <span
@@ -65,14 +111,10 @@ export function ChibiHudBadge({
       <div
         className="rounded-full overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         style={{
-          width: isBoss ? 68 : isPlayer ? 46 : 38,
-          height: isBoss ? 6.5 : 5,
+          width: isBoss ? 72 : isPlayer ? 46 : 44,
+          height: isBoss ? 7 : 5.5,
           backgroundColor: '#030509',
-          border: isPlayer
-            ? '1px solid rgba(52,211,153,0.55)'
-            : isBoss
-            ? '1px solid rgba(248,113,113,0.7)'
-            : '1px solid rgba(15,23,42,0.95)',
+          border: barBorder,
         }}
       >
         <div
@@ -80,11 +122,7 @@ export function ChibiHudBadge({
           className="h-full rounded-full transition-[width] duration-75"
           style={{
             width: `${clampedHp}%`,
-            background: isPlayer
-              ? 'linear-gradient(90deg, #059669, #34D399)'
-              : isBoss
-              ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15)'
-              : 'linear-gradient(90deg, #E11D48, #FB7185)',
+            background: barGradient,
           }}
         />
       </div>
