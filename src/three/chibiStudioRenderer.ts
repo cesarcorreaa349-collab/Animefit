@@ -152,13 +152,13 @@ function renderChibiImmediate(
   if (preset === 'bust') {
     studioCamera.fov = 31;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.22, 1.24, 2.86);
-    studioCamera.lookAt(0, 1.08, 0);
+    studioCamera.position.set(0.22, 1.4, 2.94);
+    studioCamera.lookAt(0, 1.24, 0);
   } else {
     studioCamera.fov = 33;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.26, 1.22, 3.46);
-    studioCamera.lookAt(0, 0.88, 0);
+    studioCamera.position.set(0.26, 1.28, 3.62);
+    studioCamera.lookAt(0, 0.96, 0);
   }
 
   studioScene.add(rig.root);
@@ -270,7 +270,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi4:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi5:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(

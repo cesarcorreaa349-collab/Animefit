@@ -1068,6 +1068,7 @@ export function RoomTowerMode({
     bossMaxHp: 0,
     bossPhase2: false,
     enemiesLeft: 0,
+    enemiesTotal: 0,
     runSecondaryEarned: 0,
     activeSynergyIds: [] as string[],
     pauseReason: 'manual' as 'manual' | 'blur',
@@ -1189,6 +1190,7 @@ export function RoomTowerMode({
     roomHandledClear: false,
     obstacles: [] as ArenaObstacle[],
     enemies: [] as RoomEnemy[],
+    enemiesTotal: 0,
     projectiles: [] as RoomProjectile[],
     meteorStrikes: [] as ArenaHazardTelegraph[],
     meteorCooldown: 2.0,
@@ -1941,6 +1943,7 @@ export function RoomTowerMode({
         sagaId: saga.id,
       });
 
+      rs.enemiesTotal = rs.enemies.length;
       const activeSynsNow = getActiveBoostSynergies(p.upgradeCounts).map((s) => s.id);
       setHudState((prev) => ({
         ...prev,
@@ -1951,6 +1954,7 @@ export function RoomTowerMode({
         shield: p.shieldCharges,
         portalOpen: false,
         enemiesLeft: rs.enemies.length,
+        enemiesTotal: rs.enemiesTotal,
         activeSynergyIds: activeSynsNow,
         bossName: isBossRoom ? rs.enemies[0]?.name || '' : '',
         bossStage: isBossRoom ? rs.enemies[0]?.stageName || '' : '',
@@ -3959,7 +3963,7 @@ export function RoomTowerMode({
               }
 
               e.hp = Math.max(0, e.hp - hitDmg);
-              e.hitFlashTimer = 0.12;
+              e.hitFlashTimer = 0.16;
               applyElementalToEnemy(
                 e,
                 proj.elementEffect,
@@ -4318,6 +4322,7 @@ export function RoomTowerMode({
           orbIcon: rs.orbIcon,
           portalOpen: rs.portalOpen,
           enemiesLeft: rs.enemies.length,
+          enemiesTotal: rs.enemiesTotal,
           bossName: boss ? boss.name : '',
           bossStage: boss ? boss.stageName : '',
           bossMove: boss ? boss.signature.moveName : '',
@@ -5455,6 +5460,11 @@ export function RoomTowerMode({
                 <span className="text-white break-words">
                   {activeSagaObj.shortTitle}
                 </span>
+                {isTowerBossWave(hudState.room) && (
+                  <span className="text-amber-300 text-[10.5px] font-black shrink-0">
+                    · 👑 Jefe
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 leading-tight mt-0.5">
                 <span className="break-words">
@@ -5536,12 +5546,14 @@ export function RoomTowerMode({
               )}
               <span
                 className={
-                  hudState.portalOpen ? 'text-teal-300 font-black' : 'text-slate-300'
+                  hudState.portalOpen ? 'text-teal-300 font-black' : 'text-slate-200 font-extrabold'
                 }
               >
                 {hudState.portalOpen
                   ? 'Portal abierto ▲'
-                  : `Enemigos: ${hudState.enemiesLeft}`}
+                  : hudState.bossName && hudState.bossMaxHp > 0
+                  ? '👑 Jefe activo'
+                  : `Enemigos ${hudState.enemiesLeft}/${Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)}`}
               </span>
             </div>
           </div>
@@ -5556,6 +5568,40 @@ export function RoomTowerMode({
               }}
             />
           </div>
+          {!hudState.bossName && (
+            <div className="flex items-center gap-2 text-[9.5px] font-bold text-slate-400 leading-none">
+              <span className="shrink-0">
+                Tramo {Math.floor((Math.max(1, hudState.room) - 1) / 25) * 25 + 1}–{Math.min(100, (Math.floor((Math.max(1, hudState.room) - 1) / 25) + 1) * 25)}
+              </span>
+              <div className="flex-1 h-1 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
+                <div
+                  className="h-full transition-[width] duration-150"
+                  style={{
+                    backgroundColor: hudState.portalOpen ? '#2DD4BF' : activeTier.accentColor,
+                    width: `${
+                      hudState.portalOpen
+                        ? 100
+                        : Math.max(
+                            6,
+                            Math.min(
+                              100,
+                              ((Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft) -
+                                hudState.enemiesLeft) /
+                                Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)) *
+                                100
+                            )
+                          )
+                    }%`,
+                  }}
+                />
+              </div>
+              <span className="shrink-0 text-slate-300">
+                {hudState.portalOpen
+                  ? '100%'
+                  : `${Math.max(0, (hudState.enemiesTotal || hudState.enemiesLeft) - hudState.enemiesLeft)}/${Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)}`}
+              </span>
+            </div>
+          )}
 
           {hudState.bossName && hudState.bossMaxHp > 0 && (
             <div className="pt-1 border-t border-[#1B2130]">

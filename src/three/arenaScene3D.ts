@@ -2497,12 +2497,13 @@ export class ArenaScene3DController {
       rig.handItem === 'bow' ||
       rig.handItem === 'staff' ||
       rig.handItem === 'gun_finger';
-    const lunge = 1.0 + atkArc * (isBlade ? 0.15 : 0.12);
+    const lunge = 1.0 + atkArc * (isBlade ? 0.14 : 0.11);
     const isDashing = (opts.dashTimer || 0) > 0;
-    const dashStretch = isDashing ? 1.18 : 1.0;
-    const recoilTilt = hitRatio > 0 ? -0.38 * hitRatio : 0;
-    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.15 : 1;
-    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.13 : 1;
+    const dashStretch = isDashing ? 1.16 : 1.0;
+    // Controlled subtle impact recoil & micro-pulse that preserves sculpted chibi silhouette
+    const recoilTilt = hitRatio > 0 ? -0.14 * hitRatio : 0;
+    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.055 : 1;
+    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.05 : 1;
 
     const roleLean =
       rig.enemyRole === 'dasher'
@@ -2513,6 +2514,8 @@ export class ArenaScene3DController {
         ? 0.09
         : 0.04;
     rig.bodyPivot.position.y = bob;
+    rig.proceduralGroup.position.x =
+      hitRatio > 0 ? Math.sin(opts.animTime * 96 + opts.worldX) * 0.032 * hitRatio : 0;
     rig.proceduralGroup.rotation.x =
       (isDashing ? 0.26 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
       recoilTilt;
@@ -2522,14 +2525,14 @@ export class ArenaScene3DController {
       rig.baseScale * lunge * squashX
     );
 
-    // Archero combat-ready stance: weapon-aware slash/punch/cast, fluid stride & recoil flinch
+    // Archero combat-ready stance: weapon-aware slash/punch/cast, fluid stride & controlled hit flinch
     const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.64 : 0;
     const strideTwist = opts.isMoving ? Math.cos(opts.walkPhase) * 0.09 : 0;
     const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.045;
     const shooterArmBoost = rig.enemyRole === 'shooter' ? -0.26 : 0;
     const atkTorsoYaw =
       atkArc > 0 ? (isBlade ? -0.44 * atkArc : isRangedCast ? -0.2 * atkArc : -0.34 * atkArc) : 0;
-    const hitArmFlinch = hitRatio > 0 ? 0.42 * hitRatio : 0;
+    const hitArmFlinch = hitRatio > 0 ? 0.24 * hitRatio : 0;
 
     if (opts.isMoving) {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
@@ -2601,22 +2604,42 @@ export class ArenaScene3DController {
       rig.shieldDome.rotation.y = opts.animTime * 0.8;
     }
 
-    // Hit flash & invuln pulse (player flashes crimson-red on damage taken; enemies flash crisp white)
+    // Crisp hit-flash & additive impact pulse (preserves facial features 100% legible and cleanly restores base materials)
     rig.bodyPivot.visible = true;
     const invulnPulse =
       (opts.invulnTimer || 0) > 0 && Math.floor(opts.animTime * 16) % 2 === 0;
 
-    const flashing = opts.hitFlashTimer > 0;
+    const flashing = hitRatio > 0;
+    if (rig.hitImpactRing) {
+      if (flashing) {
+        rig.hitImpactRing.visible = true;
+        const impactMat = rig.hitImpactRing.material as THREE.MeshBasicMaterial;
+        impactMat.color.set(opts.isPlayer ? '#EF4444' : '#FEF08A');
+        impactMat.opacity = Math.min(0.86, hitRatio * 0.9);
+        const ringScale = 0.6 + (1 - hitRatio) * 0.64;
+        rig.hitImpactRing.scale.set(ringScale, ringScale, 0.15);
+      } else {
+        rig.hitImpactRing.visible = false;
+      }
+    }
+
     const activeFlashColor = opts.isPlayer ? _playerHitColor : _flashColor;
     for (let i = 0; i < rig.flashMaterials.length; i += 1) {
       const mat = rig.flashMaterials[i];
       if (!mat) continue;
+      const isFace = Boolean(mat.userData?.isFaceSkin);
       if (flashing) {
-        mat.emissive.copy(activeFlashColor);
-        mat.emissiveIntensity = opts.isPlayer ? 1.1 : 0.95;
+        if (isFace) {
+          // Gentle warm/crimson edge highlight on face skin without ever washing out eyes/features
+          mat.emissive.set(opts.isPlayer ? '#FCA5A5' : '#FFFBEB');
+          mat.emissiveIntensity = 0.18 + hitRatio * 0.12;
+        } else {
+          mat.emissive.copy(activeFlashColor);
+          mat.emissiveIntensity = opts.isPlayer ? 0.92 : 0.78 + hitRatio * 0.18;
+        }
       } else if (invulnPulse) {
         mat.emissive.set('#38BDF8');
-        mat.emissiveIntensity = 0.45;
+        mat.emissiveIntensity = isFace ? 0.16 : 0.42;
       } else if (rig.baseEmissives[i]) {
         mat.emissive.copy(rig.baseEmissives[i].color);
         mat.emissiveIntensity = rig.baseEmissives[i].intensity;

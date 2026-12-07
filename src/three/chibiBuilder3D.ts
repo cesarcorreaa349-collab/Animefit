@@ -280,6 +280,22 @@ function createSculptedTorsoGeo(bulky: boolean): THREE.BufferGeometry {
   return geo;
 }
 
+function createSculptedNeckGeo(): THREE.BufferGeometry {
+  // Short differentiated chibi neck ordered bottom-to-top for CCW outward normals
+  const pts = [
+    new THREE.Vector2(0.0, -0.075),
+    new THREE.Vector2(0.132, -0.068),
+    new THREE.Vector2(0.106, -0.01),
+    new THREE.Vector2(0.102, 0.055),
+    new THREE.Vector2(0.114, 0.118),
+    new THREE.Vector2(0.0, 0.13),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  geo.scale(1.02, 1.0, 0.94);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createSculptedSleeveArmGeo(bulky: boolean): THREE.BufferGeometry {
   const s = bulky ? 1.22 : 1.0;
   // Ordered bottom-to-top so LatheGeometry generates outward CCW normals
@@ -828,6 +844,7 @@ const GEO = {
   hairCap: createSculptedHairCapGeo(),
   torso: createSculptedTorsoGeo(false),
   torsoBulky: createSculptedTorsoGeo(true),
+  neck: createSculptedNeckGeo(),
   arm: createSculptedSleeveArmGeo(false),
   armBulky: createSculptedSleeveArmGeo(true),
   armSleeveCap: createArmSleeveCapGeo(),
@@ -1229,7 +1246,7 @@ function getChibiFaceTexture(
   const richSkin = boostSkinToneHex(profile.skinColor);
   const eyeShape = profile.eyeShape || 'heroic';
   const key = [
-    'v13',
+    'v14',
     profile.charId,
     richSkin,
     profile.eyeColor,
@@ -1259,16 +1276,24 @@ function getChibiFaceTexture(
     ctx.fillStyle = softShade;
     ctx.fillRect(40, 40, 432, 432);
 
-    // Subtle forehead bang cast shadow gradient for anime figure depth
-    const browShadow = ctx.createLinearGradient(0, 44, 0, 174);
-    browShadow.addColorStop(0, 'rgba(110, 56, 28, 0.22)');
-    browShadow.addColorStop(1, 'rgba(110, 56, 28, 0)');
+    // Soft forehead bang contact shadow gradient for crisp anime hair-to-face separation
+    const browShadow = ctx.createLinearGradient(0, 40, 0, 182);
+    browShadow.addColorStop(0, 'rgba(98, 46, 22, 0.28)');
+    browShadow.addColorStop(0.55, 'rgba(98, 46, 22, 0.12)');
+    browShadow.addColorStop(1, 'rgba(98, 46, 22, 0)');
     ctx.fillStyle = browShadow;
-    ctx.fillRect(60, 44, 392, 130);
+    ctx.fillRect(56, 40, 400, 142);
+
+    // Subtle under-chin contour shadow at lowest edge (keeps face luminous while defining jawline)
+    const chinRim = ctx.createLinearGradient(0, 392, 0, 468);
+    chinRim.addColorStop(0, 'rgba(98, 46, 22, 0)');
+    chinRim.addColorStop(1, 'rgba(98, 46, 22, 0.2)');
+    ctx.fillStyle = chinRim;
+    ctx.fillRect(96, 392, 320, 76);
 
     // Soft anime chin & cheekbone light accent
     const cheekLight = ctx.createRadialGradient(256, 362, 6, 256, 362, 62);
-    cheekLight.addColorStop(0, 'rgba(255, 250, 244, 0.22)');
+    cheekLight.addColorStop(0, 'rgba(255, 250, 244, 0.24)');
     cheekLight.addColorStop(1, 'rgba(255, 250, 244, 0)');
     ctx.fillStyle = cheekLight;
     ctx.beginPath();
@@ -4089,6 +4114,7 @@ export interface ChibiRig3D {
   spriteMat: THREE.MeshBasicMaterial | null;
   auraRing: THREE.Mesh;
   auraShell: THREE.Mesh;
+  hitImpactRing: THREE.Mesh;
   shieldDome: THREE.Mesh | null;
   accessoryNodes: THREE.Mesh[];
   leftArm: THREE.Group;
@@ -4216,7 +4242,7 @@ export function buildChibiRig3D(opts: {
     root.add(heroInnerRing);
   }
 
-  // 3. Keep auraShell hidden by default so pure sculpted 3D geometry & lighting read crisply without hazy sprite overlays
+  // 3. Keep auraShell hidden by default; add crisp hitImpactRing for deal/receive damage flash pulses
   const auraShellMat = new THREE.MeshBasicMaterial({
     color: auraColorHex,
     transparent: true,
@@ -4226,9 +4252,22 @@ export function buildChibiRig3D(opts: {
     side: THREE.BackSide,
   });
   const auraShell = new THREE.Mesh(GEO.facetedOrb, auraShellMat);
-  auraShell.position.set(0, 0.82, -0.22);
+  auraShell.position.set(0, 0.88, -0.22);
   auraShell.visible = false;
   bodyPivot.add(auraShell);
+
+  const hitImpactMat = new THREE.MeshBasicMaterial({
+    color: '#FFFFFF',
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const hitImpactRing = new THREE.Mesh(GEO.torus, hitImpactMat);
+  hitImpactRing.rotation.x = Math.PI / 2;
+  hitImpactRing.position.set(0, 0.72, 0.05);
+  hitImpactRing.visible = false;
+  bodyPivot.add(hitImpactRing);
 
   // Visible sculpted phase flares & halos behind upper torso on evolved phases (distinct from base!)
   if (stageIndex >= 1) {
@@ -4240,8 +4279,8 @@ export function buildChibiRig3D(opts: {
       opacity: stageIndex >= 2 ? 0.84 : 0.68,
       side: THREE.DoubleSide,
     });
-    addPart(bodyPivot, GEO.auraFlame, flareMat, [-0.42, 0.78, -0.2], [0.56, 0.52, 0.45], [-0.15, 0.25, 0.42], false);
-    addPart(bodyPivot, GEO.auraFlame, flareMat, [0.42, 0.78, -0.2], [-0.56, 0.52, 0.45], [-0.15, -0.25, -0.42], false);
+    addPart(bodyPivot, GEO.auraFlame, flareMat, [-0.42, 0.88, -0.22], [0.56, 0.52, 0.45], [-0.15, 0.25, 0.42], false);
+    addPart(bodyPivot, GEO.auraFlame, flareMat, [0.42, 0.88, -0.22], [-0.56, 0.52, 0.45], [-0.15, -0.25, -0.42], false);
   }
   if (stageIndex >= 2) {
     const phaseHaloMat = makeMat(trimColorHex, {
@@ -4250,7 +4289,7 @@ export function buildChibiRig3D(opts: {
       roughness: 0.22,
       metalness: 0.65,
     });
-    addPart(bodyPivot, GEO.torus, phaseHaloMat, [0, 1.24, -0.4], [0.56, 0.56, 0.13], [0.25, 0, 0], false);
+    addPart(bodyPivot, GEO.torus, phaseHaloMat, [0, 1.44, -0.42], [0.54, 0.54, 0.13], [0.25, 0, 0], false);
   }
 
   // 4. Optional Player Shield Dome
@@ -4264,8 +4303,8 @@ export function buildChibiRig3D(opts: {
       side: THREE.DoubleSide,
     });
     shieldDome = new THREE.Mesh(GEO.facetedOrb, shieldMat);
-    shieldDome.position.y = 0.84;
-    shieldDome.scale.setScalar(1.08);
+    shieldDome.position.y = 0.92;
+    shieldDome.scale.setScalar(1.12);
     shieldDome.visible = false;
     bodyPivot.add(shieldDome);
   }
@@ -4291,6 +4330,7 @@ export function buildChibiRig3D(opts: {
     emissive: '#FFF5EB',
     emissiveIntensity: 0.14,
   });
+  headSkinMat.userData.isFaceSkin = true;
   const skinMat = makeMat(richSkinHex, {
     roughness: 0.48,
     metalness: 0.0,
@@ -4299,6 +4339,13 @@ export function buildChibiRig3D(opts: {
     envMapIntensity: 0.4,
     emissive: richSkinHex,
     emissiveIntensity: 0.1,
+  });
+  const neckShadowSkinMat = makeMat(shiftHex(richSkinHex, -26), {
+    roughness: 0.54,
+    metalness: 0.0,
+    envMapIntensity: 0.24,
+    emissive: shiftHex(richSkinHex, -34),
+    emissiveIntensity: 0.05,
   });
   const primaryMat = makeMat('#FFFFFF', {
     map: garmentTex,
@@ -4427,18 +4474,18 @@ export function buildChibiRig3D(opts: {
     ? makeMat(bootOverrideHex, { roughness: 0.38, metalness: 0.14, clearcoat: 0.18 })
     : bootMat;
 
-  // Anatomical build multipliers for torso, shoulders, limbs & true 3D chibi ~2.1-head proportions
+  // Anatomical build multipliers for torso, shoulders, neck, limbs & true 3D chibi ~42-48% head height ratio
   const isMuscular = build === 'muscular' || Boolean(profile.bulky);
   const isSlender = build === 'slender';
   const isTall = build === 'heroic_tall';
-  const torsoScaleX = isMuscular ? 1.08 : isSlender ? 0.84 : isTall ? 0.94 : 1.0;
-  const torsoScaleY = isTall ? 0.84 : isMuscular ? 0.82 : 0.76;
-  const legScaleX = isMuscular ? 1.06 : isSlender ? 0.86 : 1.0;
-  const legScaleY = isTall ? 0.86 : isMuscular ? 0.82 : 0.76;
+  const torsoScaleX = isMuscular ? 1.08 : isSlender ? 0.86 : isTall ? 0.96 : 1.0;
+  const torsoScaleY = isTall ? 0.94 : isMuscular ? 0.9 : 0.86;
+  const legScaleX = isMuscular ? 1.06 : isSlender ? 0.88 : 1.0;
+  const legScaleY = isTall ? 0.94 : isMuscular ? 0.88 : 0.86;
   const legHipX = isSlender ? 0.125 : isMuscular ? 0.158 : 0.142;
-  const torsoYPos = isTall ? 0.58 : 0.54;
-  const shoulderYPos = isTall ? 0.74 : isMuscular ? 0.72 : 0.69;
-  const headYPos = isTall ? 1.2 : isMuscular ? 1.18 : 1.14;
+  const torsoYPos = isTall ? 0.65 : isMuscular ? 0.63 : 0.61;
+  const shoulderYPos = isTall ? 0.84 : isMuscular ? 0.81 : 0.79;
+  const headYPos = isTall ? 1.48 : isMuscular ? 1.43 : 1.39;
 
   // Compact Chibi Legs + Anime Footwear + Leg Warmers / Shin Wraps
   const legGeo = isMuscular ? GEO.legBulky : GEO.leg;
@@ -4455,25 +4502,25 @@ export function buildChibiRig3D(opts: {
     : null;
 
   const leftLeg = new THREE.Group();
-  leftLeg.position.set(-legHipX, isTall ? 0.36 : 0.33, 0);
+  leftLeg.position.set(-legHipX, isTall ? 0.4 : 0.37, 0);
   addPart(leftLeg, legGeo, pantsMat, [0, 0, 0], [legScaleX, legScaleY, legScaleX]);
   if (legWarmerMat) {
-    addPart(leftLeg, GEO.bracer, legWarmerMat, [0, -0.175, 0], [1.08, 1.38, 1.08]);
+    addPart(leftLeg, GEO.bracer, legWarmerMat, [0, -0.185, 0], [1.08, 1.42, 1.08]);
   }
-  addPart(leftLeg, GEO.boot, finalBootMat, [0, -0.265, 0.045], [legScaleX * 1.02, 0.94, 1.1]);
-  addPart(leftLeg, GEO.bootSole, soleMat, [0, -0.32, 0.048], [legScaleX * 1.02, 0.95, 1.12]);
-  addPart(leftLeg, GEO.torus, trimGlowMat, [0, -0.205, 0.0], [0.118, 0.118, 0.092], [Math.PI / 2, 0, 0]);
+  addPart(leftLeg, GEO.boot, finalBootMat, [0, -0.285, 0.045], [legScaleX * 1.02, 0.96, 1.1]);
+  addPart(leftLeg, GEO.bootSole, soleMat, [0, -0.34, 0.048], [legScaleX * 1.02, 0.96, 1.12]);
+  addPart(leftLeg, GEO.torus, trimGlowMat, [0, -0.22, 0.0], [0.118, 0.118, 0.092], [Math.PI / 2, 0, 0]);
   proceduralGroup.add(leftLeg);
 
   const rightLeg = new THREE.Group();
-  rightLeg.position.set(legHipX, isTall ? 0.36 : 0.33, 0);
+  rightLeg.position.set(legHipX, isTall ? 0.4 : 0.37, 0);
   addPart(rightLeg, legGeo, pantsMat, [0, 0, 0], [legScaleX, legScaleY, legScaleX]);
   if (legWarmerMat) {
-    addPart(rightLeg, GEO.bracer, legWarmerMat, [0, -0.175, 0], [1.08, 1.38, 1.08]);
+    addPart(rightLeg, GEO.bracer, legWarmerMat, [0, -0.185, 0], [1.08, 1.42, 1.08]);
   }
-  addPart(rightLeg, GEO.boot, finalBootMat, [0, -0.265, 0.045], [legScaleX * 1.02, 0.94, 1.1]);
-  addPart(rightLeg, GEO.bootSole, soleMat, [0, -0.32, 0.048], [legScaleX * 1.02, 0.95, 1.12]);
-  addPart(rightLeg, GEO.torus, trimGlowMat, [0, -0.205, 0.0], [0.118, 0.118, 0.092], [Math.PI / 2, 0, 0]);
+  addPart(rightLeg, GEO.boot, finalBootMat, [0, -0.285, 0.045], [legScaleX * 1.02, 0.96, 1.1]);
+  addPart(rightLeg, GEO.bootSole, soleMat, [0, -0.34, 0.048], [legScaleX * 1.02, 0.96, 1.12]);
+  addPart(rightLeg, GEO.torus, trimGlowMat, [0, -0.22, 0.0], [0.118, 0.118, 0.092], [Math.PI / 2, 0, 0]);
   proceduralGroup.add(rightLeg);
 
   // Contoured Anime Torso + Sculpted Belt Buckle + Clothes Layers
@@ -4485,7 +4532,13 @@ export function buildChibiRig3D(opts: {
   addPart(torsoGroup, GEO.torus, secondaryMat, [0, -0.1, 0], [torsoW * 0.94, torsoW * 0.8, 0.22], [Math.PI / 2, 0, 0]);
   addPart(torsoGroup, GEO.beltBuckle, trimGlowMat, [0, -0.1, 0.235 * (isSlender ? 0.9 : 1.0)], [1.0, 1.0, 1.0]);
   addPart(torsoGroup, GEO.octa, trimGlowMat, [0, -0.1, 0.26 * (isSlender ? 0.9 : 1.0)], [0.038, 0.038, 0.025], undefined, false);
-  addPart(torsoGroup, GEO.torus, secondaryMat, [0, 0.2, 0.01], [0.165, 0.165, 0.115], [Math.PI / 2, 0, 0]);
+  addPart(torsoGroup, GEO.torus, secondaryMat, [0, 0.23, 0.01], [0.165, 0.165, 0.115], [Math.PI / 2, 0, 0]);
+
+  // Differentiated short 3D chibi neck bridging torso collar to jaw + soft under-chin contact occlusion band
+  const neckW = isMuscular ? 1.08 : isSlender ? 0.86 : 0.96;
+  const neckY = 0.295 * (torsoScaleY / 0.86);
+  addPart(torsoGroup, GEO.neck, skinMat, [0, neckY, 0.01], [neckW, 1.06, neckW], undefined, true, 0.008);
+  addPart(torsoGroup, GEO.torus, neckShadowSkinMat, [0, neckY + 0.09, 0.018], [0.095 * neckW, 0.095 * neckW, 0.042], [Math.PI / 2, 0, 0], false);
 
   if (cid === 'rocklee' || cid === 'guy') {
     const konohaPlateMat = makeMat('#CBD5E1', { roughness: 0.2, metalness: 0.82 });
@@ -4636,10 +4689,10 @@ export function buildChibiRig3D(opts: {
   }
   proceduralGroup.add(rightArm);
 
-  // Anatomical Anime Chibi Head (4 non-round sculpted jaw/cheekbone variants, outward normals, true 3D chibi proportion)
+  // Anatomical Anime Chibi Head (4 non-round sculpted jaw/cheekbone variants, outward normals, ~42-48% chibi head ratio)
   const headGroup = new THREE.Group();
   headGroup.position.set(0, headYPos, 0);
-  const headScaleFactor = isMuscular ? 1.21 : isTall ? 1.2 : isSlender ? 1.24 : 1.28;
+  const headScaleFactor = isMuscular ? 0.92 : isTall ? 0.945 : isSlender ? 0.95 : 0.94;
   headGroup.scale.setScalar(headScaleFactor);
   const headGeo =
     profile.headShape === 'sharp_v'
@@ -4766,6 +4819,7 @@ export function buildChibiRig3D(opts: {
     spriteMat: null,
     auraRing,
     auraShell,
+    hitImpactRing,
     shieldDome,
     accessoryNodes,
     leftArm,
