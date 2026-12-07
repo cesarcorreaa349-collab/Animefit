@@ -11,8 +11,8 @@ interface ChibiPortrait3DProps {
 }
 
 const SIZE_MAP = {
-  sm: 44,
-  md: 58,
+  sm: 50,
+  md: 66,
 };
 
 /**
@@ -56,7 +56,7 @@ export function ChibiPortrait3D({
           width={px}
           height={px}
           decoding="async"
-          className="w-full h-full object-contain scale-110 translate-y-0.5 pointer-events-none"
+          className="w-full h-full object-contain scale-100 pointer-events-none"
           style={{
             filter: `drop-shadow(0 2px 6px ${auraColor}70)`,
           }}

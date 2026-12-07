@@ -2626,7 +2626,7 @@ export class ArenaScene3DController {
     const activeFlashColor = opts.isPlayer ? _playerHitColor : _flashColor;
     for (let i = 0; i < rig.flashMaterials.length; i += 1) {
       const mat = rig.flashMaterials[i];
-      if (!mat) continue;
+      if (!mat || mat.userData?.skipHitFlash) continue;
       const isFace = Boolean(mat.userData?.isFaceSkin);
       if (flashing) {
         if (isFace) {
