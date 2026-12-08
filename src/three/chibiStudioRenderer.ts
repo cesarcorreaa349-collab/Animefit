@@ -275,7 +275,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi12:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi13:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(

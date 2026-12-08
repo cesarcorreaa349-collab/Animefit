@@ -517,18 +517,18 @@ function createSculptedFistGeo(): THREE.BufferGeometry {
 }
 
 function createAnimeNoseWedgeGeo(): THREE.BufferGeometry {
-  // Delicate anime nose bridge point (clean, crisp & understated)
+  // Crisp sculpted 3D anime nose bridge ridge with subtle tip projection
   const shape = new THREE.Shape();
-  shape.moveTo(-0.008, -0.014);
-  shape.quadraticCurveTo(0, -0.02, 0.008, -0.014);
-  shape.quadraticCurveTo(0.004, 0.006, 0, 0.022);
-  shape.quadraticCurveTo(-0.004, 0.006, -0.008, -0.014);
+  shape.moveTo(-0.007, -0.015);
+  shape.quadraticCurveTo(0, -0.021, 0.007, -0.015);
+  shape.quadraticCurveTo(0.0038, 0.008, 0, 0.025);
+  shape.quadraticCurveTo(-0.0038, 0.008, -0.007, -0.015);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.014,
+    depth: 0.019,
     bevelEnabled: true,
-    bevelThickness: 0.004,
-    bevelSize: 0.003,
+    bevelThickness: 0.0045,
+    bevelSize: 0.0028,
     bevelSegments: 2,
   });
   geo.center();
@@ -779,10 +779,11 @@ function createHairLockGeo(
   points: Array<[number, number, number]>,
   baseR: number,
   midR: number,
-  tipR = 0.012,
-  squash = 0.9,
+  tipR = 0.009,
+  squash = 0.62,
   tubularSegs = 12,
-  radialSegs = 10
+  radialSegs = 12,
+  bladeMode = true
 ): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(
     points.map((p) => new THREE.Vector3(p[0], p[1], p[2]))
@@ -799,19 +800,29 @@ function createHairLockGeo(
     const N = frames.normals[i];
     const B = frames.binormals[i];
 
-    // Smooth taper envelope: full base/mid swell -> crisp 3D anime tip
+    // Smooth anime strand taper: subtle root -> crisp narrow razor tip
     const r =
-      t < 0.36
-        ? THREE.MathUtils.lerp(baseR, midR, t / 0.36)
-        : THREE.MathUtils.lerp(midR, tipR, Math.pow((t - 0.36) / 0.64, 1.2));
+      t < 0.28
+        ? THREE.MathUtils.lerp(baseR, midR, t / 0.28)
+        : THREE.MathUtils.lerp(midR, tipR, Math.pow((t - 0.28) / 0.72, 1.12));
 
     for (let j = 0; j <= radialSegs; j += 1) {
       const a = (j / radialSegs) * Math.PI * 2;
       const cosA = Math.cos(a);
-      const sinA = Math.sin(a) * squash;
-      const vx = pt.x + (N.x * cosA + B.x * sinA) * r;
-      const vy = pt.y + (N.y * cosA + B.y * sinA) * r;
-      const vz = pt.z + (N.z * cosA + B.z * sinA) * r;
+      const sinA = Math.sin(a);
+      let xFactor = cosA;
+      let yFactor = sinA * squash;
+      if (bladeMode) {
+        // Faceted cel-shaded anime hair blade: sleek lateral edge + slightly flattened underside + sculpted ridge
+        xFactor = Math.sign(cosA) * Math.pow(Math.abs(cosA), 0.86);
+        yFactor =
+          sinA >= 0
+            ? Math.pow(sinA, 0.72) * squash * 1.08
+            : -Math.pow(-sinA, 0.88) * squash * 0.56;
+      }
+      const vx = pt.x + (N.x * xFactor + B.x * yFactor) * r;
+      const vy = pt.y + (N.y * xFactor + B.y * yFactor) * r;
+      const vz = pt.z + (N.z * xFactor + B.z * yFactor) * r;
       vertices.push(vx, vy, vz);
       uvs.push(j / radialSegs, t);
     }
@@ -1182,131 +1193,137 @@ const GEO = {
   plane: new THREE.PlaneGeometry(1, 1),
 
   lockGokuWing: createHairLockGeo(
-    [[0, 0, 0], [0.15, 0.08, -0.02], [0.34, 0.12, -0.05], [0.54, 0.02, -0.08]],
-    0.165,
-    0.138,
-    0.014,
-    0.62
-  ),
-  lockSaiyanMain: createHairLockGeo(
-    [[0, 0, 0], [0.08, 0.18, -0.01], [0.23, 0.38, -0.04], [0.42, 0.52, -0.07]],
-    0.155,
+    [[-0.03, 0, 0], [0.14, 0.085, -0.02], [0.33, 0.125, -0.05], [0.55, 0.04, -0.08]],
     0.132,
-    0.014,
-    0.68
-  ),
-  lockSaiyanBroad: createHairLockGeo(
-    [[0, 0, 0], [0.1, 0.15, -0.02], [0.25, 0.29, -0.05], [0.4, 0.36, -0.08]],
-    0.17,
-    0.145,
-    0.015,
-    0.64
-  ),
-  lockSaiyanFlame: createHairLockGeo(
-    [[0, 0, 0], [0.02, 0.23, -0.02], [-0.02, 0.48, -0.05], [0.02, 0.72, -0.02]],
-    0.195,
-    0.148,
-    0.015,
-    0.72
-  ),
-  lockBangArch: createHairLockGeo(
-    [[0, 0.2, -0.06], [0.01, 0.16, 0.06], [0.02, 0.04, 0.12], [0.01, -0.075, 0.095]],
-    0.084,
-    0.072,
-    0.01,
-    0.62
-  ),
-  lockBangSweep: createHairLockGeo(
-    [[0, 0.19, -0.04], [0.06, 0.13, 0.07], [0.11, 0.02, 0.12], [0.07, -0.095, 0.095]],
-    0.098,
-    0.082,
-    0.012,
+    0.106,
+    0.009,
     0.58
   ),
-  lockSideCurl: createHairLockGeo(
-    [[0, 0.16, -0.02], [0.04, 0.0, 0.06], [0.05, -0.16, 0.1], [0.0, -0.32, 0.08]],
-    0.096,
-    0.082,
-    0.011,
+  lockSaiyanMain: createHairLockGeo(
+    [[0, -0.02, 0], [0.08, 0.18, -0.01], [0.22, 0.38, -0.04], [0.42, 0.54, -0.07]],
+    0.124,
+    0.102,
+    0.009,
+    0.6
+  ),
+  lockSaiyanBroad: createHairLockGeo(
+    [[0, -0.02, 0], [0.1, 0.15, -0.02], [0.24, 0.29, -0.05], [0.4, 0.37, -0.08]],
+    0.136,
+    0.112,
+    0.01,
+    0.58
+  ),
+  lockSaiyanFlame: createHairLockGeo(
+    [[0, -0.02, 0], [0.02, 0.24, -0.02], [-0.02, 0.49, -0.05], [0.02, 0.74, -0.02]],
+    0.156,
+    0.118,
+    0.01,
     0.64
+  ),
+  lockBangArch: createHairLockGeo(
+    [[0, 0.19, -0.04], [0.01, 0.13, 0.09], [0.02, 0.02, 0.14], [0.01, -0.095, 0.125]],
+    0.056,
+    0.045,
+    0.007,
+    0.48
+  ),
+  lockBangSweep: createHairLockGeo(
+    [[0, 0.19, -0.03], [0.05, 0.12, 0.09], [0.095, 0.01, 0.14], [0.06, -0.105, 0.122]],
+    0.064,
+    0.05,
+    0.007,
+    0.46
+  ),
+  lockSideCurl: createHairLockGeo(
+    [[0, 0.16, -0.02], [0.035, 0.0, 0.06], [0.042, -0.16, 0.1], [0.0, -0.32, 0.08]],
+    0.068,
+    0.054,
+    0.008,
+    0.52
   ),
   lockBackLayer: createHairLockGeo(
     [[0, 0.16, 0], [0.02, -0.02, -0.1], [0.04, -0.22, -0.14], [0.02, -0.44, -0.09]],
-    0.165,
-    0.142,
-    0.016,
-    0.68
+    0.145,
+    0.122,
+    0.012,
+    0.62
   ),
   lockTwinLush: createHairLockGeo(
     [[0, 0, 0], [0.06, -0.1, -0.14], [0.1, -0.28, -0.22], [0.05, -0.52, -0.14]],
-    0.14,
-    0.165,
-    0.015,
-    0.82
+    0.128,
+    0.145,
+    0.012,
+    0.76
   ),
 
   lockSweepUp: createHairLockGeo(
-    [[0, 0, 0], [0.15, 0.14, 0.03], [0.32, 0.24, 0.0], [0.48, 0.2, -0.06]],
-    0.17,
-    0.145,
-    0.014,
-    0.76
+    [[0, 0, 0], [0.15, 0.14, 0.03], [0.32, 0.24, 0.0], [0.49, 0.21, -0.06]],
+    0.138,
+    0.114,
+    0.01,
+    0.64
   ),
   lockFlameUp: createHairLockGeo(
-    [[0, 0, 0], [0.02, 0.24, -0.02], [-0.03, 0.48, -0.06], [0.0, 0.7, -0.03]],
-    0.23,
-    0.18,
-    0.016,
-    0.8
-  ),
-  lockSpikeOut: createHairLockGeo(
-    [[0, 0, 0], [0.12, 0.16, -0.02], [0.24, 0.34, -0.06], [0.32, 0.48, -0.08]],
-    0.155,
-    0.13,
-    0.014,
-    0.76
-  ),
-  lockBangForehead: createHairLockGeo(
-    [[0, 0.21, -0.04], [0.02, 0.15, 0.08], [0.035, 0.04, 0.12], [0.015, -0.065, 0.105]],
-    0.096,
-    0.082,
+    [[0, -0.02, 0], [0.02, 0.24, -0.02], [-0.03, 0.49, -0.06], [0.0, 0.72, -0.03]],
+    0.185,
+    0.142,
     0.011,
     0.68
   ),
+  lockSpikeOut: createHairLockGeo(
+    [[0, 0, 0], [0.12, 0.16, -0.02], [0.24, 0.34, -0.06], [0.33, 0.49, -0.08]],
+    0.126,
+    0.102,
+    0.009,
+    0.64
+  ),
+  lockBangForehead: createHairLockGeo(
+    [[0, 0.19, -0.03], [0.018, 0.13, 0.09], [0.028, 0.01, 0.145], [0.01, -0.102, 0.128]],
+    0.058,
+    0.046,
+    0.007,
+    0.48
+  ),
   lockSideDrape: createHairLockGeo(
-    [[0, 0.12, -0.02], [0.04, -0.02, 0.06], [0.05, -0.18, 0.09], [0.02, -0.32, 0.07]],
-    0.115,
-    0.095,
-    0.012,
-    0.68
+    [[0, 0.12, -0.02], [0.035, -0.02, 0.06], [0.042, -0.18, 0.09], [0.015, -0.32, 0.07]],
+    0.086,
+    0.07,
+    0.009,
+    0.56
   ),
   lockBackFlow: createHairLockGeo(
     [[0, 0.12, 0], [0.02, -0.04, -0.1], [0.05, -0.24, -0.15], [0.03, -0.46, -0.12]],
-    0.18,
-    0.155,
-    0.016,
-    0.72
+    0.158,
+    0.132,
+    0.012,
+    0.64
   ),
   lockPonytail: createHairLockGeo(
     [[0, 0, 0], [0, -0.08, -0.16], [0, -0.26, -0.24], [0, -0.48, -0.18]],
+    0.135,
     0.15,
-    0.17,
-    0.016,
-    0.85
+    0.013,
+    0.78
   ),
   lockHornCurved: createHairLockGeo(
     [[0, 0, 0], [0.05, 0.12, 0.04], [0.09, 0.24, 0.08], [0.05, 0.35, 0.04]],
-    0.07,
-    0.052,
+    0.068,
+    0.05,
     0.01,
-    0.94
+    0.94,
+    12,
+    10,
+    false
   ),
   lockTailCurved: createHairLockGeo(
     [[0, 0, 0], [0.1, -0.06, -0.2], [0.24, 0.04, -0.34], [0.3, 0.22, -0.3]],
     0.068,
     0.058,
     0.022,
-    0.95
+    0.95,
+    12,
+    10,
+    false
   ),
 };
 
@@ -1985,9 +2002,11 @@ function createConformalDiscGeo(
   rotRad: number,
   zLift: number,
   thickness = 0.004,
-  segs = 20
+  segs = 20,
+  clampFn?: (x: number, y: number) => [number, number],
+  clampTag = ''
 ): THREE.BufferGeometry {
-  const key = `disc:${getHeadGeoTag(headGeo)}:${cx.toFixed(4)}:${cy.toFixed(4)}:${rx.toFixed(4)}:${ry.toFixed(4)}:${rotRad.toFixed(3)}:${zLift.toFixed(4)}:${thickness.toFixed(4)}:${segs}`;
+  const key = `disc:${getHeadGeoTag(headGeo)}:${cx.toFixed(4)}:${cy.toFixed(4)}:${rx.toFixed(4)}:${ry.toFixed(4)}:${rotRad.toFixed(3)}:${zLift.toFixed(4)}:${thickness.toFixed(4)}:${segs}:${clampTag}`;
   const cached = CONFORMAL_FACE_GEO_CACHE.get(key);
   if (cached) return cached;
 
@@ -1996,7 +2015,8 @@ function createConformalDiscGeo(
   const positions: number[] = [];
   const indices: number[] = [];
 
-  const cSample = sampleFrontHeadPointAndNormal(headGeo, cx, cy, zLift);
+  const [cpx, cpy] = clampFn ? clampFn(cx, cy) : [cx, cy];
+  const cSample = sampleFrontHeadPointAndNormal(headGeo, cpx, cpy, zLift);
   positions.push(cSample.px, cSample.py, cSample.pz);
 
   const frontStart = 1;
@@ -2004,8 +2024,11 @@ function createConformalDiscGeo(
     const a = (i / segs) * Math.PI * 2;
     const u = Math.cos(a) * rx;
     const v = Math.sin(a) * ry;
-    const sx = cx + u * cosR - v * sinR;
-    const sy = cy + u * sinR + v * cosR;
+    let sx = cx + u * cosR - v * sinR;
+    let sy = cy + u * sinR + v * cosR;
+    if (clampFn) {
+      [sx, sy] = clampFn(sx, sy);
+    }
     const pt = sampleFrontHeadPointAndNormal(headGeo, sx, sy, zLift);
     positions.push(pt.px, pt.py, pt.pz);
   }
@@ -2020,8 +2043,11 @@ function createConformalDiscGeo(
       const a = (i / segs) * Math.PI * 2;
       const u = Math.cos(a) * rx;
       const v = Math.sin(a) * ry;
-      const sx = cx + u * cosR - v * sinR;
-      const sy = cy + u * sinR + v * cosR;
+      let sx = cx + u * cosR - v * sinR;
+      let sy = cy + u * sinR + v * cosR;
+      if (clampFn) {
+        [sx, sy] = clampFn(sx, sy);
+      }
       const pt = sampleFrontHeadPointAndNormal(headGeo, sx, sy, zLift - thickness);
       positions.push(pt.px, pt.py, pt.pz);
     }
@@ -2050,9 +2076,11 @@ function createConformalRingGeo(
   rotRad: number,
   zLift: number,
   thickness = 0.003,
-  segs = 24
+  segs = 24,
+  clampFn?: (x: number, y: number) => [number, number],
+  clampTag = ''
 ): THREE.BufferGeometry {
-  const key = `ring:${getHeadGeoTag(headGeo)}:${cx.toFixed(4)}:${cy.toFixed(4)}:${rxInner.toFixed(4)}:${ryInner.toFixed(4)}:${rxOuter.toFixed(4)}:${ryOuter.toFixed(4)}:${rotRad.toFixed(3)}:${zLift.toFixed(4)}:${thickness.toFixed(4)}:${segs}`;
+  const key = `ring:${getHeadGeoTag(headGeo)}:${cx.toFixed(4)}:${cy.toFixed(4)}:${rxInner.toFixed(4)}:${ryInner.toFixed(4)}:${rxOuter.toFixed(4)}:${ryOuter.toFixed(4)}:${rotRad.toFixed(3)}:${zLift.toFixed(4)}:${thickness.toFixed(4)}:${segs}:${clampTag}`;
   const cached = CONFORMAL_FACE_GEO_CACHE.get(key);
   if (cached) return cached;
 
@@ -2065,10 +2093,14 @@ function createConformalRingGeo(
     const a = (i / segs) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const ix = cx + ca * rxInner * cosR - sa * ryInner * sinR;
-    const iy = cy + ca * rxInner * sinR + sa * ryInner * cosR;
-    const ox = cx + ca * rxOuter * cosR - sa * ryOuter * sinR;
-    const oy = cy + ca * rxOuter * sinR + sa * ryOuter * cosR;
+    let ix = cx + ca * rxInner * cosR - sa * ryInner * sinR;
+    let iy = cy + ca * rxInner * sinR + sa * ryInner * cosR;
+    let ox = cx + ca * rxOuter * cosR - sa * ryOuter * sinR;
+    let oy = cy + ca * rxOuter * sinR + sa * ryOuter * cosR;
+    if (clampFn) {
+      [ix, iy] = clampFn(ix, iy);
+      [ox, oy] = clampFn(ox, oy);
+    }
     const pIn = sampleFrontHeadPointAndNormal(headGeo, ix, iy, zLift);
     const pOut = sampleFrontHeadPointAndNormal(headGeo, ox, oy, zLift);
     positions.push(pIn.px, pIn.py, pIn.pz);
@@ -2090,10 +2122,14 @@ function createConformalRingGeo(
       const a = (i / segs) * Math.PI * 2;
       const ca = Math.cos(a);
       const sa = Math.sin(a);
-      const ix = cx + ca * rxInner * cosR - sa * ryInner * sinR;
-      const iy = cy + ca * rxInner * sinR + sa * ryInner * cosR;
-      const ox = cx + ca * rxOuter * cosR - sa * ryOuter * sinR;
-      const oy = cy + ca * rxOuter * sinR + sa * ryOuter * cosR;
+      let ix = cx + ca * rxInner * cosR - sa * ryInner * sinR;
+      let iy = cy + ca * rxInner * sinR + sa * ryInner * cosR;
+      let ox = cx + ca * rxOuter * cosR - sa * ryOuter * sinR;
+      let oy = cy + ca * rxOuter * sinR + sa * ryOuter * cosR;
+      if (clampFn) {
+        [ix, iy] = clampFn(ix, iy);
+        [ox, oy] = clampFn(ox, oy);
+      }
       const pIn = sampleFrontHeadPointAndNormal(headGeo, ix, iy, zLift - thickness);
       const pOut = sampleFrontHeadPointAndNormal(headGeo, ox, oy, zLift - thickness);
       positions.push(pIn.px, pIn.py, pIn.pz);
@@ -2223,6 +2259,59 @@ interface EyeContourBuildResult {
   scleraGeo: THREE.BufferGeometry;
   topRidgePts: Array<[number, number]>;
   bottomRidgePts: Array<[number, number]>;
+}
+
+function makeAnimeEyeApertureClamp(
+  side: -1 | 1,
+  eyeShape: ChibiEyeShape,
+  cx: number,
+  cy: number,
+  ew: number,
+  eh: number
+): (x: number, y: number) => [number, number] {
+  // Pre-evaluate exact upper & lower eye aperture curves so iris/limbal/pupil never spill above upper lash
+  const widthMult =
+    eyeShape === 'cool'
+      ? 1.07
+      : eyeShape === 'demon'
+      ? 1.06
+      : eyeShape === 'wide'
+      ? 1.02
+      : 1.0;
+  const maxHalfX = ew * widthMult * 0.92;
+  return (x: number, y: number): [number, number] => {
+    const clx = THREE.MathUtils.clamp(x, cx - maxHalfX, cx + maxHalfX);
+    const ca = THREE.MathUtils.clamp((clx - cx) / (ew * widthMult), -0.96, 0.96);
+    const sideSign = ca * side;
+    const saAbs = Math.sqrt(Math.max(0.02, 1 - ca * ca));
+    const tNorm = THREE.MathUtils.clamp((sideSign + 1) * 0.5, 0, 1);
+
+    let topOff: number;
+    let botOff: number;
+    if (eyeShape === 'fierce') {
+      topOff = eh * THREE.MathUtils.lerp(0.32, 0.94, tNorm) * Math.pow(saAbs, 0.42);
+      botOff = -eh * THREE.MathUtils.lerp(0.76, 0.86, tNorm) * Math.pow(saAbs, 0.58);
+    } else if (eyeShape === 'heroic') {
+      topOff = eh * THREE.MathUtils.lerp(0.66, 0.98, tNorm) * Math.pow(saAbs, 0.54);
+      botOff = -eh * 0.84 * Math.pow(saAbs, 0.72);
+    } else if (eyeShape === 'cool') {
+      topOff = eh * THREE.MathUtils.lerp(0.46, 0.76, tNorm) * Math.pow(saAbs, 0.48);
+      botOff = -eh * 0.58 * Math.pow(saAbs, 0.66);
+    } else if (eyeShape === 'wide') {
+      topOff = eh * 1.1 * Math.pow(saAbs, 0.74);
+      botOff = -eh * 0.96 * Math.pow(saAbs, 0.74);
+    } else if (eyeShape === 'demon') {
+      topOff = eh * 0.84 * Math.pow(saAbs, 0.6) + sideSign * eh * 0.28;
+      botOff = -eh * 0.84 * Math.pow(saAbs, 0.6) + sideSign * eh * 0.28;
+    } else {
+      topOff = eh * 0.6 * Math.pow(saAbs, 0.58);
+      botOff = -eh * 0.7 * Math.pow(saAbs, 0.78);
+    }
+
+    const minY = cy + botOff + 0.0025;
+    const maxY = cy + topOff - 0.003;
+    return [clx, THREE.MathUtils.clamp(y, minY, Math.max(minY, maxY))];
+  };
 }
 
 function buildConformalAnimeEyeContour(
@@ -2643,24 +2732,35 @@ function buildFaceFeatures3D(
         );
         addFaceLayer(headGroup, scleraGeo, localScleraMat);
 
-        const ix = cx - side * (eyeShape === 'fierce' ? 0.01 : 0.007);
-        const iy = eyeShape === 'fierce' ? cy - 0.003 : cy;
+        const eyeClamp = makeAnimeEyeApertureClamp(side, eyeShape, cx, cy, ew, eh);
+        const eyeClampTag = `${side}:${eyeShape}:${cx.toFixed(3)}:${cy.toFixed(3)}:${ew.toFixed(3)}:${eh.toFixed(3)}`;
+
+        const ix = cx - side * (eyeShape === 'fierce' ? 0.008 : 0.006);
+        const iy = eyeShape === 'fierce' ? cy - 0.004 : eyeShape === 'cool' ? cy - 0.002 : cy;
         const irx =
+          eyeShape === 'deadpan'
+            ? 0.025
+            : eyeShape === 'fierce'
+            ? 0.044
+            : eyeShape === 'cool'
+            ? 0.045
+            : eyeShape === 'heroic'
+            ? 0.052
+            : eyeShape === 'wide'
+            ? 0.055
+            : 0.045;
+        const iry =
           eyeShape === 'deadpan'
             ? 0.026
             : eyeShape === 'fierce'
-            ? 0.048
-            : eyeShape === 'cool'
             ? 0.05
-            : 0.056;
-        const iry =
-          eyeShape === 'deadpan'
-            ? 0.028
-            : eyeShape === 'fierce'
-            ? 0.06
             : eyeShape === 'cool'
-            ? 0.055
-            : 0.068;
+            ? 0.047
+            : eyeShape === 'heroic'
+            ? 0.056
+            : eyeShape === 'wide'
+            ? 0.062
+            : 0.048;
 
         const isRightRinnegan =
           mark === 'rinnegan' || (mark === 'sasuke_rinnegan' && side === 1);
@@ -2689,34 +2789,34 @@ function buildFaceFeatures3D(
         if (mark === 'saitama_deadpan' || eyeShape === 'deadpan') {
           addFaceLayer(
             headGroup,
-            createConformalDiscGeo(headGeo, ix, iy, 0.024, 0.026, 0, 0.012, 0.004, 16),
+            createConformalDiscGeo(headGeo, ix, iy, 0.024, 0.026, 0, 0.012, 0.004, 16, eyeClamp, eyeClampTag),
             pupilMat
           );
           addFaceLayer(
             headGroup,
-            createConformalDiscGeo(headGeo, ix - 0.007, iy + 0.008, 0.0085, 0.0085, 0, 0.0148, 0.002, 10),
+            createConformalDiscGeo(headGeo, ix - 0.007, iy + 0.008, 0.0085, 0.0085, 0, 0.0148, 0.002, 10, eyeClamp, eyeClampTag),
             catchlightMat
           );
         } else {
           addFaceLayer(
             headGroup,
-            createConformalDiscGeo(headGeo, ix, iy, irx + 0.0055, iry + 0.0055, 0, 0.0108, 0.0032, 22),
+            createConformalDiscGeo(headGeo, ix, iy, irx + 0.005, iry + 0.005, 0, 0.0108, 0.0032, 22, eyeClamp, eyeClampTag),
             irisRingMat
           );
           addFaceLayer(
             headGroup,
-            createConformalDiscGeo(headGeo, ix, iy, irx, iry, 0, 0.012, 0.0032, 22),
+            createConformalDiscGeo(headGeo, ix, iy, irx, iry, 0, 0.012, 0.0032, 22, eyeClamp, eyeClampTag),
             localIrisMat
           );
           // Upper-iris cel shadow crescent under the eyelash for authentic anime eye depth
           addFaceLayer(
             headGroup,
-            createConformalDiscGeo(headGeo, ix, iy + iry * 0.28, irx * 0.84, iry * 0.4, 0, 0.0128, 0.0024, 18),
+            createConformalDiscGeo(headGeo, ix, iy + iry * 0.28, irx * 0.84, iry * 0.4, 0, 0.0128, 0.0024, 18, eyeClamp, eyeClampTag),
             irisRingMat
           );
           addFaceLayer(
             headGroup,
-            createConformalDiscGeo(headGeo, ix, iy - iry * 0.34, irx * 0.72, iry * 0.4, 0, 0.013, 0.0025, 18),
+            createConformalDiscGeo(headGeo, ix, iy - iry * 0.34, irx * 0.72, iry * 0.4, 0, 0.013, 0.0025, 18, eyeClamp, eyeClampTag),
             irisLowerMat
           );
 
@@ -2736,14 +2836,16 @@ function buildFaceFeatures3D(
                   0,
                   0.0138,
                   0.002,
-                  20
+                  20,
+                  eyeClamp,
+                  eyeClampTag
                 ),
                 rRingMat
               );
             }
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix, iy, 0.016, 0.016, 0, 0.0145, 0.0025, 14),
+              createConformalDiscGeo(headGeo, ix, iy, 0.015, 0.015, 0, 0.0145, 0.0025, 14, eyeClamp, eyeClampTag),
               pupilMat
             );
           } else if (isSharinganEye) {
@@ -2761,7 +2863,9 @@ function buildFaceFeatures3D(
                 0,
                 0.0138,
                 0.002,
-                18
+                18,
+                eyeClamp,
+                eyeClampTag
               ),
               sharRingMat
             );
@@ -2773,49 +2877,51 @@ function buildFaceFeatures3D(
                   headGeo,
                   ix + Math.cos(ang) * irx * 0.62,
                   iy + Math.sin(ang) * iry * 0.62,
-                  0.0095,
-                  0.0095,
+                  0.009,
+                  0.009,
                   0,
                   0.0144,
                   0.002,
-                  10
+                  10,
+                  eyeClamp,
+                  eyeClampTag
                 ),
                 pupilMat
               );
             }
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix, iy, 0.018, 0.018, 0, 0.0145, 0.0025, 14),
+              createConformalDiscGeo(headGeo, ix, iy, 0.017, 0.017, 0, 0.0145, 0.0025, 14, eyeClamp, eyeClampTag),
               pupilMat
             );
           } else if (mark === 'power_eyes') {
             const yellowMat = makeFaceMat('#FACC15', { emissive: '#FACC15', emissiveIntensity: 0.55 });
             addFaceLayer(
               headGroup,
-              createConformalRibbonGeo(headGeo, [[ix - 0.028, iy], [ix + 0.028, iy]], 0.007, 0.0145, 0.002),
+              createConformalRibbonGeo(headGeo, [[ix - 0.024, iy], [ix + 0.024, iy]], 0.0065, 0.0145, 0.002),
               yellowMat
             );
             addFaceLayer(
               headGroup,
-              createConformalRibbonGeo(headGeo, [[ix, iy - 0.03], [ix, iy + 0.03]], 0.007, 0.0145, 0.002),
+              createConformalRibbonGeo(headGeo, [[ix, iy - 0.024], [ix, iy + 0.024]], 0.0065, 0.0145, 0.002),
               yellowMat
             );
           } else if (mark === 'sage_eyes') {
             addFaceLayer(
               headGroup,
-              createConformalRibbonGeo(headGeo, [[ix - 0.034, iy], [ix + 0.034, iy]], 0.01, 0.0145, 0.003),
+              createConformalRibbonGeo(headGeo, [[ix - 0.028, iy], [ix + 0.028, iy]], 0.009, 0.0145, 0.003),
               pupilMat
             );
           } else if (eyeShape === 'demon' || mark === 'kurama_whiskers') {
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix, iy, 0.013, iry * 0.74, 0, 0.0142, 0.0025, 14),
+              createConformalDiscGeo(headGeo, ix, iy, 0.012, iry * 0.72, 0, 0.0142, 0.0025, 14, eyeClamp, eyeClampTag),
               pupilMat
             );
           } else if (mark !== 'byakugan') {
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix, iy, irx * 0.4, iry * 0.42, 0, 0.0142, 0.0025, 16),
+              createConformalDiscGeo(headGeo, ix, iy, irx * 0.4, iry * 0.42, 0, 0.0142, 0.0025, 16, eyeClamp, eyeClampTag),
               pupilMat
             );
           }
@@ -2835,7 +2941,9 @@ function buildFaceFeatures3D(
                 0,
                 0.0146,
                 0.002,
-                18
+                18,
+                eyeClamp,
+                eyeClampTag
               ),
               sixGlowMat
             );
@@ -2844,12 +2952,12 @@ function buildFaceFeatures3D(
           if (mark !== 'blind_tears' && mark !== 'byakugan') {
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix - 0.013, iy + iry * 0.34, 0.0125, 0.013, 0, 0.016, 0.002, 12),
+              createConformalDiscGeo(headGeo, ix - 0.012, iy + iry * 0.28, 0.0115, 0.012, 0, 0.016, 0.002, 12, eyeClamp, eyeClampTag),
               catchlightMat
             );
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix + 0.013, iy - iry * 0.32, 0.0068, 0.0068, 0, 0.016, 0.0018, 10),
+              createConformalDiscGeo(headGeo, ix + 0.012, iy - iry * 0.28, 0.0065, 0.0065, 0, 0.016, 0.0018, 10, eyeClamp, eyeClampTag),
               catchlightMat
             );
           }
@@ -3095,19 +3203,19 @@ function buildFaceFeatures3D(
       addPart(headGroup, GEO.sculptedOrb, blueNoseMat, [nPt.px, nPt.py, nPt.pz], [0.052, 0.04, 0.042], undefined, false, 0);
     } else {
       const nPt = sampleFrontHeadPointAndNormal(headGeo, 0, -0.074, 0.002);
-      addPart(headGroup, GEO.noseWedge, skinMat, [nPt.px, nPt.py, nPt.pz], [1.1, 1.1, 1.18], [0.1, 0, 0], false, 0);
+      addPart(headGroup, GEO.noseWedge, skinMat, [nPt.px, nPt.py, nPt.pz], [1.06, 1.12, 1.18], [0.1, 0, 0], false, 0);
       addFaceLayer(
         headGroup,
         createConformalRibbonGeo(
           headGeo,
           [
-            [-0.004, -0.056],
-            [0.014, -0.084],
-            [0.002, -0.098],
+            [0.002, -0.062],
+            [0.009, -0.082],
+            [0.0, -0.091],
           ],
-          [0.0034, 0.0068, 0.0036],
-          0.0095,
-          0.003
+          [0.0025, 0.0055, 0.003],
+          0.008,
+          0.0025
         ),
         noseShadowMat
       );
@@ -3436,7 +3544,13 @@ function buildFaceFeatures3D(
       const peakMat = makeFaceMat(peakHex, { roughness: 0.38 });
       addFaceLayer(
         headGroup,
-        createConformalDiscGeo(headGeo, 0, 0.245, 0.16, 0.075, 0, 0.007, 0.004, 10),
+        createConformalRibbonGeo(
+          headGeo,
+          [[-0.145, 0.265], [-0.04, 0.205], [0, 0.175], [0.04, 0.205], [0.145, 0.265]],
+          [0.022, 0.018, 0.014, 0.018, 0.022],
+          0.007,
+          0.004
+        ),
         peakMat
       );
       if (mark === 'majin_m') {
@@ -3598,7 +3712,7 @@ function buildTorsoGarmentDetails3D(
 ): void {
   const oStyle = profile.outfitStyle;
   const cid = profile.charId;
-  const yScale = torsoScaleY / 0.75;
+  const yScale = torsoScaleY;
   const frontZ = 0.225 * (torsoScaleX < 0.9 ? 0.92 : 1.0);
   const bx = torsoGeo === GEO.torsoBulky ? 1.18 : 1.0;
 
@@ -3648,18 +3762,22 @@ function buildTorsoGarmentDetails3D(
     }
 
     const lapelMat = cid === 'buu' ? secondaryMat : primaryMat;
-    addPart(torsoGroup, GEO.lapel, lapelMat, [-0.115, 0.08 * yScale, frontZ * 0.94], [1.04, 0.58 * yScale, 0.95], [0.08, 0.18, -0.34], true, 0);
-    addPart(torsoGroup, GEO.lapel, lapelMat, [0.115, 0.08 * yScale, frontZ * 0.94], [-1.04, 0.58 * yScale, 0.95], [0.08, -0.18, 0.34], true, 0);
+    addPart(torsoGroup, GEO.lapel, lapelMat, [-0.115, 0.08 * yScale, frontZ * 0.94], [1.0, 0.64 * yScale, 0.95], [0.08, 0.18, -0.34], true, 0);
+    addPart(torsoGroup, GEO.lapel, lapelMat, [0.115, 0.08 * yScale, frontZ * 0.94], [-1.0, 0.64 * yScale, 0.95], [0.08, -0.18, 0.34], true, 0);
 
     if (isTurtleSchool && !(cid === 'goku' && stageIndex >= 4)) {
-      // Iconic white circular Kame chest badge + 3D dark kanji strokes (Turtle School fighters only)
+      // Iconic white circular Kame chest badge + centered 3D dark kanji strokes (Turtle School fighters only)
       addOverlay(createConformalTorsoPatchGeo(torsoGeo, 0.115 * bx, 0.115, 0.056, 0.056, 0, 0.012, 0.011, 20), whiteMat);
-      addPart(torsoGroup, GEO.curvedBar, darkInkMat, [0.105, 0.095 * yScale, frontZ + 0.024], [0.042, 0.008, 0.006], undefined, false, 0);
-      addPart(torsoGroup, GEO.curvedBar, darkInkMat, [0.105, 0.075 * yScale, frontZ + 0.024], [0.044, 0.008, 0.006], undefined, false, 0);
-      addPart(torsoGroup, GEO.curvedBar, darkInkMat, [0.105, 0.085 * yScale, frontZ + 0.024], [0.009, 0.044, 0.006], undefined, false, 0);
+      const badgePt = sampleTorsoPointAndNormal(torsoGeo, 0.115 * bx, 0.115, 0.022);
+      const bxWorld = badgePt.px * torsoScaleX;
+      const byWorld = badgePt.py * torsoScaleY;
+      const bzWorld = badgePt.pz * torsoScaleZ;
+      addPart(torsoGroup, GEO.curvedBar, darkInkMat, [bxWorld, byWorld + 0.01, bzWorld], [0.038, 0.007, 0.006], undefined, false, 0);
+      addPart(torsoGroup, GEO.curvedBar, darkInkMat, [bxWorld, byWorld - 0.01, bzWorld], [0.04, 0.007, 0.006], undefined, false, 0);
+      addPart(torsoGroup, GEO.curvedBar, darkInkMat, [bxWorld, byWorld, bzWorld], [0.008, 0.04, 0.006], undefined, false, 0);
     } else if (cid === 'netero') {
       const goldEmblem = makeMat('#FACC15', { surface: 'metal', roughness: 0.2, metalness: 0.82 });
-      addPart(torsoGroup, GEO.diamondGem, goldEmblem, [0.105, 0.095 * yScale, frontZ + 0.022], [0.045, 0.055, 0.018], undefined, false, 0);
+      addPart(torsoGroup, GEO.diamondGem, goldEmblem, [0.11 * torsoScaleX, 0.11 * yScale, frontZ + 0.022], [0.045, 0.055, 0.018], undefined, false, 0);
     }
 
     if (cid === 'buu') {
@@ -4375,30 +4493,30 @@ function buildHair3D(
   const isDarkHair = baseHsl.l < 0.16;
 
   const vividHair = isDarkHair
-    ? '#111827'
+    ? '#0B0F17'
     : boostAnimeHex(profile.hairColor, { minSat: 0.92, minLight: 0.34, maxLight: 0.72 });
   const vividSecHair = profile.hairSecondaryColor
     ? boostAnimeHex(profile.hairSecondaryColor, { minSat: 0.92, minLight: 0.34, maxLight: 0.72 })
     : isDarkHair
-    ? '#263452'
+    ? '#1B263B'
     : vividHair;
 
   const glowBoost = isDarkHair
-    ? 0.1
+    ? 0.045
     : stageIndex > 0
     ? 0.08 + Math.min(0.06, stageIndex * 0.015)
     : 0.04;
   const hairMat = makeMat(vividHair, {
     surface: 'hair',
-    emissive: isDarkHair ? '#1E293B' : vividHair,
+    emissive: isDarkHair ? '#111827' : vividHair,
     emissiveIntensity: glowBoost,
   });
   const secHairMat =
     profile.hairSecondaryColor || isDarkHair
-      ? makeMat(isDarkHair && !profile.hairSecondaryColor ? '#1E293B' : vividSecHair, {
+      ? makeMat(isDarkHair && !profile.hairSecondaryColor ? '#172033' : vividSecHair, {
           surface: 'hair',
-          emissive: isDarkHair && !profile.hairSecondaryColor ? '#334155' : vividSecHair,
-          emissiveIntensity: Math.max(0.08, glowBoost),
+          emissive: isDarkHair && !profile.hairSecondaryColor ? '#1E293B' : vividSecHair,
+          emissiveIntensity: isDarkHair && !profile.hairSecondaryColor ? 0.05 : Math.max(0.08, glowBoost),
         })
       : hairMat;
 
@@ -4492,14 +4610,14 @@ function buildHair3D(
     }
   } else if (style === 'spiky_saiyan') {
     // Base Goku's unmistakable asymmetric 4-left / 3-right outward curved Dragon Ball wing spikes + tall rear crest + swooping forehead bangs framing brows cleanly
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.15, 0.29, -0.02], [-1.08, 1.12, 1.0], [-0.14, 0.06, 0.44], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.25, 0.18, -0.04], [-1.26, 1.22, 1.06], [-0.08, 0.08, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.27, 0.06, -0.05], [-1.16, 1.14, 1.02], [-0.04, 0.1, -0.22], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [-0.25, -0.05, -0.09], [-0.98, 0.98, 0.96], [-0.08, 0.14, -0.48], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.14, 0.27, -0.02], [-1.08, 1.1, 1.0], [-0.12, 0.06, -0.34], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.22, 0.18, -0.04], [-1.24, 1.16, 1.04], [-0.08, 0.08, -0.04], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.24, 0.07, -0.05], [-1.14, 1.08, 1.0], [-0.04, 0.1, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [-0.21, -0.03, -0.08], [-0.98, 0.96, 0.94], [-0.06, 0.14, 0.46], true, 0);
 
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.16, 0.28, -0.02], [1.1, 1.14, 1.02], [-0.14, -0.06, -0.42], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.26, 0.14, -0.04], [1.26, 1.22, 1.06], [-0.06, -0.1, 0.04], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [0.25, 0.01, -0.08], [1.06, 1.02, 0.98], [-0.08, -0.12, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.15, 0.26, -0.02], [1.1, 1.12, 1.0], [-0.12, -0.06, 0.36], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.23, 0.15, -0.04], [1.24, 1.16, 1.04], [-0.06, -0.1, 0.05], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [0.22, 0.03, -0.07], [1.06, 1.0, 0.96], [-0.06, -0.12, -0.24], true, 0);
 
     // Tall back crown spines
     addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0.0, 0.25, -0.08], [1.06, 1.04, 1.02], [-0.42, 0, 0.04], true, 0);
@@ -4667,7 +4785,7 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.08], [0.9, 0.9, 0.9], [0.04, 0, -0.08], true, 0);
   } else if (style === 'luffy_bangs') {
     for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.252, 0.22], [i < 0 ? 0.9 : -0.9, 0.88, 0.9], [0.04, -i * 0.08, -i * 0.16], true, 0);
+      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.236, 0.225], [i < 0 ? 0.9 : -0.9, 0.84, 0.9], [0.05, -i * 0.08, -i * 0.16], true, 0);
     }
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.36, 0.04, 0.06], [-0.92, 0.84, 0.92], [0, 0, 0.14], true, 0);
     addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.36, 0.04, 0.06], [0.92, 0.84, 0.92], [0, 0, -0.14], true, 0);
@@ -5824,12 +5942,16 @@ export function buildChibiRig3D(opts: {
     profile.outfitStyle === 'haori_triangle' ||
     profile.outfitStyle === 'haori_flame' ||
     profile.outfitStyle === 'haori_split' ||
-    profile.outfitStyle === 'pirate_vest'
+    (profile.outfitStyle === 'pirate_vest' &&
+      cid !== 'ace' &&
+      cid !== 'inosuke' &&
+      cid !== 'chopper' &&
+      !(cid === 'goku' && stageIndex >= 4))
   ) {
     const skirtGeo = profile.bulky ? GEO.coatSkirtBulky : GEO.coatSkirt;
     addPart(torsoGroup, skirtGeo, primaryMat, [0, -0.08, -0.02], [0.94, 0.68, 0.94]);
-    addPart(torsoGroup, GEO.lapel, primaryMat, [-torsoW * 0.58, 0.02, 0.18], [1.0, 0.76, 1.0], [0.04, 0.22, 0.06]);
-    addPart(torsoGroup, GEO.lapel, primaryMat, [torsoW * 0.58, 0.02, 0.18], [-1.0, 0.76, 1.0], [0.04, -0.22, -0.06]);
+    addPart(torsoGroup, GEO.lapel, primaryMat, [-torsoW * 0.54, 0.02, 0.175], [0.92, 0.72, 0.92], [0.04, 0.22, 0.06]);
+    addPart(torsoGroup, GEO.lapel, primaryMat, [torsoW * 0.54, 0.02, 0.175], [-0.92, 0.72, 0.92], [0.04, -0.22, -0.06]);
   } else if (
     profile.outfitStyle === 'gi_orange' ||
     profile.outfitStyle === 'gi_purple'
