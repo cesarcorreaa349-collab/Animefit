@@ -74,14 +74,14 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#7C6F64', 0.56);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#7C6F64', 0.58);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#FFF7ED', 1.14);
+    const key = new THREE.DirectionalLight('#FFF7ED', 1.1);
     key.position.set(2.4, 4.2, 4.0);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#FFF5EB', 0.54);
+    const bounce = new THREE.DirectionalLight('#FFF7ED', 0.58);
     bounce.position.set(-2.0, 1.4, 4.2);
     scene.add(bounce);
 
@@ -129,11 +129,11 @@ function renderChibiImmediate(
     skipSpriteOverride: true,
   });
 
-  // Archero-style combat-ready 3/4 Chibi figurine pose (strict 2-heads-tall framing)
-  rig.bodyPivot.scale.setScalar(profile.bulky ? 1.14 : 1.06);
+  // Compact 3D Chibi 3/4 figurine pose (consistent build proportions across portraits & arena)
+  rig.bodyPivot.scale.setScalar(rig.baseScale);
   rig.bodyPivot.rotation.y = 0.28;
   rig.torsoGroup.rotation.y = -0.14;
-  rig.headGroup.rotation.x = -0.05;
+  rig.headGroup.rotation.x = -0.06;
   rig.headGroup.rotation.y = 0.1;
   rig.leftArm.rotation.set(-0.52, 0.25, -0.2);
   rig.rightArm.rotation.set(-0.82, -0.2, 0.24);
@@ -152,13 +152,13 @@ function renderChibiImmediate(
   if (preset === 'bust') {
     studioCamera.fov = 35;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.2, 1.31, 3.0);
-    studioCamera.lookAt(0, 1.26, 0);
+    studioCamera.position.set(0.22, 1.24, 2.88);
+    studioCamera.lookAt(0, 1.19, 0);
   } else {
     studioCamera.fov = 35;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.28, 1.18, 4.02);
-    studioCamera.lookAt(0, 0.98, 0);
+    studioCamera.position.set(0.28, 1.14, 3.88);
+    studioCamera.lookAt(0, 0.94, 0);
   }
 
   studioScene.add(rig.root);
@@ -270,7 +270,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi9:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi10:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(

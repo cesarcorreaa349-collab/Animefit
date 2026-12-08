@@ -862,13 +862,13 @@ export class ArenaScene3DController {
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
     // Calibrated cel-shaded anime diorama lighting: rich skin saturation + warm peach/slate bounce without washout
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.42);
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c6f64, 0.56);
+    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c6f64, 0.58);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.18);
+    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.14);
     this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -890,8 +890,8 @@ export class ArenaScene3DController {
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfffbeb, 0.62);
-    this.fillLight.position.set(-4, 11, 20);
+    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.66);
+    this.fillLight.position.set(-3, 12, 20);
     this.scene.add(this.fillLight);
 
     this.momentFlashLight = new THREE.PointLight('#FACC15', 0, 22);
@@ -2538,7 +2538,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
       rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.1) + strideTwist;
-      rig.headGroup.rotation.x = -0.18;
+      rig.headGroup.rotation.x = -0.12;
       rig.headGroup.rotation.y = (atkArc > 0 ? -atkTorsoYaw * 0.72 : -0.08) - strideTwist * 0.7;
       rig.leftArm.rotation.set(
         -0.42 - swing * 0.62 - (isBlade ? atkArc * 0.45 : 0) - hitArmFlinch,
@@ -2558,7 +2558,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(-0.18, 0, -0.07);
       rig.rightLeg.rotation.set(0.22, 0, 0.07);
       rig.torsoGroup.rotation.y = atkArc > 0 ? atkTorsoYaw : 0.18;
-      rig.headGroup.rotation.x = -0.18;
+      rig.headGroup.rotation.x = -0.12;
       rig.headGroup.rotation.y = atkArc > 0 ? -atkTorsoYaw * 0.75 : -0.15;
       rig.leftArm.rotation.set(
         -0.56 + idleGuard - (isBlade ? atkArc * 0.55 : atkArc * 0.25) - hitArmFlinch,
@@ -2911,7 +2911,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.35 : 2.38;
+        const headY = e.isBoss ? 3.25 : 2.3;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
