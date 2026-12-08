@@ -890,8 +890,8 @@ export class ArenaScene3DController {
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.66);
-    this.fillLight.position.set(-3, 12, 20);
+    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.72);
+    this.fillLight.position.set(-2, 10, 22);
     this.scene.add(this.fillLight);
 
     this.momentFlashLight = new THREE.PointLight('#FACC15', 0, 22);
@@ -2538,7 +2538,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
       rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.1) + strideTwist;
-      rig.headGroup.rotation.x = -0.12;
+      rig.headGroup.rotation.x = -0.17;
       rig.headGroup.rotation.y = (atkArc > 0 ? -atkTorsoYaw * 0.72 : -0.08) - strideTwist * 0.7;
       rig.leftArm.rotation.set(
         -0.42 - swing * 0.62 - (isBlade ? atkArc * 0.45 : 0) - hitArmFlinch,
@@ -2558,7 +2558,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(-0.18, 0, -0.07);
       rig.rightLeg.rotation.set(0.22, 0, 0.07);
       rig.torsoGroup.rotation.y = atkArc > 0 ? atkTorsoYaw : 0.18;
-      rig.headGroup.rotation.x = -0.12;
+      rig.headGroup.rotation.x = -0.17;
       rig.headGroup.rotation.y = atkArc > 0 ? -atkTorsoYaw * 0.75 : -0.15;
       rig.leftArm.rotation.set(
         -0.56 + idleGuard - (isBlade ? atkArc * 0.55 : atkArc * 0.25) - hitArmFlinch,

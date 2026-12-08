@@ -61,7 +61,7 @@ function ensureStudio(): boolean {
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
-    const size = isSoftwareGl ? 192 : 256;
+    const size = isSoftwareGl ? 224 : 320;
     renderer.setSize(size, size, false);
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -74,22 +74,22 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#7C6F64', 0.58);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#8C7A6B', 0.56);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight('#FFF7ED', 1.1);
-    key.position.set(2.4, 4.2, 4.0);
+    const key = new THREE.DirectionalLight('#FFF7ED', 1.06);
+    key.position.set(2.2, 3.8, 4.2);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#FFF7ED', 0.58);
-    bounce.position.set(-2.0, 1.4, 4.2);
+    const bounce = new THREE.DirectionalLight('#FFF7ED', 0.64);
+    bounce.position.set(-1.8, 1.2, 4.4);
     scene.add(bounce);
 
     const rim = new THREE.DirectionalLight('#38BDF8', 0.88);
     rim.position.set(-2.8, 2.6, -3.2);
     scene.add(rim);
 
-    const fillPt = new THREE.PointLight('#FACC15', 0.22, 8);
+    const fillPt = new THREE.PointLight('#FACC15', 0.2, 8);
     fillPt.position.set(1.2, 0.8, 1.8);
     scene.add(fillPt);
 
@@ -131,10 +131,10 @@ function renderChibiImmediate(
 
   // Compact 3D Chibi 3/4 figurine pose (consistent build proportions across portraits & arena)
   rig.bodyPivot.scale.setScalar(rig.baseScale);
-  rig.bodyPivot.rotation.y = 0.28;
-  rig.torsoGroup.rotation.y = -0.14;
-  rig.headGroup.rotation.x = -0.06;
-  rig.headGroup.rotation.y = 0.1;
+  rig.bodyPivot.rotation.y = 0.24;
+  rig.torsoGroup.rotation.y = -0.12;
+  rig.headGroup.rotation.x = -0.04;
+  rig.headGroup.rotation.y = 0.08;
   rig.leftArm.rotation.set(-0.52, 0.25, -0.2);
   rig.rightArm.rotation.set(-0.82, -0.2, 0.24);
   rig.leftLeg.rotation.set(-0.14, 0, -0.05);
@@ -142,23 +142,28 @@ function renderChibiImmediate(
 
   if (studioRimLight) {
     studioRimLight.color.set(profile.trimColor || profile.auraColor || '#38BDF8');
-    studioRimLight.intensity = stageIndex > 0 ? 1.32 : 1.08;
+    studioRimLight.intensity = stageIndex > 0 ? 1.28 : 1.04;
   }
   if (studioFillPoint) {
     studioFillPoint.color.set(profile.auraColor || '#38BDF8');
-    studioFillPoint.intensity = stageIndex > 0 ? 0.32 : 0.22;
+    studioFillPoint.intensity = stageIndex > 0 ? 0.26 : 0.18;
   }
 
+  rig.root.updateMatrixWorld(true);
+  const headWorldPos = new THREE.Vector3();
+  rig.headGroup.getWorldPosition(headWorldPos);
+
   if (preset === 'bust') {
-    studioCamera.fov = 35;
+    studioCamera.fov = 33;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.22, 1.24, 2.88);
-    studioCamera.lookAt(0, 1.19, 0);
+    studioCamera.position.set(0.18, headWorldPos.y + 0.02, 2.45);
+    studioCamera.lookAt(0, headWorldPos.y - 0.02, 0);
   } else {
+    const scaleFactor = rig.baseScale / 1.04;
     studioCamera.fov = 35;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.28, 1.14, 3.88);
-    studioCamera.lookAt(0, 0.94, 0);
+    studioCamera.position.set(0.28 * scaleFactor, 1.14 * scaleFactor, 3.88 * scaleFactor);
+    studioCamera.lookAt(0, 0.94 * scaleFactor, 0);
   }
 
   studioScene.add(rig.root);
@@ -270,7 +275,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi10:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi11:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(
