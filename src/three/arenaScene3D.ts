@@ -2626,8 +2626,8 @@ export class ArenaScene3DController {
         rig.hitImpactRing.visible = true;
         const impactMat = rig.hitImpactRing.material as THREE.MeshBasicMaterial;
         impactMat.color.set(opts.isPlayer ? '#EF4444' : '#FEF08A');
-        impactMat.opacity = Math.min(0.86, hitRatio * 0.9);
-        const ringScale = 0.6 + (1 - hitRatio) * 0.64;
+        impactMat.opacity = Math.min(0.92, hitRatio * 0.95);
+        const ringScale = 0.65 + (1 - hitRatio) * 0.78;
         rig.hitImpactRing.scale.set(ringScale, ringScale, 0.15);
       } else {
         rig.hitImpactRing.visible = false;
@@ -3236,6 +3236,7 @@ export class ArenaScene3DController {
         const fl = orderedFloats[i];
         const el = children[i] as HTMLElement;
         const isPlDmg = Boolean(fl.isPlayerDamage) || fl.text.startsWith('-');
+        const isCrit = !isPlDmg && (fl.text.includes('CRIT') || fl.text.includes('💥'));
         const scr = this.projectToScreen(
           this.toWorldX(fl.x),
           isPlDmg ? 2.1 : 1.82,
@@ -3245,13 +3246,20 @@ export class ArenaScene3DController {
           el.style.display = 'block';
           if (el.textContent !== fl.text) el.textContent = fl.text;
           el.style.color = isPlDmg ? '#FF4D4F' : fl.color;
-          el.style.fontSize = isPlDmg ? '15px' : '11px';
+          el.style.fontSize = isPlDmg ? '16px' : isCrit ? '13.5px' : '12px';
           el.style.fontWeight = '900';
-          el.style.zIndex = isPlDmg ? '5' : '1';
+          el.style.zIndex = isPlDmg ? '5' : isCrit ? '3' : '1';
           el.style.textShadow = isPlDmg
             ? '0 2px 4px #000000, 0 -1px 3px #000000, 1.5px 0 3px #000000, -1.5px 0 3px #000000'
             : '0 1px 2px #020617, 0 -1px 2px #020617, 1px 0 2px #020617, -1px 0 2px #020617';
-          const popScale = isPlDmg && fl.life > 0.65 ? 1.32 : isPlDmg ? 1.08 : 1.0;
+          const popScale =
+            isPlDmg && fl.life > 0.65
+              ? 1.34
+              : isPlDmg
+              ? 1.08
+              : isCrit && fl.life > 0.6
+              ? 1.18
+              : 1.0;
           el.style.opacity = String(Math.min(1, fl.life * 2.2).toFixed(2));
           el.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${popScale})`;
         } else {

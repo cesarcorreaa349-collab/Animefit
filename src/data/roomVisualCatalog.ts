@@ -3533,13 +3533,13 @@ export function buildWaveObstacles(
   hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced'
 ): ArenaObstacle[] {
   const midY = Math.round(arenaH * 0.48);
-  const topBandY = Math.round(arenaH * 0.33);
+  const topBandY = Math.round(arenaH * 0.32);
   const botBandY = Math.round(arenaH * 0.62);
 
   if (isRespiteRoom) {
     return [
-      { id: `r${roomNumber}_wL`, kind: 'water', x: 60, y: topBandY - 10, w: 46, h: 46 },
-      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 106, y: topBandY - 10, w: 46, h: 46 },
+      { id: `r${roomNumber}_wL`, kind: 'water', x: 74, y: topBandY - 10, w: 44, h: 44 },
+      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 118, y: topBandY - 10, w: 44, h: 44 },
     ];
   }
 
@@ -3556,10 +3556,10 @@ export function buildWaveObstacles(
     const pillarKind: ArenaObstacleKind =
       hazardBias === 'lava' || tier % 2 === 0 ? 'lava' : 'water';
     return [
-      { id: `b${roomNumber}_s1`, kind: 'stone', x: 64, y: topBandY + 10, w: 44, h: 44 },
-      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 108, y: topBandY + 10, w: 44, h: 44 },
-      { id: `b${roomNumber}_h1`, kind: pillarKind, x: 62, y: botBandY - 12, w: 46, h: 46 },
-      { id: `b${roomNumber}_h2`, kind: pillarKind, x: arenaW - 108, y: botBandY - 12, w: 46, h: 46 },
+      { id: `b${roomNumber}_s1`, kind: 'stone', x: 76, y: topBandY + 10, w: 42, h: 42 },
+      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 118, y: topBandY + 10, w: 42, h: 42 },
+      { id: `b${roomNumber}_h1`, kind: pillarKind, x: 76, y: botBandY - 14, w: 44, h: 44 },
+      { id: `b${roomNumber}_h2`, kind: pillarKind, x: arenaW - 120, y: botBandY - 14, w: 44, h: 44 },
     ];
   }
 
@@ -3568,48 +3568,48 @@ export function buildWaveObstacles(
 
   if (pattern === 0) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 78, y: topBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 122, y: topBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_3`, kind: 'water', x: 78, y: botBandY, w: 46, h: 46 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 124, y: botBandY, w: 46, h: 46 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 82, y: topBandY, w: 42, h: 42 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 124, y: topBandY, w: 42, h: 42 },
+      { id: `w${roomNumber}_3`, kind: 'water', x: 82, y: botBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 126, y: botBandY, w: 44, h: 44 },
     ];
   }
   if (pattern === 1) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'water', x: 62, y: midY - 22, w: 48, h: 46 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 110, y: midY - 22, w: 48, h: 46 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: 96, y: topBandY - 18, w: 42, h: 42 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 138, y: botBandY + 14, w: 42, h: 42 },
+      { id: `w${roomNumber}_1`, kind: 'water', x: 76, y: midY - 22, w: 44, h: 44 },
+      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 120, y: midY - 22, w: 44, h: 44 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: 102, y: topBandY - 18, w: 40, h: 40 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 142, y: botBandY + 12, w: 40, h: 40 },
     ];
   }
   if (pattern === 2) {
     return [
-      { id: `w${roomNumber}_1`, kind: sec, x: 68, y: topBandY, w: 46, h: 46 },
-      { id: `w${roomNumber}_2`, kind: sec, x: arenaW - 114, y: botBandY, w: 46, h: 46 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 122, y: topBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: 78, y: botBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_1`, kind: sec, x: 78, y: topBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_2`, kind: sec, x: arenaW - 122, y: botBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 124, y: topBandY, w: 42, h: 42 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: 80, y: botBandY, w: 42, h: 42 },
     ];
   }
   if (pattern === 3) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 26, y: midY - 22, w: 52, h: 44 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: 58, y: midY - 22, w: 46, h: 46 },
-      { id: `w${roomNumber}_3`, kind: sec, x: arenaW - 104, y: midY - 22, w: 46, h: 46 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 24, y: midY - 21, w: 48, h: 42 },
+      { id: `w${roomNumber}_2`, kind: 'water', x: 74, y: midY - 21, w: 42, h: 42 },
+      { id: `w${roomNumber}_3`, kind: sec, x: arenaW - 116, y: midY - 21, w: 42, h: 42 },
     ];
   }
   if (pattern === 4) {
     return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 86, y: topBandY - 6, w: 44, h: 52 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 130, y: botBandY - 20, w: 44, h: 52 },
-      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 124, y: topBandY, w: 46, h: 46 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: 76, y: botBandY, w: 46, h: 46 },
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 88, y: topBandY - 6, w: 42, h: 48 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 130, y: botBandY - 18, w: 42, h: 48 },
+      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 124, y: topBandY, w: 44, h: 44 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: 80, y: botBandY, w: 44, h: 44 },
     ];
   }
   return [
-    { id: `w${roomNumber}_1`, kind: 'stone', x: 92, y: midY - 22, w: 44, h: 44 },
-    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 136, y: midY - 22, w: 44, h: 44 },
-    { id: `w${roomNumber}_3`, kind: sec, x: 64, y: topBandY - 12, w: 46, h: 44 },
-    { id: `w${roomNumber}_4`, kind: sec, x: arenaW - 110, y: botBandY + 10, w: 46, h: 44 },
+    { id: `w${roomNumber}_1`, kind: 'stone', x: 96, y: midY - 21, w: 42, h: 42 },
+    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 138, y: midY - 21, w: 42, h: 42 },
+    { id: `w${roomNumber}_3`, kind: sec, x: 74, y: topBandY - 12, w: 44, h: 42 },
+    { id: `w${roomNumber}_4`, kind: sec, x: arenaW - 118, y: botBandY + 8, w: 44, h: 42 },
   ];
 }
 
@@ -3625,21 +3625,30 @@ export function computeWaveEnemyStats(
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  // Stepped progression every 5 waves: waves 1–5 start approachable, then scale in 5-wave tiers
-  const stepTier = Math.floor((room - 1) / 5);
-  const subWaveOffset = (room - 1) % 5;
-  const sagaMult = 1 + Math.max(0, sagaOrder - 1) * 0.32;
+  const t = room - 1; // Continuous 0..99 progression (eliminates cliff spikes at 6/26/51/76)
+  const sagaHpMult = 1 + Math.max(0, sagaOrder - 1) * 0.18;
+  const sagaAtkMult = 1 + Math.max(0, sagaOrder - 1) * 0.12;
+
   const normalHp = Math.round(
-    (88 + stepTier * 145 + Math.pow(stepTier, 1.4) * 40 + subWaveOffset * 7) *
-      sagaMult
+    (78 + t * 13.5 + Math.pow(t, 1.32) * 1.65) * sagaHpMult
   );
   const normalAtk = Math.round(
-    (14 + stepTier * 10.5 + Math.pow(stepTier, 1.15) * 3.0 + subWaveOffset * 0.8) *
-      (1 + Math.max(0, sagaOrder - 1) * 0.2)
+    (11 + t * 0.92 + Math.pow(t, 1.08) * 0.32) * sagaAtkMult
   );
-  const enemyCount = isBoss ? 1 : Math.min(10, 3 + Math.floor(stepTier * 0.7));
-  const speedScale =
-    0.94 + Math.min(0.86, stepTier * 0.045) + Math.max(0, sagaOrder - 1) * 0.05;
+
+  let enemyCount = 1;
+  if (!isBoss) {
+    if (room <= 5) enemyCount = 3;
+    else if (room <= 14) enemyCount = 4;
+    else if (room <= 32) enemyCount = 5;
+    else if (room <= 58) enemyCount = 6;
+    else if (room <= 84) enemyCount = 7;
+    else enemyCount = 8;
+  }
+
+  const speedScale = Number(
+    (0.94 + Math.min(0.42, t * 0.0042) + Math.min(0.14, Math.max(0, sagaOrder - 1) * 0.025)).toFixed(3)
+  );
 
   if (!isBoss) {
     return {
@@ -3651,14 +3660,16 @@ export function computeWaveEnemyStats(
     };
   }
 
-  // Bosses are strictly 11.5x tougher than normal wave enemies of the same room
-  const bossHp = Math.round(normalHp * 11.5);
-  const bossAtk = Math.round(normalAtk * 2.25);
+  // Boss HP ratio scales smoothly from ~8.5x (Sala 10) up to ~11.0x (Sala 100)
+  const bossHpRatio = 8.5 + (t / 99) * 2.5;
+  const bossAtkRatio = 1.62 + (t / 99) * 0.38;
+  const bossHp = Math.round(normalHp * bossHpRatio);
+  const bossAtk = Math.round(normalAtk * bossAtkRatio);
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: Math.min(1.85, speedScale * 1.15),
+    speedScale: Math.min(1.58, Number((speedScale * 1.1).toFixed(3))),
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }
