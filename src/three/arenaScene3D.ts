@@ -862,10 +862,10 @@ export class ArenaScene3DController {
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
     // Calibrated cel-shaded anime diorama lighting: rich skin saturation + warm peach/slate bounce without washout
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.42);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c6f64, 0.58);
+    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c6f64, 0.56);
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.14);
@@ -886,11 +886,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.84);
+    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.86);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.72);
+    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.62);
     this.fillLight.position.set(-2, 10, 22);
     this.scene.add(this.fillLight);
 

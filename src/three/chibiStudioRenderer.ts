@@ -66,7 +66,7 @@ function ensureStudio(): boolean {
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 0.96;
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
@@ -74,14 +74,14 @@ function ensureStudio(): boolean {
     scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight('#E0F2FE', '#8C7A6B', 0.56);
+    const hemi = new THREE.HemisphereLight('#E0F2FE', '#8C7A6B', 0.54);
     scene.add(hemi);
 
     const key = new THREE.DirectionalLight('#FFF7ED', 1.06);
     key.position.set(2.2, 3.8, 4.2);
     scene.add(key);
 
-    const bounce = new THREE.DirectionalLight('#FFF7ED', 0.64);
+    const bounce = new THREE.DirectionalLight('#FFF7ED', 0.56);
     bounce.position.set(-1.8, 1.2, 4.4);
     scene.add(bounce);
 
@@ -156,14 +156,14 @@ function renderChibiImmediate(
   if (preset === 'bust') {
     studioCamera.fov = 33;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.18, headWorldPos.y + 0.02, 2.45);
-    studioCamera.lookAt(0, headWorldPos.y - 0.02, 0);
+    studioCamera.position.set(0.18, headWorldPos.y + 0.02, 2.32);
+    studioCamera.lookAt(0, headWorldPos.y - 0.01, 0);
   } else {
     const scaleFactor = rig.baseScale / 1.04;
     studioCamera.fov = 35;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.28 * scaleFactor, 1.14 * scaleFactor, 3.88 * scaleFactor);
-    studioCamera.lookAt(0, 0.94 * scaleFactor, 0);
+    studioCamera.position.set(0.28 * scaleFactor, 1.18 * scaleFactor, 3.92 * scaleFactor);
+    studioCamera.lookAt(0, 0.98 * scaleFactor, 0);
   }
 
   studioScene.add(rig.root);
@@ -275,7 +275,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi11:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi12:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(
