@@ -419,14 +419,16 @@ type PartialChibiSpec = Omit<
 const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   // === DRAGON BALL (14) ===
   goku: {
-    eyeShape: 'fierce',
+    eyeShape: 'heroic',
     hairStyle: 'spiky_saiyan',
-    hairColor: '#0B0F1A',
-    skinColor: '#EAA873',
+    hairColor: '#252932',
+    hairSecondaryColor: '#1B1F28',
+    skinColor: '#F2C39E',
     eyeColor: '#0F172A',
     outfitStyle: 'gi_orange',
-    primaryColor: '#FF6B00',
-    secondaryColor: '#1D4ED8',
+    primaryColor: '#FF781F',
+    secondaryColor: '#1E4ED8',
+    trimColor: '#38BDF8',
     headgear: 'none',
     backGear: 'none',
     handItem: 'aura_fist',
@@ -2221,7 +2223,7 @@ export function getChibiVisualProfile(
     } else if (st.includes('ultra instinto')) {
       spec.hairStyle = 'spiky_saiyan';
       spec.headShape = 'sharp_v';
-      spec.hairColor = '#0B0F1A';
+      spec.hairColor = '#1B2029';
       spec.hairSecondaryColor = '#93C5FD';
       spec.eyeColor = '#CBD5E1';
       spec.eyeShape = 'cool';
@@ -2281,6 +2283,7 @@ export function getChibiVisualProfile(
       }
       matchedSpecificStage = true;
     } else if (st.includes('kaioken')) {
+      spec.headShape = 'sharp_v';
       spec.eyeShape = 'fierce';
       spec.trimColor = '#FF3B30';
       spec.auraColor = '#FF3B30';

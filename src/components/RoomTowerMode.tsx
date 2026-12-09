@@ -1004,11 +1004,29 @@ export function RoomTowerMode({
   const lv = getLevelInfo(user.xp);
   const profileStage = getActiveCharacterStage(user);
   const warrior = profileStage.char;
-  const [runStageIndex, setRunStageIndex] = useState<number>(profileStage.stageIndex);
+  const [runStageIndex, setRunStageIndex] = useState<number>(0);
 
   const activeStage = useMemo(() => {
-    if (screen === 'LOBBY') return profileStage;
     const maxStageIdx = Math.max(0, warrior.stages.length - 1);
+    if (screen === 'LOBBY') {
+      const lobbyCarryStage = isTorre
+        ? computeTowerCrossSagaCarryover(
+            getNormalizedTowerProgress(user),
+            getNormalizedSagaProgress(user),
+            selectedSagaId
+          ).inheritedStartStage
+        : 0;
+      const lobbyIdx = Math.max(0, Math.min(maxStageIdx, lobbyCarryStage));
+      const lobbySt = warrior.stages[lobbyIdx] || warrior.stages[0];
+      return {
+        ...profileStage,
+        stageIndex: lobbyIdx,
+        stageName: lobbySt.phase,
+        stageLevel: lobbySt.levelReq,
+        effectiveLevel: Math.max(1, lobbySt.levelReq),
+        nextStage: warrior.stages[lobbyIdx + 1] || null,
+      };
+    }
     const clampedIdx = Math.max(0, Math.min(maxStageIdx, runStageIndex));
     const stObj = warrior.stages[clampedIdx] || warrior.stages[0];
     return {
@@ -1019,7 +1037,7 @@ export function RoomTowerMode({
       effectiveLevel: Math.max(profileStage.effectiveLevel, stObj.levelReq),
       nextStage: warrior.stages[clampedIdx + 1] || null,
     };
-  }, [profileStage, runStageIndex, screen, warrior.stages]);
+  }, [isTorre, profileStage, runStageIndex, screen, selectedSagaId, user, warrior.stages]);
 
   const warriorMoveset = getCharacterPhaseMoveset(
     warrior.id,

@@ -135,12 +135,12 @@ function renderChibiImmediate(
 
   // Compact 3D Chibi 3/4 figurine pose (consistent build proportions across portraits & arena)
   rig.bodyPivot.scale.setScalar(rig.baseScale);
-  rig.bodyPivot.rotation.y = preset === 'bust' ? 0.16 : 0.22;
-  rig.torsoGroup.rotation.y = preset === 'bust' ? -0.06 : -0.1;
+  rig.bodyPivot.rotation.y = preset === 'bust' ? 0.14 : 0.22;
+  rig.torsoGroup.rotation.y = preset === 'bust' ? -0.05 : -0.1;
   rig.headGroup.rotation.x = preset === 'bust' ? 0.01 : -0.02;
   rig.headGroup.rotation.y = preset === 'bust' ? -0.02 : 0.06;
-  rig.leftArm.rotation.set(preset === 'bust' ? -0.34 : -0.52, preset === 'bust' ? 0.18 : 0.25, preset === 'bust' ? -0.24 : -0.2);
-  rig.rightArm.rotation.set(preset === 'bust' ? -0.42 : -0.82, preset === 'bust' ? -0.18 : -0.2, 0.24);
+  rig.leftArm.rotation.set(preset === 'bust' ? -0.18 : -0.52, preset === 'bust' ? 0.12 : 0.25, preset === 'bust' ? -0.18 : -0.2);
+  rig.rightArm.rotation.set(preset === 'bust' ? -0.24 : -0.82, preset === 'bust' ? -0.12 : -0.2, 0.2);
   rig.leftLeg.rotation.set(-0.14, 0, -0.05);
   rig.rightLeg.rotation.set(0.18, 0, 0.05);
 
@@ -154,11 +154,11 @@ function renderChibiImmediate(
 
   if (studioRimLight) {
     studioRimLight.color.set(profile.trimColor || profile.auraColor || '#38BDF8');
-    studioRimLight.intensity = stageIndex > 0 ? 1.24 : 0.98;
+    studioRimLight.intensity = stageIndex > 0 ? 1.24 : 0.94;
   }
   if (studioFillPoint) {
     studioFillPoint.color.set(profile.auraColor || '#38BDF8');
-    studioFillPoint.intensity = stageIndex > 0 ? 0.22 : 0.15;
+    studioFillPoint.intensity = stageIndex > 0 ? 0.22 : 0.12;
   }
 
   rig.root.updateMatrixWorld(true);
@@ -167,6 +167,7 @@ function renderChibiImmediate(
 
   if (preset === 'bust') {
     const isTallHair =
+      profile.hairStyle === 'spiky_saiyan' ||
       profile.hairStyle === 'ssj2_spiky' ||
       profile.hairStyle === 'spiky_ssj' ||
       profile.hairStyle === 'vegeta_flame' ||
@@ -180,11 +181,11 @@ function renderChibiImmediate(
     studioCamera.fov = 30;
     studioCamera.updateProjectionMatrix();
     studioCamera.position.set(
-      0.2,
-      headWorldPos.y + (isTallHair ? 0.14 : 0.02),
-      isTallHair ? 2.66 : 2.18
+      0.18,
+      headWorldPos.y + (isTallHair ? 0.1 : 0.01),
+      isTallHair ? 2.58 : 2.18
     );
-    studioCamera.lookAt(0, headWorldPos.y + (isTallHair ? 0.12 : -0.02), 0);
+    studioCamera.lookAt(0, headWorldPos.y + (isTallHair ? 0.08 : -0.02), 0);
   } else {
     const scaleFactor = rig.baseScale / 1.04;
     studioCamera.fov = 35;
@@ -302,7 +303,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi15:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi16:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(
