@@ -12,9 +12,9 @@ import { buildDetailedPetMesh3D, disposePetMesh3D } from './petBuilder3D';
 export function createSculptedAnimeHeadGeo(
   variant: 'balanced' | 'sharp_v' | 'square_jaw' | 'slender_oval' = 'balanced'
 ): THREE.BufferGeometry {
-  // Compact organic anime chibi head (ZERO SphereGeometry, CCW outward winding):
-  // Smooth anime cranium, soft expressive cheeks, balanced jawline & non-exaggerated chin
-  const rows = 28;
+  // Sculpted organic anime chibi head (ZERO SphereGeometry, CCW outward winding):
+  // Defined brow-ridge overhang, recessed orbital eye-socket plane, cheekbone contour & sharp anime jawline
+  const rows = 30;
   const cols = 48;
   const vertices: number[] = [];
   const uvs: number[] = [];
@@ -24,15 +24,15 @@ export function createSculptedAnimeHeadGeo(
   const isSquare = variant === 'square_jaw';
   const isSlender = variant === 'slender_oval';
 
-  const jawWidthMin = isSquare ? 0.118 : isSharp ? 0.084 : isSlender ? 0.088 : 0.098;
-  const jawWidthMid = isSquare ? 0.264 : isSharp ? 0.232 : isSlender ? 0.228 : 0.244;
-  const cheekPeak = isSquare ? 0.418 : isSharp ? 0.408 : isSlender ? 0.398 : 0.414;
-  const templeWidth = isSquare ? 0.398 : isSharp ? 0.382 : isSlender ? 0.374 : 0.392;
-  const chinProjBoost = isSharp ? 0.022 : isSquare ? 0.018 : 0.02;
-  const jawRiseAmt = isSharp ? 0.05 : isSquare ? 0.036 : isSlender ? 0.044 : 0.046;
+  const jawWidthMin = isSquare ? 0.114 : isSharp ? 0.08 : isSlender ? 0.084 : 0.094;
+  const jawWidthMid = isSquare ? 0.258 : isSharp ? 0.226 : isSlender ? 0.222 : 0.238;
+  const cheekPeak = isSquare ? 0.412 : isSharp ? 0.402 : isSlender ? 0.392 : 0.408;
+  const templeWidth = isSquare ? 0.394 : isSharp ? 0.378 : isSlender ? 0.37 : 0.388;
+  const chinProjBoost = isSharp ? 0.024 : isSquare ? 0.02 : 0.022;
+  const jawRiseAmt = isSharp ? 0.054 : isSquare ? 0.038 : isSlender ? 0.046 : 0.048;
 
-  const yBottom = isSharp ? -0.36 : isSquare ? -0.348 : -0.352;
-  const ySpan = isSharp ? 0.772 : 0.757;
+  const yBottom = isSharp ? -0.362 : isSquare ? -0.35 : -0.354;
+  const ySpan = isSharp ? 0.774 : 0.76;
 
   const pushVertex = (x: number, y: number, z: number, sinT: number) => {
     vertices.push(x, y, z);
@@ -51,7 +51,7 @@ export function createSculptedAnimeHeadGeo(
     }
   };
 
-  pushVertex(0, yBottom - 0.004, isSharp ? 0.178 : 0.172, 1);
+  pushVertex(0, yBottom - 0.004, isSharp ? 0.18 : 0.174, 1);
 
   for (let i = 1; i < rows; i += 1) {
     const t = i / rows;
@@ -71,17 +71,17 @@ export function createSculptedAnimeHeadGeo(
 
     const rzFront =
       t < 0.32
-        ? THREE.MathUtils.lerp(0.17, 0.33, Math.pow(t / 0.32, 0.8))
+        ? THREE.MathUtils.lerp(0.172, 0.334, Math.pow(t / 0.32, 0.8))
         : t < 0.68
-        ? THREE.MathUtils.lerp(0.33, 0.32, (t - 0.32) / 0.36)
-        : 0.32 * Math.pow(Math.cos(((t - 0.68) / 0.32) * Math.PI * 0.5), 0.75);
+        ? THREE.MathUtils.lerp(0.334, 0.324, (t - 0.32) / 0.36)
+        : 0.324 * Math.pow(Math.cos(((t - 0.68) / 0.32) * Math.PI * 0.5), 0.75);
 
     const rzBack =
       t < 0.28
-        ? THREE.MathUtils.lerp(0.115, 0.302, Math.pow(t / 0.28, 0.88))
+        ? THREE.MathUtils.lerp(0.115, 0.304, Math.pow(t / 0.28, 0.88))
         : t < 0.66
-        ? THREE.MathUtils.lerp(0.302, 0.384, (t - 0.28) / 0.38)
-        : 0.384 * Math.pow(Math.cos(((t - 0.66) / 0.34) * Math.PI * 0.5), 0.74);
+        ? THREE.MathUtils.lerp(0.304, 0.386, (t - 0.28) / 0.38)
+        : 0.386 * Math.pow(Math.cos(((t - 0.66) / 0.34) * Math.PI * 0.5), 0.74);
 
     const chinZShift = t < 0.24 ? (1.0 - t / 0.24) * chinProjBoost : 0;
 
@@ -96,21 +96,34 @@ export function createSculptedAnimeHeadGeo(
 
       if (sinT >= 0) {
         const absCos = Math.abs(cosT);
-        // Clean anime front facial plane so larger eyes/brows sit evenly without distortion
-        const flatMask = 1.0 - Math.max(0, 1.0 - absCos * 1.42) * 0.16;
-        const cheekBevel = Math.pow(absCos, 1.46) * 0.11;
+        // Sculpted anime facial planes: subtle brow-ridge overhang, recessed orbital sockets, clean cheek bevel
+        const flatMask = 1.0 - Math.max(0, 1.0 - absCos * 1.45) * 0.16;
+        const cheekBevel = Math.pow(absCos, 1.48) * 0.115;
         z = sinT * rzFront * flatMask * (1.0 - cheekBevel) + chinZShift;
 
-        if (t > 0.28 && t < 0.56 && absCos < 0.14) {
-          z += (1.0 - absCos / 0.14) * 0.013;
+        // Subtle orbital eye-socket recess (t = 0.36..0.54, eye X zone)
+        if (t > 0.36 && t < 0.54 && absCos > 0.14 && absCos < 0.68) {
+          const vSock = Math.sin(((t - 0.36) / 0.18) * Math.PI);
+          const hSock = Math.sin(((absCos - 0.14) / 0.54) * Math.PI);
+          z -= vSock * hSock * 0.0085;
+        }
+        // Subtle anime brow-ridge overhang & forehead plane (t = 0.53..0.66)
+        if (t > 0.53 && t < 0.66 && absCos < 0.72) {
+          const vBrow = Math.sin(((t - 0.53) / 0.13) * Math.PI);
+          const hBrow = 1.0 - absCos / 0.72;
+          z += vBrow * (0.0055 + hBrow * 0.005);
+        }
+        // Clean anime nasal bridge & zygomatic cheek transition
+        if (t > 0.26 && t < 0.56 && absCos < 0.15) {
+          z += (1.0 - absCos / 0.15) * 0.015;
         }
 
         if (t < 0.34) {
           const jawFactor = 1.0 - t / 0.34;
           const sideRise = Math.min(1.0, absCos * 1.48);
           y += jawFactor * sideRise * jawRiseAmt;
-          const chinCenter = Math.max(0, 1.0 - absCos * (isSquare ? 1.7 : 2.35));
-          z += jawFactor * chinCenter * (isSharp ? 0.014 : 0.01);
+          const chinCenter = Math.max(0, 1.0 - absCos * (isSquare ? 1.65 : 2.3));
+          z += jawFactor * chinCenter * (isSharp ? 0.015 : 0.011);
         }
       } else {
         const backCorner = 1.0 - Math.pow(Math.abs(cosT), 2.0) * 0.07;
@@ -126,7 +139,7 @@ export function createSculptedAnimeHeadGeo(
   }
 
   const topPoleIdx = vertices.length / 3;
-  pushVertex(0, isSharp ? 0.412 : 0.405, -0.025, -1);
+  pushVertex(0, isSharp ? 0.412 : 0.406, -0.025, -1);
 
   const stride = cols + 1;
   for (let j = 0; j < cols; j += 1) {
@@ -158,8 +171,8 @@ export function createSculptedAnimeHeadGeo(
 }
 
 function createSculptedHairCapGeo(): THREE.BufferGeometry {
-  const rows = 20;
-  const cols = 40;
+  const rows = 22;
+  const cols = 42;
   const vertices: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -169,25 +182,25 @@ function createSculptedHairCapGeo(): THREE.BufferGeometry {
 
   for (let i = 1; i < rows; i += 1) {
     const t = i / rows;
-    const baseY = -0.24 + t * 0.7;
+    const baseY = -0.24 + t * 0.725;
 
     let rx: number;
     if (t < 0.28) {
-      rx = THREE.MathUtils.lerp(0.265, 0.402, t / 0.28);
+      rx = THREE.MathUtils.lerp(0.275, 0.416, t / 0.28);
     } else if (t < 0.72) {
-      rx = THREE.MathUtils.lerp(0.402, 0.39, (t - 0.28) / 0.44);
+      rx = THREE.MathUtils.lerp(0.416, 0.402, (t - 0.28) / 0.44);
     } else {
-      rx = 0.39 * Math.pow(Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5), 0.72);
+      rx = 0.402 * Math.pow(Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5), 0.7);
     }
 
     const rzFront =
       t < 0.72
-        ? THREE.MathUtils.lerp(0.22, 0.34, Math.sin(Math.min(1, t / 0.65) * Math.PI * 0.5))
-        : 0.34 * Math.pow(Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5), 0.74);
+        ? THREE.MathUtils.lerp(0.225, 0.352, Math.sin(Math.min(1, t / 0.65) * Math.PI * 0.5))
+        : 0.352 * Math.pow(Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5), 0.72);
     const rzBack =
       t < 0.7
-        ? THREE.MathUtils.lerp(0.24, 0.402, Math.sin((t / 0.7) * Math.PI * 0.5))
-        : 0.402 * Math.pow(Math.cos(((t - 0.7) / 0.3) * Math.PI * 0.5), 0.72);
+        ? THREE.MathUtils.lerp(0.25, 0.416, Math.sin((t / 0.7) * Math.PI * 0.5))
+        : 0.416 * Math.pow(Math.cos(((t - 0.7) / 0.3) * Math.PI * 0.5), 0.7);
 
     for (let j = 0; j <= cols; j += 1) {
       const theta = (j / cols) * Math.PI * 2;
@@ -195,21 +208,27 @@ function createSculptedHairCapGeo(): THREE.BufferGeometry {
       const sinT = Math.sin(theta);
       const absCos = Math.abs(cosT);
 
-      const crownPart = t > 0.72 ? Math.abs(cosT) * 0.026 - (1 - absCos) * 0.01 : 0;
+      const crownPart = t > 0.72 ? Math.abs(cosT) * 0.028 - (1 - absCos) * 0.01 : 0;
       let x = cosT * rx;
       let y = baseY + crownPart;
       let z: number;
 
       if (sinT > 0) {
         const windowT =
-          THREE.MathUtils.clamp((0.72 - t) / 0.44, 0, 1) *
-          Math.max(0, 1 - absCos * 0.75);
-        z = sinT * rzFront * (1.0 - windowT * 0.68);
-        x *= 1.0 - windowT * 0.16;
+          THREE.MathUtils.clamp((0.7 - t) / 0.42, 0, 1) *
+          Math.max(0, 1 - absCos * 0.74);
+        z = sinT * rzFront * (1.0 - windowT * 0.66);
+        x *= 1.0 - windowT * 0.15;
+        // Subtle sculpted hairline ridge across upper brow line so bangs root naturally
+        if (t > 0.64 && t < 0.8) {
+          const ridgeEnv = Math.sin(((t - 0.64) / 0.16) * Math.PI);
+          y -= (1.0 - absCos) * 0.018 * ridgeEnv;
+          z += ridgeEnv * 0.014 * (1.0 - absCos * 0.5);
+        }
       } else {
         z = sinT * rzBack * (1.0 - Math.pow(absCos, 2.2) * 0.08);
-        if (t < 0.26) {
-          y -= (0.26 - t) * 0.13 * (1 - absCos * 0.5);
+        if (t < 0.28) {
+          y -= (0.28 - t) * 0.14 * (1 - absCos * 0.45);
         }
       }
 
@@ -219,7 +238,7 @@ function createSculptedHairCapGeo(): THREE.BufferGeometry {
   }
 
   const topPoleIdx = vertices.length / 3;
-  vertices.push(0, 0.455, -0.02);
+  vertices.push(0, 0.48, -0.02);
   uvs.push(0.5, 1);
 
   const stride = cols + 1;
@@ -520,18 +539,18 @@ function createSculptedFistGeo(): THREE.BufferGeometry {
 }
 
 function createAnimeNoseWedgeGeo(): THREE.BufferGeometry {
-  // Crisp sculpted 3D anime nose bridge ridge with subtle tip projection
+  // Crisp sculpted 3D anime nose bridge ridge with clean cel-shadow silhouette
   const shape = new THREE.Shape();
-  shape.moveTo(-0.007, -0.015);
-  shape.quadraticCurveTo(0, -0.021, 0.007, -0.015);
-  shape.quadraticCurveTo(0.0038, 0.008, 0, 0.025);
-  shape.quadraticCurveTo(-0.0038, 0.008, -0.007, -0.015);
+  shape.moveTo(-0.009, -0.015);
+  shape.quadraticCurveTo(0, -0.022, 0.009, -0.015);
+  shape.quadraticCurveTo(0.0046, 0.01, 0, 0.03);
+  shape.quadraticCurveTo(-0.0046, 0.01, -0.009, -0.015);
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.019,
+    depth: 0.022,
     bevelEnabled: true,
-    bevelThickness: 0.0045,
-    bevelSize: 0.0028,
+    bevelThickness: 0.0048,
+    bevelSize: 0.0032,
     bevelSegments: 2,
   });
   geo.center();
@@ -1196,115 +1215,157 @@ const GEO = {
   plane: new THREE.PlaneGeometry(1, 1),
 
   lockGokuWing: createHairLockGeo(
-    [[-0.03, 0, 0], [0.14, 0.085, -0.02], [0.33, 0.125, -0.05], [0.55, 0.04, -0.08]],
-    0.132,
-    0.106,
+    [[-0.04, 0, 0], [0.15, 0.09, -0.02], [0.34, 0.135, -0.05], [0.56, 0.045, -0.08]],
+    0.152,
+    0.12,
     0.009,
     0.58
   ),
   lockSaiyanMain: createHairLockGeo(
-    [[0, -0.02, 0], [0.08, 0.18, -0.01], [0.22, 0.38, -0.04], [0.42, 0.54, -0.07]],
-    0.124,
-    0.102,
+    [[0, -0.04, 0], [0.09, 0.17, -0.01], [0.22, 0.37, -0.04], [0.39, 0.54, -0.07]],
+    0.168,
+    0.126,
     0.009,
     0.6
   ),
   lockSaiyanBroad: createHairLockGeo(
-    [[0, -0.02, 0], [0.1, 0.15, -0.02], [0.24, 0.29, -0.05], [0.4, 0.37, -0.08]],
-    0.136,
-    0.112,
+    [[0, -0.04, 0], [0.11, 0.14, -0.02], [0.25, 0.28, -0.05], [0.4, 0.37, -0.08]],
+    0.168,
+    0.132,
     0.01,
     0.58
   ),
   lockSaiyanFlame: createHairLockGeo(
-    [[0, -0.02, 0], [0.02, 0.24, -0.02], [-0.02, 0.49, -0.05], [0.02, 0.74, -0.02]],
-    0.156,
-    0.118,
+    [[0, -0.05, 0], [0.02, 0.22, -0.02], [-0.02, 0.45, -0.05], [0.01, 0.66, -0.03]],
+    0.205,
+    0.148,
     0.01,
     0.64
   ),
-  lockBangArch: createHairLockGeo(
-    [[0, 0.19, -0.04], [0.01, 0.13, 0.09], [0.02, 0.02, 0.14], [0.01, -0.095, 0.125]],
+  lockSsj2Core: createHairLockGeo(
+    [[0, -0.06, 0.02], [0.015, 0.18, -0.01], [-0.015, 0.41, -0.04], [0.01, 0.62, -0.03]],
+    0.235,
+    0.165,
+    0.01,
+    0.66
+  ),
+  lockSsj2Wing: createHairLockGeo(
+    [[-0.03, -0.04, 0.02], [0.09, 0.18, -0.01], [0.22, 0.39, -0.04], [0.34, 0.56, -0.07]],
+    0.195,
+    0.138,
+    0.009,
+    0.62
+  ),
+  lockSsj2Flank: createHairLockGeo(
+    [[-0.03, -0.02, 0.02], [0.13, 0.13, -0.01], [0.29, 0.27, -0.04], [0.43, 0.36, -0.07]],
+    0.185,
+    0.132,
+    0.009,
+    0.58
+  ),
+  lockSsj2CenterBang: createHairLockGeo(
+    [[0, 0.21, -0.06], [0.012, 0.15, 0.095], [0.022, 0.01, 0.162], [0.01, -0.155, 0.136]],
+    0.092,
+    0.066,
+    0.0075,
+    0.46
+  ),
+  lockSsj2TempleBang: createHairLockGeo(
+    [[0, 0.2, -0.04], [0.035, 0.11, 0.09], [0.058, -0.03, 0.138], [0.028, -0.175, 0.116]],
+    0.078,
     0.056,
-    0.045,
+    0.007,
+    0.48
+  ),
+  lockHairCrownFill: createHairLockGeo(
+    [[0, -0.04, 0.04], [0.04, 0.08, 0.02], [0.1, 0.22, -0.02], [0.16, 0.32, -0.05]],
+    0.19,
+    0.145,
+    0.022,
+    0.68
+  ),
+  lockBangArch: createHairLockGeo(
+    [[0, 0.2, -0.04], [0.01, 0.13, 0.095], [0.02, 0.01, 0.145], [0.01, -0.115, 0.126]],
+    0.076,
+    0.058,
     0.007,
     0.48
   ),
   lockBangSweep: createHairLockGeo(
-    [[0, 0.19, -0.03], [0.05, 0.12, 0.09], [0.095, 0.01, 0.14], [0.06, -0.105, 0.122]],
+    [[0, 0.2, -0.03], [0.05, 0.12, 0.095], [0.095, 0.0, 0.145], [0.06, -0.125, 0.122]],
+    0.084,
     0.064,
-    0.05,
-    0.007,
+    0.0075,
     0.46
   ),
   lockSideCurl: createHairLockGeo(
-    [[0, 0.16, -0.02], [0.035, 0.0, 0.06], [0.042, -0.16, 0.1], [0.0, -0.32, 0.08]],
-    0.068,
-    0.054,
+    [[0, 0.17, -0.02], [0.035, 0.0, 0.06], [0.042, -0.16, 0.1], [0.0, -0.32, 0.08]],
+    0.082,
+    0.064,
     0.008,
     0.52
   ),
   lockBackLayer: createHairLockGeo(
-    [[0, 0.16, 0], [0.02, -0.02, -0.1], [0.04, -0.22, -0.14], [0.02, -0.44, -0.09]],
-    0.145,
-    0.122,
+    [[0, 0.18, 0.02], [0.02, -0.02, -0.1], [0.04, -0.22, -0.14], [0.02, -0.44, -0.09]],
+    0.168,
+    0.136,
     0.012,
     0.62
   ),
   lockTwinLush: createHairLockGeo(
     [[0, 0, 0], [0.06, -0.1, -0.14], [0.1, -0.28, -0.22], [0.05, -0.52, -0.14]],
-    0.128,
-    0.145,
+    0.136,
+    0.15,
     0.012,
     0.76
   ),
 
   lockSweepUp: createHairLockGeo(
     [[0, 0, 0], [0.15, 0.14, 0.03], [0.32, 0.24, 0.0], [0.49, 0.21, -0.06]],
-    0.138,
-    0.114,
+    0.165,
+    0.128,
     0.01,
     0.64
   ),
   lockFlameUp: createHairLockGeo(
-    [[0, -0.02, 0], [0.02, 0.24, -0.02], [-0.03, 0.49, -0.06], [0.0, 0.72, -0.03]],
-    0.185,
-    0.142,
+    [[0, -0.05, 0], [0.02, 0.21, -0.02], [-0.03, 0.44, -0.06], [0.0, 0.64, -0.03]],
+    0.22,
+    0.16,
     0.011,
     0.68
   ),
   lockSpikeOut: createHairLockGeo(
-    [[0, 0, 0], [0.12, 0.16, -0.02], [0.24, 0.34, -0.06], [0.33, 0.49, -0.08]],
-    0.126,
-    0.102,
+    [[0, -0.03, 0.02], [0.12, 0.16, -0.02], [0.24, 0.34, -0.06], [0.33, 0.49, -0.08]],
+    0.162,
+    0.124,
     0.009,
     0.64
   ),
   lockBangForehead: createHairLockGeo(
-    [[0, 0.19, -0.03], [0.018, 0.13, 0.09], [0.028, 0.01, 0.145], [0.01, -0.102, 0.128]],
-    0.058,
-    0.046,
-    0.007,
-    0.48
+    [[0, 0.2, -0.04], [0.018, 0.14, 0.095], [0.026, 0.0, 0.152], [0.01, -0.138, 0.13]],
+    0.082,
+    0.06,
+    0.0075,
+    0.46
   ),
   lockSideDrape: createHairLockGeo(
-    [[0, 0.12, -0.02], [0.035, -0.02, 0.06], [0.042, -0.18, 0.09], [0.015, -0.32, 0.07]],
-    0.086,
-    0.07,
+    [[0, 0.14, -0.02], [0.035, -0.02, 0.06], [0.042, -0.18, 0.09], [0.015, -0.32, 0.07]],
+    0.098,
+    0.078,
     0.009,
     0.56
   ),
   lockBackFlow: createHairLockGeo(
-    [[0, 0.12, 0], [0.02, -0.04, -0.1], [0.05, -0.24, -0.15], [0.03, -0.46, -0.12]],
-    0.158,
-    0.132,
+    [[0, 0.14, 0.02], [0.02, -0.04, -0.1], [0.05, -0.24, -0.15], [0.03, -0.46, -0.12]],
+    0.174,
+    0.142,
     0.012,
     0.64
   ),
   lockPonytail: createHairLockGeo(
     [[0, 0, 0], [0, -0.08, -0.16], [0, -0.26, -0.24], [0, -0.48, -0.18]],
-    0.135,
-    0.15,
+    0.14,
+    0.155,
     0.013,
     0.78
   ),
@@ -1532,9 +1593,9 @@ function boostAnimeHex(
  * only softly protecting against chalk-white clipping under 3D lighting.
  */
 function boostSkinToneHex(hex: string): string {
-  const clean = (hex || '#F0B88C').trim().toUpperCase();
+  const clean = (hex || '#F1C199').trim().toUpperCase();
   if (clean === '#FDE2C4' || clean === '#FDE6C4' || clean === '#FEF3C7') {
-    return '#EBB587';
+    return '#F0BE95';
   }
   const c = new THREE.Color(clean);
   const hsl = { h: 0, s: 0, l: 0 };
@@ -1542,10 +1603,10 @@ function boostSkinToneHex(hex: string): string {
   // Preserve intentional non-human, alien, demon, bone, or stylized dark skin tones
   const isWarmHumanRange = hsl.h >= 0.012 && hsl.h <= 0.145 && hsl.s >= 0.16;
   if (isWarmHumanRange) {
-    // Prevent chalk-white washout on fair anime skin under bright 3D key/fill lighting
-    const richSat = THREE.MathUtils.clamp(hsl.s * 1.18, 0.52, 0.88);
-    const richLight = THREE.MathUtils.clamp(hsl.l * 0.88, 0.54, 0.74);
-    c.setHSL(hsl.h, richSat, richLight);
+    // Keep warm natural anime peach/tan skin without pumpkin-orange oversaturation under 3D lights
+    const warmSat = THREE.MathUtils.clamp(hsl.s * 0.92, 0.42, 0.72);
+    const warmLight = THREE.MathUtils.clamp(hsl.l * 0.99, 0.58, 0.78);
+    c.setHSL(hsl.h, warmSat, warmLight);
     return `#${c.getHexString().toUpperCase()}`;
   }
   if (hsl.l > 0.93) {
@@ -1561,7 +1622,7 @@ function shiftHexWarm(hex: string, factor = 0.22): string {
   c.getHSL(hsl);
   // Warm terracotta/peach bounce in shadows so skin never goes gray
   const warmHue = hsl.h > 0.04 && hsl.h < 0.16 ? Math.max(0.032, hsl.h - 0.022) : hsl.h;
-  c.setHSL(warmHue, Math.min(1, hsl.s * 1.15 + 0.05), Math.max(0.18, hsl.l * factor));
+  c.setHSL(warmHue, Math.min(1, hsl.s * 1.12 + 0.04), Math.max(0.18, hsl.l * factor));
   return `#${c.getHexString()}`;
 }
 
@@ -1580,20 +1641,20 @@ function getToonGradient(kind: 'skin' | 'hair' | 'cloth'): THREE.DataTexture {
     const u = i / (width - 1);
     let val = 1.0;
     if (kind === 'skin') {
-      // Crisp cel-shaded anime skin ramp: warm mid-shadow -> clean lit peach -> soft rim
-      const s1 = smoothstep(0.32, 0.41, u);
-      const s2 = smoothstep(0.84, 0.92, u);
-      val = 0.65 + s1 * 0.28 + s2 * 0.07;
+      // Crisp cel-shaded anime skin ramp: defined shadow plane -> warm lit skin -> clean highlight rim
+      const s1 = smoothstep(0.32, 0.4, u);
+      const s2 = smoothstep(0.83, 0.91, u);
+      val = 0.56 + s1 * 0.34 + s2 * 0.1;
     } else if (kind === 'hair') {
-      // Crisp three-band anime hair ramp with specular highlight rim
+      // Crisp three-band anime hair ramp with glossy anime band highlight
       const s1 = smoothstep(0.28, 0.36, u);
-      const s2 = smoothstep(0.75, 0.83, u);
-      val = 0.5 + s1 * 0.37 + s2 * 0.13;
+      const s2 = smoothstep(0.74, 0.82, u);
+      val = 0.46 + s1 * 0.4 + s2 * 0.14;
     } else {
       // Three-band cel-shaded garment cloth ramp
       const s1 = smoothstep(0.3, 0.39, u);
       const s2 = smoothstep(0.78, 0.87, u);
-      val = 0.52 + s1 * 0.36 + s2 * 0.12;
+      val = 0.5 + s1 * 0.38 + s2 * 0.12;
     }
     data[i] = Math.round(THREE.MathUtils.clamp(val, 0, 1) * 255);
   }
@@ -2307,20 +2368,20 @@ function makeAnimeEyeApertureClamp(
     let topOff: number;
     let botOff: number;
     if (eyeShape === 'fierce') {
-      topOff = eh * THREE.MathUtils.lerp(0.32, 0.94, tNorm) * Math.pow(saAbs, 0.42);
-      botOff = -eh * THREE.MathUtils.lerp(0.76, 0.86, tNorm) * Math.pow(saAbs, 0.58);
+      topOff = eh * THREE.MathUtils.lerp(0.24, 0.92, tNorm) * Math.pow(saAbs, 0.4);
+      botOff = -eh * THREE.MathUtils.lerp(0.72, 0.84, tNorm) * Math.pow(saAbs, 0.56);
     } else if (eyeShape === 'heroic') {
-      topOff = eh * THREE.MathUtils.lerp(0.66, 0.98, tNorm) * Math.pow(saAbs, 0.54);
+      topOff = eh * THREE.MathUtils.lerp(0.62, 0.96, tNorm) * Math.pow(saAbs, 0.52);
       botOff = -eh * 0.84 * Math.pow(saAbs, 0.72);
     } else if (eyeShape === 'cool') {
-      topOff = eh * THREE.MathUtils.lerp(0.46, 0.76, tNorm) * Math.pow(saAbs, 0.48);
+      topOff = eh * THREE.MathUtils.lerp(0.42, 0.78, tNorm) * Math.pow(saAbs, 0.46);
       botOff = -eh * 0.58 * Math.pow(saAbs, 0.66);
     } else if (eyeShape === 'wide') {
-      topOff = eh * 1.1 * Math.pow(saAbs, 0.74);
-      botOff = -eh * 0.96 * Math.pow(saAbs, 0.74);
+      topOff = eh * 1.08 * Math.pow(saAbs, 0.74);
+      botOff = -eh * 0.94 * Math.pow(saAbs, 0.74);
     } else if (eyeShape === 'demon') {
-      topOff = eh * 0.84 * Math.pow(saAbs, 0.6) + sideSign * eh * 0.28;
-      botOff = -eh * 0.84 * Math.pow(saAbs, 0.6) + sideSign * eh * 0.28;
+      topOff = eh * 0.82 * Math.pow(saAbs, 0.58) + sideSign * eh * 0.3;
+      botOff = -eh * 0.82 * Math.pow(saAbs, 0.58) + sideSign * eh * 0.26;
     } else {
       topOff = eh * 0.6 * Math.pow(saAbs, 0.58);
       botOff = -eh * 0.7 * Math.pow(saAbs, 0.78);
@@ -2355,43 +2416,43 @@ function buildConformalAnimeEyeContour(
     let ly = sa * eh;
 
     if (eyeShape === 'fierce') {
-      // Authentic DBZ / Shonen anime eye: sharp slanted straight upper brow-lid, crisp outer corner drop, clean lower rim
+      // Authentic DBZ / Shonen anime eye: sharp slanted straight upper brow-lid, crisp outer corner drop, firm lower rim
       if (sa >= 0) {
         const tNorm = THREE.MathUtils.clamp((sideSign + 1) * 0.5, 0, 1); // 0 inner -> 1 outer
-        const lidSlope = THREE.MathUtils.lerp(0.32, 0.94, tNorm);
-        ly = eh * lidSlope * Math.pow(Math.max(0.08, sa), 0.42);
-        if (sideSign > 0.72) {
+        const lidSlope = THREE.MathUtils.lerp(0.24, 0.92, tNorm);
+        ly = eh * lidSlope * Math.pow(Math.max(0.08, sa), 0.4);
+        if (sideSign > 0.7) {
           lx = ca * ew * 0.96;
         }
       } else {
         const tNorm = THREE.MathUtils.clamp((sideSign + 1) * 0.5, 0, 1);
-        const lowFlat = THREE.MathUtils.lerp(0.76, 0.86, tNorm);
-        ly = -eh * lowFlat * Math.pow(-sa, 0.58);
+        const lowFlat = THREE.MathUtils.lerp(0.72, 0.84, tNorm);
+        ly = -eh * lowFlat * Math.pow(-sa, 0.56);
       }
-      // Slight inward slant on the outer edge for angular DBZ trapezoid look
-      if (sideSign > 0.45 && sa < 0) {
-        lx -= side * ew * 0.08 * (-sa);
+      // Crisp angular outer drop for DBZ trapezoid silhouette
+      if (sideSign > 0.42 && sa < 0) {
+        lx -= side * ew * 0.09 * (-sa);
       }
     } else if (eyeShape === 'heroic') {
       if (sa >= 0) {
         const tNorm = THREE.MathUtils.clamp((sideSign + 1) * 0.5, 0, 1);
-        ly = eh * THREE.MathUtils.lerp(0.66, 0.98, tNorm) * Math.pow(Math.max(0.06, sa), 0.54);
+        ly = eh * THREE.MathUtils.lerp(0.62, 0.96, tNorm) * Math.pow(Math.max(0.06, sa), 0.52);
       } else {
         ly = -eh * 0.84 * Math.pow(-sa, 0.72);
       }
     } else if (eyeShape === 'cool') {
       if (sa >= 0) {
         const tNorm = THREE.MathUtils.clamp((sideSign + 1) * 0.5, 0, 1);
-        ly = eh * THREE.MathUtils.lerp(0.46, 0.76, tNorm) * Math.pow(Math.max(0.06, sa), 0.48);
+        ly = eh * THREE.MathUtils.lerp(0.42, 0.78, tNorm) * Math.pow(Math.max(0.06, sa), 0.46);
       } else {
         ly = -eh * 0.58 * Math.pow(-sa, 0.66);
       }
       lx *= 1.07;
     } else if (eyeShape === 'wide') {
-      ly = Math.sign(sa) * eh * (sa > 0 ? 1.1 : 0.96) * Math.pow(Math.abs(sa), 0.74);
+      ly = Math.sign(sa) * eh * (sa > 0 ? 1.08 : 0.94) * Math.pow(Math.abs(sa), 0.74);
       lx *= 1.02;
     } else if (eyeShape === 'demon') {
-      ly = Math.sign(sa) * eh * 0.84 * Math.pow(Math.abs(sa), 0.6) + sideSign * eh * 0.28;
+      ly = Math.sign(sa) * eh * 0.82 * Math.pow(Math.abs(sa), 0.58) + sideSign * eh * (sa > 0 ? 0.3 : 0.26);
       lx *= 1.06;
     } else if (eyeShape === 'deadpan') {
       if (sa >= 0) {
@@ -2554,38 +2615,38 @@ function buildFaceFeatures3D(
 
   const eyeX =
     eyeShape === 'fierce'
-      ? 0.158
+      ? 0.146
       : eyeShape === 'cool'
-      ? 0.16
+      ? 0.148
       : eyeShape === 'wide'
-      ? 0.164
-      : 0.16;
+      ? 0.154
+      : 0.15;
   const eyeY =
-    eyeShape === 'wide' ? -0.016 : eyeShape === 'deadpan' ? -0.01 : -0.022;
+    eyeShape === 'wide' ? -0.014 : eyeShape === 'deadpan' ? -0.01 : eyeShape === 'fierce' ? -0.024 : -0.02;
   const ew =
     eyeShape === 'wide'
-      ? 0.126
+      ? 0.124
       : eyeShape === 'fierce'
-      ? 0.126
+      ? 0.124
       : eyeShape === 'cool'
-      ? 0.122
+      ? 0.12
       : eyeShape === 'deadpan'
       ? 0.092
-      : 0.124;
+      : 0.122;
   const eh =
     eyeShape === 'wide'
-      ? 0.122
+      ? 0.118
       : eyeShape === 'fierce'
-      ? 0.104
+      ? 0.092
       : eyeShape === 'cool'
-      ? 0.088
+      ? 0.084
       : eyeShape === 'deadpan'
       ? 0.064
-      : 0.114;
+      : 0.108;
 
   let browLeftGroup: THREE.Group | null = null;
   let browRightGroup: THREE.Group | null = null;
-  let browBaseY = eyeY + eh * 0.92;
+  let browBaseY = eyeY + eh * 0.9;
   let mouthDefaultGroup: THREE.Group | null = null;
   let mouthActionGroup: THREE.Group | null = null;
   let mouthHitGroup: THREE.Group | null = null;
@@ -2600,8 +2661,8 @@ function buildFaceFeatures3D(
   irisBaseColor.getHSL(irisHsl);
   const isVeryDarkIris = irisHsl.l < 0.22;
   const irisFillHex = isVeryDarkIris ? '#0F172A' : vividEyeHex;
-  const irisRingHex = isVeryDarkIris ? '#020617' : shiftHex(vividEyeHex, -58);
-  const irisLowerHex = isVeryDarkIris ? '#3B4E6B' : shiftHex(vividEyeHex, 60);
+  const irisRingHex = isVeryDarkIris ? '#020617' : shiftHex(vividEyeHex, -66);
+  const irisLowerHex = isVeryDarkIris ? '#3B4E6B' : shiftHex(vividEyeHex, 64);
 
   const defaultScleraHex =
     mark === 'majin_eyes' || mark === 'cyborg_eyes'
@@ -2612,10 +2673,15 @@ function buildFaceFeatures3D(
       ? '#FAF5FF'
       : '#FFFFFF';
   const scleraMat = makeFaceMat(defaultScleraHex, {
-    roughness: 0.12,
-    clearcoat: 0.45,
+    roughness: 0.14,
+    clearcoat: 0.4,
     emissive: defaultScleraHex === '#0B0F19' ? '#000000' : defaultScleraHex,
-    emissiveIntensity: defaultScleraHex === '#0B0F19' ? 0 : 0.46,
+    emissiveIntensity: defaultScleraHex === '#0B0F19' ? 0 : 0.36,
+  });
+  const scleraShadowMat = makeFaceMat('#CBD5E1', {
+    roughness: 0.28,
+    emissive: '#94A3B8',
+    emissiveIntensity: 0.1,
   });
   const darkScleraMat = makeFaceMat('#090D16', { roughness: 0.24, emissiveIntensity: 0 });
 
@@ -2623,17 +2689,18 @@ function buildFaceFeatures3D(
     roughness: 0.1,
     clearcoat: 0.75,
     emissive: irisFillHex,
-    emissiveIntensity: isVeryDarkIris ? 0.08 : 0.38,
+    emissiveIntensity: isVeryDarkIris ? 0.08 : 0.4,
   });
   const irisRingMat = makeFaceMat(irisRingHex, { roughness: 0.22, emissiveIntensity: 0.04 });
   const irisLowerMat = makeFaceMat(irisLowerHex, {
     roughness: 0.14,
     emissive: irisLowerHex,
-    emissiveIntensity: isVeryDarkIris ? 0.26 : 0.52,
+    emissiveIntensity: isVeryDarkIris ? 0.26 : 0.56,
   });
   const pupilMat = makeFaceMat('#02050A', { roughness: 0.1, emissiveIntensity: 0 });
 
   if (
+    (eyeShape === 'wide' || eyeShape === 'heroic') &&
     mark !== 'skull_face' &&
     mark !== 'hollow_mask' &&
     mark !== 'freezer_face' &&
@@ -2644,7 +2711,7 @@ function buildFaceFeatures3D(
     for (const side of [-1, 1] as const) {
       addFaceLayer(
         headGroup,
-        createConformalDiscGeo(headGeo, side * 0.228, -0.112, 0.048, 0.022, 0, 0.0022, 0.002, 16),
+        createConformalDiscGeo(headGeo, side * 0.218, -0.108, 0.04, 0.017, 0, 0.0022, 0.002, 16),
         blushMat
       );
     }
@@ -2770,32 +2837,41 @@ function buildFaceFeatures3D(
         const eyeClamp = makeAnimeEyeApertureClamp(side, eyeShape, cx, cy, ew, eh);
         const eyeClampTag = `${side}:${eyeShape}:${cx.toFixed(3)}:${cy.toFixed(3)}:${ew.toFixed(3)}:${eh.toFixed(3)}`;
 
-        const ix = cx - side * (eyeShape === 'fierce' ? 0.008 : 0.006);
-        const iy = eyeShape === 'fierce' ? cy - 0.004 : eyeShape === 'cool' ? cy - 0.002 : cy;
+        // Subtle cool cel shadow beneath upper eyelid ridge so sclera has orbital depth
+        if (localScleraMat === scleraMat && defaultScleraHex === '#FFFFFF') {
+          addFaceLayer(
+            headGroup,
+            createConformalRibbonGeo(headGeo, topRidgePts.slice(1, -1), 0.011, 0.0094, 0.002),
+            scleraShadowMat
+          );
+        }
+
+        const ix = cx - side * (eyeShape === 'fierce' ? 0.012 : 0.008);
+        const iy = eyeShape === 'fierce' ? cy - 0.002 : eyeShape === 'cool' ? cy - 0.001 : cy;
         const irx =
           eyeShape === 'deadpan'
             ? 0.027
             : eyeShape === 'fierce'
-            ? 0.049
+            ? 0.046
             : eyeShape === 'cool'
-            ? 0.049
+            ? 0.047
             : eyeShape === 'heroic'
-            ? 0.056
+            ? 0.054
             : eyeShape === 'wide'
-            ? 0.06
-            : 0.049;
+            ? 0.058
+            : 0.047;
         const iry =
           eyeShape === 'deadpan'
             ? 0.028
             : eyeShape === 'fierce'
-            ? 0.058
+            ? 0.052
             : eyeShape === 'cool'
-            ? 0.054
+            ? 0.05
             : eyeShape === 'heroic'
-            ? 0.064
+            ? 0.062
             : eyeShape === 'wide'
-            ? 0.07
-            : 0.056;
+            ? 0.068
+            : 0.052;
 
         const isRightRinnegan =
           mark === 'rinnegan' || (mark === 'sasuke_rinnegan' && side === 1);
@@ -3119,30 +3195,30 @@ function buildFaceFeatures3D(
               browMat
             );
           } else {
-            const innerBrowX = side * (eyeShape === 'fierce' ? 0.03 : 0.048);
-            const outerBrowX = side * (eyeShape === 'fierce' ? 0.264 : 0.246);
+            const innerBrowX = side * (eyeShape === 'fierce' ? 0.028 : 0.045);
+            const outerBrowX = side * (eyeShape === 'fierce' ? 0.258 : 0.24);
             const innerBrowY =
               eyeShape === 'fierce'
-                ? cy + eh * 0.54
+                ? cy + eh * 0.44
                 : eyeShape === 'cool' || eyeShape === 'demon'
-                ? cy + eh * 0.78
+                ? cy + eh * 0.72
                 : cy + eh + 0.024;
-            const midBrowX = side * 0.148;
+            const midBrowX = side * 0.142;
             const midBrowY =
-              eyeShape === 'fierce' ? cy + eh * 0.98 : cy + eh + 0.04;
+              eyeShape === 'fierce' ? cy + eh * 0.94 : cy + eh + 0.038;
             const outerBrowY =
               eyeShape === 'fierce' || eyeShape === 'demon'
-                ? cy + eh * 1.24
+                ? cy + eh * 1.32
                 : eyeShape === 'deadpan'
                 ? cy + eh + 0.02
                 : cy + eh + 0.036;
 
             const browBaseHalf =
               mark === 'bushy_brows' || mark === 'rengoku_brows'
-                ? 0.0245
+                ? 0.024
                 : eyeShape === 'fierce' || eyeShape === 'demon'
-                ? 0.0195
-                : 0.0145;
+                ? 0.0185
+                : 0.014;
 
             const browPts: Array<[number, number]> =
               side < 0
@@ -3150,10 +3226,10 @@ function buildFaceFeatures3D(
                 : [[innerBrowX, innerBrowY], [midBrowX, midBrowY], [outerBrowX, outerBrowY]];
             const browWidths =
               side < 0
-                ? [browBaseHalf * 0.54, browBaseHalf * 1.08, browBaseHalf * 1.16]
-                : [browBaseHalf * 1.16, browBaseHalf * 1.08, browBaseHalf * 0.54];
+                ? [browBaseHalf * 0.48, browBaseHalf * 1.06, browBaseHalf * 1.18]
+                : [browBaseHalf * 1.18, browBaseHalf * 1.06, browBaseHalf * 0.48];
 
-            const browCenter = sampleFrontHeadPointAndNormal(headGeo, side * 0.145, cy + eh * 0.92, 0.016);
+            const browCenter = sampleFrontHeadPointAndNormal(headGeo, side * 0.142, cy + eh * 0.9, 0.016);
             const browGroup = new THREE.Group();
             browGroup.position.set(browCenter.px, browCenter.py, browCenter.pz);
             headGroup.add(browGroup);
@@ -3165,16 +3241,18 @@ function buildFaceFeatures3D(
             }
 
             if (needsInkBrowOutline) {
+              const browEdgeHex = shiftHex(activeBrowHex, -125);
+              const browEdgeMat = makeFaceMat(browEdgeHex, { roughness: 0.4, emissiveIntensity: 0.02 });
               const bOutMesh = addFaceLayer(
                 browGroup,
                 createConformalRibbonGeo(
                   headGeo,
                   browPts,
-                  browWidths.map((w) => w + 0.0036),
-                  0.0152,
-                  0.0042
+                  browWidths.map((w) => w + 0.0024),
+                  0.0154,
+                  0.004
                 ),
-                inkMat
+                browEdgeMat
               );
               bOutMesh.position.set(-browCenter.px, -browCenter.py, -browCenter.pz);
             }
@@ -3185,19 +3263,19 @@ function buildFaceFeatures3D(
             );
             bFillMesh.position.set(-browCenter.px, -browCenter.py, -browCenter.pz);
 
-            // Subtle glabella brow-furrow crease lines on fierce & demon anime fighters
+            // Crisp twin glabella brow-furrow crease lines on fierce & demon anime fighters
             if (eyeShape === 'fierce' || eyeShape === 'demon') {
               addFaceLayer(
                 headGroup,
                 createConformalRibbonGeo(
                   headGeo,
                   [
-                    [side * 0.024, cy + eh * 0.58],
-                    [side * 0.018, cy + eh * 1.04],
+                    [side * 0.02, cy + eh * 0.48],
+                    [side * 0.014, cy + eh * 1.04],
                   ],
-                  0.0035,
-                  0.0105,
-                  0.0022
+                  0.0038,
+                  0.011,
+                  0.0024
                 ),
                 noseShadowMat
               );
@@ -3251,20 +3329,20 @@ function buildFaceFeatures3D(
       const nPt = sampleFrontHeadPointAndNormal(headGeo, 0, -0.104, 0.018);
       addPart(headGroup, GEO.sculptedOrb, blueNoseMat, [nPt.px, nPt.py, nPt.pz], [0.052, 0.04, 0.042], undefined, false, 0);
     } else {
-      const nPt = sampleFrontHeadPointAndNormal(headGeo, 0, -0.112, 0.002);
-      addPart(headGroup, GEO.noseWedge, skinMat, [nPt.px, nPt.py, nPt.pz], [1.04, 1.08, 1.15], [0.1, 0, 0], false, 0);
+      const nPt = sampleFrontHeadPointAndNormal(headGeo, 0, -0.108, 0.003);
+      addPart(headGroup, GEO.noseWedge, skinMat, [nPt.px, nPt.py, nPt.pz], [1.14, 1.12, 1.24], [0.1, 0, 0], false, 0);
       addFaceLayer(
         headGroup,
         createConformalRibbonGeo(
           headGeo,
           [
-            [0.002, -0.098],
-            [0.009, -0.118],
-            [0.0, -0.128],
+            [0.001, -0.09],
+            [0.011, -0.115],
+            [0.002, -0.128],
           ],
-          [0.0025, 0.0055, 0.003],
-          0.008,
-          0.0025
+          [0.003, 0.0062, 0.0032],
+          0.0086,
+          0.0028
         ),
         noseShadowMat
       );
@@ -3359,26 +3437,26 @@ function buildFaceFeatures3D(
           tongueMat
         );
       } else if (eyeShape === 'fierce' || eyeShape === 'demon') {
-        // Crisp expressive shonen anime confident smirk + under-lip shadow dash
+        // Crisp expressive shonen anime battle-ready set smirk + under-lip shadow dash
         addFaceLayer(
           mouthDefaultGroup,
           createConformalRibbonGeo(
             headGeo,
             [
-              [-0.066, my],
-              [-0.014, my - 0.009],
-              [0.042, my - 0.001],
-              [0.078, my + 0.018],
+              [-0.058, my + 0.002],
+              [-0.01, my - 0.004],
+              [0.038, my + 0.001],
+              [0.066, my + 0.011],
             ],
-            [0.005, 0.007, 0.007, 0.0045],
-            0.013,
+            [0.0046, 0.0068, 0.0066, 0.0042],
+            0.0132,
             0.004
           ),
           mouthLineMat
         );
         addFaceLayer(
           mouthDefaultGroup,
-          createConformalRibbonGeo(headGeo, [[-0.018, my - 0.034], [0.018, my - 0.034]], 0.0038, 0.009, 0.0025),
+          createConformalRibbonGeo(headGeo, [[-0.018, my - 0.032], [0.018, my - 0.032]], 0.0038, 0.0092, 0.0025),
           noseShadowMat
         );
       } else if (eyeShape === 'cool' || eyeShape === 'deadpan') {
@@ -4638,12 +4716,12 @@ function buildHair3D(
     sparkMat.userData.skipHitFlash = true;
     electricSparksGroup = new THREE.Group();
     const sparkSpecs: Array<[number, number, number, number, number, number, number]> = [
-      [-0.26, 0.34, 0.05, 1.0, 1.05, 0.36, 0.14],
-      [0.26, 0.34, 0.05, -1.0, 1.05, -0.36, -0.14],
-      [-0.38, 0.14, -0.06, 0.9, 0.95, 0.78, 0.2],
-      [0.38, 0.14, -0.06, -0.9, 0.95, -0.78, -0.2],
-      [-0.14, 0.56, -0.08, 0.95, 1.05, 0.18, -0.18],
-      [0.14, 0.56, -0.08, -0.95, 1.05, -0.18, 0.18],
+      [-0.36, 0.36, -0.08, 0.88, 0.95, 0.42, 0.12],
+      [0.36, 0.36, -0.08, -0.88, 0.95, -0.42, -0.12],
+      [-0.44, 0.14, -0.12, 0.82, 0.88, 0.84, 0.18],
+      [0.44, 0.14, -0.12, -0.82, 0.88, -0.84, -0.18],
+      [-0.18, 0.62, -0.12, 0.84, 0.92, 0.22, -0.16],
+      [0.18, 0.62, -0.12, -0.84, 0.92, -0.22, 0.16],
     ];
     for (const [sx, sy, sz, scx, scy, rz, rx] of sparkSpecs) {
       addPart(
@@ -4651,7 +4729,7 @@ function buildHair3D(
         GEO.lightningBolt,
         sparkMat,
         [sx, sy, sz],
-        [scx, scy, 0.95],
+        [scx, scy, 0.9],
         [rx, 0, rz],
         false,
         0
@@ -4725,318 +4803,357 @@ function buildHair3D(
   }
 
   // Sculpted non-spherical hair helmet cap framing temples & upper hairline
-  addPart(hairGroup, GEO.hairCap, hairMat, [0, 0.01, -0.01], [1.0, 1.0, 1.0], undefined, true, 0);
+  addPart(hairGroup, GEO.hairCap, hairMat, [0, 0.014, -0.012], [1.01, 1.01, 1.01], undefined, true, 0);
+
+  // Helper: dense crown-volume bridge so spiky/layered locks merge naturally with zero loose pin gaps
+  const addCrownBridge = (yOffset = 0.0) => {
+    addPart(hairGroup, GEO.lockHairCrownFill, hairMat, [-0.14, 0.14 + yOffset, -0.04], [-1.04, 1.02, 1.02], [-0.12, 0.06, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockHairCrownFill, hairMat, [0.14, 0.14 + yOffset, -0.04], [1.04, 1.02, 1.02], [-0.12, -0.06, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockHairCrownFill, hairMat, [0, 0.15 + yOffset, -0.13], [1.14, 1.04, 1.06], [-0.46, 0, 0], true, 0);
+  };
 
   if (style === 'vegeta_flame') {
     if (profile.charId === 'allmight') {
       // Unmistakable twin towering golden V-antennas arching boldly upward & forward
-      addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [-0.11, 0.2, 0.2], [0.85, 1.1, 0.9], [0.42, -0.16, 0.3], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0.11, 0.2, 0.2], [-0.85, 1.1, 0.9], [0.42, 0.16, -0.3], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [-0.22, 0.16, -0.06], [-0.95, 0.95, 0.92], [-0.22, 0, 0.5], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0.22, 0.16, -0.06], [0.95, 0.95, 0.92], [-0.22, 0, -0.5], true, 0);
-      addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.04, 0.08], [-0.9, 0.85, 0.9], [0, 0, 0.1], true, 0);
-      addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.04, 0.08], [0.9, 0.85, 0.9], [0, 0, -0.1], true, 0);
+      addCrownBridge(0.0);
+      addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [-0.11, 0.19, 0.18], [0.88, 1.08, 0.92], [0.38, -0.14, 0.24], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [0.11, 0.19, 0.18], [-0.88, 1.08, 0.92], [0.38, 0.14, -0.24], true, 0);
+      addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [-0.2, 0.14, -0.06], [-0.98, 0.98, 0.94], [-0.2, 0, 0.44], true, 0);
+      addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0.2, 0.14, -0.06], [0.98, 0.98, 0.94], [-0.2, 0, -0.44], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.04, 0.08], [-0.92, 0.88, 0.92], [0, 0, 0.1], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.04, 0.08], [0.92, 0.88, 0.92], [0, 0, -0.1], true, 0);
     } else {
-      // Vegeta's towering multi-tiered flame crown + sharp M-hairline drop + cheek sideburns
-      addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.2, -0.04], [1.32, 1.18, 1.18], [-0.14, 0, 0], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.15, 0.22, -0.04], [-1.02, 1.06, 0.96], [-0.1, 0, 0.26], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.15, 0.22, -0.04], [1.02, 1.06, 0.96], [-0.1, 0, -0.26], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.23, 0.12, -0.1], [-0.94, 0.92, 0.9], [-0.35, 0, 0.45], true, 0);
-      addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.23, 0.12, -0.1], [0.94, 0.92, 0.9], [-0.35, 0, -0.45], true, 0);
-      addPart(hairGroup, GEO.lockBangArch, hairMat, [0, 0.246, 0.24], [0.85, 0.72, 0.88], [0.06, 0, 0], true, 0);
-      addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.36, 0.06, 0.06], [-0.88, 0.82, 0.88], [0, 0, 0.08], true, 0);
-      addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.36, 0.06, 0.06], [0.88, 0.82, 0.88], [0, 0, -0.08], true, 0);
-      addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.12, -0.28], [1.1, 0.72, 0.96], [-0.32, 0, 0], true, 0);
+      // Vegeta's towering multi-tiered flame crown + sharp widow-peak drop + cheek sideburns
+      addCrownBridge(0.02);
+      addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.19, -0.03], [1.26, 1.2, 1.14], [-0.14, 0, 0], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [-0.12, 0.2, -0.03], [-1.04, 1.08, 1.0], [-0.1, 0.04, 0.14], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [0.12, 0.2, -0.03], [1.04, 1.08, 1.0], [-0.1, -0.04, -0.14], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.19, 0.11, -0.08], [-0.98, 0.96, 0.94], [-0.28, 0.08, 0.34], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.19, 0.11, -0.08], [0.98, 0.96, 0.94], [-0.28, -0.08, -0.34], true, 0);
+      addPart(hairGroup, GEO.lockBangArch, hairMat, [0, 0.244, 0.236], [0.92, 0.66, 0.9], [0.06, 0, 0], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.055, 0.07], [-0.9, 0.84, 0.9], [0, 0, 0.08], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.055, 0.07], [0.9, 0.84, 0.9], [0, 0, -0.08], true, 0);
+      addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.12, -0.27], [1.14, 0.78, 0.98], [-0.32, 0, 0], true, 0);
     }
   } else if (style === 'spiky_saiyan') {
-    // Base Goku's unmistakable asymmetric 4-left / 3-right outward curved Dragon Ball wing spikes + tall rear crest + swooping forehead bangs framing brows cleanly
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.14, 0.27, -0.02], [-1.08, 1.1, 1.0], [-0.12, 0.06, -0.34], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.22, 0.18, -0.04], [-1.24, 1.16, 1.04], [-0.08, 0.08, -0.04], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.24, 0.07, -0.05], [-1.14, 1.08, 1.0], [-0.04, 0.1, 0.2], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [-0.21, -0.03, -0.08], [-0.98, 0.96, 0.94], [-0.06, 0.14, 0.46], true, 0);
+    // Base Goku's unmistakable asymmetric 4-left / 3-right outward Dragon Ball wing spikes + overlapping crown volume + 3 classic forehead bangs
+    addCrownBridge(0.0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.12, 0.25, -0.02], [-1.1, 1.12, 1.02], [-0.12, 0.06, -0.32], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.19, 0.17, -0.04], [-1.24, 1.16, 1.04], [-0.08, 0.08, -0.04], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.21, 0.06, -0.05], [-1.14, 1.08, 1.0], [-0.04, 0.1, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [-0.18, -0.03, -0.08], [-0.98, 0.96, 0.94], [-0.06, 0.14, 0.44], true, 0);
 
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.15, 0.26, -0.02], [1.1, 1.12, 1.0], [-0.12, -0.06, 0.36], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.23, 0.15, -0.04], [1.24, 1.16, 1.04], [-0.06, -0.1, 0.05], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [0.22, 0.03, -0.07], [1.06, 1.0, 0.96], [-0.06, -0.12, -0.24], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.13, 0.24, -0.02], [1.12, 1.14, 1.02], [-0.12, -0.06, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.2, 0.14, -0.04], [1.24, 1.16, 1.04], [-0.06, -0.1, 0.05], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [0.19, 0.03, -0.07], [1.06, 1.0, 0.96], [-0.06, -0.12, -0.24], true, 0);
 
-    // Tall back crown spines
-    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0.0, 0.25, -0.08], [1.06, 1.04, 1.02], [-0.42, 0, 0.04], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.16, 0.15, -0.26], [-1.04, 0.98, 0.98], [-0.72, -0.2, 0.42], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.16, 0.15, -0.26], [1.04, 0.98, 0.98], [-0.72, 0.2, -0.42], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.12, 0.86, 0.98], [-0.36, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0.0, 0.23, -0.08], [1.1, 1.06, 1.04], [-0.42, 0, 0.04], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.14, 0.14, -0.24], [-1.06, 1.0, 1.0], [-0.72, -0.2, 0.4], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.14, 0.14, -0.24], [1.06, 1.0, 1.0], [-0.72, 0.2, -0.4], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.16, 0.88, 1.0], [-0.34, 0, 0], true, 0);
 
-    // Classic Goku 3 tapered curved forehead bangs swooping cleanly above brows without blocking eyes + cheek sideburns
-    addPart(hairGroup, GEO.lockBangForehead, hairMat, [-0.16, 0.256, 0.22], [0.9, 0.88, 0.94], [0.04, 0.18, 0.22], true, 0);
-    addPart(hairGroup, GEO.lockBangForehead, hairMat, [-0.015, 0.264, 0.245], [0.94, 0.94, 0.96], [0.06, -0.04, -0.06], true, 0);
-    addPart(hairGroup, GEO.lockBangForehead, hairMat, [0.15, 0.256, 0.22], [-0.88, 0.88, 0.94], [0.04, -0.16, -0.2], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.045, 0.085], [-0.92, 0.86, 0.92], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.045, 0.085], [0.92, 0.86, 0.92], [0.04, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangForehead, hairMat, [-0.155, 0.252, 0.22], [0.94, 0.9, 0.96], [0.04, 0.18, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockSsj2CenterBang, hairMat, [-0.012, 0.256, 0.242], [0.92, 0.88, 0.94], [0.05, -0.04, -0.05], true, 0);
+    addPart(hairGroup, GEO.lockBangForehead, hairMat, [0.145, 0.252, 0.22], [-0.92, 0.9, 0.96], [0.04, -0.16, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.045, 0.085], [-0.94, 0.88, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.045, 0.085], [0.94, 0.88, 0.94], [0.04, 0, -0.08], true, 0);
   } else if (style === 'ssj2_spiky') {
-    // Super Saiyan 2 / Ultra Instinto crisp vertical razor spikes + iconic single sharp center forehead bang lock + outer temple wisps
-    addPart(hairGroup, GEO.lockFlameUp, hairMat, [0, 0.25, -0.03], [1.1, 1.32, 1.06], [-0.16, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.11, 0.25, -0.04], [-1.02, 1.24, 0.98], [-0.16, 0.04, 0.22], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.11, 0.25, -0.04], [1.02, 1.24, 0.98], [-0.16, -0.04, -0.22], true, 0);
-    addPart(hairGroup, GEO.lockSpikeOut, secHairMat, [-0.22, 0.18, -0.08], [-1.08, 1.18, 0.96], [-0.22, 0.08, 0.44], true, 0);
-    addPart(hairGroup, GEO.lockSpikeOut, secHairMat, [0.22, 0.18, -0.08], [1.08, 1.18, 0.96], [-0.22, -0.08, -0.44], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.18, 0.14, -0.24], [-0.98, 1.02, 0.96], [-0.66, -0.18, 0.34], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.18, 0.14, -0.24], [0.98, 1.02, 0.96], [-0.66, 0.18, -0.34], true, 0);
-    // Iconic single center forehead spike lock + 2 slim outer temple wisps leaving fierce eyes/brows wide open
-    addPart(hairGroup, GEO.lockBangForehead, hairMat, [0.008, 0.256, 0.246], [0.96, 1.12, 0.98], [0.09, -0.04, -0.05], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [-0.198, 0.242, 0.214], [0.76, 0.78, 0.84], [0.04, 0.18, 0.2], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.198, 0.242, 0.214], [-0.76, 0.78, 0.84], [0.04, -0.18, -0.2], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.04, 0.082], [-0.9, 0.86, 0.9], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.04, 0.082], [0.9, 0.86, 0.9], [0.04, 0, -0.08], true, 0);
+    // Super Saiyan 2 / SSB / UI Dominado: unified thick sculpted golden crown + crisp vertical/swept Saiyan blades + signature center forehead lock clear of eyes
+    addCrownBridge(0.02);
+    // Central towering core blade + overlapping left/right wing blades (overlapping roots = zero gaps)
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.19, -0.03], [1.16, 1.18, 1.08], [-0.16, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [-0.09, 0.19, -0.03], [-1.1, 1.12, 1.02], [-0.15, 0.05, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [0.09, 0.19, -0.03], [1.1, 1.12, 1.02], [-0.15, -0.05, -0.14], true, 0);
+    // Outer upper & cheek-level swept Saiyan spikes emerging seamlessly from the crown bridge
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.16, 0.14, -0.05], [-1.08, 1.08, 1.0], [-0.14, 0.08, 0.06], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.16, 0.14, -0.05], [1.08, 1.08, 1.0], [-0.14, -0.08, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.21, 0.04, -0.08], [-0.96, 0.96, 0.94], [-0.12, 0.12, 0.44], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.21, 0.04, -0.08], [0.96, 0.96, 0.94], [-0.12, -0.12, -0.44], true, 0);
+    // Dense rear crown & nape blades so profile/3-4 angle looks solid and fierce
+    addPart(hairGroup, GEO.lockSsj2Flank, hairMat, [-0.13, 0.13, -0.22], [-1.04, 1.02, 0.98], [-0.62, -0.16, 0.3], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, hairMat, [0.13, 0.13, -0.22], [1.04, 1.02, 0.98], [-0.62, 0.16, -0.3], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.09, -0.27], [1.16, 0.86, 1.0], [-0.36, 0, 0], true, 0);
+    // Iconic SSJ2 center forehead lock (drops cleanly between brows, never crossing iris) + 2 sharp temple sweeps + tight cheek sideburns
+    addPart(hairGroup, GEO.lockSsj2CenterBang, hairMat, [0.015, 0.244, 0.232], [1.04, 1.04, 1.02], [0.06, -0.04, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockSsj2TempleBang, secHairMat, [-0.178, 0.238, 0.21], [0.92, 0.88, 0.94], [0.04, 0.16, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockSsj2TempleBang, secHairMat, [0.184, 0.238, 0.21], [-0.92, 0.88, 0.94], [0.04, -0.16, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.045, 0.085], [-0.94, 0.9, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.045, 0.085], [0.94, 0.9, 0.94], [0.04, 0, -0.08], true, 0);
   } else if (style === 'spiky_ssj') {
-    // Upward-blazing Super Saiyan / God / Blue crown spikes + sculpted parted forehead bangs
-    addPart(hairGroup, GEO.lockFlameUp, hairMat, [0, 0.24, -0.02], [1.14, 1.18, 1.08], [-0.14, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.14, 0.23, -0.03], [-1.08, 1.16, 1.02], [-0.12, 0.06, 0.3], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.14, 0.23, -0.03], [1.08, 1.16, 1.02], [-0.12, -0.06, -0.3], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.22, 0.15, -0.08], [-1.04, 1.04, 0.96], [-0.22, 0.1, 0.62], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.22, 0.15, -0.08], [1.04, 1.04, 0.96], [-0.22, -0.1, -0.62], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.16, 0.14, -0.25], [-0.98, 0.96, 0.96], [-0.64, -0.16, 0.36], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.16, 0.14, -0.25], [0.98, 0.96, 0.96], [-0.64, 0.16, -0.36], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.13, 0.256, 0.235], [-0.98, 0.98, 0.94], [0.06, 0.14, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.13, 0.256, 0.235], [0.98, 0.98, 0.94], [0.06, -0.14, -0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangForehead, secHairMat, [0.0, 0.264, 0.245], [0.88, 0.9, 0.94], [0.04, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.045, 0.085], [-0.92, 0.88, 0.92], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.045, 0.085], [0.92, 0.88, 0.92], [0.04, 0, -0.08], true, 0);
+    // Super Saiyan 1 / Broly-lite / Super forms: dense swept-up golden locks + 4 crisp parted forehead bangs
+    addCrownBridge(0.01);
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.19, -0.02], [1.18, 1.08, 1.08], [-0.14, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [-0.11, 0.19, -0.03], [-1.1, 1.06, 1.02], [-0.12, 0.06, 0.22], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [0.11, 0.19, -0.03], [1.1, 1.06, 1.02], [-0.12, -0.06, -0.22], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.18, 0.12, -0.07], [-1.06, 1.02, 0.98], [-0.18, 0.1, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.18, 0.12, -0.07], [1.06, 1.02, 0.98], [-0.18, -0.1, -0.34], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.15, 0.13, -0.24], [-1.02, 0.98, 0.98], [-0.62, -0.16, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.15, 0.13, -0.24], [1.02, 0.98, 0.98], [-0.62, 0.16, -0.34], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.14, 0.84, 0.98], [-0.34, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.135, 0.25, 0.228], [-1.0, 0.96, 0.96], [0.06, 0.14, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.135, 0.25, 0.228], [1.0, 0.96, 0.96], [0.06, -0.14, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangForehead, secHairMat, [-0.03, 0.256, 0.238], [0.92, 0.92, 0.96], [0.05, 0.03, 0.04], true, 0);
+    addPart(hairGroup, GEO.lockBangForehead, secHairMat, [0.04, 0.256, 0.238], [-0.9, 0.88, 0.96], [0.05, -0.04, -0.05], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.045, 0.085], [-0.94, 0.88, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.045, 0.085], [0.94, 0.88, 0.94], [0.04, 0, -0.08], true, 0);
   } else if (style === 'spiky_naruto') {
-    const spikeRing = [-0.24, -0.12, 0.0, 0.12, 0.24];
+    addCrownBridge(0.0);
+    const spikeRing = [-0.21, -0.1, 0.0, 0.1, 0.21];
     for (let i = 0; i < spikeRing.length; i += 1) {
       const x = spikeRing[i];
       const mat = i % 2 === 1 ? secHairMat : hairMat;
       addPart(
         hairGroup,
-        GEO.lockSaiyanBroad,
+        GEO.lockSsj2Flank,
         mat,
-        [x * 0.78, 0.2 + (1 - Math.abs(x) * 1.3) * 0.08, -0.04],
-        [x < 0 ? -0.9 : 0.9, 0.84 + (i % 2) * 0.14, 0.9],
-        [-0.22, 0, -x * 1.85],
-        true,
-        0
-      );
-    }
-    for (const rx of [-0.18, 0, 0.18]) {
-      addPart(hairGroup, GEO.lockBackLayer, hairMat, [rx, 0.12, -0.26], [rx < 0 ? -0.9 : 0.9, 0.78, 0.9], [-0.42, 0, -rx * 1.1], true, 0);
-    }
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.18, 0.256, 0.215], [0.9, 0.84, 0.9], [0.04, 0.15, 0.2], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [-0.03, 0.264, 0.23], [0.92, 0.88, 0.92], [0.06, 0, 0.04], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.256, 0.22], [-0.92, 0.86, 0.9], [0.04, -0.15, -0.16], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.92, 0.88, 0.92], [0.04, 0, 0.1], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.08], [0.92, 0.88, 0.92], [0.04, 0, -0.1], true, 0);
-  } else if (style === 'ichigo_spiky') {
-    // Ichigo's sharper, forward-angled wild orange/hollow-white anime hair blades
-    for (let i = -2; i <= 2; i += 1) {
-      addPart(
-        hairGroup,
-        GEO.lockSpikeOut,
-        i % 2 === 0 ? hairMat : secHairMat,
-        [i * 0.095, 0.21, -0.02],
-        [i < 0 ? -0.84 : 0.84, 0.88 + (2 - Math.abs(i)) * 0.08, 0.84],
-        [0.06, -i * 0.12, -i * 0.45 - 0.18],
-        true,
-        0
-      );
-    }
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.12, 0.256, 0.23], [-0.96, 0.96, 0.94], [0.06, 0.14, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.12, 0.256, 0.23], [0.94, 0.94, 0.94], [0.06, -0.14, -0.18], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.05, 0.09], [-0.96, 0.94, 0.94], [0.04, 0, 0.1], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.09], [0.96, 0.94, 0.94], [0.04, 0, -0.1], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.1, -0.28], [1.1, 0.82, 0.96], [-0.28, 0, 0], true, 0);
-  } else if (style === 'megumi_urchin') {
-    // Radial sea-urchin anime quills bursting outward in every direction (Megumi, Yuji, Sanemi, Kirishima)
-    for (let i = 0; i < 8; i += 1) {
-      const ang = (i * Math.PI * 2) / 8 + 0.18;
-      const mat = i % 2 === 0 ? hairMat : secHairMat;
-      addPart(
-        hairGroup,
-        GEO.lockSpikeOut,
-        mat,
-        [Math.cos(ang) * 0.18, 0.18, Math.sin(ang) * 0.18 - 0.02],
-        [Math.cos(ang) < 0 ? -0.9 : 0.9, 0.92, 0.88],
-        [Math.sin(ang) * 0.52, 0, -Math.cos(ang) * 0.72],
-        true,
-        0
-      );
-    }
-    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.24, -0.02], [0.95, 0.86, 0.95], [-0.08, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.15, 0.256, 0.23], [0.92, 0.9, 0.92], [0.04, 0.14, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.15, 0.256, 0.23], [-0.92, 0.9, 0.92], [0.04, -0.14, -0.18], true, 0);
-  } else if (style === 'broly_wild') {
-    // Wild voluminous Broly Saiyan mane + sweeping horned crown + layered back locks
-    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.26, -0.02], [1.34, 1.24, 1.2], [-0.18, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.2, 0.2, -0.04], [-1.22, 1.18, 1.1], [-0.12, 0.1, 0.68], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.2, 0.2, -0.04], [1.22, 1.18, 1.1], [-0.12, -0.1, -0.68], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.26, 0.04, -0.12], [-1.14, 1.08, 1.02], [-0.2, 0.14, 1.12], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.26, 0.04, -0.12], [1.14, 1.08, 1.02], [-0.2, -0.14, -1.12], true, 0);
-    addPart(hairGroup, GEO.lockBackFlow, hairMat, [-0.14, 0.08, -0.29], [-1.08, 1.14, 1.04], [-0.18, 0, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [0.14, 0.08, -0.29], [1.08, 1.14, 1.04], [-0.18, 0, -0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.02, 0.264, 0.24], [1.0, 0.96, 0.98], [0.06, -0.05, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, hairMat, [-0.36, 0.04, 0.09], [-1.02, 1.04, 1.0], [0.06, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, hairMat, [0.36, 0.04, 0.09], [1.02, 1.04, 1.0], [0.06, 0, -0.08], true, 0);
-  } else if (style === 'killua_fluffy') {
-    // Killua / Toshiro fluffy layered swooping bangs & flared tousled crown
-    for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockBangSweep, i % 2 === 0 ? hairMat : secHairMat, [i * 0.11, 0.256, 0.22], [i < 0 ? -0.9 : 0.9, 0.92, 0.92], [0.05, -i * 0.1, -i * 0.14], true, 0);
-    }
-    addPart(hairGroup, GEO.lockSweepUp, hairMat, [-0.2, 0.2, -0.04], [-0.88, 0.84, 0.88], [-0.14, 0, 0.36], true, 0);
-    addPart(hairGroup, GEO.lockSweepUp, hairMat, [0.2, 0.2, -0.04], [0.88, 0.84, 0.88], [-0.14, 0, -0.36], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.36, 0.06, 0.07], [-0.98, 0.92, 0.96], [0.06, 0, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.36, 0.06, 0.07], [0.98, 0.92, 0.96], [0.06, 0, -0.14], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.29], [1.14, 0.78, 0.98], [-0.26, 0, 0], true, 0);
-  } else if (style === 'rengoku_flame') {
-    // Rengoku / Endeavor golden lion-mane curtain with crimson flame tips
-    for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockSaiyanMain, i === 0 ? hairMat : secHairMat, [i * 0.11, 0.21, -0.06], [i < 0 ? -0.96 : 0.96, 1.02, 0.96], [-0.28, 0, -i * 0.28], true, 0);
-    }
-    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [-0.16, 0.08, -0.28], [-1.06, 1.12, 1.02], [-0.08, 0, 0.22], true, 0);
-    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [0.16, 0.08, -0.28], [1.06, 1.12, 1.02], [-0.08, 0, -0.22], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.36, 0.04, 0.09], [-1.04, 1.16, 1.0], [0.08, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.36, 0.04, 0.09], [1.04, 1.16, 1.0], [0.08, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.15, 0.256, 0.23], [0.92, 0.9, 0.92], [0.04, 0.12, 0.16], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.15, 0.256, 0.23], [-0.92, 0.9, 0.92], [0.04, -0.12, -0.16], true, 0);
-  } else if (style === 'hisoka_slick') {
-    // Hisoka tall swept-back pompadour wave + sharp temple frame
-    addPart(hairGroup, GEO.lockFlameUp, hairMat, [0, 0.22, -0.04], [1.04, 1.02, 1.04], [-0.62, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.16, 0.2, -0.14], [-0.9, 0.92, 0.92], [-0.68, 0, 0.3], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.16, 0.2, -0.14], [0.9, 0.92, 0.92], [-0.68, 0, -0.3], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.06, 0.07], [-0.88, 0.78, 0.88], [0, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.06, 0.07], [0.88, 0.78, 0.88], [0, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.26, 0.225], [-0.72, 0.72, 0.78], [0.04, -0.1, -0.16], true, 0);
-  } else if (style === 'garou_horns') {
-    // Garou iconic twin outward flared wolf-horn hair wings
-    addPart(hairGroup, GEO.lockSweepUp, hairMat, [-0.18, 0.2, -0.02], [-1.18, 1.12, 1.06], [-0.08, 0, 0.2], true, 0);
-    addPart(hairGroup, GEO.lockSweepUp, hairMat, [0.18, 0.2, -0.02], [1.18, 1.12, 1.06], [-0.08, 0, -0.2], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.22, 0.14, -0.16], [-0.95, 0.9, 0.92], [-0.35, 0, 0.56], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.22, 0.14, -0.16], [0.95, 0.9, 0.92], [-0.35, 0, -0.56], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.254, 0.225], [-0.92, 0.92, 0.92], [0.05, -0.12, 0.12], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.254, 0.225], [0.92, 0.92, 0.92], [0.05, 0.12, -0.12], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.1, 0.78, 0.96], [-0.34, 0, 0], true, 0);
-  } else if (style === 'trunks_parted') {
-    // Trunks / Uryu sharp center-parted sleek curtain bangs + clean nape undercut
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.115, 0.254, 0.23], [-1.06, 1.02, 0.98], [0.07, -0.16, 0.12], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.115, 0.254, 0.23], [1.06, 1.02, 0.98], [0.07, 0.16, -0.12], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.35, 0.05, 0.08], [-1.0, 1.02, 0.98], [0.08, 0, 0.06], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.35, 0.05, 0.08], [1.0, 1.02, 0.98], [0.08, 0, -0.06], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.28], [1.16, 0.76, 0.96], [-0.1, 0, 0], true, 0);
-  } else if (style === 'mitsuri_braids') {
-    // Mitsuri Sakura-pink crown + 3 lush pink/lime-green twin+back braids
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.256, 0.225], [0.94, 0.9, 0.94], [0.04, 0.1, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.256, 0.225], [-0.94, 0.9, 0.94], [0.04, -0.1, -0.14], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, hairMat, [-0.36, 0.05, 0.08], [-1.02, 1.12, 1.0], [0.08, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideDrape, hairMat, [0.36, 0.05, 0.08], [1.02, 1.12, 1.0], [0.08, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockTwinLush, secHairMat, [-0.35, -0.08, 0.06], [-0.88, 1.12, 0.88], [0.22, 0.16, 0.2], true, 0);
-    addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0.35, -0.08, 0.06], [0.88, 1.12, 0.88], [0.22, -0.16, -0.2], true, 0);
-    addPart(hairGroup, GEO.lockPonytail, secHairMat, [0, 0.1, -0.32], [1.06, 1.18, 1.06], [-0.1, 0, 0], true, 0);
-  } else if (style === 'gohan_beast_hair') {
-    // Gohan SSJ2 / Beast towering vertical crown spikes + single sharp forehead bang lock
-    addPart(hairGroup, GEO.lockFlameUp, hairMat, [0, 0.26, -0.02], [1.2, 1.38, 1.14], [-0.14, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [-0.16, 0.24, -0.04], [-1.08, 1.24, 1.02], [-0.14, 0, 0.34], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [0.16, 0.24, -0.04], [1.08, 1.24, 1.02], [-0.14, 0, -0.34], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [-0.22, 0.14, -0.14], [-0.96, 1.02, 0.94], [-0.36, 0, 0.56], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, secHairMat, [0.22, 0.14, -0.14], [0.96, 1.02, 0.94], [-0.36, 0, -0.56], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.02, 0.258, 0.24], [0.98, 1.04, 0.96], [0.08, -0.06, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.05, 0.08], [-0.9, 0.9, 0.9], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.08], [0.9, 0.9, 0.9], [0.04, 0, -0.08], true, 0);
-  } else if (style === 'luffy_bangs') {
-    for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.236, 0.225], [i < 0 ? 0.9 : -0.9, 0.84, 0.9], [0.05, -i * 0.08, -i * 0.16], true, 0);
-    }
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.36, 0.04, 0.06], [-0.92, 0.84, 0.92], [0, 0, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.36, 0.04, 0.06], [0.92, 0.84, 0.92], [0, 0, -0.14], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [-0.12, 0.04, -0.29], [-0.96, 0.68, 0.92], [-0.18, 0, 0.12], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0.12, 0.04, -0.29], [0.96, 0.68, 0.92], [-0.18, 0, -0.12], true, 0);
-  } else if (style === 'sasuke_duckbutt') {
-    for (let i = -2; i <= 2; i += 1) {
-      addPart(
-        hairGroup,
-        GEO.lockSaiyanBroad,
-        i % 2 === 0 ? hairMat : secHairMat,
-        [i * 0.1, 0.14 - Math.abs(i) * 0.03, -0.25],
-        [i < 0 ? -0.98 : 0.98, 0.96, 0.96],
-        [-0.95, 0, -i * 0.44],
-        true,
-        0
-      );
-    }
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.34, 0.05, 0.11], [-1.06, 1.12, 1.02], [0.1, 0, 0.06], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.34, 0.05, 0.11], [1.06, 1.12, 1.02], [0.1, 0, -0.06], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.09, 0.256, 0.23], [-0.94, 0.94, 0.94], [0.06, 0.12, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.11, 0.256, 0.23], [0.92, 0.9, 0.94], [0.06, -0.14, -0.16], true, 0);
-  } else if (style === 'gojo_tall') {
-    for (let i = -3; i <= 3; i += 1) {
-      addPart(
-        hairGroup,
-        GEO.lockSaiyanFlame,
-        i % 2 === 0 ? hairMat : secHairMat,
-        [i * 0.08, 0.2 + (3 - Math.abs(i)) * 0.03, -0.02],
-        [i < 0 ? -0.82 : 0.82, 0.82, 0.82],
-        [-0.14, 0, -i * 0.24],
+        [x * 0.78, 0.18 + (1 - Math.abs(x) * 1.3) * 0.06, -0.04],
+        [x < 0 ? -0.92 : 0.92, 0.82 + (i % 2) * 0.12, 0.92],
+        [-0.2, 0, -x * 1.55],
         true,
         0
       );
     }
     for (const rx of [-0.16, 0, 0.16]) {
-      addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [rx, 0.16, -0.24], [rx < 0 ? -0.86 : 0.86, 0.84, 0.86], [-0.62, 0, -rx * 1.1], true, 0);
+      addPart(hairGroup, GEO.lockBackLayer, hairMat, [rx, 0.12, -0.25], [rx < 0 ? -0.94 : 0.94, 0.8, 0.92], [-0.38, 0, -rx * 1.0], true, 0);
     }
-    if (profile.headgear === 'none') {
-      addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.14, 0.26, 0.23], [-0.9, 0.92, 0.9], [0.04, 0.14, 0.14], true, 0);
-      addPart(hairGroup, GEO.lockBangArch, hairMat, [0.08, 0.264, 0.24], [0.9, 0.92, 0.9], [0.04, -0.1, -0.14], true, 0);
-      addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.04, 0.08], [-0.9, 0.88, 0.9], [0, 0, 0.08], true, 0);
-      addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.04, 0.08], [0.9, 0.88, 0.9], [0, 0, -0.08], true, 0);
-    }
-  } else if (style === 'jinwoo_monarch' || style === 'levi_undercut') {
-    // Sleek layered curtain/comma bangs + undercut side sweeps + textured back layers
-    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [-0.1, 0.256, 0.23], [-0.98, 0.94, 0.96], [0.06, -0.14, 0.12], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.1, 0.256, 0.23], [0.98, 0.94, 0.96], [0.06, 0.14, -0.12], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.21, 0.234, 0.195], [0.9, 0.84, 0.9], [0.04, 0.18, 0.16], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.21, 0.234, 0.195], [-0.9, 0.84, 0.9], [0.04, -0.18, -0.16], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.05, 0.08], [-0.96, 0.92, 0.96], [0.06, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.05, 0.08], [0.96, 0.92, 0.96], [0.06, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.28], [1.18, 0.7, 0.96], [-0.12, 0, 0], true, 0);
-  } else if (style === 'deku_curls') {
-    // Sculpted layered wild forest-green curly tufts (zero spherical balls)
-    for (let i = 0; i < 6; i += 1) {
-      const ang = (i / 6) * Math.PI * 2 + 0.3;
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.17, 0.252, 0.215], [0.94, 0.86, 0.94], [0.04, 0.15, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [-0.025, 0.258, 0.228], [0.96, 0.9, 0.96], [0.06, 0, 0.04], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.135, 0.252, 0.22], [-0.94, 0.88, 0.94], [0.04, -0.15, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.045, 0.08], [-0.94, 0.88, 0.94], [0.04, 0, 0.1], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.045, 0.08], [0.94, 0.88, 0.94], [0.04, 0, -0.1], true, 0);
+  } else if (style === 'ichigo_spiky') {
+    // Ichigo's sharp forward-layered orange/hollow-white anime hair blades
+    addCrownBridge(0.0);
+    for (let i = -2; i <= 2; i += 1) {
       addPart(
         hairGroup,
-        GEO.lockSpikeOut,
-        i % 2 === 1 ? secHairMat : hairMat,
-        [Math.cos(ang) * 0.17, 0.21, Math.sin(ang) * 0.16 - 0.02],
-        [Math.cos(ang) < 0 ? -0.92 : 0.92, 0.82, 0.88],
-        [Math.sin(ang) * 0.42, 0, -Math.cos(ang) * 0.62],
+        GEO.lockSsj2Wing,
+        i % 2 === 0 ? hairMat : secHairMat,
+        [i * 0.085, 0.19, -0.02],
+        [i < 0 ? -0.9 : 0.9, 0.88 + (2 - Math.abs(i)) * 0.06, 0.88],
+        [0.08, -i * 0.1, -i * 0.36 - 0.14],
         true,
         0
       );
     }
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.15, 0.262, 0.225], [0.94, 0.86, 0.92], [0.04, 0.16, 0.22], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.02, 0.268, 0.235], [0.88, 0.84, 0.9], [0.04, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.16, 0.262, 0.225], [-0.94, 0.86, 0.92], [0.04, -0.16, -0.22], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.36, 0.05, 0.08], [-0.95, 0.9, 0.92], [0.04, 0, 0.12], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.36, 0.05, 0.08], [0.95, 0.9, 0.92], [0.04, 0, -0.12], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.29], [1.14, 0.8, 0.98], [-0.24, 0, 0], true, 0);
-  } else if (style === 'tanjiro_swept') {
-    for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockSaiyanBroad, i % 2 === 0 ? hairMat : secHairMat, [i * 0.1, 0.19, -0.08], [i < 0 ? -0.96 : 0.96, 0.92, 0.94], [-0.48, 0, -i * 0.42], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.115, 0.25, 0.226], [-0.98, 0.96, 0.96], [0.06, 0.14, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.115, 0.25, 0.226], [0.98, 0.94, 0.96], [0.06, -0.14, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.05, 0.09], [-0.98, 0.94, 0.96], [0.04, 0, 0.1], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.05, 0.09], [0.98, 0.94, 0.96], [0.04, 0, -0.1], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.1, -0.27], [1.14, 0.84, 0.98], [-0.28, 0, 0], true, 0);
+  } else if (style === 'megumi_urchin') {
+    // Radial cohesive sea-urchin anime locks (Megumi, Yuji, Sanemi, Kirishima) rooted into crown bridge
+    addCrownBridge(0.01);
+    for (let i = 0; i < 8; i += 1) {
+      const ang = (i * Math.PI * 2) / 8 + 0.18;
+      const mat = i % 2 === 0 ? hairMat : secHairMat;
+      addPart(
+        hairGroup,
+        GEO.lockSsj2Wing,
+        mat,
+        [Math.cos(ang) * 0.15, 0.17, Math.sin(ang) * 0.15 - 0.02],
+        [Math.cos(ang) < 0 ? -0.92 : 0.92, 0.9, 0.9],
+        [Math.sin(ang) * 0.44, 0, -Math.cos(ang) * 0.54],
+        true,
+        0
+      );
     }
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.14, 0.262, 0.225], [0.9, 0.88, 0.9], [0.04, -0.12, -0.18], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.34, 0.06, 0.06], [-0.92, 0.84, 0.9], [0, 0, 0.1], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.34, 0.06, 0.06], [0.92, 0.84, 0.9], [0, 0, -0.1], true, 0);
-  } else if (style === 'tall_gon') {
-    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.22, -0.02], [1.18, 1.32, 1.12], [-0.08, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [-0.14, 0.18, 0.02], [-0.92, 1.0, 0.92], [0.06, 0, 0.4], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0.14, 0.18, 0.02], [0.92, 1.0, 0.92], [0.06, 0, -0.4], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.11, 0.258, 0.225], [0.88, 0.82, 0.88], [0.04, 0.1, 0.15], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.11, 0.258, 0.225], [-0.88, 0.82, 0.88], [0.04, -0.1, -0.15], true, 0);
-  } else if (style === 'madara_mane' || style === 'long_wild') {
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.21, -0.02], [0.98, 0.84, 0.96], [-0.08, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.145, 0.252, 0.228], [0.96, 0.9, 0.96], [0.04, 0.14, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.145, 0.252, 0.228], [-0.96, 0.9, 0.96], [0.04, -0.14, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.045, 0.08], [-0.94, 0.88, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.045, 0.08], [0.94, 0.88, 0.94], [0.04, 0, -0.08], true, 0);
+  } else if (style === 'broly_wild') {
+    // Wild voluminous Broly Saiyan mane + sweeping horned crown + layered back locks
+    addCrownBridge(0.02);
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.22, -0.02], [1.34, 1.24, 1.2], [-0.18, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [-0.16, 0.19, -0.04], [-1.22, 1.18, 1.1], [-0.12, 0.08, 0.44], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [0.16, 0.19, -0.04], [1.22, 1.18, 1.1], [-0.12, -0.08, -0.44], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.22, 0.05, -0.1], [-1.14, 1.08, 1.02], [-0.18, 0.12, 0.86], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.22, 0.05, -0.1], [1.14, 1.08, 1.02], [-0.18, -0.12, -0.86], true, 0);
+    addPart(hairGroup, GEO.lockBackFlow, hairMat, [-0.14, 0.08, -0.28], [-1.1, 1.14, 1.04], [-0.18, 0, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [0.14, 0.08, -0.28], [1.1, 1.14, 1.04], [-0.18, 0, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockSsj2CenterBang, hairMat, [0.02, 0.252, 0.236], [1.02, 0.96, 1.0], [0.06, -0.05, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [-0.355, 0.04, 0.09], [-1.04, 1.04, 1.0], [0.06, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [0.355, 0.04, 0.09], [1.04, 1.04, 1.0], [0.06, 0, -0.08], true, 0);
+  } else if (style === 'killua_fluffy') {
+    // Killua / Toshiro fluffy layered swooping bangs & flared tousled crown
+    addCrownBridge(0.0);
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(hairGroup, GEO.lockBangSweep, i % 2 === 0 ? hairMat : secHairMat, [i * 0.105, 0.252, 0.22], [i < 0 ? -0.94 : 0.94, 0.92, 0.94], [0.05, -i * 0.1, -i * 0.14], true, 0);
+    }
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [-0.18, 0.19, -0.04], [-0.94, 0.88, 0.92], [-0.14, 0, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [0.18, 0.19, -0.04], [0.94, 0.88, 0.92], [-0.14, 0, -0.34], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.35, 0.06, 0.07], [-1.0, 0.94, 0.96], [0.06, 0, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.35, 0.06, 0.07], [1.0, 0.94, 0.96], [0.06, 0, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.16, 0.8, 0.98], [-0.26, 0, 0], true, 0);
+  } else if (style === 'rengoku_flame') {
+    // Rengoku / Endeavor golden lion-mane curtain with crimson flame tips
+    addCrownBridge(0.01);
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(hairGroup, GEO.lockSsj2Wing, i === 0 ? hairMat : secHairMat, [i * 0.1, 0.19, -0.05], [i < 0 ? -0.98 : 0.98, 1.02, 0.98], [-0.26, 0, -i * 0.24], true, 0);
+    }
+    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [-0.16, 0.08, -0.27], [-1.08, 1.12, 1.02], [-0.08, 0, 0.22], true, 0);
+    addPart(hairGroup, GEO.lockBackFlow, secHairMat, [0.16, 0.08, -0.27], [1.08, 1.12, 1.02], [-0.08, 0, -0.22], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.355, 0.04, 0.09], [-1.06, 1.16, 1.0], [0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.355, 0.04, 0.09], [1.06, 1.16, 1.0], [0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.145, 0.252, 0.228], [0.94, 0.9, 0.94], [0.04, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.145, 0.252, 0.228], [-0.94, 0.9, 0.94], [0.04, -0.12, -0.16], true, 0);
+  } else if (style === 'hisoka_slick') {
+    // Hisoka tall swept-back pompadour wave + sharp temple frame
+    addCrownBridge(0.0);
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.2, -0.04], [1.06, 1.02, 1.04], [-0.6, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.15, 0.18, -0.13], [-0.94, 0.94, 0.94], [-0.66, 0, 0.28], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.15, 0.18, -0.13], [0.94, 0.94, 0.94], [-0.66, 0, -0.28], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.06, 0.07], [-0.9, 0.8, 0.9], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.06, 0.07], [0.9, 0.8, 0.9], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.254, 0.222], [-0.76, 0.72, 0.8], [0.04, -0.1, -0.16], true, 0);
+  } else if (style === 'garou_horns') {
+    // Garou iconic twin outward flared wolf-horn hair wings
+    addCrownBridge(0.01);
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [-0.16, 0.18, -0.02], [-1.2, 1.14, 1.06], [-0.08, 0, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockSweepUp, hairMat, [0.16, 0.18, -0.02], [1.2, 1.14, 1.06], [-0.08, 0, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.2, 0.13, -0.15], [-0.98, 0.94, 0.94], [-0.35, 0, 0.48], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.2, 0.13, -0.15], [0.98, 0.94, 0.94], [-0.35, 0, -0.48], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.25, 0.225], [-0.96, 0.92, 0.94], [0.05, -0.12, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.25, 0.225], [0.96, 0.92, 0.94], [0.05, 0.12, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.14, 0.8, 0.98], [-0.32, 0, 0], true, 0);
+  } else if (style === 'trunks_parted') {
+    // Trunks / Uryu sharp center-parted sleek curtain bangs + clean nape undercut
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.25, 0.228], [-1.08, 1.04, 1.0], [0.07, -0.15, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.25, 0.228], [1.08, 1.04, 1.0], [0.07, 0.15, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [-0.345, 0.05, 0.08], [-1.02, 1.04, 0.98], [0.08, 0, 0.06], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, secHairMat, [0.345, 0.05, 0.08], [1.02, 1.04, 0.98], [0.08, 0, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.27], [1.18, 0.78, 0.98], [-0.1, 0, 0], true, 0);
+  } else if (style === 'mitsuri_braids') {
+    // Mitsuri Sakura-pink crown + 3 lush pink/lime-green twin+back braids
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.252, 0.225], [0.96, 0.9, 0.96], [0.04, 0.1, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.252, 0.225], [-0.96, 0.9, 0.96], [0.04, -0.1, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [-0.355, 0.05, 0.08], [-1.04, 1.12, 1.0], [0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideDrape, hairMat, [0.355, 0.05, 0.08], [1.04, 1.12, 1.0], [0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockTwinLush, secHairMat, [-0.35, -0.08, 0.06], [-0.9, 1.12, 0.9], [0.22, 0.16, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0.35, -0.08, 0.06], [0.9, 1.12, 0.9], [0.22, -0.16, -0.2], true, 0);
+    addPart(hairGroup, GEO.lockPonytail, secHairMat, [0, 0.1, -0.31], [1.08, 1.18, 1.06], [-0.1, 0, 0], true, 0);
+  } else if (style === 'gohan_beast_hair') {
+    // Gohan SSJ2 / Beast towering vertical crown spikes + thick single forehead bang lock
+    addCrownBridge(0.02);
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.21, -0.02], [1.22, 1.32, 1.14], [-0.14, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [-0.12, 0.2, -0.03], [-1.1, 1.22, 1.04], [-0.14, 0, 0.24], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [0.12, 0.2, -0.03], [1.1, 1.22, 1.04], [-0.14, 0, -0.24], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [-0.19, 0.12, -0.12], [-1.02, 1.02, 0.96], [-0.32, 0, 0.44], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, secHairMat, [0.19, 0.12, -0.12], [1.02, 1.02, 0.96], [-0.32, 0, -0.44], true, 0);
+    addPart(hairGroup, GEO.lockSsj2CenterBang, hairMat, [0.02, 0.248, 0.234], [1.04, 1.04, 1.0], [0.07, -0.05, -0.07], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.05, 0.08], [-0.94, 0.92, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.05, 0.08], [0.94, 0.92, 0.94], [0.04, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.09, -0.27], [1.14, 0.84, 0.98], [-0.3, 0, 0], true, 0);
+  } else if (style === 'luffy_bangs') {
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.1, 0.234, 0.224], [i < 0 ? 0.94 : -0.94, 0.86, 0.94], [0.05, -i * 0.08, -i * 0.15], true, 0);
+    }
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.355, 0.04, 0.06], [-0.94, 0.86, 0.94], [0, 0, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.355, 0.04, 0.06], [0.94, 0.86, 0.94], [0, 0, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [-0.12, 0.04, -0.28], [-0.98, 0.72, 0.94], [-0.18, 0, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0.12, 0.04, -0.28], [0.98, 0.72, 0.94], [-0.18, 0, -0.12], true, 0);
+  } else if (style === 'sasuke_duckbutt') {
+    addCrownBridge(0.0);
     for (let i = -2; i <= 2; i += 1) {
       addPart(
         hairGroup,
-        GEO.lockSaiyanBroad,
+        GEO.lockSsj2Flank,
+        i % 2 === 0 ? hairMat : secHairMat,
+        [i * 0.095, 0.13 - Math.abs(i) * 0.025, -0.23],
+        [i < 0 ? -1.0 : 1.0, 0.96, 0.96],
+        [-0.9, 0, -i * 0.42],
+        true,
+        0
+      );
+    }
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.34, 0.05, 0.105], [-1.08, 1.12, 1.02], [0.1, 0, 0.06], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.34, 0.05, 0.105], [1.08, 1.12, 1.02], [0.1, 0, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.09, 0.252, 0.228], [-0.98, 0.96, 0.96], [0.06, 0.12, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.105, 0.252, 0.228], [0.96, 0.92, 0.96], [0.06, -0.14, -0.16], true, 0);
+  } else if (style === 'gojo_tall') {
+    addCrownBridge(0.02);
+    for (let i = -3; i <= 3; i += 1) {
+      addPart(
+        hairGroup,
+        GEO.lockSsj2Wing,
+        i % 2 === 0 ? hairMat : secHairMat,
+        [i * 0.072, 0.19 + (3 - Math.abs(i)) * 0.026, -0.02],
+        [i < 0 ? -0.9 : 0.9, 0.88, 0.88],
+        [-0.14, 0, -i * 0.2],
+        true,
+        0
+      );
+    }
+    for (const rx of [-0.15, 0, 0.15]) {
+      addPart(hairGroup, GEO.lockSsj2Flank, hairMat, [rx, 0.14, -0.22], [rx < 0 ? -0.92 : 0.92, 0.88, 0.9], [-0.58, 0, -rx * 1.0], true, 0);
+    }
+    if (profile.headgear === 'none') {
+      addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.135, 0.254, 0.228], [-0.94, 0.92, 0.94], [0.04, 0.14, 0.14], true, 0);
+      addPart(hairGroup, GEO.lockBangArch, hairMat, [0.08, 0.258, 0.236], [0.94, 0.92, 0.94], [0.04, -0.1, -0.14], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.04, 0.08], [-0.92, 0.88, 0.92], [0, 0, 0.08], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.04, 0.08], [0.92, 0.88, 0.92], [0, 0, -0.08], true, 0);
+    }
+  } else if (style === 'jinwoo_monarch' || style === 'levi_undercut') {
+    // Sleek layered curtain/comma bangs + undercut side sweeps + textured back layers
+    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [-0.095, 0.25, 0.228], [-1.02, 0.96, 0.98], [0.06, -0.14, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.095, 0.25, 0.228], [1.02, 0.96, 0.98], [0.06, 0.14, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.2, 0.232, 0.195], [0.94, 0.86, 0.94], [0.04, 0.18, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.2, 0.232, 0.195], [-0.94, 0.86, 0.94], [0.04, -0.18, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.05, 0.08], [-0.98, 0.94, 0.96], [0.06, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.05, 0.08], [0.98, 0.94, 0.96], [0.06, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.27], [1.18, 0.72, 0.98], [-0.12, 0, 0], true, 0);
+  } else if (style === 'deku_curls') {
+    // Sculpted layered wild forest-green curly tufts (zero spherical balls or loose gaps)
+    addCrownBridge(0.0);
+    for (let i = 0; i < 6; i += 1) {
+      const ang = (i / 6) * Math.PI * 2 + 0.3;
+      addPart(
+        hairGroup,
+        GEO.lockSsj2Flank,
+        i % 2 === 1 ? secHairMat : hairMat,
+        [Math.cos(ang) * 0.15, 0.19, Math.sin(ang) * 0.14 - 0.02],
+        [Math.cos(ang) < 0 ? -0.94 : 0.94, 0.84, 0.9],
+        [Math.sin(ang) * 0.38, 0, -Math.cos(ang) * 0.5],
+        true,
+        0
+      );
+    }
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.145, 0.256, 0.222], [0.96, 0.88, 0.94], [0.04, 0.16, 0.2], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.015, 0.262, 0.232], [0.92, 0.86, 0.92], [0.04, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.155, 0.256, 0.222], [-0.96, 0.88, 0.94], [0.04, -0.16, -0.2], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.355, 0.05, 0.08], [-0.98, 0.92, 0.94], [0.04, 0, 0.12], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.355, 0.05, 0.08], [0.98, 0.92, 0.94], [0.04, 0, -0.12], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0, 0.08, -0.28], [1.16, 0.82, 0.98], [-0.24, 0, 0], true, 0);
+  } else if (style === 'tanjiro_swept') {
+    addCrownBridge(0.0);
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(hairGroup, GEO.lockSsj2Flank, i % 2 === 0 ? hairMat : secHairMat, [i * 0.095, 0.18, -0.07], [i < 0 ? -0.98 : 0.98, 0.92, 0.94], [-0.46, 0, -i * 0.36], true, 0);
+    }
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.135, 0.256, 0.224], [0.94, 0.9, 0.94], [0.04, -0.12, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.34, 0.06, 0.06], [-0.94, 0.86, 0.92], [0, 0, 0.1], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.34, 0.06, 0.06], [0.94, 0.86, 0.92], [0, 0, -0.1], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.12, 0.78, 0.96], [-0.24, 0, 0], true, 0);
+  } else if (style === 'tall_gon') {
+    addCrownBridge(0.02);
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.2, -0.02], [1.2, 1.32, 1.12], [-0.08, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, hairMat, [-0.12, 0.17, 0.02], [-0.96, 1.0, 0.96], [0.06, 0, 0.34], true, 0);
+    addPart(hairGroup, GEO.lockSsj2Flank, hairMat, [0.12, 0.17, 0.02], [0.96, 1.0, 0.96], [0.06, 0, -0.34], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.11, 0.252, 0.224], [0.92, 0.84, 0.92], [0.04, 0.1, 0.15], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.11, 0.252, 0.224], [-0.92, 0.84, 0.92], [0.04, -0.1, -0.15], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.045, 0.08], [-0.9, 0.86, 0.9], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.045, 0.08], [0.9, 0.86, 0.9], [0.04, 0, -0.08], true, 0);
+  } else if (style === 'madara_mane' || style === 'long_wild') {
+    addCrownBridge(0.01);
+    for (let i = -2; i <= 2; i += 1) {
+      addPart(
+        hairGroup,
+        GEO.lockSsj2Flank,
         i === 0 ? secHairMat : hairMat,
-        [i * 0.14, 0.12, -0.26],
+        [i * 0.13, 0.12, -0.24],
         [i < 0 ? -1.12 : 1.12, 1.12, 1.08],
-        [-1.25, 0, -i * 0.24],
+        [-1.18, 0, -i * 0.22],
         true,
         0
       );
@@ -5044,66 +5161,70 @@ function buildHair3D(
         hairGroup,
         GEO.lockBackLayer,
         i % 2 === 0 ? hairMat : secHairMat,
-        [i * 0.13, 0.08, -0.28],
-        [i < 0 ? -1.04 : 1.04, 1.12, 1.0],
-        [-0.08, 0, -i * 0.16],
+        [i * 0.125, 0.08, -0.27],
+        [i < 0 ? -1.06 : 1.06, 1.12, 1.0],
+        [-0.08, 0, -i * 0.14],
         true,
         0
       );
     }
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.35, 0.04, 0.09], [-1.06, 1.15, 1.04], [0.08, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.04, 0.09], [1.06, 1.15, 1.04], [0.08, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.14, 0.262, 0.23], [-0.94, 0.92, 0.94], [0.04, 0.12, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.14, 0.262, 0.23], [0.94, 0.92, 0.94], [0.04, -0.12, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.345, 0.04, 0.09], [-1.08, 1.16, 1.04], [0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.345, 0.04, 0.09], [1.08, 1.16, 1.04], [0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.135, 0.256, 0.228], [-0.98, 0.94, 0.96], [0.04, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.135, 0.256, 0.228], [0.98, 0.94, 0.96], [0.04, -0.12, -0.16], true, 0);
     if (profile.charId === 'nezuko') {
       const bowMat = makeMat('#F472B6', { surface: 'cloth', emissive: '#EC4899', emissiveIntensity: 0.24 });
       addPart(hairGroup, GEO.obiKnot, bowMat, [-0.24, 0.28, 0.16], [0.95, 0.95, 0.95], [0.2, 0.2, 0.3], false);
     }
   } else if (style === 'kakashi_slant' || style === 'blindfold') {
+    addCrownBridge(0.01);
     for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockSaiyanMain, hairMat, [i * 0.085, 0.22, -0.04], [0.95, 0.96, 0.94], [-0.16, 0, -0.42 - i * 0.22], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Wing, hairMat, [i * 0.08, 0.2, -0.04], [0.96, 0.96, 0.96], [-0.14, 0, -0.36 - i * 0.2], true, 0);
     }
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.26, 0.225], [0.9, 0.9, 0.9], [0.04, -0.1, -0.16], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0.04, 0.08, -0.28], [1.06, 0.78, 0.95], [-0.18, 0, -0.18], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.105, 0.254, 0.224], [0.94, 0.92, 0.94], [0.04, -0.1, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0.04, 0.08, -0.27], [1.1, 0.8, 0.96], [-0.18, 0, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.04, 0.08], [-0.9, 0.84, 0.9], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.04, 0.08], [0.9, 0.84, 0.9], [0, 0, -0.08], true, 0);
   } else if (style === 'twintails') {
     const tieMat = makeMat(profile.trimColor || '#FACC15', { surface: 'metal', roughness: 0.25, metalness: 0.65 });
     addPart(hairGroup, GEO.ringBand, tieMat, [-0.36, 0.14, -0.08], [0.085, 0.085, 0.2], [0.2, 0.4, 0.3], true, 0);
     addPart(hairGroup, GEO.ringBand, tieMat, [0.36, 0.14, -0.08], [0.085, 0.085, 0.2], [0.2, -0.4, -0.3], true, 0);
     addPart(hairGroup, GEO.lockTwinLush, secHairMat, [-0.36, 0.14, -0.08], [-1.05, 1.05, 1.05], [0.12, 0.18, 0.34], true, 0);
     addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0.36, 0.14, -0.08], [1.05, 1.05, 1.05], [0.12, -0.18, -0.34], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.262, 0.225], [0.92, 0.86, 0.92], [0.04, 0.1, 0.16], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.262, 0.225], [-0.92, 0.86, 0.92], [0.04, -0.1, -0.16], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.92, 0.92, 0.92], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.08], [0.92, 0.92, 0.92], [0.04, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.256, 0.224], [0.96, 0.88, 0.94], [0.04, 0.1, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.14, 0.256, 0.224], [-0.96, 0.88, 0.94], [0.04, -0.1, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.04, 0.08], [-0.94, 0.92, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.04, 0.08], [0.94, 0.92, 0.94], [0.04, 0, -0.08], true, 0);
   } else if (style === 'ponytail') {
     const tieMat = makeMat(profile.trimColor || '#EF4444', { surface: 'metal', roughness: 0.28, metalness: 0.5 });
     addPart(hairGroup, GEO.ringBand, tieMat, [0, 0.18, -0.33], [0.09, 0.09, 0.2], [Math.PI / 2 - 0.2, 0, 0], true, 0);
     addPart(hairGroup, GEO.lockTwinLush, secHairMat, [0, 0.18, -0.34], [1.14, 1.15, 1.14], [-0.12, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.05, 0.09], [-0.96, 0.98, 0.94], [0.08, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.05, 0.09], [0.96, 0.98, 0.94], [0.08, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.12, 0.262, 0.225], [-0.88, 0.86, 0.9], [0.04, 0.12, 0.16], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.12, 0.262, 0.225], [0.88, 0.86, 0.9], [0.04, -0.12, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.34, 0.05, 0.09], [-0.98, 0.98, 0.94], [0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.34, 0.05, 0.09], [0.98, 0.98, 0.94], [0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.12, 0.256, 0.224], [-0.92, 0.88, 0.92], [0.04, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.12, 0.256, 0.224], [0.92, 0.88, 0.92], [0.04, -0.12, -0.16], true, 0);
   } else if (style === 'topknot') {
     const tieMat = makeMat(profile.trimColor || '#FACC15', { surface: 'metal', roughness: 0.3, metalness: 0.55 });
     addPart(hairGroup, GEO.ringBand, tieMat, [0, 0.4, -0.09], [0.085, 0.085, 0.18], [Math.PI / 2, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0, 0.41, -0.09], [0.85, 0.72, 0.85], [-0.35, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockTwinLush, hairMat, [0, 0.45, -0.12], [0.76, 0.72, 0.76], [0.32, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.88, 0.84, 0.88], [0, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.08], [0.88, 0.84, 0.88], [0, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.262, 0.225], [-0.84, 0.84, 0.88], [0.04, 0.12, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockSaiyanBroad, hairMat, [0, 0.41, -0.09], [0.88, 0.74, 0.88], [-0.35, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockTwinLush, hairMat, [0, 0.45, -0.12], [0.78, 0.72, 0.78], [0.32, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.04, 0.08], [-0.9, 0.86, 0.9], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.04, 0.08], [0.9, 0.86, 0.9], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.11, 0.256, 0.224], [-0.88, 0.86, 0.9], [0.04, 0.12, 0.14], true, 0);
   } else if (style === 'pompadour') {
-    addPart(hairGroup, GEO.lockSaiyanFlame, hairMat, [0, 0.22, 0.12], [1.18, 0.84, 1.15], [0.98, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.06], [-0.9, 0.84, 0.9], [0, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.04, 0.06], [0.9, 0.84, 0.9], [0, 0, -0.08], true, 0);
+    addCrownBridge(0.0);
+    addPart(hairGroup, GEO.lockSsj2Core, hairMat, [0, 0.2, 0.12], [1.18, 0.86, 1.15], [0.96, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.04, 0.06], [-0.92, 0.86, 0.92], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.04, 0.06], [0.92, 0.86, 0.92], [0, 0, -0.08], true, 0);
   } else if (style === 'afro') {
     // Textured layered curly crown (zero giant sphere ball)
-    addPart(hairGroup, GEO.hairCap, hairMat, [0, 0.06, -0.02], [1.14, 1.08, 1.12], undefined, true, 0);
+    addPart(hairGroup, GEO.hairCap, hairMat, [0, 0.06, -0.02], [1.15, 1.08, 1.13], undefined, true, 0);
     for (let i = 0; i < 6; i += 1) {
       const ang = (i / 6) * Math.PI * 2;
-      addPart(hairGroup, GEO.lockSideCurl, i % 2 === 0 ? hairMat : secHairMat, [Math.cos(ang) * 0.3, 0.22, Math.sin(ang) * 0.28 - 0.04], [Math.cos(ang) < 0 ? -1.04 : 1.04, 0.92, 1.04], [Math.sin(ang) * 0.22, ang, -Math.cos(ang) * 0.22], true, 0);
+      addPart(hairGroup, GEO.lockSideCurl, i % 2 === 0 ? hairMat : secHairMat, [Math.cos(ang) * 0.29, 0.22, Math.sin(ang) * 0.27 - 0.04], [Math.cos(ang) < 0 ? -1.06 : 1.06, 0.94, 1.06], [Math.sin(ang) * 0.22, ang, -Math.cos(ang) * 0.22], true, 0);
     }
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.13, 0.268, 0.235], [0.96, 0.72, 0.94], [0.05, 0.1, 0.14], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.268, 0.235], [-0.96, 0.72, 0.94], [0.05, -0.1, -0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.13, 0.262, 0.232], [0.98, 0.74, 0.96], [0.05, 0.1, 0.14], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.13, 0.262, 0.232], [-0.98, 0.74, 0.96], [0.05, -0.1, -0.14], true, 0);
   } else if (style === 'bowl_cut') {
     // Cel-shaded sculpted 3D anime bowl cut (Rock Lee / Might Guy): smooth dome helmet + straight horizontal bangs cleanly above bushy brows
     const bowlGlossMat = makeMat(profile.hairColor || '#0F172A', {
@@ -5130,36 +5251,38 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockBackLayer, bowlGlossMat, [0, 0.09, -0.27], [1.08, 0.55, 0.92], [-0.08, 0, 0], true, 0);
   } else if (style === 'bob_cut') {
     // Sleek sculpted curved bob shell + layered front bangs hugging jawline
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.35, 0.06, 0.04], [-1.14, 0.98, 1.12], [0.04, 0, 0.04], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.06, 0.04], [1.14, 0.98, 1.12], [0.04, 0, -0.04], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.266, 0.215], [1.04, 0.68, 0.94], [0.04, 0.08, 0.06], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.0, 0.272, 0.225], [1.04, 0.68, 0.94], [0.04, 0, 0], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.14, 0.266, 0.215], [-1.04, 0.68, 0.94], [0.04, -0.08, -0.06], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [-0.14, 0.08, -0.28], [-1.1, 0.7, 0.98], [-0.08, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0.14, 0.08, -0.28], [1.1, 0.7, 0.98], [-0.08, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.345, 0.06, 0.04], [-1.14, 0.98, 1.12], [0.04, 0, 0.04], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.345, 0.06, 0.04], [1.14, 0.98, 1.12], [0.04, 0, -0.04], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.14, 0.26, 0.215], [1.04, 0.68, 0.94], [0.04, 0.08, 0.06], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [0.0, 0.266, 0.225], [1.04, 0.68, 0.94], [0.04, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, secHairMat, [0.14, 0.26, 0.215], [-1.04, 0.68, 0.94], [0.04, -0.08, -0.06], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [-0.14, 0.08, -0.27], [-1.12, 0.72, 0.98], [-0.08, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, secHairMat, [0.14, 0.08, -0.27], [1.12, 0.72, 0.98], [-0.08, 0, -0.08], true, 0);
   } else if (style === 'sanji_swoop') {
     // Iconic golden swept bang draping diagonally across right eye while keeping left eye crisp & clear
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.205, 0.245], [1.28, 1.38, 1.06], [0.08, -0.14, -0.26], true, 0);
-    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.16, 0.262, 0.225], [0.92, 0.8, 0.92], [0.04, 0.14, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.04, 0.08], [-0.94, 0.92, 0.92], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.14, 0.68, 0.96], [-0.12, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [0.11, 0.205, 0.242], [1.28, 1.38, 1.06], [0.08, -0.14, -0.26], true, 0);
+    addPart(hairGroup, GEO.lockBangArch, hairMat, [-0.155, 0.256, 0.222], [0.94, 0.82, 0.94], [0.04, 0.14, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.04, 0.08], [-0.96, 0.92, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.16, 0.7, 0.98], [-0.12, 0, 0], true, 0);
   } else if (style === 'moss_crop') {
+    addCrownBridge(-0.01);
     for (let i = -2; i <= 2; i += 1) {
-      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.105, 0.26, 0.215], [0.84, 0.62, 0.86], [0.04, -i * 0.08, -i * 0.14], true, 0);
+      addPart(hairGroup, GEO.lockBangArch, hairMat, [i * 0.1, 0.254, 0.214], [0.88, 0.66, 0.9], [0.04, -i * 0.08, -i * 0.14], true, 0);
     }
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.35, 0.06, 0.06], [-0.88, 0.76, 0.88], [0, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.35, 0.06, 0.06], [0.88, 0.76, 0.88], [0, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.08, 0.66, 0.92], [-0.12, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.345, 0.06, 0.06], [-0.9, 0.78, 0.9], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.345, 0.06, 0.06], [0.9, 0.78, 0.9], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.1, 0.68, 0.94], [-0.12, 0, 0], true, 0);
   } else {
-    // Rich layered short anime cut (never bare)
+    // Rich layered short anime cut (cohesive crown volume + layered bangs, never bare or pinned)
+    addCrownBridge(-0.01);
     for (let i = -1; i <= 1; i += 1) {
-      addPart(hairGroup, GEO.lockSpikeOut, i === 0 ? secHairMat : hairMat, [i * 0.12, 0.21, -0.04], [i < 0 ? -0.82 : 0.82, 0.78, 0.84], [-0.14, 0, -i * 0.34], true, 0);
+      addPart(hairGroup, GEO.lockSsj2Flank, i === 0 ? secHairMat : hairMat, [i * 0.11, 0.18, -0.04], [i < 0 ? -0.86 : 0.86, 0.78, 0.88], [-0.14, 0, -i * 0.28], true, 0);
     }
-    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.13, 0.262, 0.225], [-0.92, 0.86, 0.92], [0.04, 0.12, 0.16], true, 0);
-    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.13, 0.262, 0.225], [0.92, 0.86, 0.92], [0.04, -0.12, -0.16], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.35, 0.05, 0.07], [-0.92, 0.86, 0.9], [0, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.35, 0.05, 0.07], [0.92, 0.86, 0.9], [0, 0, -0.08], true, 0);
-    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.28], [1.1, 0.72, 0.94], [-0.14, 0, 0], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, hairMat, [-0.125, 0.256, 0.224], [-0.96, 0.88, 0.94], [0.04, 0.12, 0.16], true, 0);
+    addPart(hairGroup, GEO.lockBangSweep, secHairMat, [0.125, 0.256, 0.224], [0.96, 0.88, 0.94], [0.04, -0.12, -0.16], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [-0.345, 0.05, 0.07], [-0.94, 0.88, 0.92], [0, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, secHairMat, [0.345, 0.05, 0.07], [0.94, 0.88, 0.92], [0, 0, -0.08], true, 0);
+    addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.08, -0.27], [1.14, 0.74, 0.96], [-0.14, 0, 0], true, 0);
   }
 
   // Denji transformed forehead chainsaw crest
@@ -5624,14 +5747,14 @@ export function applyRigExpression3D(
     let tilt = 0;
     let dy = 0;
     if (mode === 'hit') {
-      tilt = 0.16;
-      dy = 0.011;
+      tilt = 0.08;
+      dy = 0.006;
     } else if (mode === 'attack') {
-      tilt = -0.22;
-      dy = -0.011;
-    } else if (mode === 'fierce') {
       tilt = -0.11;
-      dy = -0.005;
+      dy = -0.006;
+    } else if (mode === 'fierce') {
+      tilt = -0.06;
+      dy = -0.003;
     }
     rig.browLeftGroup.rotation.z = tilt;
     rig.browRightGroup.rotation.z = -tilt;
@@ -5889,19 +6012,19 @@ export function buildChibiRig3D(opts: {
 
   const headSkinMat = makeMat(richSkinHex, {
     surface: 'skin',
-    emissive: shiftHexWarm(richSkinHex, 0.25),
-    emissiveIntensity: 0.095,
+    emissive: shiftHexWarm(richSkinHex, 0.22),
+    emissiveIntensity: 0.042,
   });
   headSkinMat.userData.isFaceSkin = true;
   const skinMat = makeMat(richSkinHex, {
     surface: 'skin',
-    emissive: shiftHexWarm(richSkinHex, 0.24),
-    emissiveIntensity: 0.09,
+    emissive: shiftHexWarm(richSkinHex, 0.2),
+    emissiveIntensity: 0.04,
   });
   const neckShadowSkinMat = makeMat(shiftHexWarm(richSkinHex, 0.56), {
     surface: 'skin',
-    emissive: shiftHexWarm(richSkinHex, 0.2),
-    emissiveIntensity: 0.07,
+    emissive: shiftHexWarm(richSkinHex, 0.16),
+    emissiveIntensity: 0.03,
   });
   const enemyClothBoost = !isPlayer ? 0.09 : 0.06;
   const primaryMat = makeMat(vividPrimary, {

@@ -2204,8 +2204,9 @@ export function getChibiVisualProfile(
   if (charId === 'goku') {
     if (st.includes('ultra instinto dominado')) {
       spec.hairStyle = 'ssj2_spiky';
+      spec.headShape = 'sharp_v';
       spec.hairColor = '#F8FAFC';
-      spec.hairSecondaryColor = '#E0F2FE';
+      spec.hairSecondaryColor = '#CBD5E1';
       spec.eyeColor = '#CBD5E1';
       spec.eyeShape = 'cool';
       spec.outfitStyle = 'pirate_vest';
@@ -2219,6 +2220,7 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     } else if (st.includes('ultra instinto')) {
       spec.hairStyle = 'spiky_saiyan';
+      spec.headShape = 'sharp_v';
       spec.hairColor = '#0B0F1A';
       spec.hairSecondaryColor = '#93C5FD';
       spec.eyeColor = '#CBD5E1';
@@ -2230,8 +2232,9 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     } else if (st.includes('blue')) {
       spec.hairStyle = 'ssj2_spiky';
+      spec.headShape = 'sharp_v';
       spec.hairColor = '#00D4FF';
-      spec.hairSecondaryColor = '#7DD3FC';
+      spec.hairSecondaryColor = '#38BDF8';
       spec.eyeColor = '#38BDF8';
       spec.eyeShape = 'fierce';
       spec.trimColor = '#00D4FF';
@@ -2241,6 +2244,7 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     } else if (st.includes('dios')) {
       spec.hairStyle = 'spiky_saiyan';
+      spec.headShape = 'sharp_v';
       spec.hairColor = '#FF2E54';
       spec.hairSecondaryColor = '#FB7185';
       spec.eyeColor = '#FF2E54';
@@ -2252,9 +2256,10 @@ export function getChibiVisualProfile(
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('super saiyajin')) {
-      spec.hairColor = '#FFE033';
-      spec.hairSecondaryColor = '#FEF08A';
-      spec.eyeColor = '#10B981';
+      spec.headShape = 'sharp_v';
+      spec.hairColor = '#FACC15';
+      spec.hairSecondaryColor = '#F59E0B';
+      spec.eyeColor = '#14B8A6';
       spec.eyeShape = 'fierce';
       spec.trimColor = '#FFE033';
       spec.auraColor = '#FFE033';
@@ -2266,8 +2271,8 @@ export function getChibiVisualProfile(
         spec.hover = true;
       } else if (st.includes('2')) {
         spec.hairStyle = 'ssj2_spiky';
-        spec.hairColor = '#FFE642';
-        spec.hairSecondaryColor = '#FFF59D';
+        spec.hairColor = '#FDE047';
+        spec.hairSecondaryColor = '#FACC15';
         spec.trimColor = '#38BDF8';
         spec.hasElectricSparks = true;
         spec.hover = true;
@@ -2382,10 +2387,11 @@ export function getChibiVisualProfile(
       spec.combatExpression = 'fierce';
       matchedSpecificStage = true;
     } else if (st.includes('ssj')) {
+      spec.headShape = 'sharp_v';
       spec.hairStyle = st.includes('2') ? 'ssj2_spiky' : 'spiky_ssj';
-      spec.hairColor = st.includes('2') ? '#FFE642' : '#FFE033';
-      spec.hairSecondaryColor = '#FFF59D';
-      spec.eyeColor = '#10B981';
+      spec.hairColor = st.includes('2') ? '#FDE047' : '#FACC15';
+      spec.hairSecondaryColor = st.includes('2') ? '#FACC15' : '#F59E0B';
+      spec.eyeColor = '#14B8A6';
       spec.trimColor = st.includes('2') ? '#38BDF8' : '#FFE033';
       spec.auraColor = '#FFE033';
       if (st.includes('2')) {
@@ -2413,10 +2419,11 @@ export function getChibiVisualProfile(
     }
   } else if (charId === 'trunks' && (st.includes('saiyajin') || st.includes('rage') || st.includes('ssj'))) {
     const isTrunks2 = st.includes('2') || st.includes('rage') || st.includes('ultra');
+    spec.headShape = 'sharp_v';
     spec.hairStyle = isTrunks2 ? 'ssj2_spiky' : 'spiky_ssj';
-    spec.hairColor = '#FFE642';
-    spec.hairSecondaryColor = st.includes('rage') ? '#38BDF8' : '#FFF59D';
-    spec.eyeColor = '#10B981';
+    spec.hairColor = '#FDE047';
+    spec.hairSecondaryColor = st.includes('rage') ? '#38BDF8' : '#FACC15';
+    spec.eyeColor = '#14B8A6';
     spec.eyeShape = 'fierce';
     spec.trimColor = isTrunks2 ? '#38BDF8' : '#FFE033';
     spec.auraColor = st.includes('rage') ? '#38BDF8' : '#FFE033';
