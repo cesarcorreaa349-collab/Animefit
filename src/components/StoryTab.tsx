@@ -62,13 +62,11 @@ import { ChestRewardCard } from './ChestRewardCard';
 import {
   RoomClearRewardResult,
   RoomTowerMode,
+  TowerFloorClearResult,
   type RunAwardedChestResult,
   type RunMissionRewardPayload,
 } from './RoomTowerMode';
-import {
-  SurvivalModeView,
-  SurvivalWaveClearResult,
-} from './SurvivalModeView';
+import { TowerAscentMode } from './TowerAscentMode';
 
 const STORY_SPECIAL_COST = 40;
 
@@ -99,7 +97,12 @@ interface StoryTabProps {
     | boolean;
   onStartMissionWorkout: (chapter: StoryChapter, routineId?: string) => void;
   onSetStoryRoutine: (routineId: string) => void;
-  onSurvivalWaveCleared: (clearedWave: number) => SurvivalWaveClearResult;
+  onTowerFloorCleared: (
+    clearedFloor: number,
+    sagaId?: string,
+    rewardMult?: number,
+    clearedOnTime?: boolean
+  ) => TowerFloorClearResult;
   onRoomCleared: (
     clearedRoom: number,
     sagaId?: string,
@@ -108,7 +111,8 @@ interface StoryTabProps {
   onAwardRunChest?: (
     clearedRooms: number,
     sagaId: string,
-    reason: 'end' | 'exit'
+    reason: 'end' | 'exit',
+    sourceMode?: 'salas' | 'torre'
   ) => RunAwardedChestResult | ChestRewardSummary | null;
   onAcknowledgeNewContent?: (kind: keyof NewContentIndicators) => void;
   onBuyAccessory: (accessoryId: string, opts?: { fromCatalog?: boolean }) => void;
@@ -121,7 +125,6 @@ interface StoryTabProps {
   onBuyPet?: (petId: string, currency: 'coins' | 'secondary') => void;
   onEquipPet?: (petId: string | null) => void;
   onConsumeItem?: (itemId: string) => boolean;
-  onOpenShop?: () => void;
   onOpenBodega?: () => void;
   onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
   onAwardRunMissionReward?: (reward: RunMissionRewardPayload) => void;
@@ -146,7 +149,7 @@ export function StoryTab({
   onCompleteChapter,
   onStartMissionWorkout,
   onSetStoryRoutine,
-  onSurvivalWaveCleared,
+  onTowerFloorCleared,
   onRoomCleared,
   onAwardRunChest,
   onAcknowledgeNewContent,
@@ -157,13 +160,12 @@ export function StoryTab({
   onBuyPet,
   onEquipPet,
   onConsumeItem,
-  onOpenShop,
   onOpenBodega,
   onDiscoverRoomCodex,
   onAwardRunMissionReward,
   onConsumeSalasWorkoutBoost,
 }: StoryTabProps) {
-  const [combatSubMode, setCombatSubMode] = useState<'story' | 'survival' | 'tower'>('story');
+  const [combatSubMode, setCombatSubMode] = useState<'story' | 'tower_ascent' | 'tower'>('story');
   const story: StoryProgress = user.story || DEFAULT_STORY;
   const lv = getLevelInfo(user.xp);
   const st = getActiveCharacterStage(user);
@@ -1772,12 +1774,15 @@ export function StoryTab({
   const pct = Math.round((completedCount / STORY_CHAPTERS.length) * 100);
   const sagaStartIdx = (selectedSaga - 1) * 10;
   const visibleChapters = STORY_CHAPTERS.slice(sagaStartIdx, sagaStartIdx + 10);
-  const survivalRecord = Math.max(0, Number(user.survivalBestWave || 0));
+  const towerRecord = Math.max(
+    0,
+    Number(user.towerBestFloor || user.survivalBestWave || 0)
+  );
   const roomRecord = Math.max(0, Number(user.roomBestFloor || 0));
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Combat Mode Switcher: Historia vs Supervivencia vs Torre Anime (Salas) */}
+      {/* Combat Mode Switcher: Historia vs Torre vs Salas */}
       <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0A0B0F] border border-[#1B1E26]">
         <button
           type="button"
@@ -1805,21 +1810,21 @@ export function StoryTab({
           onClick={() => {
             clearBossTurnTimer();
             stopAllCombatAudio();
-            setCombatSubMode('survival');
+            setCombatSubMode('tower_ascent');
           }}
           className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
-            combatSubMode === 'survival'
-              ? 'bg-gradient-to-br from-[#EA580C] to-[#9A3412] text-[#F1F5F9] shadow-sm'
+            combatSubMode === 'tower_ascent'
+              ? 'bg-gradient-to-br from-[#EA580C] to-[#9A3412] text-[#F1F5F9] shadow-sm border border-[#FDBA74]/40'
               : 'text-[#8A92A2] hover:text-[#F1F5F9]'
           }`}
         >
           <span className="inline-flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 shrink-0" />
-            <span>Supervivencia</span>
+            <Flame className="w-3.5 h-3.5 shrink-0 text-[#FDBA74]" />
+            <span>Torre</span>
           </span>
-          {survivalRecord > 0 && (
+          {towerRecord > 0 && (
             <span className="text-[9px] sm:text-[11px] font-bold opacity-85 tabular-nums">
-              Oleada {survivalRecord}
+              Piso {towerRecord}
             </span>
           )}
         </button>
@@ -1848,14 +1853,29 @@ export function StoryTab({
         </button>
       </div>
 
-      {combatSubMode === 'survival' ? (
-        <SurvivalModeView
+      {combatSubMode === 'tower_ascent' ? (
+        <TowerAscentMode
           user={user}
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
-          onWaveCleared={onSurvivalWaveCleared}
-          onConsumeItem={onConsumeItem}
-          onOpenShop={onOpenShop}
+          onFloorCleared={onTowerFloorCleared}
+          onAwardRunChest={
+            onAwardRunChest
+              ? (clearedFloors, sagaId, reason) =>
+                  onAwardRunChest(clearedFloors, sagaId, reason, 'torre')
+              : undefined
+          }
+          onOpenBodega={onOpenBodega}
+          onAcknowledgeNewContent={onAcknowledgeNewContent}
+          onBuyAccessory={onBuyAccessory}
+          onEquipAccessory={onEquipAccessory}
+          onEquipBestAccessories={onEquipBestAccessories}
+          onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
+          onBuyPet={onBuyPet}
+          onEquipPet={onEquipPet}
+          onDiscoverRoomCodex={onDiscoverRoomCodex}
+          onAwardRunMissionReward={onAwardRunMissionReward}
+          onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
         />
       ) : combatSubMode === 'tower' ? (
         <RoomTowerMode
@@ -1863,7 +1883,12 @@ export function StoryTab({
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
           onRoomCleared={onRoomCleared}
-          onAwardRunChest={onAwardRunChest}
+          onAwardRunChest={
+            onAwardRunChest
+              ? (clearedRooms, sagaId, reason) =>
+                  onAwardRunChest(clearedRooms, sagaId, reason, 'salas')
+              : undefined
+          }
           onOpenBodega={onOpenBodega}
           onAcknowledgeNewContent={onAcknowledgeNewContent}
           onBuyAccessory={onBuyAccessory}

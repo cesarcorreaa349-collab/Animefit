@@ -14,6 +14,7 @@ export interface ChibiHudBadgeProps {
   initialHpPct: number;
   isPlayer: boolean;
   isBoss?: boolean;
+  isElite?: boolean;
   enemyRole?: FighterRoleKind;
   bossPhase2?: boolean;
   wrapRef?: Ref<HTMLDivElement>;
@@ -26,6 +27,7 @@ export function ChibiHudBadge({
   initialHpPct,
   isPlayer,
   isBoss = false,
+  isElite = false,
   enemyRole,
   bossPhase2 = false,
   wrapRef,
@@ -33,6 +35,7 @@ export function ChibiHudBadge({
   phase2BadgeRef,
 }: ChibiHudBadgeProps) {
   const clampedHp = Math.max(0, Math.min(100, Math.round(initialHpPct * 100)));
+  const isEliteMob = !isPlayer && !isBoss && isElite;
   const isShooter = !isPlayer && !isBoss && enemyRole === 'shooter';
   const isDasher = !isPlayer && !isBoss && enemyRole === 'dasher';
   const isChaser = !isPlayer && !isBoss && enemyRole === 'chaser';
@@ -41,6 +44,8 @@ export function ChibiHudBadge({
     ? '#FCA5A5'
     : isPlayer
     ? '#FEF08A'
+    : isEliteMob
+    ? '#FDE047'
     : isShooter
     ? '#E9D5FF'
     : isDasher
@@ -49,6 +54,8 @@ export function ChibiHudBadge({
 
   const prefixIcon = isBoss
     ? '👑 '
+    : isEliteMob
+    ? '★ '
     : isShooter
     ? '✦ '
     : isDasher
@@ -61,6 +68,8 @@ export function ChibiHudBadge({
     ? '1px solid rgba(52,211,153,0.6)'
     : isBoss
     ? '1px solid rgba(248,113,113,0.8)'
+    : isEliteMob
+    ? '1px solid rgba(250,204,21,0.88)'
     : isShooter
     ? '1px solid rgba(192,132,252,0.72)'
     : isDasher
@@ -71,6 +80,8 @@ export function ChibiHudBadge({
     ? 'linear-gradient(90deg, #059669, #34D399)'
     : isBoss
     ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15)'
+    : isEliteMob
+    ? 'linear-gradient(90deg, #E11D48, #F59E0B, #FACC15)'
     : isShooter
     ? 'linear-gradient(90deg, #9333EA, #C084FC)'
     : isDasher
@@ -111,8 +122,8 @@ export function ChibiHudBadge({
       <div
         className="rounded-full overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         style={{
-          width: isBoss ? 72 : isPlayer ? 46 : 44,
-          height: isBoss ? 7 : 5.5,
+          width: isBoss ? 72 : isEliteMob ? 54 : isPlayer ? 46 : 44,
+          height: isBoss ? 7 : isEliteMob ? 6 : 5.5,
           backgroundColor: '#030509',
           border: barBorder,
         }}

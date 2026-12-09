@@ -91,7 +91,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     accentColor: '#A855F7',
   },
 
-  // === 2. CONSUMIBLES TÁCTICOS (HISTORIA Y SUPERVIVENCIA) (8) ===
+  // === 2. CONSUMIBLES TÁCTICOS (HISTORIA Y TORRE) (8) ===
   {
     id: 'tac_senzu_bean',
     name: 'Semilla del Ermitaño (Senzu)',
@@ -100,7 +100,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'raro',
     price: 55,
     icon: '🫘',
-    description: 'Recupera al instante +45% de HP máximo en Historia o Supervivencia (máx. 2 por combate/oleada).',
+    description: 'Recupera al instante +45% de HP máximo en Historia o Torre (máx. 2 por combate/piso).',
     effectKind: 'heal_hp',
     effectValue: 0.45,
     perBattleLimit: 2,
@@ -114,7 +114,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'común',
     price: 50,
     icon: '🟠',
-    description: 'Carga +40% de energía al instante en Historia o Supervivencia (máx. 2 por combate).',
+    description: 'Carga +40% de energía al instante en Historia o Torre (máx. 2 por combate).',
     effectKind: 'charge_energy',
     effectValue: 40,
     perBattleLimit: 2,
@@ -142,7 +142,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'épico',
     price: 75,
     icon: '⚡',
-    description: '+25% de ATK y +25% de probabilidad crítica durante 3 turnos en Historia o Supervivencia (máx. 1 por combate).',
+    description: '+25% de ATK y +25% de probabilidad crítica durante 3 turnos en Historia o Torre (máx. 1 por combate).',
     effectKind: 'atk_crit_buff',
     effectValue: 0.25,
     secondaryValue: 0.25,
@@ -201,7 +201,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'legendario',
     price: 185,
     icon: '🔥',
-    description: 'Auto-revivir al caer a 0 HP con 45% HP y +25% energía. Límite estricto: 1 uso por combate en Historia y máx. 2 en toda la racha de Supervivencia.',
+    description: 'Auto-revivir al caer a 0 HP con 45% HP y +25% energía. Límite estricto: 1 uso por combate en Historia y máx. 2 en toda la racha de Torre.',
     effectKind: 'auto_revive',
     effectValue: 0.45,
     storyLimit: STORY_AUTOREVIVE_LIMIT,
@@ -209,7 +209,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     accentColor: '#FACC15',
   },
 
-  // === 3. APOYO DE OLEADAS PARA SUPERVIVENCIA (2) ===
+  // === 3. APOYO DE PISOS PARA TORRE (2) ===
   {
     id: 'surv_slayer_ration',
     name: 'Ración del Cuerpo de Cazadores',
@@ -218,7 +218,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'raro',
     price: 80,
     icon: '🍙',
-    description: 'Exclusivo de Supervivencia: restaura +35% HP y +25% energía entre turnos (máx. 2 usos en toda la racha).',
+    description: 'Apoyo táctico para Torre: restaura +35% HP y +25% energía en ascenso (máx. 2 usos por racha).',
     effectKind: 'survival_wave_ration',
     effectValue: 0.35,
     secondaryValue: 25,
@@ -233,7 +233,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'épico',
     price: 110,
     icon: '🧪',
-    description: 'Exclusivo de Supervivencia: cura +22% HP y otorga +28% ATK por 3 turnos (máx. 2 usos en toda la racha).',
+    description: 'Apoyo táctico para Torre: cura +22% HP y otorga +28% ATK por 3 tramos (máx. 2 usos por racha).',
     effectKind: 'survival_wave_boost',
     effectValue: 0.22,
     secondaryValue: 0.28,
@@ -342,7 +342,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     rarity: 'épico',
     price: 110,
     icon: '⭐',
-    description: 'Agrega una frase extra con voz a la rotación de victoria en PvP, Historia y Supervivencia.',
+    description: 'Agrega una frase extra con voz a la rotación de victoria en PvP, Historia y Torre.',
     effectKind: 'cosmetic',
     accentColor: '#A855F7',
     extraQuote:
@@ -803,7 +803,7 @@ export function getCategoryLabel(cat: ShopItemCategory): string {
     case 'combat_consumable':
       return 'Consumible Táctico';
     case 'survival_support':
-      return 'Apoyo Supervivencia';
+      return 'Apoyo Torre';
     case 'cosmetic_aura':
       return 'Aura Estética';
     case 'cosmetic_title':

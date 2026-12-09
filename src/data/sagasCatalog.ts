@@ -70,7 +70,7 @@ export interface AnimeSagaDef {
 }
 
 export const TOTAL_WAVES_PER_SAGA = 100;
-export const SAGA_CHECKPOINTS = [25, 50, 75, 100] as const;
+export const SAGA_CHECKPOINTS = [26, 51, 76] as const;
 
 export const ANIME_SAGAS: AnimeSagaDef[] = [
   {
@@ -128,7 +128,7 @@ export const ANIME_SAGAS: AnimeSagaDef[] = [
       { title: 'Planeta Supremo Kaioshin', modifierLabel: 'Tramo 7 · Furia Majin', backdropKey: 'wisteria', accentColor: '#EC4899', tintOverlay: 'rgba(236,72,153,0.10)', hazardBias: 'lava' },
       { title: 'Arena Universo 6 vs 7', modifierLabel: 'Tramo 8 · Velocidad Dios', backdropKey: 'stadium', accentColor: '#3B82F6', tintOverlay: 'rgba(59,130,246,0.10)', hazardBias: 'stone' },
       { title: 'Cráter del Torneo del Poder', modifierLabel: 'Tramo 9 · Lava y choques', backdropKey: 'domain', accentColor: '#F97316', tintOverlay: 'rgba(249,115,22,0.11)', hazardBias: 'lava' },
-      { title: 'Núcleo Ultra Instinto', modifierLabel: 'Tramo 10 · Supervivencia Z 10x', backdropKey: 'monarch', accentColor: '#E2E8F0', tintOverlay: 'rgba(226,232,240,0.12)', hazardBias: 'lava' },
+      { title: 'Núcleo Ultra Instinto', modifierLabel: 'Tramo 10 · Ascenso Z 10x', backdropKey: 'monarch', accentColor: '#E2E8F0', tintOverlay: 'rgba(226,232,240,0.12)', hazardBias: 'lava' },
     ],
   },
   {

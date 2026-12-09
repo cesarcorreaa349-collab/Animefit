@@ -10,6 +10,7 @@ import type {
 } from '../data/roomVisualCatalog';
 import type { AnimeAccessoryDef } from '../types/animefit';
 import {
+  applyRigExpression3D,
   buildChibiRig3D,
   buildPetRig3D,
   createSculptedAnimeHeadGeo,
@@ -43,6 +44,7 @@ export interface SyncEnemyInput {
   attackAnimTimer: number;
   hitFlashTimer: number;
   isBoss: boolean;
+  isElite?: boolean;
   bossPhase2: boolean;
   telegraphKind: 'none' | EnemyTelegraphPattern;
   telegraphTimer: number;
@@ -55,6 +57,7 @@ export interface SyncEnemyInput {
   sweepEndAngle?: number;
   sweepActive?: boolean;
   punishWindow?: boolean;
+  frozen?: boolean;
 }
 
 export interface SyncProjectileInput {
@@ -132,6 +135,12 @@ export interface ArenaFrameSyncPayload {
   particles: SyncParticleInput[];
   floats: SyncFloatInput[];
   lockTargetId: number | null;
+  transform?: {
+    active: boolean;
+    progress: number;
+    color: string;
+    waveTimer: number;
+  };
   hudOverlay: {
     playerHpFill: HTMLDivElement | null;
     playerBarWrap: HTMLDivElement | null;
@@ -800,6 +809,23 @@ export class ArenaScene3DController {
     maxLife: number;
   }> = [];
 
+  private lastPlayerWX = 0;
+  private lastPlayerWZ = 0;
+  private lastPlayerYaw = Math.PI * 0.5;
+  private transformGroup: THREE.Group | null = null;
+  private transformPillar: THREE.Mesh | null = null;
+  private transformPillarMat: THREE.MeshBasicMaterial | null = null;
+  private transformCore: THREE.Mesh | null = null;
+  private transformCoreMat: THREE.MeshBasicMaterial | null = null;
+  private transformRingA: THREE.Mesh | null = null;
+  private transformRingAMat: THREE.MeshBasicMaterial | null = null;
+  private transformRingB: THREE.Mesh | null = null;
+  private transformRingBMat: THREE.MeshBasicMaterial | null = null;
+  private transformMotes: THREE.Mesh[] = [];
+  private transformMoteMat: THREE.MeshBasicMaterial | null = null;
+  private transformWaveRing: THREE.Mesh | null = null;
+  private transformWaveMat: THREE.MeshBasicMaterial | null = null;
+
   constructor(config: ArenaSceneInitConfig) {
     this.mountEl = config.mountEl;
     this.arenaW = config.arenaW;
@@ -1261,6 +1287,109 @@ export class ArenaScene3DController {
       this.vfxGroup.add(group);
       this.koBurstPool.push({ group, ringMat, pillarMat, life: 0, maxLife: 0.38 });
     }
+
+    // Live Evolution Transformation Energy Pillar + Separation Shockwave Ring
+    const tGroup = new THREE.Group();
+    tGroup.visible = false;
+    const tPillarMat = new THREE.MeshBasicMaterial({
+      color: '#FACC15',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 1.18, 6.6, 20, 1, true),
+      tPillarMat
+    );
+    tPillar.position.y = 3.2;
+    tGroup.add(tPillar);
+
+    const tCoreMat = new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.46, 6.8, 14, 1, true),
+      tCoreMat
+    );
+    tCore.position.y = 3.3;
+    tGroup.add(tCore);
+
+    const tRingAMat = new THREE.MeshBasicMaterial({
+      map: getAuraRingTexture(),
+      color: '#FACC15',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tRingA = new THREE.Mesh(new THREE.RingGeometry(0.62, 1.25, 32), tRingAMat);
+    tRingA.rotation.x = -Math.PI / 2;
+    tRingA.position.y = 0.09;
+    tGroup.add(tRingA);
+
+    const tRingBMat = new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tRingB = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.06, 8, 28), tRingBMat);
+    tRingB.rotation.x = Math.PI / 2;
+    tRingB.position.y = 0.85;
+    tGroup.add(tRingB);
+
+    const tMoteMat = new THREE.MeshBasicMaterial({
+      color: '#FDE047',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tMoteGeo = new THREE.OctahedronGeometry(0.14, 0);
+    for (let m = 0; m < 6; m += 1) {
+      const mote = new THREE.Mesh(tMoteGeo, tMoteMat);
+      tGroup.add(mote);
+      this.transformMotes.push(mote);
+    }
+
+    this.vfxGroup.add(tGroup);
+    this.transformGroup = tGroup;
+    this.transformPillar = tPillar;
+    this.transformPillarMat = tPillarMat;
+    this.transformCore = tCore;
+    this.transformCoreMat = tCoreMat;
+    this.transformRingA = tRingA;
+    this.transformRingAMat = tRingAMat;
+    this.transformRingB = tRingB;
+    this.transformRingBMat = tRingBMat;
+    this.transformMoteMat = tMoteMat;
+
+    const tWaveMat = new THREE.MeshBasicMaterial({
+      map: getAuraRingTexture(),
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const tWave = new THREE.Mesh(new THREE.RingGeometry(0.76, 1.12, 36), tWaveMat);
+    tWave.rotation.x = -Math.PI / 2;
+    tWave.position.y = 0.1;
+    tWave.visible = false;
+    this.vfxGroup.add(tWave);
+    this.transformWaveRing = tWave;
+    this.transformWaveMat = tWaveMat;
   }
 
   public resize(): void {
@@ -2381,6 +2510,8 @@ export class ArenaScene3DController {
       isBoss: false,
       equippedAccessories: playerMeta.equippedAccessories,
     });
+    this.playerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
+    this.playerRig.proceduralGroup.rotation.y = this.lastPlayerYaw;
     this.entitiesGroup.add(this.playerRig.root);
     this.playerAuraLight.color.set(playerMeta.profile.auraColor || '#38BDF8');
     this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 0.92 : 0.52;
@@ -2403,6 +2534,7 @@ export class ArenaScene3DController {
       stageIndex: number;
       profile: ChibiVisualProfile;
       isBoss: boolean;
+      isElite?: boolean;
       enemyRole?: FighterRoleKind;
     }>
   ): void {
@@ -2416,8 +2548,8 @@ export class ArenaScene3DController {
           burst.life = burst.maxLife;
           burst.group.visible = true;
           burst.group.position.set(rig.root.position.x, 0, rig.root.position.z);
-          burst.group.scale.setScalar(rig.isBoss ? 1.55 : 0.85);
-          burst.ringMat.color.set(rig.isBoss ? '#FACC15' : '#FB923C');
+          burst.group.scale.setScalar(rig.isBoss ? 1.55 : rig.isElite ? 1.05 : 0.85);
+          burst.ringMat.color.set(rig.isBoss || rig.isElite ? '#FACC15' : '#FB923C');
           burst.pillarMat.color.set(rig.isBoss ? '#EF4444' : '#38BDF8');
         }
         this.entitiesGroup.remove(rig.root);
@@ -2427,9 +2559,12 @@ export class ArenaScene3DController {
     }
     for (const e of enemies) {
       const existing = this.enemyRigs.get(e.id);
+      const wantElite = Boolean(e.isElite);
       if (
         existing &&
-        (existing.isBoss !== e.isBoss || existing.enemyRole !== e.enemyRole)
+        (existing.isBoss !== e.isBoss ||
+          existing.isElite !== wantElite ||
+          existing.enemyRole !== e.enemyRole)
       ) {
         this.entitiesGroup.remove(existing.root);
         disposeGroup3D(existing.root);
@@ -2442,6 +2577,7 @@ export class ArenaScene3DController {
           profile: e.profile,
           isPlayer: false,
           isBoss: e.isBoss,
+          isElite: wantElite,
           enemyRole: e.enemyRole,
         });
         this.entitiesGroup.add(rig.root);
@@ -2467,6 +2603,9 @@ export class ArenaScene3DController {
       invulnTimer?: number;
       shieldCharges?: number;
       bossPhase2?: boolean;
+      isTransforming?: boolean;
+      transformProgress?: number;
+      isFrozen?: boolean;
     }
   ): void {
     rig.root.position.set(opts.worldX, 0, opts.worldZ);
@@ -2476,11 +2615,50 @@ export class ArenaScene3DController {
     // Character front faces +Z in local space, so yaw = Math.PI / 2 - facingAngle
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
 
+    if (opts.isFrozen) {
+      rig.bodyPivot.position.y = 0;
+      rig.proceduralGroup.position.x = 0;
+      rig.proceduralGroup.rotation.x = 0.02;
+      rig.bodyPivot.scale.setScalar(rig.baseScale);
+      rig.leftLeg.rotation.set(-0.14, 0, -0.06);
+      rig.rightLeg.rotation.set(0.16, 0, 0.06);
+      rig.torsoGroup.rotation.y = 0.1;
+      rig.headGroup.rotation.x = -0.14;
+      rig.headGroup.rotation.y = -0.08;
+      rig.leftArm.rotation.set(-0.5, 0.24, -0.2);
+      rig.rightArm.rotation.set(-0.74, -0.16, 0.22);
+      if (rig.hitImpactRing) rig.hitImpactRing.visible = false;
+      rig.bodyPivot.visible = true;
+      for (let i = 0; i < rig.flashMaterials.length; i += 1) {
+        const mat = rig.flashMaterials[i];
+        if (!mat || mat.userData?.skipHitFlash) continue;
+        if (mat.userData?.isFaceSkin) {
+          if (rig.baseEmissives[i]) {
+            mat.emissive.copy(rig.baseEmissives[i].color);
+            mat.emissiveIntensity = rig.baseEmissives[i].intensity;
+          }
+        } else {
+          mat.emissive.set('#38BDF8');
+          mat.emissiveIntensity = 0.16;
+        }
+      }
+      if (rig.spriteMat) {
+        rig.spriteMat.color.setHex(0xbfe8ff);
+      }
+      return;
+    }
+
+    const transformLift =
+      opts.isPlayer && opts.isTransforming
+        ? 0.12 + Math.sin(Math.min(1, opts.transformProgress || 0) * Math.PI) * 0.26
+        : 0;
     const celebrateHop =
       opts.isPlayer && opts.portalOpen && !opts.isMoving
         ? Math.abs(Math.sin(opts.animTime * 6.2)) * 0.08
         : 0;
-    const bob = opts.isMoving
+    const bob = opts.isTransforming
+      ? transformLift
+      : opts.isMoving
       ? Math.abs(Math.sin(opts.walkPhase)) * 0.11
       : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.04 + celebrateHop;
     const hitRatio = opts.hitFlashTimer > 0 ? Math.min(1, opts.hitFlashTimer / 0.22) : 0;
@@ -2497,7 +2675,10 @@ export class ArenaScene3DController {
       rig.handItem === 'bow' ||
       rig.handItem === 'staff' ||
       rig.handItem === 'gun_finger';
-    const lunge = 1.0 + atkArc * (isBlade ? 0.14 : 0.11);
+    const transformPulse = opts.isTransforming
+      ? 1 + Math.sin((opts.transformProgress || 0) * Math.PI) * 0.14
+      : 1;
+    const lunge = (1.0 + atkArc * (isBlade ? 0.14 : 0.11)) * transformPulse;
     const isDashing = (opts.dashTimer || 0) > 0;
     const dashStretch = isDashing ? 1.16 : 1.0;
     // Controlled subtle impact recoil & micro-pulse that preserves sculpted chibi silhouette
@@ -2515,10 +2696,15 @@ export class ArenaScene3DController {
         : 0.04;
     rig.bodyPivot.position.y = bob;
     rig.proceduralGroup.position.x =
-      hitRatio > 0 ? Math.sin(opts.animTime * 96 + opts.worldX) * 0.032 * hitRatio : 0;
-    rig.proceduralGroup.rotation.x =
-      (isDashing ? 0.26 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
-      recoilTilt;
+      opts.isTransforming
+        ? Math.sin(opts.animTime * 48) * 0.022
+        : hitRatio > 0
+        ? Math.sin(opts.animTime * 96 + opts.worldX) * 0.032 * hitRatio
+        : 0;
+    rig.proceduralGroup.rotation.x = opts.isTransforming
+      ? -0.12
+      : (isDashing ? 0.26 : opts.isMoving ? Math.max(0.08, roleLean) : roleLean) +
+        recoilTilt;
     rig.bodyPivot.scale.set(
       rig.baseScale * lunge * squashX,
       rig.baseScale * lunge * dashStretch * squashY,
@@ -2534,7 +2720,16 @@ export class ArenaScene3DController {
       atkArc > 0 ? (isBlade ? -0.44 * atkArc : isRangedCast ? -0.2 * atkArc : -0.34 * atkArc) : 0;
     const hitArmFlinch = hitRatio > 0 ? 0.24 * hitRatio : 0;
 
-    if (opts.isMoving) {
+    if (opts.isTransforming) {
+      const surge = Math.sin((opts.transformProgress || 0) * Math.PI);
+      rig.leftLeg.rotation.set(-0.22, 0, -0.16);
+      rig.rightLeg.rotation.set(0.2, 0, 0.16);
+      rig.torsoGroup.rotation.y = 0;
+      rig.headGroup.rotation.x = -0.24 - surge * 0.1;
+      rig.headGroup.rotation.y = 0;
+      rig.leftArm.rotation.set(-1.1 - surge * 0.55, 0.35, -0.58 - surge * 0.3);
+      rig.rightArm.rotation.set(-1.1 - surge * 0.55, -0.35, 0.58 + surge * 0.3);
+    } else if (opts.isMoving) {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
       rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.1) + strideTwist;
@@ -2576,6 +2771,17 @@ export class ArenaScene3DController {
       );
     }
 
+    // Real-time 3D facial expression & electric aura crackle synced to combat actions
+    const exprMode =
+      hitRatio > 0
+        ? 'hit'
+        : atkArc > 0.12 || isDashing || opts.bossPhase2 || opts.isTransforming
+        ? 'attack'
+        : rig.expressionTone === 'fierce' || rig.expressionTone === 'menacing'
+        ? 'fierce'
+        : 'default';
+    applyRigExpression3D(rig, exprMode, opts.animTime);
+
     // Orbiting accessory gems
     if (rig.accessoryNodes.length > 0) {
       const n = rig.accessoryNodes.length;
@@ -2591,7 +2797,7 @@ export class ArenaScene3DController {
 
     // Rotating floor aura ring
     rig.auraRing.rotation.z =
-      opts.animTime * (opts.bossPhase2 ? 3.2 : opts.portalOpen && opts.isPlayer ? 2.6 : 1.4);
+      opts.animTime * (opts.isTransforming ? 5.2 : opts.bossPhase2 ? 3.2 : opts.portalOpen && opts.isPlayer ? 2.6 : 1.4);
     const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
     if (opts.bossPhase2) {
       ringMat.color.set('#EF4444');
@@ -2608,7 +2814,9 @@ export class ArenaScene3DController {
         Math.max(0.55, baseOp + Math.sin(opts.animTime * 4.8 + opts.worldX) * 0.08)
       );
     }
-    rig.auraShell.scale.y = 1.42 + Math.sin(opts.animTime * 6) * 0.1;
+    rig.auraShell.scale.y = opts.isTransforming
+      ? 1.85 + Math.sin(opts.animTime * 16) * 0.25
+      : 1.42 + Math.sin(opts.animTime * 6) * 0.1;
 
     if (rig.shieldDome) {
       rig.shieldDome.visible = (opts.shieldCharges || 0) > 0;
@@ -2618,7 +2826,9 @@ export class ArenaScene3DController {
     // Crisp hit-flash & additive impact pulse (preserves facial features 100% legible and cleanly restores base materials)
     rig.bodyPivot.visible = true;
     const invulnPulse =
-      (opts.invulnTimer || 0) > 0 && Math.floor(opts.animTime * 16) % 2 === 0;
+      !opts.isTransforming &&
+      (opts.invulnTimer || 0) > 0 &&
+      Math.floor(opts.animTime * 16) % 2 === 0;
 
     const flashing = hitRatio > 0;
     if (rig.hitImpactRing) {
@@ -2675,6 +2885,14 @@ export class ArenaScene3DController {
 
     const pWX = this.toWorldX(payload.player.x);
     const pWZ = this.toWorldZ(payload.player.y);
+    this.lastPlayerWX = pWX;
+    this.lastPlayerWZ = pWZ;
+    this.lastPlayerYaw = Math.PI * 0.5 - payload.player.facingAngle;
+
+    const isTransforming = Boolean(payload.transform?.active);
+    const transformProg = payload.transform?.progress ?? 0;
+    const transformColor = payload.transform?.color || '#FACC15';
+    const transformWaveTimer = payload.transform?.waveTimer ?? 0;
 
     const dt =
       this.lastSyncAnimTime > 0 && payload.animTime > this.lastSyncAnimTime
@@ -2698,7 +2916,11 @@ export class ArenaScene3DController {
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
     if (this.portalFocusTimer > 0) this.portalFocusTimer = Math.max(0, this.portalFocusTimer - dt);
     if (this.finisherFlashTimer > 0) this.finisherFlashTimer = Math.max(0, this.finisherFlashTimer - dt);
-    if (this.celebrationFlashTimer > 0) {
+    if (isTransforming) {
+      this.momentFlashLight.color.set(transformColor);
+      this.momentFlashLight.position.set(pWX, 3.6, pWZ);
+      this.momentFlashLight.intensity = 2.6 + Math.sin(transformProg * Math.PI) * 3.8;
+    } else if (this.celebrationFlashTimer > 0) {
       this.celebrationFlashTimer = Math.max(0, this.celebrationFlashTimer - dt);
       this.momentFlashLight.intensity = (this.celebrationFlashTimer / 0.95) * 4.2;
     } else {
@@ -2719,18 +2941,22 @@ export class ArenaScene3DController {
 
     // Smooth camera tracking + key-moment zoom/focus + screen shake
     const focusZShift =
-      this.portalFocusTimer > 0
+      isTransforming
+        ? (pWZ - this.camCenterZ) * 0.34
+        : this.portalFocusTimer > 0
         ? -1.65 * Math.sin((this.portalFocusTimer / 1.15) * Math.PI)
         : this.bossIntroTimer > 0
         ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
         : 0;
-    const targetLeadX = pWX * 0.22;
+    const targetLeadX = isTransforming ? pWX * 0.48 : pWX * 0.22;
     const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.28 + focusZShift;
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.14;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.14;
 
     const desiredZoom =
-      this.finisherFlashTimer > 0
+      isTransforming
+        ? 0.88 + Math.abs(0.5 - transformProg) * 0.06
+        : this.finisherFlashTimer > 0
         ? 0.9
         : this.bossIntroTimer > 0
         ? 0.93
@@ -2739,7 +2965,7 @@ export class ArenaScene3DController {
         : this.roomEnterTimer > 0
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
         : 1.0;
-    this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.1;
+    this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.12;
 
     const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
     const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
@@ -2786,6 +3012,10 @@ export class ArenaScene3DController {
     }
 
     this.playerAuraLight.position.set(pWX, 0.55, pWZ - 0.55);
+    if (isTransforming) {
+      this.playerAuraLight.color.set(transformColor);
+      this.playerAuraLight.intensity = 2.6 + Math.sin(transformProg * Math.PI) * 2.4;
+    }
     if (this.playerRig) {
       this.animateRig(this.playerRig, {
         worldX: pWX,
@@ -2801,6 +3031,8 @@ export class ArenaScene3DController {
         dashTimer: payload.player.dashTimer,
         invulnTimer: payload.player.invulnTimer,
         shieldCharges: payload.player.shieldCharges,
+        isTransforming,
+        transformProgress: transformProg,
       });
 
       const bar = payload.hudOverlay.playerBarWrap;
@@ -2815,6 +3047,70 @@ export class ArenaScene3DController {
           0,
           Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
         ).toFixed(1)}%`;
+      }
+    }
+
+    // 1a. Live Transformation 3D Pillar, Rings & Separation Shockwave
+    if (
+      this.transformGroup &&
+      this.transformPillar &&
+      this.transformPillarMat &&
+      this.transformCore &&
+      this.transformCoreMat &&
+      this.transformRingA &&
+      this.transformRingAMat &&
+      this.transformRingB &&
+      this.transformRingBMat &&
+      this.transformMoteMat
+    ) {
+      if (isTransforming) {
+        const envelope = Math.sin(Math.min(1, Math.max(0, transformProg)) * Math.PI);
+        this.transformGroup.visible = true;
+        this.transformGroup.position.set(pWX, 0, pWZ);
+        this.transformPillarMat.color.set(transformColor);
+        this.transformPillarMat.opacity = 0.24 + envelope * 0.44;
+        const pillarW = 0.85 + Math.sin(transformProg * Math.PI) * 0.55;
+        this.transformPillar.scale.set(pillarW, 0.7 + envelope * 0.5, pillarW);
+        this.transformCoreMat.opacity = 0.35 + envelope * 0.55;
+        this.transformCore.scale.set(0.75 + envelope * 0.5, 0.8 + envelope * 0.45, 0.75 + envelope * 0.5);
+
+        this.transformRingAMat.color.set(transformColor);
+        this.transformRingAMat.opacity = 0.45 + envelope * 0.48;
+        this.transformRingA.rotation.z = payload.animTime * 4.5;
+        const rAScale = 1.0 + transformProg * 1.45;
+        this.transformRingA.scale.set(rAScale, rAScale, 1);
+
+        this.transformRingBMat.color.set(transformColor);
+        this.transformRingBMat.opacity = 0.4 + envelope * 0.5;
+        this.transformRingB.position.y = 0.35 + (transformProg * 2.4) % 2.1;
+        this.transformRingB.scale.setScalar(0.85 + envelope * 0.5);
+
+        this.transformMoteMat.color.set(transformColor);
+        this.transformMoteMat.opacity = 0.55 + envelope * 0.45;
+        for (let m = 0; m < this.transformMotes.length; m += 1) {
+          const mote = this.transformMotes[m];
+          const ang = payload.animTime * 5.4 + (m * Math.PI * 2) / this.transformMotes.length;
+          const rad = 0.82 + (1 - envelope) * 0.45;
+          const h = ((transformProg * 2.2 + m / this.transformMotes.length) % 1) * 3.8;
+          mote.position.set(Math.cos(ang) * rad, 0.2 + h, Math.sin(ang) * rad);
+          mote.rotation.set(ang, ang * 1.3, 0);
+        }
+      } else {
+        this.transformGroup.visible = false;
+      }
+    }
+
+    if (this.transformWaveRing && this.transformWaveMat) {
+      if (transformWaveTimer > 0) {
+        const wProg = 1 - Math.max(0, Math.min(1, transformWaveTimer / 0.55));
+        this.transformWaveRing.visible = true;
+        this.transformWaveRing.position.set(pWX, 0.1, pWZ);
+        const wScale = 1.15 + wProg * 6.8;
+        this.transformWaveRing.scale.set(wScale, wScale, 1);
+        this.transformWaveMat.color.set(transformColor);
+        this.transformWaveMat.opacity = Math.max(0, (1 - wProg) * 0.92);
+      } else {
+        this.transformWaveRing.visible = false;
       }
     }
 
@@ -2906,12 +3202,13 @@ export class ArenaScene3DController {
           hitFlashTimer: e.hitFlashTimer,
           animTime: payload.animTime,
           bossPhase2: e.bossPhase2,
+          isFrozen: Boolean(e.frozen),
         });
       }
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.25 : 2.3;
+        const headY = e.isBoss ? 3.25 : e.isElite ? 2.58 : 2.3;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';

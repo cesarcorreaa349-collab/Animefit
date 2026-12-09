@@ -11,8 +11,8 @@ interface ChibiPortrait3DProps {
 }
 
 const SIZE_MAP = {
-  sm: 50,
-  md: 66,
+  sm: 56,
+  md: 82,
 };
 
 /**

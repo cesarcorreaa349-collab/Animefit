@@ -4070,7 +4070,7 @@ export function TrainTab({
                       <div className="mt-2 w-full rounded-xl border border-rose-500/55 bg-gradient-to-r from-[#22090D] to-[#120A10] px-3 py-2 text-xs font-extrabold text-rose-200">
                         🔥 ¡Modo Furia Activado por 6 horas! (+
                         {summaryInfo.furyAtkBonusPct || FURY_MODE_ATK_BONUS_PCT}% ATK en
-                        Historia, Supervivencia y Salas)
+                        Historia, Torre y Salas)
                       </div>
                     )}
                     {summaryInfo.salasBoostGranted && (

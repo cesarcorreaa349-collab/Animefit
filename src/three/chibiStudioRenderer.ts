@@ -3,7 +3,11 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { MiniPetDef } from '../data/petsCatalog';
 import { getChibiVisualProfile } from '../data/roomVisualCatalog';
-import { buildChibiRig3D, disposeGroup3D } from './chibiBuilder3D';
+import {
+  applyRigExpression3D,
+  buildChibiRig3D,
+  disposeGroup3D,
+} from './chibiBuilder3D';
 import { buildDetailedPetMesh3D, disposePetMesh3D } from './petBuilder3D';
 
 export type ChibiSnapshotPreset = 'bust' | 'full';
@@ -131,14 +135,22 @@ function renderChibiImmediate(
 
   // Compact 3D Chibi 3/4 figurine pose (consistent build proportions across portraits & arena)
   rig.bodyPivot.scale.setScalar(rig.baseScale);
-  rig.bodyPivot.rotation.y = 0.24;
-  rig.torsoGroup.rotation.y = -0.12;
-  rig.headGroup.rotation.x = -0.04;
-  rig.headGroup.rotation.y = 0.08;
+  rig.bodyPivot.rotation.y = 0.22;
+  rig.torsoGroup.rotation.y = -0.1;
+  rig.headGroup.rotation.x = -0.02;
+  rig.headGroup.rotation.y = 0.06;
   rig.leftArm.rotation.set(-0.52, 0.25, -0.2);
   rig.rightArm.rotation.set(-0.82, -0.2, 0.24);
   rig.leftLeg.rotation.set(-0.14, 0, -0.05);
   rig.rightLeg.rotation.set(0.18, 0, 0.05);
+
+  const portraitExpr =
+    profile.combatExpression === 'fierce' ||
+    profile.combatExpression === 'menacing' ||
+    (stageIndex > 0 && profile.eyeShape === 'fierce')
+      ? 'fierce'
+      : 'default';
+  applyRigExpression3D(rig, portraitExpr, 0.35);
 
   if (studioRimLight) {
     studioRimLight.color.set(profile.trimColor || profile.auraColor || '#38BDF8');
@@ -154,10 +166,23 @@ function renderChibiImmediate(
   rig.headGroup.getWorldPosition(headWorldPos);
 
   if (preset === 'bust') {
-    studioCamera.fov = 33;
+    const isTallHair =
+      profile.hairStyle === 'ssj2_spiky' ||
+      profile.hairStyle === 'spiky_ssj' ||
+      profile.hairStyle === 'vegeta_flame' ||
+      profile.hairStyle === 'gohan_beast_hair' ||
+      profile.hairStyle === 'madara_mane' ||
+      profile.hairStyle === 'tall_gon' ||
+      profile.hairStyle === 'broly_wild' ||
+      profile.hairStyle === 'cloud_nika';
+    studioCamera.fov = 31;
     studioCamera.updateProjectionMatrix();
-    studioCamera.position.set(0.18, headWorldPos.y + 0.02, 2.32);
-    studioCamera.lookAt(0, headWorldPos.y - 0.01, 0);
+    studioCamera.position.set(
+      0.16,
+      headWorldPos.y + (isTallHair ? 0.16 : 0.08),
+      isTallHair ? 2.5 : 2.26
+    );
+    studioCamera.lookAt(0, headWorldPos.y + (isTallHair ? 0.1 : 0.02), 0);
   } else {
     const scaleFactor = rig.baseScale / 1.04;
     studioCamera.fov = 35;
@@ -275,7 +300,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi13:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi14:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(

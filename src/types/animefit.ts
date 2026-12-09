@@ -573,6 +573,8 @@ export interface UserProfile {
   pvpWins?: number;
   pvpLosses?: number;
   survivalBestWave?: number;
+  towerBestFloor?: number;
+  towerSagaProgress?: Record<string, SagaRoomProgressEntry>;
   roomBestFloor?: number;
   roomBossMilestonesDefeated?: number[];
   roomSagaProgress?: Record<string, SagaRoomProgressEntry>;

@@ -22,6 +22,7 @@ export type ChibiArchetype =
 export type ChibiHairStyle =
   | 'spiky_saiyan'
   | 'spiky_ssj'
+  | 'ssj2_spiky'
   | 'vegeta_flame'
   | 'spiky_naruto'
   | 'kakashi_slant'
@@ -249,6 +250,8 @@ export interface ChibiVisualProfile {
   leanFactor: number;
   facialMark: ChibiFacialMark;
   bulky?: boolean;
+  hasElectricSparks?: boolean;
+  combatExpression?: 'fierce' | 'calm' | 'cheerful' | 'menacing';
 }
 
 export type ProjectileVisualStyle =
@@ -2200,103 +2203,153 @@ export function getChibiVisualProfile(
   // Phase evolution transformations across iconic characters
   if (charId === 'goku') {
     if (st.includes('ultra instinto dominado')) {
-      spec.hairStyle = 'spiky_ssj';
+      spec.hairStyle = 'ssj2_spiky';
       spec.hairColor = '#F8FAFC';
-      spec.eyeColor = '#E2E8F0';
+      spec.hairSecondaryColor = '#E0F2FE';
+      spec.eyeColor = '#CBD5E1';
+      spec.eyeShape = 'cool';
       spec.outfitStyle = 'pirate_vest';
       spec.primaryColor = '#1E3A8A';
       spec.secondaryColor = '#E0F2FE';
       spec.trimColor = '#E0F2FE';
       spec.auraColor = '#E0F2FE';
+      spec.hasElectricSparks = true;
+      spec.combatExpression = 'calm';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('ultra instinto')) {
-      spec.hairStyle = 'spiky_ssj';
+      spec.hairStyle = 'spiky_saiyan';
       spec.hairColor = '#0B0F1A';
       spec.hairSecondaryColor = '#93C5FD';
       spec.eyeColor = '#CBD5E1';
+      spec.eyeShape = 'cool';
       spec.trimColor = '#60A5FA';
       spec.auraColor = '#60A5FA';
+      spec.combatExpression = 'calm';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('blue')) {
-      spec.hairStyle = 'spiky_ssj';
+      spec.hairStyle = 'ssj2_spiky';
       spec.hairColor = '#00D4FF';
+      spec.hairSecondaryColor = '#7DD3FC';
       spec.eyeColor = '#38BDF8';
+      spec.eyeShape = 'fierce';
       spec.trimColor = '#00D4FF';
       spec.auraColor = '#00D4FF';
+      spec.combatExpression = 'fierce';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('dios')) {
-      spec.hairStyle = 'spiky_ssj';
+      spec.hairStyle = 'spiky_saiyan';
       spec.hairColor = '#FF2E54';
+      spec.hairSecondaryColor = '#FB7185';
       spec.eyeColor = '#FF2E54';
+      spec.eyeShape = 'heroic';
+      spec.bodyBuild = 'slender';
       spec.trimColor = '#FF2E54';
       spec.auraColor = '#FF2E54';
+      spec.combatExpression = 'calm';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('super saiyajin')) {
-      spec.hairStyle = 'spiky_ssj';
       spec.hairColor = '#FFE033';
+      spec.hairSecondaryColor = '#FEF08A';
       spec.eyeColor = '#10B981';
+      spec.eyeShape = 'fierce';
       spec.trimColor = '#FFE033';
       spec.auraColor = '#FFE033';
+      spec.combatExpression = 'fierce';
       if (st.includes('3')) {
         spec.hairStyle = 'madara_mane';
         spec.facialMark = 'no_brow_ssj3';
+        spec.hasElectricSparks = true;
         spec.hover = true;
+      } else if (st.includes('2')) {
+        spec.hairStyle = 'ssj2_spiky';
+        spec.hairColor = '#FFE642';
+        spec.hairSecondaryColor = '#FFF59D';
+        spec.trimColor = '#38BDF8';
+        spec.hasElectricSparks = true;
+        spec.hover = true;
+      } else {
+        spec.hairStyle = 'spiky_ssj';
       }
       matchedSpecificStage = true;
     } else if (st.includes('kaioken')) {
+      spec.eyeShape = 'fierce';
       spec.trimColor = '#FF3B30';
       spec.auraColor = '#FF3B30';
       spec.hairSecondaryColor = '#FF3B30';
+      spec.combatExpression = 'fierce';
       matchedSpecificStage = true;
     }
   } else if (charId === 'vegeta') {
     if (st.includes('ultra ego')) {
       spec.hairColor = '#A855F7';
+      spec.hairSecondaryColor = '#E879F9';
       spec.eyeColor = '#E879F9';
+      spec.eyeShape = 'fierce';
       spec.outfitStyle = 'green_spandex';
       spec.primaryColor = '#312E81';
       spec.secondaryColor = '#C04CFF';
       spec.trimColor = '#C04CFF';
       spec.auraColor = '#C04CFF';
       spec.facialMark = 'no_brow_ssj3';
+      spec.hasElectricSparks = true;
+      spec.combatExpression = 'menacing';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('evolution')) {
       spec.hairColor = '#2563EB';
+      spec.hairSecondaryColor = '#60A5FA';
       spec.eyeColor = '#60A5FA';
+      spec.eyeShape = 'fierce';
       spec.trimColor = '#3B82F6';
       spec.auraColor = '#3B82F6';
       spec.facialMark = 'widow_peak';
+      spec.hasElectricSparks = true;
+      spec.combatExpression = 'fierce';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('blue')) {
       spec.hairColor = '#00D4FF';
+      spec.hairSecondaryColor = '#7DD3FC';
       spec.eyeColor = '#38BDF8';
+      spec.eyeShape = 'fierce';
       spec.trimColor = '#00D4FF';
       spec.auraColor = '#00D4FF';
       spec.facialMark = 'widow_peak';
+      spec.combatExpression = 'fierce';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('majin')) {
-      spec.hairColor = '#FFE033';
+      spec.hairColor = '#FFE642';
+      spec.hairSecondaryColor = '#FFF59D';
       spec.eyeColor = '#10B981';
+      spec.eyeShape = 'fierce';
       spec.outfitStyle = 'green_spandex';
       spec.primaryColor = '#1E3A8A';
       spec.secondaryColor = '#FACC15';
-      spec.trimColor = '#FFE033';
+      spec.trimColor = '#38BDF8';
       spec.auraColor = '#FFE033';
       spec.facialMark = 'majin_m';
+      spec.hasElectricSparks = true;
+      spec.combatExpression = 'menacing';
+      spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('super') || st.includes('ssj')) {
-      spec.hairColor = '#FFE033';
+      spec.hairColor = st.includes('2') || st.includes('furioso') ? '#FFE642' : '#FFE033';
+      spec.hairSecondaryColor = st.includes('2') || st.includes('furioso') ? '#FFF59D' : '#FACC15';
       spec.eyeColor = '#10B981';
-      spec.trimColor = '#FFE033';
+      spec.eyeShape = 'fierce';
+      spec.trimColor = st.includes('2') || st.includes('furioso') ? '#38BDF8' : '#FFE033';
       spec.auraColor = '#FFE033';
       spec.facialMark = 'widow_peak';
+      if (st.includes('2') || st.includes('furioso')) {
+        spec.hasElectricSparks = true;
+        spec.hover = true;
+      }
+      spec.combatExpression = 'fierce';
       matchedSpecificStage = true;
     }
   } else if (charId === 'gohan') {
@@ -2308,6 +2361,8 @@ export function getChibiVisualProfile(
       spec.eyeShape = 'fierce';
       spec.trimColor = '#D946EF';
       spec.auraColor = '#D946EF';
+      spec.hasElectricSparks = true;
+      spec.combatExpression = 'fierce';
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('saiyaman')) {
@@ -2324,14 +2379,21 @@ export function getChibiVisualProfile(
       spec.secondaryColor = '#1D4ED8';
       spec.eyeShape = 'fierce';
       spec.trimColor = '#F8FAFC';
+      spec.combatExpression = 'fierce';
       matchedSpecificStage = true;
     } else if (st.includes('ssj')) {
-      spec.hairStyle = st.includes('2') ? 'gohan_beast_hair' : 'spiky_ssj';
-      spec.hairColor = '#FFE033';
+      spec.hairStyle = st.includes('2') ? 'ssj2_spiky' : 'spiky_ssj';
+      spec.hairColor = st.includes('2') ? '#FFE642' : '#FFE033';
+      spec.hairSecondaryColor = '#FFF59D';
       spec.eyeColor = '#10B981';
-      spec.trimColor = '#FFE033';
+      spec.trimColor = st.includes('2') ? '#38BDF8' : '#FFE033';
       spec.auraColor = '#FFE033';
-      if (st.includes('2')) spec.eyeShape = 'fierce';
+      if (st.includes('2')) {
+        spec.eyeShape = 'fierce';
+        spec.hasElectricSparks = true;
+        spec.combatExpression = 'fierce';
+        spec.hover = true;
+      }
       matchedSpecificStage = true;
     }
   } else if (charId === 'piccolo' && stageIdx > 0) {
@@ -2341,6 +2403,7 @@ export function getChibiVisualProfile(
       spec.trimColor = '#FF7A00';
       spec.auraColor = '#FF7A00';
       spec.bulky = true;
+      spec.combatExpression = 'fierce';
       matchedSpecificStage = true;
     } else if (st.includes('despertar')) {
       spec.skinColor = '#A3E635';
@@ -2349,13 +2412,17 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     }
   } else if (charId === 'trunks' && (st.includes('saiyajin') || st.includes('rage') || st.includes('ssj'))) {
-    spec.hairStyle = 'spiky_ssj';
-    spec.hairColor = '#FFE033';
+    const isTrunks2 = st.includes('2') || st.includes('rage') || st.includes('ultra');
+    spec.hairStyle = isTrunks2 ? 'ssj2_spiky' : 'spiky_ssj';
+    spec.hairColor = '#FFE642';
+    spec.hairSecondaryColor = st.includes('rage') ? '#38BDF8' : '#FFF59D';
     spec.eyeColor = '#10B981';
-    spec.trimColor = '#FFE033';
+    spec.eyeShape = 'fierce';
+    spec.trimColor = isTrunks2 ? '#38BDF8' : '#FFE033';
     spec.auraColor = st.includes('rage') ? '#38BDF8' : '#FFE033';
-    if (st.includes('rage')) {
-      spec.hairSecondaryColor = '#38BDF8';
+    spec.hasElectricSparks = st.includes('2') || st.includes('rage');
+    spec.combatExpression = 'fierce';
+    if (st.includes('rage') || st.includes('2')) {
       spec.hover = true;
     }
     matchedSpecificStage = true;
@@ -2922,6 +2989,7 @@ export function getChibiVisualProfile(
     spec.hairSecondaryColor = '#00D4FF';
     spec.trimColor = '#00D4FF';
     spec.auraColor = '#00D4FF';
+    spec.hasElectricSparks = true;
     spec.hover = true;
     matchedSpecificStage = true;
   } else if (charId === 'denji' && (st.includes('motosierra') || st.includes('pochita negro') || st.includes('infierno'))) {
@@ -3053,6 +3121,15 @@ export function getChibiVisualProfile(
   } else if (charId === 'toshiro' && (st.includes('adulta') || st.includes('daiguren'))) {
     spec.bodyBuild = 'heroic_tall';
     spec.headShape = 'sharp_v';
+  }
+
+  // Enable crackling 3D energy sparks for lightning / high-voltage forms across all anime
+  if (
+    !spec.hasElectricSparks &&
+    stageIdx > 0 &&
+    /(relampago|trueno|rayo|kanmuru|chidori|elec|rage|ssj2|ultra ego)/i.test(st)
+  ) {
+    spec.hasElectricSparks = true;
   }
 
   // Guarantee high-visibility back emblem/accent on final stage evolutions if character had no back gear yet
@@ -3625,15 +3702,16 @@ export function computeWaveEnemyStats(
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  const t = room - 1; // Continuous 0..99 progression (eliminates cliff spikes at 6/26/51/76)
+  const t = room - 1; // Continuous 0..99+ progression without cliff spikes
+  const effectiveT = t <= 99 ? t : 99 + (t - 99) * 0.72;
   const sagaHpMult = 1 + Math.max(0, sagaOrder - 1) * 0.18;
   const sagaAtkMult = 1 + Math.max(0, sagaOrder - 1) * 0.12;
 
   const normalHp = Math.round(
-    (78 + t * 13.5 + Math.pow(t, 1.32) * 1.65) * sagaHpMult
+    (78 + effectiveT * 13.5 + Math.pow(effectiveT, 1.32) * 1.65) * sagaHpMult
   );
   const normalAtk = Math.round(
-    (11 + t * 0.92 + Math.pow(t, 1.08) * 0.32) * sagaAtkMult
+    (11 + effectiveT * 0.92 + Math.pow(effectiveT, 1.08) * 0.32) * sagaAtkMult
   );
 
   let enemyCount = 1;
@@ -3647,7 +3725,11 @@ export function computeWaveEnemyStats(
   }
 
   const speedScale = Number(
-    (0.94 + Math.min(0.42, t * 0.0042) + Math.min(0.14, Math.max(0, sagaOrder - 1) * 0.025)).toFixed(3)
+    (
+      0.94 +
+      Math.min(0.42, effectiveT * 0.0042) +
+      Math.min(0.14, Math.max(0, sagaOrder - 1) * 0.025)
+    ).toFixed(3)
   );
 
   if (!isBoss) {
@@ -3660,9 +3742,10 @@ export function computeWaveEnemyStats(
     };
   }
 
-  // Boss HP ratio scales smoothly from ~8.5x (Sala 10) up to ~11.0x (Sala 100)
-  const bossHpRatio = 8.5 + (t / 99) * 2.5;
-  const bossAtkRatio = 1.62 + (t / 99) * 0.38;
+  // Boss HP ratio scales smoothly from ~8.5x (Sala 10) up to ~11.0x (Sala 100) and caps cleanly beyond 100
+  const cappedRatioT = Math.min(130, effectiveT);
+  const bossHpRatio = Math.min(12.2, 8.5 + (cappedRatioT / 99) * 2.5);
+  const bossAtkRatio = Math.min(2.12, 1.62 + (cappedRatioT / 99) * 0.38);
   const bossHp = Math.round(normalHp * bossHpRatio);
   const bossAtk = Math.round(normalAtk * bossAtkRatio);
   return {

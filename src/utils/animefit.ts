@@ -27,6 +27,7 @@ import {
   SAGA_CHECKPOINTS,
   TOTAL_WAVES_PER_SAGA,
 } from '../data/sagasCatalog';
+import { TOWER_CHECKPOINTS } from '../data/towerAscentCatalog';
 import {
   getMiniPetById,
   getOwnedPetIds,
@@ -943,6 +944,28 @@ export function mergeRichUserProfiles(
     localHadExtraData = true;
   }
 
+  const mergedTowerBestFloor = Math.max(
+    Math.floor(Number(serverUser.towerBestFloor || serverUser.survivalBestWave || 0)),
+    Math.floor(Number(localUser.towerBestFloor || localUser.survivalBestWave || 0))
+  );
+  if (
+    mergedTowerBestFloor >
+    Math.floor(Number(serverUser.towerBestFloor || serverUser.survivalBestWave || 0))
+  ) {
+    localHadExtraData = true;
+  }
+
+  const mergedTowerProgress = mergeTowerProgressMaps(
+    getNormalizedTowerProgress(serverUser),
+    getNormalizedTowerProgress(localUser)
+  );
+  if (
+    JSON.stringify(mergedTowerProgress) !==
+    JSON.stringify(getNormalizedTowerProgress(serverUser))
+  ) {
+    localHadExtraData = true;
+  }
+
   const mergedClaimedStorySagaChests = Array.from(
     new Set([
       ...(Array.isArray(serverUser.claimedStorySagaChests)
@@ -1122,6 +1145,8 @@ export function mergeRichUserProfiles(
       serverUser.survivalBestWave || 0,
       localUser.survivalBestWave || 0
     ),
+    towerBestFloor: mergedTowerBestFloor,
+    towerSagaProgress: mergedTowerProgress,
     roomBestFloor: mergedRoomBestFloor,
     roomBossMilestonesDefeated: mergedRoomMilestones,
     roomSagaProgress: mergedSagaProgress,
@@ -3363,6 +3388,16 @@ export function computeStorySecondaryReward(chapterNumber: number): number {
   return 18 + Math.min(22, Math.floor(num / 2));
 }
 
+function mapLegacyOrPostBossCheckpoint(n: number): number | null {
+  const val = Math.floor(Number(n));
+  if ((SAGA_CHECKPOINTS as readonly number[]).includes(val)) return val;
+  if (val === 25) return 26;
+  if (val === 50) return 51;
+  if (val === 75) return 76;
+  if (val === 100) return 76;
+  return null;
+}
+
 export function getNormalizedSagaProgress(
   user: Pick<UserProfile, 'roomSagaProgress' | 'roomBestFloor' | 'roomBossMilestonesDefeated'>
 ): Record<string, SagaRoomProgressEntry> {
@@ -3392,17 +3427,6 @@ export function getNormalizedSagaProgress(
     const bestWave = isSaga1 ? Math.max(rawBest, Math.min(TOTAL_WAVES_PER_SAGA, legacyBest)) : rawBest;
     const completed = Boolean(existing?.completed) || bestWave >= TOTAL_WAVES_PER_SAGA;
 
-    const cpSet = new Set<number>(
-      Array.isArray(existing?.checkpoints)
-        ? existing.checkpoints
-            .map((n) => Math.floor(Number(n)))
-            .filter((n) => (SAGA_CHECKPOINTS as readonly number[]).includes(n))
-        : []
-    );
-    for (const cp of SAGA_CHECKPOINTS) {
-      if (bestWave >= cp) cpSet.add(cp);
-    }
-
     const bossSet = new Set<number>([
       ...(Array.isArray(existing?.bossMilestones)
         ? existing.bossMilestones
@@ -3411,6 +3435,19 @@ export function getNormalizedSagaProgress(
         : []),
       ...(isSaga1 ? legacyMilestones : []),
     ]);
+
+    const cpSet = new Set<number>();
+    if (Array.isArray(existing?.checkpoints)) {
+      for (const rawCp of existing.checkpoints) {
+        const mapped = mapLegacyOrPostBossCheckpoint(rawCp);
+        if (mapped !== null) cpSet.add(mapped);
+      }
+    }
+    for (const cp of SAGA_CHECKPOINTS) {
+      if (bestWave >= cp - 1 || bossSet.has(cp - 1)) {
+        cpSet.add(cp);
+      }
+    }
 
     const prevSagaCompleted =
       saga.unlocksAfterSagaId ? Boolean(result[saga.unlocksAfterSagaId]?.completed) : true;
@@ -3446,20 +3483,22 @@ export function mergeSagaProgressMaps(
     const unlocked = Boolean(
       saga.order === 1 || ea?.unlocked || eb?.unlocked || prevUnlocked || bestWave > 0
     );
-    const checkpoints = Array.from(
-      new Set([
-        ...(ea?.checkpoints || []),
-        ...(eb?.checkpoints || []),
-        ...SAGA_CHECKPOINTS.filter((cp) => bestWave >= cp),
-      ])
-    )
-      .filter((n) => (SAGA_CHECKPOINTS as readonly number[]).includes(n))
-      .sort((x, y) => x - y);
     const bossMilestones = Array.from(
       new Set([...(ea?.bossMilestones || []), ...(eb?.bossMilestones || [])])
     )
       .filter((n) => n >= 10 && n <= TOTAL_WAVES_PER_SAGA && isTowerBossWave(n))
       .sort((x, y) => x - y);
+    const bossSet = new Set(bossMilestones);
+
+    const cpSet = new Set<number>();
+    for (const rawCp of [...(ea?.checkpoints || []), ...(eb?.checkpoints || [])]) {
+      const mapped = mapLegacyOrPostBossCheckpoint(rawCp);
+      if (mapped !== null) cpSet.add(mapped);
+    }
+    for (const cp of SAGA_CHECKPOINTS) {
+      if (bestWave >= cp - 1 || bossSet.has(cp - 1)) cpSet.add(cp);
+    }
+    const checkpoints = Array.from(cpSet).sort((x, y) => x - y);
 
     merged[saga.id] = {
       unlocked,
@@ -3470,6 +3509,406 @@ export function mergeSagaProgressMaps(
     };
   }
   return merged;
+}
+
+export function computeCrossSagaCarryover(
+  sagaProgress: Record<string, SagaRoomProgressEntry>,
+  currentSagaId: string
+): {
+  completedSagas: number;
+  unlockedSagas: number;
+  otherCheckpoints: number;
+  otherBossMilestones: number;
+  carryoverKiPct: number;
+  carryoverDmgBonusPct: number;
+} {
+  let completedSagas = 0;
+  let unlockedSagas = 0;
+  let otherCheckpoints = 0;
+  let otherBossMilestones = 0;
+
+  for (const saga of ANIME_SAGAS) {
+    const entry = sagaProgress[saga.id];
+    if (!entry) continue;
+    if (entry.unlocked) unlockedSagas += 1;
+    if (entry.completed) completedSagas += 1;
+    if (saga.id !== currentSagaId) {
+      otherCheckpoints += entry.checkpoints?.length || 0;
+      otherBossMilestones += entry.bossMilestones?.length || 0;
+    }
+  }
+
+  const currentBest = sagaProgress[currentSagaId]?.bestWave || 0;
+  const carryoverKiPct = Math.min(
+    75,
+    completedSagas * 18 +
+      otherCheckpoints * 6 +
+      Math.min(18, otherBossMilestones * 2) +
+      Math.min(15, Math.floor(currentBest / 20) * 5)
+  );
+  const carryoverDmgBonusPct = Math.min(
+    24,
+    completedSagas * 4 + Math.min(8, Math.floor(otherBossMilestones * 0.6))
+  );
+
+  return {
+    completedSagas,
+    unlockedSagas,
+    otherCheckpoints,
+    otherBossMilestones,
+    carryoverKiPct,
+    carryoverDmgBonusPct,
+  };
+}
+
+export function getNormalizedTowerProgress(
+  user: Pick<
+    UserProfile,
+    'towerSagaProgress' | 'towerBestFloor' | 'survivalBestWave' | 'roomSagaProgress'
+  >
+): Record<string, SagaRoomProgressEntry> {
+  const raw =
+    user.towerSagaProgress && typeof user.towerSagaProgress === 'object'
+      ? user.towerSagaProgress
+      : {};
+  const legacyBest = Math.max(
+    0,
+    Math.floor(Number(user.towerBestFloor || user.survivalBestWave || 0))
+  );
+  const roomMap =
+    user.roomSagaProgress && typeof user.roomSagaProgress === 'object'
+      ? user.roomSagaProgress
+      : {};
+
+  const result: Record<string, SagaRoomProgressEntry> = {};
+  for (let i = 0; i < ANIME_SAGAS.length; i += 1) {
+    const saga = ANIME_SAGAS[i];
+    const existing = raw[saga.id];
+    const isSaga1 = saga.order === 1;
+    const rawBest = Math.max(0, Math.floor(Number(existing?.bestWave || 0)));
+    const bestWave = isSaga1 ? Math.max(rawBest, legacyBest) : rawBest;
+    const completed = Boolean(existing?.completed) || bestWave >= TOTAL_WAVES_PER_SAGA;
+
+    const bossSet = new Set<number>(
+      Array.isArray(existing?.bossMilestones)
+        ? existing.bossMilestones
+            .map((n) => Math.floor(Number(n)))
+            .filter((n) => n >= 5 && n % 5 === 0)
+        : []
+    );
+    for (let f = 5; f <= bestWave; f += 5) {
+      bossSet.add(f);
+    }
+
+    const cpSet = new Set<number>();
+    if (Array.isArray(existing?.checkpoints)) {
+      for (const rawCp of existing.checkpoints) {
+        const val = Math.floor(Number(rawCp));
+        if ((TOWER_CHECKPOINTS as readonly number[]).includes(val)) {
+          cpSet.add(val);
+        }
+      }
+    }
+    for (const cp of TOWER_CHECKPOINTS) {
+      if (bestWave >= cp - 1 || bossSet.has(cp - 1)) {
+        cpSet.add(cp);
+      }
+    }
+
+    const prevTowerProgress = saga.unlocksAfterSagaId
+      ? result[saga.unlocksAfterSagaId]
+      : null;
+    const unlockedByPrevTower = Boolean(
+      prevTowerProgress && (prevTowerProgress.completed || prevTowerProgress.bestWave >= 20)
+    );
+    const unlockedByRoomSaga = Boolean(roomMap[saga.id]?.unlocked);
+    const unlocked =
+      isSaga1 ||
+      Boolean(existing?.unlocked) ||
+      unlockedByPrevTower ||
+      unlockedByRoomSaga ||
+      bestWave > 0;
+
+    result[saga.id] = {
+      unlocked,
+      bestWave,
+      completed,
+      checkpoints: Array.from(cpSet).sort((a, b) => a - b),
+      bossMilestones: Array.from(bossSet).sort((a, b) => a - b),
+    };
+  }
+  return result;
+}
+
+export function mergeTowerProgressMaps(
+  a: Record<string, SagaRoomProgressEntry>,
+  b: Record<string, SagaRoomProgressEntry>
+): Record<string, SagaRoomProgressEntry> {
+  const merged: Record<string, SagaRoomProgressEntry> = {};
+  for (const saga of ANIME_SAGAS) {
+    const ea = a[saga.id];
+    const eb = b[saga.id];
+    const bestWave = Math.max(
+      Math.floor(Number(ea?.bestWave || 0)),
+      Math.floor(Number(eb?.bestWave || 0))
+    );
+    const completed = Boolean(
+      ea?.completed || eb?.completed || bestWave >= TOTAL_WAVES_PER_SAGA
+    );
+    const prevProgress = saga.unlocksAfterSagaId
+      ? merged[saga.unlocksAfterSagaId]
+      : null;
+    const prevUnlocked = Boolean(
+      prevProgress && (prevProgress.completed || prevProgress.bestWave >= 20)
+    );
+    const unlocked = Boolean(
+      saga.order === 1 || ea?.unlocked || eb?.unlocked || prevUnlocked || bestWave > 0
+    );
+    const bossMilestones = Array.from(
+      new Set([...(ea?.bossMilestones || []), ...(eb?.bossMilestones || [])])
+    )
+      .filter((n) => n >= 5 && n % 5 === 0)
+      .sort((x, y) => x - y);
+
+    const cpSet = new Set<number>();
+    for (const rawCp of [...(ea?.checkpoints || []), ...(eb?.checkpoints || [])]) {
+      const val = Math.floor(Number(rawCp));
+      if ((TOWER_CHECKPOINTS as readonly number[]).includes(val)) cpSet.add(val);
+    }
+    for (const cp of TOWER_CHECKPOINTS) {
+      if (bestWave >= cp - 1 || bossMilestones.includes(cp - 1)) cpSet.add(cp);
+    }
+
+    merged[saga.id] = {
+      unlocked,
+      bestWave,
+      completed,
+      checkpoints: Array.from(cpSet).sort((x, y) => x - y),
+      bossMilestones,
+    };
+  }
+  return merged;
+}
+
+export function computeTowerCrossSagaCarryover(
+  towerProgress: Record<string, SagaRoomProgressEntry>,
+  roomProgress: Record<string, SagaRoomProgressEntry>,
+  currentSagaId: string
+): {
+  completedTowers: number;
+  completedSagas: number;
+  otherCheckpoints: number;
+  inheritedMastery: number;
+  inheritedStartStage: number;
+  carryoverKiPct: number;
+  carryoverDmgBonusPct: number;
+} {
+  let completedTowers = 0;
+  let completedSagas = 0;
+  let otherCheckpoints = 0;
+  let roomBonusTowers = 0;
+
+  for (const saga of ANIME_SAGAS) {
+    const tEntry = towerProgress[saga.id];
+    const rEntry = roomProgress[saga.id];
+    if (tEntry) {
+      completedTowers += Math.floor((tEntry.bestWave || 0) / 10);
+      if (tEntry.completed) completedSagas += 1;
+      if (saga.id !== currentSagaId) {
+        otherCheckpoints += tEntry.checkpoints?.length || 0;
+      }
+    }
+    if (rEntry && saga.id !== currentSagaId) {
+      if (rEntry.completed) roomBonusTowers += 1;
+      otherCheckpoints += Math.min(2, rEntry.checkpoints?.length || 0);
+    }
+  }
+
+  const currentBest = towerProgress[currentSagaId]?.bestWave || 0;
+  const inheritedMastery = Math.min(
+    6,
+    Math.floor(completedTowers / 2) + completedSagas + Math.floor(roomBonusTowers / 2)
+  );
+  const inheritedStartStage = Math.min(
+    2,
+    completedSagas > 0 || otherCheckpoints >= 4 ? (completedSagas >= 2 ? 2 : 1) : 0
+  );
+  const carryoverKiPct = Math.min(
+    80,
+    completedSagas * 16 +
+      otherCheckpoints * 6 +
+      Math.min(20, completedTowers * 3) +
+      Math.min(18, Math.floor(currentBest / 10) * 6)
+  );
+  const carryoverDmgBonusPct = Math.min(
+    28,
+    completedSagas * 4 + Math.min(12, completedTowers * 2)
+  );
+
+  return {
+    completedTowers,
+    completedSagas,
+    otherCheckpoints,
+    inheritedMastery,
+    inheritedStartStage,
+    carryoverKiPct,
+    carryoverDmgBonusPct,
+  };
+}
+
+export function computeTowerFloorClearReward(
+  user: Pick<
+    UserProfile,
+    'towerBestFloor' | 'survivalBestWave' | 'towerSagaProgress' | 'roomSagaProgress'
+  >,
+  clearedFloor: number,
+  sagaId = 'saga_01_konoha',
+  rewardMultiplier = 1,
+  clearedOnTime = false
+): {
+  baseSecondary: number;
+  firstBossBonus: number;
+  totalSecondaryEarned: number;
+  isBossRoom: boolean;
+  isFirstBossMilestone: boolean;
+  isNewBestFloor: boolean;
+  nextBestFloor: number;
+  nextBossMilestones: number[];
+  sagaId: string;
+  sagaBestWave: number;
+  unlockedCheckpoints: number[];
+  newlyUnlockedCheckpoint: number | null;
+  sagaCompletedNow: boolean;
+  unlockedNextSagaId: string | null;
+  unlockedNextSagaTitle: string | null;
+  nextTowerProgress: Record<string, SagaRoomProgressEntry>;
+  xpEarned: number;
+  towerCompletedNow: boolean;
+  blockCompletedNow: boolean;
+} {
+  const saga = getSagaById(sagaId);
+  const floor = Math.max(1, Math.floor(clearedFloor));
+  const blockCompletedNow = floor % 5 === 0;
+  const towerCompletedNow = floor % 10 === 0;
+  const isBossRoom = towerCompletedNow || blockCompletedNow;
+
+  const towerProgress = getNormalizedTowerProgress(user);
+  const prevEntry = towerProgress[saga.id] || {
+    unlocked: saga.order === 1,
+    bestWave: 0,
+    completed: false,
+    checkpoints: [],
+    bossMilestones: [],
+  };
+
+  const prevSagaBest = prevEntry.bestWave;
+  const isNewBestFloor = floor > prevSagaBest;
+  const nextSagaBest = Math.max(prevSagaBest, floor);
+
+  const isFirstBossMilestone = isBossRoom && !prevEntry.bossMilestones.includes(floor);
+  const nextSagaMilestones = isFirstBossMilestone
+    ? [...prevEntry.bossMilestones, floor].sort((a, b) => a - b)
+    : [...prevEntry.bossMilestones];
+  const milestoneSet = new Set(nextSagaMilestones);
+
+  const cpSet = new Set(prevEntry.checkpoints);
+  let newlyUnlockedCheckpoint: number | null = null;
+  for (const cp of TOWER_CHECKPOINTS) {
+    if (nextSagaBest >= cp - 1 || milestoneSet.has(cp - 1)) {
+      if (!prevEntry.checkpoints.includes(cp) && newlyUnlockedCheckpoint === null) {
+        newlyUnlockedCheckpoint = cp;
+      }
+      cpSet.add(cp);
+    }
+  }
+  const nextCheckpoints = Array.from(cpSet).sort((a, b) => a - b);
+
+  const wasCompleted = prevEntry.completed;
+  const isCompletedNow = wasCompleted || floor >= TOTAL_WAVES_PER_SAGA;
+  const sagaCompletedNow = !wasCompleted && isCompletedNow;
+
+  const nextTowerProgress: Record<string, SagaRoomProgressEntry> = {
+    ...towerProgress,
+    [saga.id]: {
+      unlocked: true,
+      bestWave: nextSagaBest,
+      completed: isCompletedNow,
+      checkpoints: nextCheckpoints,
+      bossMilestones: nextSagaMilestones,
+    },
+  };
+
+  let unlockedNextSagaId: string | null = null;
+  let unlockedNextSagaTitle: string | null = null;
+  if (nextSagaBest >= 20 || isCompletedNow) {
+    const nextSaga = ANIME_SAGAS.find((s) => s.unlocksAfterSagaId === saga.id);
+    if (nextSaga) {
+      const nextEntry = nextTowerProgress[nextSaga.id] || {
+        unlocked: false,
+        bestWave: 0,
+        completed: false,
+        checkpoints: [],
+        bossMilestones: [],
+      };
+      if (!nextEntry.unlocked) {
+        unlockedNextSagaId = nextSaga.id;
+        unlockedNextSagaTitle = nextSaga.shortTitle;
+      }
+      nextTowerProgress[nextSaga.id] = {
+        ...nextEntry,
+        unlocked: true,
+      };
+    }
+  }
+
+  const prevBestOverall = Math.max(
+    0,
+    Math.floor(Number(user.towerBestFloor || user.survivalBestWave || 0))
+  );
+  const nextBestFloor = Math.max(prevBestOverall, nextSagaBest);
+
+  const safeMult = Math.max(1, Math.min(3.5, Number(rewardMultiplier) || 1));
+  const timedBonusMult = clearedOnTime ? 1.35 : 1;
+  const sagaRewardMult = 1 + (saga.order - 1) * 0.06;
+  const rawBaseSecondary = towerCompletedNow
+    ? 5 + Math.min(8, Math.floor(floor / 14))
+    : blockCompletedNow
+    ? 3 + Math.min(4, Math.floor(floor / 20))
+    : 1 + Math.min(3, Math.floor(floor / 22));
+  const rawFirstBossBonus = isFirstBossMilestone
+    ? (towerCompletedNow ? 7 : 3) + Math.min(10, Math.floor(floor * 0.1))
+    : 0;
+  const baseSecondary = Math.max(
+    1,
+    Math.round(rawBaseSecondary * sagaRewardMult * safeMult * timedBonusMult)
+  );
+  const firstBossBonus = Math.round(rawFirstBossBonus * sagaRewardMult);
+
+  const xpEarned = isNewBestFloor
+    ? getSurvivalWaveXpReward(floor)
+    : Math.max(8, Math.round(getSurvivalWaveXpReward(floor) * 0.25 * safeMult));
+
+  return {
+    baseSecondary,
+    firstBossBonus,
+    totalSecondaryEarned: baseSecondary + firstBossBonus,
+    isBossRoom,
+    isFirstBossMilestone,
+    isNewBestFloor,
+    nextBestFloor,
+    nextBossMilestones: nextSagaMilestones,
+    sagaId: saga.id,
+    sagaBestWave: nextSagaBest,
+    unlockedCheckpoints: nextCheckpoints,
+    newlyUnlockedCheckpoint,
+    sagaCompletedNow,
+    unlockedNextSagaId,
+    unlockedNextSagaTitle,
+    nextTowerProgress,
+    xpEarned,
+    towerCompletedNow,
+    blockCompletedNow,
+  };
 }
 
 export function isTowerBossWave(roomNum: number): boolean {
@@ -3535,16 +3974,17 @@ export function computeRoomClearSecondaryReward(
   const nextSagaMilestones = isFirstBossMilestone
     ? [...prevEntry.bossMilestones, room].sort((a, b) => a - b)
     : [...prevEntry.bossMilestones];
-
-  const newlyUnlockedCheckpoint =
-    (SAGA_CHECKPOINTS as readonly number[]).includes(room) &&
-    !prevEntry.checkpoints.includes(room)
-      ? room
-      : null;
+  const milestoneSet = new Set(nextSagaMilestones);
 
   const cpSet = new Set(prevEntry.checkpoints);
+  let newlyUnlockedCheckpoint: number | null = null;
   for (const cp of SAGA_CHECKPOINTS) {
-    if (nextSagaBest >= cp) cpSet.add(cp);
+    if (nextSagaBest >= cp - 1 || milestoneSet.has(cp - 1)) {
+      if (!prevEntry.checkpoints.includes(cp) && newlyUnlockedCheckpoint === null) {
+        newlyUnlockedCheckpoint = cp;
+      }
+      cpSet.add(cp);
+    }
   }
   const nextCheckpoints = Array.from(cpSet).sort((a, b) => a - b);
 

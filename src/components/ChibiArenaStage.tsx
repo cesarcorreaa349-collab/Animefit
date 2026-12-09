@@ -34,6 +34,7 @@ export interface ArenaFighterSnapshot {
   x: number;
   y: number;
   isBoss: boolean;
+  isElite?: boolean;
   enemyRole?: FighterRoleKind;
   bossPhase2: boolean;
 }
@@ -231,6 +232,7 @@ export function ChibiArenaStage({
         stageIndex: e.stageIndex,
         profile: e.profile,
         isBoss: e.isBoss,
+        isElite: Boolean(e.isElite),
         enemyRole: e.enemyRole,
       }))
     );
@@ -293,6 +295,7 @@ export function ChibiArenaStage({
             initialHpPct={e.hpPct}
             isPlayer={false}
             isBoss={e.isBoss}
+            isElite={e.isElite}
             enemyRole={e.enemyRole}
             bossPhase2={e.bossPhase2}
             wrapRef={(el) => {

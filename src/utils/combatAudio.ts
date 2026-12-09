@@ -1158,7 +1158,9 @@ export type RoomTowerSoundKind =
   | 'boss_defeat'
   | 'room_clear'
   | 'upgrade'
-  | 'respite';
+  | 'respite'
+  | 'transform'
+  | 'transform_wave';
 
 export function playRoomTowerSound(
   kind: RoomTowerSoundKind,
@@ -1174,6 +1176,8 @@ export function playRoomTowerSound(
       ? 90
       : kind === 'pet'
       ? 190
+      : kind === 'transform' || kind === 'transform_wave'
+      ? 120
       : 135;
   if (shouldThrottleSlot(`room:${kind}`, minGap)) return false;
 
@@ -1264,6 +1268,17 @@ export function playRoomTowerSound(
       case 'respite':
         playSimpleSynthTone(ctx, 392, 523.25, 0.16, 'sine', 0.09, 0);
         playSimpleSynthTone(ctx, 523.25, 659.25, 0.2, 'triangle', 0.085, 0.1);
+        break;
+      case 'transform':
+        playFilteredNoise(ctx, ctx.currentTime, 0.88, 'bandpass', 380, 2600, 1.3, 0.07);
+        playSimpleSynthTone(ctx, 196 * p, 523.25 * p, 0.55, 'sawtooth', 0.085, 0);
+        playSimpleSynthTone(ctx, 392 * p, 783.99 * p, 0.62, 'triangle', 0.095, 0.22);
+        playSimpleSynthTone(ctx, 587.33 * p, 1174.66 * p, 0.48, 'sine', 0.1, 0.52);
+        break;
+      case 'transform_wave':
+        playFilteredNoise(ctx, ctx.currentTime, 0.24, 'highpass', 900, 3200, 1.4, 0.085);
+        playSimpleSynthTone(ctx, 180, 62, 0.28, 'sawtooth', 0.13, 0);
+        playSimpleSynthTone(ctx, 783.99 * p, 1567.98 * p, 0.34, 'triangle', 0.11, 0.03);
         break;
     }
     return true;

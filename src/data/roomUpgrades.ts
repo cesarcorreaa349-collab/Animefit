@@ -14,7 +14,7 @@ export const UPGRADE_CATEGORY_LABELS: Record<RunUpgradeCategory, string> = {
   critico: 'Crítico',
   movilidad: 'Movilidad',
   defensa: 'Defensa',
-  supervivencia: 'Supervivencia',
+  supervivencia: 'Resistencia',
   elemental: 'Elemental',
   mascota: 'Mascota y Táctica',
 };

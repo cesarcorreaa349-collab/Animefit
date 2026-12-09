@@ -454,7 +454,7 @@ export function ShopTab({
 
                       {item.effectKind === 'auto_revive' && (
                         <p className="text-[11px] text-amber-300/90">
-                          Límite estricto: máx. 1 uso por combate de Historia · máx. 2 usos acumulados en toda la racha de Supervivencia.
+                          Límite estricto: máx. 1 uso por combate de Historia · aplicable en duelos tácticos de campaña.
                         </p>
                       )}
                       {item.category.startsWith('pvp_') && (
@@ -634,7 +634,7 @@ export function ShopTab({
                   Estética y Cosméticos Equipados
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Se muestran en Guerrero, Historia, Supervivencia y PvP (sin alterar stats de combate PvP).
+                  Se muestran en Guerrero, Historia, Torre y PvP (sin alterar stats de combate PvP).
                 </p>
               </div>
             </div>
@@ -754,7 +754,7 @@ export function ShopTab({
             <div className="rounded-xl border border-[#1B1E26] bg-[#0A0B0F] p-6 text-center space-y-2">
               <p className="text-sm font-bold text-white">Tu mochila está vacía en esta categoría</p>
               <p className="text-xs text-slate-400">
-                Entrena, supera capítulos de Historia o compite en Supervivencia y PvP Público para ganar monedas.
+                Entrena, supera capítulos de Historia o compite en Torre, Salas y PvP Público para ganar monedas.
               </p>
             </div>
           ) : (
@@ -872,7 +872,7 @@ export function ShopTab({
                         {(item.category === 'combat_consumable' ||
                           item.category === 'survival_support') && (
                           <span className="text-[11px] text-amber-300">
-                            Úsalo en combate de Historia / Supervivencia
+                            Úsalo en combates tácticos de Historia
                           </span>
                         )}
                       </div>

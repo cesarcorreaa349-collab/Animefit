@@ -29,10 +29,10 @@ import { ShopTab } from './components/ShopTab';
 import { StoryTab } from './components/StoryTab';
 import {
   RoomClearRewardResult,
+  TowerFloorClearResult,
   type RunAwardedChestResult,
   type RunMissionRewardPayload,
 } from './components/RoomTowerMode';
-import { SurvivalWaveClearResult } from './components/SurvivalModeView';
 import { TrainTab } from './components/TrainTab';
 import {
   WeeklySundaySummaryModal,
@@ -132,7 +132,7 @@ import {
   computeStoryCoinReward,
   computeStorySecondaryReward,
   computeSurvivalCoinReward,
-  computeSurvivalRecordXpReward,
+  computeTowerFloorClearReward,
   computeWorkoutCoinReward,
   consumeInventoryItemTransaction,
   equipAccessoryTransaction,
@@ -2059,14 +2059,18 @@ export default function App() {
     (
       clearedRooms: number,
       sagaId: string,
-      _reason: 'end' | 'exit'
+      _reason: 'end' | 'exit',
+      sourceMode: 'salas' | 'torre' = 'salas'
     ): RunAwardedChestResult | null => {
       if (!currentUser || clearedRooms <= 0) return null;
       const sagaTitle = getSagaById(sagaId).shortTitle;
       const kind = resolveTowerRunChestKind(clearedRooms);
       const bodegaChest = createBodegaChestItem({
         kind,
-        origin: `Salas (${clearedRooms} superadas · ${sagaTitle})`,
+        origin:
+          sourceMode === 'torre'
+            ? `Torre (${clearedRooms} pisos · ${sagaTitle})`
+            : `Salas (${clearedRooms} superadas · ${sagaTitle})`,
         sagaName: sagaTitle,
         sourceTag: 'tower_run',
       });
@@ -2209,72 +2213,160 @@ export default function App() {
     [currentUser, updateDb]
   );
 
-  const handleSurvivalWaveCleared = useCallback(
-    (clearedWave: number): SurvivalWaveClearResult => {
+  const handleTowerAscentFloorCleared = useCallback(
+    (
+      clearedFloor: number,
+      sagaId = 'saga_01_konoha',
+      rewardMult = 1,
+      clearedOnTime = false
+    ): TowerFloorClearResult => {
       if (!currentUser) {
         return {
+          totalSecondaryEarned: 0,
+          baseSecondary: 0,
+          firstBossBonus: 0,
+          isBossRoom: false,
+          isFirstBossMilestone: false,
+          isNewBestFloor: false,
+          nextBestFloor: 0,
+          nextBossMilestones: [],
+          milestoneChest: null,
+          bodegaMilestoneChest: null,
           xpEarned: 0,
           coinsEarned: 0,
-          isNewRecord: false,
-          nextBestWave: clearedWave,
+          towerCompletedNow: false,
+          blockCompletedNow: false,
         };
       }
-      const prevBest = currentUser.survivalBestWave || 0;
-      const reward = computeSurvivalRecordXpReward(clearedWave, prevBest);
+      const latestUser =
+        latestDbRef.current.users[currentUser.username] || currentUser;
+      const calc = computeTowerFloorClearReward(
+        latestUser,
+        clearedFloor,
+        sagaId,
+        rewardMult,
+        clearedOnTime
+      );
       const localDateKey = toShopLocalDateKey(new Date());
       const coinRes = computeSurvivalCoinReward(
-        currentUser,
-        clearedWave,
-        reward.isNewRecord,
+        latestUser,
+        clearedFloor,
+        calc.isNewBestFloor,
         localDateKey
       );
-      const earnedArenaChest =
-        reward.isNewRecord &&
-        clearedWave >= 5 &&
-        Math.floor(clearedWave / 5) > Math.floor(prevBest / 5)
+      const sagaObj = getSagaById(sagaId);
+      const bodegaMilestoneChest =
+        clearedFloor > 0 && clearedFloor % 10 === 0
           ? createBodegaChestItem({
-              kind: 'arena',
-              origin: `Supervivencia · Oleada ${clearedWave}`,
-              milestoneValue: clearedWave,
+              kind:
+                clearedFloor % 50 === 0
+                  ? 'legendario'
+                  : clearedFloor % 20 === 0
+                  ? 'arena'
+                  : 'dojo',
+              origin: `Torre Piso ${clearedFloor}/100 · ${sagaObj.shortTitle}`,
+              milestoneValue: clearedFloor,
+              sagaName: sagaObj.shortTitle,
               sourceTag: 'tower_milestone',
             })
           : null;
+      const bossMilestoneDrop =
+        clearedFloor > 0 && clearedFloor % 25 === 0
+          ? rollTwentyFiveWaveBossDrop(clearedFloor, latestUser)
+          : null;
+      const dmRes = progressDailyMissions(currentUser.username, {
+        salasWaves: 1,
+        bossesOrPrs: calc.isBossRoom ? 1 : 0,
+      });
 
-      if (!reward.isNewRecord && coinRes.coinsEarned <= 0 && !earnedArenaChest) {
-        return { ...reward, coinsEarned: 0 };
-      }
-
-      const prevLevel = getLevelInfo(currentUser.xp).level;
-      const prevStageObj = getActiveCharacterStage(currentUser);
+      const prevLevel = getLevelInfo(latestUser.xp).level;
+      const prevStageObj = getActiveCharacterStage(latestUser);
       const prevStage = prevStageObj.stageName;
-      const nextXp = currentUser.xp + reward.xpEarned;
+      const nextXp =
+        Math.max(0, Number(latestUser.xp || 0)) +
+        calc.xpEarned +
+        dmRes.totalRewardXp;
       const newLevel = getLevelInfo(nextXp).level;
-      const newStageObj = getActiveCharacterStage({ ...currentUser, xp: nextXp });
+      const newStageObj = getActiveCharacterStage({ ...latestUser, xp: nextXp });
       const evolved = newStageObj.stageName !== prevStage;
 
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
+        const freshCalc = computeTowerFloorClearReward(
+          u,
+          clearedFloor,
+          sagaId,
+          rewardMult,
+          clearedOnTime
+        );
         const latestCoinRes = computeSurvivalCoinReward(
           u,
-          clearedWave,
-          reward.isNewRecord,
+          clearedFloor,
+          freshCalc.isNewBestFloor,
           localDateKey
         );
-        const serverAwareBest = Math.max(
-          u.survivalBestWave || 0,
-          reward.nextBestWave
+        const ownedList = getOwnedAccessoryIds(u);
+        const ownedSet = new Set(ownedList);
+        let nextOwnedAccessories = ownedList;
+        let nextDupMap = { ...(u.accessoryDuplicates || {}) };
+        let nextIndicators: NewContentIndicators = {
+          ...(u.newContentIndicators || {}),
+        };
+
+        if (bossMilestoneDrop) {
+          const dropId = bossMilestoneDrop.accessory.id;
+          if (!ownedSet.has(dropId)) {
+            nextOwnedAccessories = [...ownedList, dropId];
+            nextIndicators = {
+              ...nextIndicators,
+              accessories: Array.from(
+                new Set([...(nextIndicators.accessories || []), dropId])
+              ),
+            };
+          } else {
+            const curMastery = Math.max(
+              0,
+              Math.floor(Number(nextDupMap[dropId] || 0))
+            );
+            nextDupMap = {
+              ...nextDupMap,
+              [dropId]: Math.min(ACCESSORY_MAX_MASTERY, curMastery + 1),
+            };
+          }
+        }
+
+        const prevTowerBest = Math.max(
+          Number(u.towerBestFloor || 0),
+          Number(u.survivalBestWave || 0),
+          freshCalc.nextBestFloor
         );
+
         let nextUser: UserProfile = {
           ...u,
-          xp: (u.xp || 0) + reward.xpEarned,
+          xp:
+            Math.max(0, Number(u.xp || 0)) +
+            freshCalc.xpEarned +
+            dmRes.totalRewardXp,
           coins:
-            Math.max(0, Number(u.coins || 0)) + latestCoinRes.coinsEarned,
+            Math.max(0, Number(u.coins || 0)) +
+            latestCoinRes.coinsEarned +
+            dmRes.totalRewardCoins,
+          secondaryCoins:
+            Math.max(0, Number(u.secondaryCoins || 0)) +
+            freshCalc.totalSecondaryEarned +
+            (bossMilestoneDrop?.bonusSecondary || 0) +
+            dmRes.totalRewardSecondary,
           survivalDailyCoins: latestCoinRes.nextTracker,
-          survivalBestWave: serverAwareBest,
+          towerBestFloor: prevTowerBest,
+          survivalBestWave: prevTowerBest,
+          towerSagaProgress: freshCalc.nextTowerProgress,
+          ownedAccessories: nextOwnedAccessories,
+          accessoryDuplicates: nextDupMap,
+          newContentIndicators: nextIndicators,
         };
-        if (earnedArenaChest) {
-          nextUser = grantBodegaChestsToUser(nextUser, [earnedArenaChest]);
+        if (bodegaMilestoneChest) {
+          nextUser = grantBodegaChestsToUser(nextUser, [bodegaMilestoneChest]);
         }
         return {
           ...prev,
@@ -2285,13 +2377,46 @@ export default function App() {
         };
       }, true);
 
-      if (earnedArenaChest) {
+      if (bodegaMilestoneChest || bossMilestoneDrop) {
+        playShopCoinSound('buy');
+      }
+      if (bossMilestoneDrop) {
         pushToast(
-          `🎁 ¡Hito Supervivencia Oleada ${clearedWave}! Cofre de la Arena guardado en Bodega.`
+          bossMilestoneDrop.isDuplicate
+            ? `💎 ¡Botín Torre (${clearedFloor})! ${bossMilestoneDrop.accessory.icon} ${bossMilestoneDrop.accessory.name} → Maestría Nv.${bossMilestoneDrop.masteryLevel} (+${bossMilestoneDrop.bonusSecondary} ${SECONDARY_CURRENCY_ICON})`
+            : `💎 ¡Botín de Torre (${clearedFloor})! ${bossMilestoneDrop.accessory.icon} ${bossMilestoneDrop.accessory.name} [${bossMilestoneDrop.accessory.rarity}]`
+        );
+      }
+      if (dmRes.newlyCompleted.length > 0) {
+        const titles = dmRes.newlyCompleted
+          .map((m) => `${m.icon} ${m.title}`)
+          .join(' · ');
+        pushToast(
+          `🎯 Misión diaria (${titles}): ${SECONDARY_CURRENCY_ICON} +${dmRes.totalRewardSecondary}, +${dmRes.totalRewardCoins} monedas`
+        );
+      }
+      if (calc.sagaCompletedNow) {
+        pushToast(
+          calc.unlockedNextSagaTitle
+            ? `🏰 ¡Torre 100/100 conquistada! Desbloqueaste ${calc.unlockedNextSagaTitle} (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
+            : `👑 ¡Conquistaste la Torre Final al 100%! (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
+        );
+      } else if (bodegaMilestoneChest) {
+        const meta = BODEGA_CHEST_META[bodegaMilestoneChest.kind];
+        pushToast(
+          `🏰 ¡Torre Piso ${clearedFloor} conquistado! ${meta.badgeIcon} ${meta.name} guardado en Bodega.`
+        );
+      } else if (calc.newlyUnlockedCheckpoint) {
+        pushToast(
+          `🚩 ¡Checkpoint Torre Piso ${calc.newlyUnlockedCheckpoint} desbloqueado! (${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}).`
+        );
+      } else if (calc.isNewBestFloor && clearedFloor > 1) {
+        pushToast(
+          `🏆 ¡Nuevo récord Torre: Piso ${clearedFloor}! +${calc.xpEarned} XP · ${SECONDARY_CURRENCY_ICON} +${calc.totalSecondaryEarned}.`
         );
       }
 
-      if (reward.isNewRecord && (newLevel > prevLevel || evolved)) {
+      if (calc.isNewBestFloor && (newLevel > prevLevel || evolved)) {
         const delta = getLevelStatGainDelta(
           prevLevel,
           newLevel,
@@ -2303,14 +2428,20 @@ export default function App() {
           evolved,
           newStageObj.stageName,
           newStageObj.char.auraColor,
-          currentUser.charId,
+          latestUser.charId,
           prevStage,
           delta.hpGain,
           delta.atkGain
         );
       }
 
-      return { ...reward, coinsEarned: coinRes.coinsEarned };
+      return {
+        ...calc,
+        coinsEarned: coinRes.coinsEarned,
+        milestoneChest: null,
+        bodegaMilestoneChest,
+        bossMilestoneDrop,
+      };
     },
     [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
   );
@@ -3367,7 +3498,7 @@ export default function App() {
             onCompleteChapter={handleCompleteStoryChapter}
             onStartMissionWorkout={handleStartStoryMissionWorkout}
             onSetStoryRoutine={handleSetStoryRoutine}
-            onSurvivalWaveCleared={handleSurvivalWaveCleared}
+            onTowerFloorCleared={handleTowerAscentFloorCleared}
             onRoomCleared={handleRoomTowerCleared}
             onAwardRunChest={handleAwardTowerRunChest}
             onAcknowledgeNewContent={handleAcknowledgeNewContent}
@@ -3378,7 +3509,6 @@ export default function App() {
             onBuyPet={handleBuyPet}
             onEquipPet={handleEquipPet}
             onConsumeItem={handleConsumeCombatItem}
-            onOpenShop={() => setMainTab('tienda')}
             onOpenBodega={() => setMainTab('bodega')}
             onDiscoverRoomCodex={handleDiscoverRoomCodex}
             onAwardRunMissionReward={handleAwardRunMissionReward}
