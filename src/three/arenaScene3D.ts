@@ -60,6 +60,7 @@ export interface SyncEnemyInput {
   sweepActive?: boolean;
   punishWindow?: boolean;
   frozen?: boolean;
+  staggerTimer?: number;
 }
 
 export interface SyncTerrainContactInput {
@@ -734,6 +735,8 @@ export class ArenaScene3DController {
       role?: 'harasser' | 'support' | 'flanker';
       roleRing: THREE.Mesh;
       roleMat: THREE.MeshBasicMaterial;
+      roleParts: THREE.Group;
+      baseScale: number;
     }
   >();
 
@@ -1564,13 +1567,57 @@ export class ArenaScene3DController {
     this.renderer.render(this.scene, this.camera);
   }
 
-  public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
-    this.roomEnterTimer = 0.62;
-    this.prevBossPhase2 = false;
+  public clearTransientVfx(): void {
+    for (let i = 0; i < this.projectilePool.length; i += 1) {
+      this.projectilePool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.telegraphPool.length; i += 1) {
+      this.telegraphPool[i].mesh.visible = false;
+    }
+    for (let i = 0; i < this.laneTelegraphPool.length; i += 1) {
+      this.laneTelegraphPool[i].mesh.visible = false;
+    }
+    for (let i = 0; i < this.sweepBeamPool.length; i += 1) {
+      this.sweepBeamPool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.particlePool.length; i += 1) {
+      this.particlePool[i].mesh.visible = false;
+    }
+    for (let i = 0; i < this.dashTrailPool.length; i += 1) {
+      this.dashTrailPool[i].life = 0;
+      this.dashTrailPool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.meteorPool.length; i += 1) {
+      this.meteorPool[i].group.visible = false;
+    }
     for (let i = 0; i < this.koBurstPool.length; i += 1) {
       this.koBurstPool[i].life = 0;
       this.koBurstPool[i].group.visible = false;
     }
+    for (let i = 0; i < this.terrainContactPool.length; i += 1) {
+      this.terrainContactPool[i].life = 0;
+      this.terrainContactPool[i].group.visible = false;
+    }
+    this.reticleMesh.visible = false;
+    if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
+    if (this.transformGroup) this.transformGroup.visible = false;
+    if (this.transformWaveRing) this.transformWaveRing.visible = false;
+    this.dashTrailTimer = 0;
+    this.finisherFlashTimer = 0;
+    this.bossIntroTimer = 0;
+    this.portalFocusTimer = 0;
+    this.celebrationFlashTimer = 0;
+    this.momentFlashLight.intensity = 0;
+  }
+
+  public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
+    this.clearTransientVfx();
+    this.roomEnterTimer = 0.62;
+    this.prevBossPhase2 = false;
+    this.prevPortalOpen = false;
+    this.stairRevealProgress = 0;
+    this.smoothCamTargetX = 0;
+    this.smoothCamTargetZ = this.camCenterZ;
     if (isBossRoom) {
       this.triggerBossIntro(accentColor);
     } else {
@@ -3244,7 +3291,8 @@ export class ArenaScene3DController {
         }
         if (!this.enemyPetRigs.has(e.id)) {
           const petRig = buildPetRig3D(e.enemyPetDef);
-          petRig.bodyPivot.scale.setScalar(0.95);
+          const enemyPetScale = 1.24;
+          petRig.bodyPivot.scale.setScalar(enemyPetScale);
           const roleColor =
             e.enemyPetRole === 'support'
               ? '#34D399'
@@ -3254,17 +3302,53 @@ export class ArenaScene3DController {
           const roleMat = new THREE.MeshBasicMaterial({
             color: roleColor,
             transparent: true,
-            opacity: 0.72,
+            opacity: 0.78,
             side: THREE.DoubleSide,
             depthWrite: false,
           });
           const roleRing = new THREE.Mesh(
-            new THREE.RingGeometry(0.46, 0.58, 22),
+            new THREE.RingGeometry(0.54, 0.72, 24),
             roleMat
           );
           roleRing.rotation.x = -Math.PI / 2;
           roleRing.position.y = 0.04;
           petRig.root.add(roleRing);
+
+          const roleParts = new THREE.Group();
+          const roleTrimMat = new THREE.MeshStandardMaterial({
+            color: roleColor,
+            roughness: 0.22,
+            metalness: 0.65,
+            emissive: roleColor,
+            emissiveIntensity: 0.55,
+          });
+          if (e.enemyPetRole === 'support') {
+            const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 8, 22), roleTrimMat);
+            halo.rotation.x = Math.PI / 2;
+            halo.position.y = 0.96;
+            const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), roleTrimMat);
+            prism.position.y = 1.16;
+            roleParts.add(halo, prism);
+          } else if (e.enemyPetRole === 'flanker') {
+            const bladeGeo = new THREE.ConeGeometry(0.085, 0.44, 6);
+            bladeGeo.rotateX(-Math.PI * 0.42);
+            const bladeL = new THREE.Mesh(bladeGeo, roleTrimMat);
+            bladeL.position.set(-0.38, 0.52, -0.18);
+            bladeL.rotation.z = 0.34;
+            const bladeR = new THREE.Mesh(bladeGeo, roleTrimMat);
+            bladeR.position.set(0.38, 0.52, -0.18);
+            bladeR.rotation.z = -0.34;
+            roleParts.add(bladeL, bladeR);
+          } else {
+            const orbGeo = new THREE.OctahedronGeometry(0.11, 0);
+            const podL = new THREE.Mesh(orbGeo, roleTrimMat);
+            podL.position.set(-0.46, 0.62, 0.06);
+            const podR = new THREE.Mesh(orbGeo, roleTrimMat);
+            podR.position.set(0.46, 0.62, 0.06);
+            roleParts.add(podL, podR);
+          }
+          petRig.bodyPivot.add(roleParts);
+
           this.entitiesGroup.add(petRig.root);
           this.enemyPetRigs.set(e.id, {
             rig: petRig,
@@ -3272,6 +3356,8 @@ export class ArenaScene3DController {
             role: e.enemyPetRole,
             roleRing,
             roleMat,
+            roleParts,
+            baseScale: enemyPetScale,
           });
         }
         continue;
@@ -3332,6 +3418,7 @@ export class ArenaScene3DController {
       isTransforming?: boolean;
       transformProgress?: number;
       isFrozen?: boolean;
+      staggerTimer?: number;
     }
   ): void {
     rig.root.position.set(opts.worldX, opts.worldY || 0, opts.worldZ);
@@ -3388,6 +3475,7 @@ export class ArenaScene3DController {
       ? Math.abs(Math.sin(opts.walkPhase)) * 0.11
       : Math.abs(Math.sin(opts.animTime * 3.8 + opts.worldX)) * 0.04 + celebrateHop;
     const hitRatio = opts.hitFlashTimer > 0 ? Math.min(1, opts.hitFlashTimer / 0.22) : 0;
+    const staggerRatio = opts.staggerTimer && opts.staggerTimer > 0 ? Math.min(1, opts.staggerTimer / 0.35) : 0;
     const atkT = opts.attackAnimTimer > 0 ? Math.min(1, opts.attackAnimTimer / 0.18) : 0;
     const atkArc = atkT > 0 ? Math.sin(atkT * Math.PI) : 0;
     const isBlade =
@@ -3407,10 +3495,13 @@ export class ArenaScene3DController {
     const lunge = (1.0 + atkArc * (isBlade ? 0.14 : 0.11)) * transformPulse;
     const isDashing = (opts.dashTimer || 0) > 0;
     const dashStretch = isDashing ? 1.16 : 1.0;
-    // Controlled subtle impact recoil & micro-pulse that preserves sculpted chibi silhouette
-    const recoilTilt = hitRatio > 0 ? -0.14 * hitRatio : 0;
-    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.055 : 1;
-    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.05 : 1;
+    // Physical impact recoil, squash-and-stretch & stagger sway
+    const recoilTilt =
+      hitRatio > 0 || staggerRatio > 0
+        ? -0.26 * hitRatio - 0.18 * staggerRatio
+        : 0;
+    const squashX = hitRatio > 0 ? 1 + hitRatio * 0.095 : 1;
+    const squashY = hitRatio > 0 ? 1 - hitRatio * 0.08 : 1;
 
     const roleLean =
       rig.enemyRole === 'dasher'
@@ -3424,8 +3515,8 @@ export class ArenaScene3DController {
     rig.proceduralGroup.position.x =
       opts.isTransforming
         ? Math.sin(opts.animTime * 48) * 0.022
-        : hitRatio > 0
-        ? Math.sin(opts.animTime * 96 + opts.worldX) * 0.032 * hitRatio
+        : hitRatio > 0 || staggerRatio > 0
+        ? Math.sin(opts.animTime * 96 + opts.worldX) * (0.045 * hitRatio + 0.028 * staggerRatio)
         : 0;
     rig.proceduralGroup.rotation.x = opts.isTransforming
       ? -0.12
@@ -3437,14 +3528,14 @@ export class ArenaScene3DController {
       rig.baseScale * lunge * squashX
     );
 
-    // Archero combat-ready stance: weapon-aware slash/punch/cast, fluid stride & controlled hit flinch
+    // Archero combat-ready stance: weapon-aware slash/punch/cast, fluid stride & weighty hit flinch
     const swing = opts.isMoving ? Math.sin(opts.walkPhase) * 0.64 : 0;
     const strideTwist = opts.isMoving ? Math.cos(opts.walkPhase) * 0.09 : 0;
     const idleGuard = opts.isMoving ? 0 : Math.sin(opts.animTime * 4.2 + opts.worldX) * 0.045;
     const shooterArmBoost = rig.enemyRole === 'shooter' ? -0.26 : 0;
     const atkTorsoYaw =
       atkArc > 0 ? (isBlade ? -0.44 * atkArc : isRangedCast ? -0.2 * atkArc : -0.34 * atkArc) : 0;
-    const hitArmFlinch = hitRatio > 0 ? 0.24 * hitRatio : 0;
+    const hitArmFlinch = Math.max(hitRatio, staggerRatio * 0.68) * 0.42;
 
     if (opts.isTransforming) {
       const surge = Math.sin((opts.transformProgress || 0) * Math.PI);
@@ -4077,20 +4168,36 @@ export class ArenaScene3DController {
       const petEntry = e.isEnemyPet ? this.enemyPetRigs.get(e.id) : undefined;
       if (petEntry) {
         const pr = petEntry.rig;
+        const hitPetRatio = e.hitFlashTimer > 0 ? Math.min(1, e.hitFlashTimer / 0.2) : 0;
+        const stagPetRatio = e.staggerTimer && e.staggerTimer > 0 ? Math.min(1, e.staggerTimer / 0.32) : 0;
         pr.root.position.set(eWX, 0, eWZ);
         pr.bodyPivot.position.y = e.frozen
           ? 0.08
-          : Math.sin(payload.animTime * 6.4 + e.id) * 0.13 +
-            (e.attackAnimTimer > 0 ? 0.14 : 0);
+          : Math.sin(payload.animTime * 6.4 + e.id) * 0.14 +
+            (e.attackAnimTimer > 0 ? 0.16 : 0);
         pr.bodyPivot.rotation.y = Math.PI * 0.5 - e.facingAngle;
-        const pScale = e.hitFlashTimer > 0 ? 1.24 : e.attackAnimTimer > 0 ? 1.14 : 1.0;
-        pr.bodyPivot.scale.setScalar(pScale);
-        petEntry.roleMat.opacity = e.attackAnimTimer > 0 ? 0.95 : 0.56 + Math.sin(payload.animTime * 5 + e.id) * 0.14;
+        pr.bodyPivot.rotation.x =
+          (petEntry.role === 'flanker' ? 0.16 : 0.04) - hitPetRatio * 0.24 - stagPetRatio * 0.15;
+        const pScale =
+          petEntry.baseScale *
+          (hitPetRatio > 0 ? 1.18 : e.attackAnimTimer > 0 ? 1.12 : 1.0);
+        pr.bodyPivot.scale.set(
+          pScale * (1 + hitPetRatio * 0.08),
+          pScale * (1 - hitPetRatio * 0.07),
+          pScale * (1 + hitPetRatio * 0.08)
+        );
+        petEntry.roleParts.rotation.y =
+          petEntry.role === 'support'
+            ? payload.animTime * 2.2
+            : petEntry.role === 'harasser'
+            ? Math.sin(payload.animTime * 4 + e.id) * 0.24
+            : 0;
+        petEntry.roleMat.opacity = e.attackAnimTimer > 0 ? 0.96 : 0.6 + Math.sin(payload.animTime * 5 + e.id) * 0.14;
         if (e.attackAnimTimer > 0) {
           const swProg = 1 - Math.min(1, e.attackAnimTimer / 0.28);
           pr.shockwaveRing.visible = true;
           pr.shockwaveRing.position.set(0, 0.06, 0);
-          pr.shockwaveRing.scale.setScalar(1.2 + swProg * 2.8);
+          pr.shockwaveRing.scale.setScalar(1.35 + swProg * 3.0);
           (pr.shockwaveRing.material as THREE.MeshBasicMaterial).opacity = Math.max(
             0,
             (1 - swProg) * 0.85
@@ -4112,13 +4219,14 @@ export class ArenaScene3DController {
             animTime: payload.animTime,
             bossPhase2: e.bossPhase2,
             isFrozen: Boolean(e.frozen),
+            staggerTimer: e.staggerTimer,
           });
         }
       }
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.25 : e.isEnemyPet ? 1.62 : e.isElite ? 2.58 : 2.3;
+        const headY = e.isBoss ? 3.25 : e.isEnemyPet ? 1.94 : e.isElite ? 2.58 : 2.3;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';

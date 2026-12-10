@@ -616,6 +616,10 @@ interface RoomEnemy {
   aiFlankSign?: 1 | -1;
   staggerTimer?: number;
   shooterShots?: number;
+  recoilVx?: number;
+  recoilVy?: number;
+  hazardBurnTimer?: number;
+  terrainVfxCooldown?: number;
 }
 
 interface RunQuickMission {
@@ -1747,6 +1751,8 @@ export function RoomTowerMode({
       p.y = ARENA_H - 82;
       p.vx = 0;
       p.vy = 0;
+      p.dashTimer = 0;
+      p.dashCooldown = 0;
       p.attackTimer = 0.22;
       p.invulnTimer = 0.75;
       p.lavaBurnTimer = 0;
@@ -1755,6 +1761,7 @@ export function RoomTowerMode({
       p.shockZapCooldown = 0;
       p.playerSinkY = 0;
       p.stationaryTimer = 0;
+      rs.shakeTimer = 0;
       p.roomOpeningTimer = p.roomOpeningBoost > 0 ? 3.5 : 0;
       p.auraPulseTimer = 1.6;
       p.emergencyBarrierReady = p.emergencyBarrierEnabled;
@@ -3299,9 +3306,20 @@ export function RoomTowerMode({
     );
     const slashRange = hasDashCombo ? 74 : hasDashUpgrade ? 42 : 28;
     for (const e of rs.enemies) {
-      if (Math.hypot(e.x - p.x, e.y - p.y) <= PLAYER_RADIUS + e.radius + slashRange) {
+      const edX = e.x - p.x;
+      const edY = e.y - p.y;
+      const eDist = Math.hypot(edX, edY);
+      if (eDist <= PLAYER_RADIUS + e.radius + slashRange) {
         e.hp = Math.max(0, e.hp - slashDmg);
-        e.hitFlashTimer = 0.15;
+        e.hitFlashTimer = 0.18;
+        if (eDist > 0.5) {
+          const kFactor = e.behavior === 'boss' ? 45 : 195;
+          e.recoilVx = (e.recoilVx || 0) + (edX / eDist) * kFactor;
+          e.recoilVy = (e.recoilVy || 0) + (edY / eDist) * kFactor;
+          if (e.behavior !== 'boss') {
+            e.staggerTimer = Math.max(e.staggerTimer || 0, 0.22);
+          }
+        }
         rs.floats.push({
           x: e.x,
           y: e.y - e.radius - 6,
@@ -4289,10 +4307,14 @@ export function RoomTowerMode({
             const d = Math.hypot(dx, dy);
             if (d <= 98) {
               e.hp = Math.max(0, e.hp - pulseDmg);
-              e.hitFlashTimer = 0.12;
-              if (d > 1 && e.behavior !== 'boss') {
-                e.x += (dx / d) * 18;
-                e.y += (dy / d) * 18;
+              e.hitFlashTimer = 0.16;
+              if (d > 1) {
+                const pushSpd = e.behavior === 'boss' ? 42 : 210;
+                e.recoilVx = (e.recoilVx || 0) + (dx / d) * pushSpd;
+                e.recoilVy = (e.recoilVy || 0) + (dy / d) * pushSpd;
+                if (e.behavior !== 'boss') {
+                  e.staggerTimer = Math.max(e.staggerTimer || 0, 0.2);
+                }
               }
               rs.floats.push({
                 x: e.x,
@@ -4537,9 +4559,10 @@ export function RoomTowerMode({
                       activeSynSet,
                       elemMult
                     );
-                    if (d > 1 && e.behavior !== 'boss') {
-                      e.x += (dx / d) * 14;
-                      e.y += (dy / d) * 14;
+                    if (d > 1) {
+                      const pushSpd = e.behavior === 'boss' ? 36 : 165;
+                      e.recoilVx = (e.recoilVx || 0) + (dx / d) * pushSpd;
+                      e.recoilVy = (e.recoilVy || 0) + (dy / d) * pushSpd;
                     }
                     rs.floats.push({
                       x: e.x,
@@ -4662,6 +4685,14 @@ export function RoomTowerMode({
         if (e.hitFlashTimer > 0) e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
         if (e.attackAnimTimer > 0) e.attackAnimTimer = Math.max(0, e.attackAnimTimer - dt);
         if ((e.staggerTimer || 0) > 0) e.staggerTimer = Math.max(0, (e.staggerTimer || 0) - dt);
+        if ((e.hazardBurnTimer || 0) > 0) e.hazardBurnTimer = Math.max(0, (e.hazardBurnTimer || 0) - dt);
+        if ((e.terrainVfxCooldown || 0) > 0) e.terrainVfxCooldown = Math.max(0, (e.terrainVfxCooldown || 0) - dt);
+
+        if (e.recoilVx || e.recoilVy) {
+          const decay = Math.pow(0.008, dt);
+          e.recoilVx = Math.abs(e.recoilVx || 0) < 3 ? 0 : (e.recoilVx || 0) * decay;
+          e.recoilVy = Math.abs(e.recoilVy || 0) < 3 ? 0 : (e.recoilVy || 0) * decay;
+        }
 
         if (e.burnTimer > 0) {
           e.burnTimer = Math.max(0, e.burnTimer - dt);
@@ -4679,7 +4710,79 @@ export function RoomTowerMode({
         }
         if (e.hp <= 0) continue;
 
-        const chillMult = e.chillTimer > 0 ? (p.chillLevel >= 2 ? 0.65 : 0.76) : 1.0;
+        // Interactive arena terrain & obstacle effects for enemies
+        let enemyTerrainSpeedMult = 1;
+        let enemyWindX = 0;
+        let enemyWindY = 0;
+        let enemyOnIce = false;
+        for (const obs of rs.obstacles) {
+          if (obs.kind === 'water' && pointInRect(e.x, e.y, obs, 2)) {
+            enemyTerrainSpeedMult = Math.min(enemyTerrainSpeedMult, e.behavior === 'boss' ? 0.92 : 0.8);
+            if ((e.terrainVfxCooldown || 0) <= 0 && Math.hypot(e.vx, e.vy) > 18) {
+              rs.terrainContacts.push({ kind: 'water', x: e.x, y: e.y, color: '#38BDF8' });
+              e.terrainVfxCooldown = 0.42;
+            }
+          } else if (obs.kind === 'quicksand' && pointInRect(e.x, e.y, obs, 2)) {
+            enemyTerrainSpeedMult = Math.min(enemyTerrainSpeedMult, e.behavior === 'boss' ? 0.9 : 0.78);
+            if ((e.terrainVfxCooldown || 0) <= 0 && Math.hypot(e.vx, e.vy) > 16) {
+              rs.terrainContacts.push({ kind: 'quicksand', x: e.x, y: e.y, color: '#F59E0B' });
+              e.terrainVfxCooldown = 0.48;
+            }
+          } else if (obs.kind === 'wind' && pointInRect(e.x, e.y, obs, 2)) {
+            enemyWindX += (obs.windDirX ?? 0) * (e.behavior === 'boss' ? 45 : 108);
+            enemyWindY += (obs.windDirY ?? -1) * (e.behavior === 'boss' ? 45 : 108);
+          } else if (obs.kind === 'ice' && pointInRect(e.x, e.y, obs, 2)) {
+            enemyOnIce = true;
+          } else if (obs.kind === 'lava') {
+            const rimHit = circleRectResolve(e.x, e.y, e.radius + 3, obs);
+            if (rimHit.hit && (e.hazardBurnTimer || 0) <= 0) {
+              e.hazardBurnTimer = 0.9;
+              const burnDmg = Math.max(4, Math.round(e.maxHp * 0.035));
+              e.hp = Math.max(0, e.hp - burnDmg);
+              e.hitFlashTimer = Math.max(e.hitFlashTimer, 0.14);
+              const outDx = rimHit.x - e.x;
+              const outDy = rimHit.y - e.y;
+              const outLen = Math.hypot(outDx, outDy);
+              if (outLen > 0.01 && e.behavior !== 'boss') {
+                e.recoilVx = (e.recoilVx || 0) + (outDx / outLen) * 140;
+                e.recoilVy = (e.recoilVy || 0) + (outDy / outLen) * 140;
+              }
+              rs.terrainContacts.push({ kind: 'lava', x: e.x, y: e.y, color: '#F97316' });
+              rs.floats.push({
+                x: e.x,
+                y: e.y - e.radius - 8,
+                text: `🌋 ${burnDmg}`,
+                color: '#FB923C',
+                life: 0.62,
+              });
+            }
+          } else if (obs.kind === 'shock' && pointInRect(e.x, e.y, obs, 2)) {
+            const padState = rs.shockPads.find((sp) => sp.id === obs.id);
+            if (padState?.discharging && (e.hazardBurnTimer || 0) <= 0) {
+              e.hazardBurnTimer = 1.0;
+              const zapDmg = Math.max(5, Math.round(e.maxHp * 0.045));
+              e.hp = Math.max(0, e.hp - zapDmg);
+              e.hitFlashTimer = 0.2;
+              e.staggerTimer = Math.max(e.staggerTimer || 0, e.behavior === 'boss' ? 0.16 : 0.36);
+              if (e.behavior !== 'boss' && e.telegraphKind !== 'none') {
+                e.telegraphKind = 'none';
+                e.aoePoints = [];
+              }
+              rs.terrainContacts.push({ kind: 'shock', x: e.x, y: e.y, color: '#38BDF8' });
+              rs.floats.push({
+                x: e.x,
+                y: e.y - e.radius - 8,
+                text: `⚡ ${zapDmg}`,
+                color: '#38BDF8',
+                life: 0.66,
+              });
+            }
+          }
+        }
+        if (e.hp <= 0) continue;
+
+        const chillMult =
+          (e.chillTimer > 0 ? (p.chillLevel >= 2 ? 0.65 : 0.76) : 1.0) * enemyTerrainSpeedMult;
 
         const toPlayerX = p.x - e.x;
         const toPlayerY = p.y - e.y;
@@ -5316,8 +5419,11 @@ export function RoomTowerMode({
 
         const prevEx = e.x;
         const prevEy = e.y;
-        e.x += e.vx * dt;
-        e.y += e.vy * dt;
+        const recoilSpeedMag = Math.hypot(e.recoilVx || 0, e.recoilVy || 0);
+        const effVx = (enemyOnIce ? e.vx * 1.16 : e.vx) + enemyWindX + (e.recoilVx || 0);
+        const effVy = (enemyOnIce ? e.vy * 1.16 : e.vy) + enemyWindY + (e.recoilVy || 0);
+        e.x += effVx * dt;
+        e.y += effVy * dt;
         const hitSideWall =
           e.x <= WALL_PAD + e.radius || e.x >= ARENA_W - WALL_PAD - e.radius;
         e.x = Math.max(
@@ -5338,6 +5444,38 @@ export function RoomTowerMode({
             const pushDy = res.y - e.y;
             e.x = res.x;
             e.y = res.y;
+            if (recoilSpeedMag > 110 && obs.kind === 'stone') {
+              e.recoilVx = (e.recoilVx || 0) * -0.25;
+              e.recoilVy = (e.recoilVy || 0) * -0.25;
+              spawnParticles(e.x, e.y, '#CBD5E1', 5, 95);
+              if (e.behavior !== 'boss') {
+                e.staggerTimer = Math.max(e.staggerTimer || 0, 0.22);
+              }
+              const wallSlamDmg = Math.max(4, Math.round(e.maxHp * 0.03));
+              e.hp = Math.max(0, e.hp - wallSlamDmg);
+              e.hitFlashTimer = Math.max(e.hitFlashTimer, 0.14);
+              rs.floats.push({
+                x: e.x,
+                y: e.y - e.radius - 6,
+                text: `🪨 ${wallSlamDmg}`,
+                color: '#CBD5E1',
+                life: 0.52,
+              });
+              if (obs.destructible && typeof obs.hp === 'number') {
+                obs.hp = Math.max(0, obs.hp - wallSlamDmg);
+                if (obs.hp <= 0) {
+                  rs.obstacles = rs.obstacles.filter((o) => o.id !== obs.id);
+                  rs.floats.push({
+                    x: obs.x + obs.w / 2,
+                    y: obs.y + obs.h / 2 - 12,
+                    text: '💥 PILAR ROTO',
+                    color: '#CBD5E1',
+                    life: 0.75,
+                    vy: 24,
+                  });
+                }
+              }
+            }
             const pLen = Math.hypot(pushDx, pushDy);
             if (pLen > 0.001) {
               const nx = pushDx / pLen;
@@ -5492,6 +5630,22 @@ export function RoomTowerMode({
           } else {
             spawnParticles(proj.x, proj.y, proj.color, 4, 70);
           }
+          if (proj.bounceLeft > 0) {
+            const leftD = Math.abs(proj.x - hitObs.x);
+            const rightD = Math.abs(hitObs.x + hitObs.w - proj.x);
+            const topD = Math.abs(proj.y - hitObs.y);
+            const botD = Math.abs(hitObs.y + hitObs.h - proj.y);
+            if (Math.min(leftD, rightD) < Math.min(topD, botD)) {
+              proj.vx *= -1;
+              proj.x = leftD < rightD ? hitObs.x - proj.radius - 1 : hitObs.x + hitObs.w + proj.radius + 1;
+            } else {
+              proj.vy *= -1;
+              proj.y = topD < botD ? hitObs.y - proj.radius - 1 : hitObs.y + hitObs.h + proj.radius + 1;
+            }
+            proj.bounceLeft -= 1;
+            survivingProj.push(proj);
+            continue;
+          }
           continue;
         }
 
@@ -5526,7 +5680,7 @@ export function RoomTowerMode({
               }
 
               e.hp = Math.max(0, e.hp - hitDmg);
-              e.hitFlashTimer = 0.16;
+              e.hitFlashTimer = hitCrit ? 0.22 : 0.16;
               applyElementalToEnemy(
                 e,
                 proj.elementEffect,
@@ -5536,11 +5690,19 @@ export function RoomTowerMode({
                 elemMult
               );
 
-              if (!proj.fromPet && e.behavior !== 'boss') {
+              if (!proj.fromPet) {
                 const spdMag = Math.max(1, Math.hypot(proj.vx, proj.vy));
-                const pushAmt = 3.5 + p.knockbackBonus;
-                e.x += (proj.vx / spdMag) * pushAmt;
-                e.y += (proj.vy / spdMag) * pushAmt;
+                const impulse =
+                  e.behavior === 'boss'
+                    ? hitCrit
+                      ? 42
+                      : 22
+                    : 105 + p.knockbackBonus * 14 + (hitCrit ? 78 : 0);
+                e.recoilVx = (e.recoilVx || 0) + (proj.vx / spdMag) * impulse;
+                e.recoilVy = (e.recoilVy || 0) + (proj.vy / spdMag) * impulse;
+                if (hitCrit && e.behavior !== 'boss') {
+                  e.staggerTimer = Math.max(e.staggerTimer || 0, e.isElite ? 0.12 : 0.22);
+                }
               }
 
               rs.floats.push({
@@ -5868,6 +6030,7 @@ export function RoomTowerMode({
             sweepActive: e.sweepActiveTimer > 0,
             punishWindow: e.punishTimer > 0,
             frozen: rs.transformTimer > 0,
+            staggerTimer: e.staggerTimer || 0,
           })),
           projectiles: rs.projectiles,
           meteorStrikes: rs.meteorStrikes,

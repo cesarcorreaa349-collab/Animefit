@@ -2259,7 +2259,7 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     } else if (st.includes('dios')) {
       spec.hairStyle = 'spiky_saiyan';
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.hairColor = '#FF2E54';
       spec.hairSecondaryColor = '#FB7185';
       spec.eyeColor = '#FF2E54';
@@ -2296,7 +2296,7 @@ export function getChibiVisualProfile(
       }
       matchedSpecificStage = true;
     } else if (st.includes('kaioken')) {
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.eyeShape = 'fierce';
       spec.trimColor = '#FF3B30';
       spec.auraColor = '#FF3B30';
