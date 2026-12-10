@@ -466,6 +466,27 @@ export function drawAnimeArenaEnvironment(
       ctx.moveTo(obs.x + 12, waveY);
       ctx.quadraticCurveTo(obs.x + obs.w * 0.5, waveY - 4, obs.x + obs.w - 12, waveY);
       ctx.stroke();
+    } else if (obs.kind === 'quicksand') {
+      ctx.fillStyle = 'rgba(217, 119, 6, 0.42)';
+      drawRoundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 12);
+      ctx.fill();
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(obs.x + obs.w * 0.5, obs.y + obs.h * 0.5, Math.min(obs.w, obs.h) * 0.28, 0, Math.PI * 1.6);
+      ctx.stroke();
+    } else if (obs.kind === 'wind') {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+      drawRoundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 10);
+      ctx.fill();
+    } else if (obs.kind === 'ice') {
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.45)';
+      drawRoundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 10);
+      ctx.fill();
+    } else if (obs.kind === 'shock') {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+      drawRoundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 10);
+      ctx.fill();
     } else {
       // Molten lava hazard glow + PNG sprite + rising ember dots
       const glowPulse = 0.72 + Math.sin(animTime * 5 + obs.x) * 0.25;

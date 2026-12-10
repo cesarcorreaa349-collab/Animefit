@@ -3729,10 +3729,8 @@ export function computeTowerCrossSagaCarryover(
     6,
     Math.floor(completedTowers / 2) + completedSagas + Math.floor(roomBonusTowers / 2)
   );
-  const inheritedStartStage = Math.min(
-    2,
-    completedSagas > 0 || otherCheckpoints >= 4 ? (completedSagas >= 2 ? 2 : 1) : 0
-  );
+  // Al cambiar de saga o comenzar desde piso 1 siempre se vuelve a la forma Base (stage 0)
+  const inheritedStartStage = 0;
   const carryoverKiPct = Math.min(
     80,
     completedSagas * 16 +

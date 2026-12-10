@@ -756,6 +756,12 @@ export type MainTab =
   | 'bodega';
 export type RankingSubTab = 'global' | 'publicas' | 'social';
 
+export interface WorkoutCompletionFeedback {
+  focusTag: string;
+  summaryLine: string;
+  practicalTip: string;
+}
+
 export interface WorkoutSummaryInfo {
   earnedXp: number;
   earnedCoins?: number;
@@ -785,4 +791,5 @@ export interface WorkoutSummaryInfo {
   furyActivated?: boolean;
   furyExpiresAt?: number;
   furyAtkBonusPct?: number;
+  completionFeedback?: WorkoutCompletionFeedback;
 }

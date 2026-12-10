@@ -35,6 +35,9 @@ export interface ArenaFighterSnapshot {
   y: number;
   isBoss: boolean;
   isElite?: boolean;
+  isEnemyPet?: boolean;
+  enemyPetDef?: MiniPetDef;
+  enemyPetRole?: 'harasser' | 'support' | 'flanker';
   enemyRole?: FighterRoleKind;
   bossPhase2: boolean;
 }
@@ -53,6 +56,7 @@ export interface ArenaDomRegistry {
   hurtVignette: HTMLDivElement | null;
   joystickWrap: HTMLDivElement | null;
   joystickKnob: HTMLDivElement | null;
+  flankIndicators?: [HTMLDivElement | null, HTMLDivElement | null];
   enemyBars: Map<number, EnemyHudBarNodes>;
   syncThreeFrame: ((payload: ArenaFrameSyncPayload) => void) | null;
 }
@@ -65,6 +69,8 @@ export interface ChibiArenaStageProps {
   theme: ArenaBiomeTheme;
   obstacles: ArenaObstacle[];
   portalOpen: boolean;
+  mode?: 'salas' | 'torre';
+  roomNumber?: number;
   waveKey?: number;
   isBossRoom?: boolean;
   milestoneFlashKey?: number;
@@ -100,6 +106,8 @@ export function ChibiArenaStage({
   theme,
   obstacles,
   portalOpen,
+  mode = 'salas',
+  roomNumber = 1,
   waveKey = 0,
   isBossRoom = false,
   milestoneFlashKey = 0,
@@ -136,6 +144,8 @@ export function ChibiArenaStage({
         theme,
         obstacles,
         portalOpen,
+        mode,
+        roomNumber,
         playerMeta: {
           charId: playerMeta.charId,
           stageIndex: playerMeta.stageIndex,
@@ -175,10 +185,10 @@ export function ChibiArenaStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync biome theme & portal state smoothly without recreating WebGL context
+  // Sync biome theme, mode, floor altitude & portal/staircase state smoothly without recreating WebGL context
   useEffect(() => {
-    controllerRef.current?.rebuildBiomeEnvironment(theme, portalOpen);
-  }, [theme, portalOpen]);
+    controllerRef.current?.rebuildBiomeEnvironment(theme, portalOpen, mode, roomNumber);
+  }, [theme, portalOpen, mode, roomNumber]);
 
   // Smooth camera & lighting emphasis on new room / boss entrance / chest milestone
   useEffect(() => {
@@ -223,7 +233,7 @@ export function ChibiArenaStage({
     equippedPet,
   ]);
 
-  // Sync enemy / boss 3D Chibi figurines per wave
+  // Sync enemy / boss / enemy-pet 3D Chibi figurines per wave
   useEffect(() => {
     controllerRef.current?.syncEnemyWave(
       enemies.map((e) => ({
@@ -233,6 +243,9 @@ export function ChibiArenaStage({
         profile: e.profile,
         isBoss: e.isBoss,
         isElite: Boolean(e.isElite),
+        isEnemyPet: Boolean(e.isEnemyPet),
+        enemyPetDef: e.enemyPetDef,
+        enemyPetRole: e.enemyPetRole,
         enemyRole: e.enemyRole,
       }))
     );
@@ -286,7 +299,7 @@ export function ChibiArenaStage({
           }}
         />
 
-        {/* Enemies & Bosses Floating HP & Level Bars */}
+        {/* Enemies, Enemy Pets & Bosses Floating HP & Level Bars */}
         {enemies.map((e) => (
           <ChibiHudBadge
             key={e.id}
@@ -296,6 +309,8 @@ export function ChibiArenaStage({
             isPlayer={false}
             isBoss={e.isBoss}
             isElite={e.isElite}
+            isEnemyPet={e.isEnemyPet}
+            enemyPetRole={e.enemyPetRole}
             enemyRole={e.enemyRole}
             bossPhase2={e.bossPhase2}
             wrapRef={(el) => {
@@ -373,6 +388,30 @@ export function ChibiArenaStage({
             }}
           />
         </div>
+        {/* Subtle Pooled Directional Flank / Rear Threat Chevrons (zero React re-render per frame) */}
+        {[0, 1].map((idx) => (
+          <div
+            key={`flank_${idx}`}
+            ref={(el) => {
+              if (!domRegistryRef.current.flankIndicators) {
+                domRegistryRef.current.flankIndicators = [null, null];
+              }
+              domRegistryRef.current.flankIndicators[idx] = el;
+            }}
+            className="pointer-events-none absolute top-0 left-0 will-change-transform"
+            style={{ display: 'none' }}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="M17 10L5 3.5L8.2 10L5 16.5Z"
+                fill="currentColor"
+                stroke="#020617"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        ))}
       </div>
     </div>
   );

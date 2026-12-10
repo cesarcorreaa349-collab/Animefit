@@ -56,6 +56,7 @@ import {
   BOOST_SYNERGIES,
   getActiveBoostSynergies,
   getSynergiesUnlockedBy,
+  getSynergyLinksForUpgrade,
   RUN_CAPS,
   RUN_UPGRADES_CATALOG,
   rollRunUpgradeChoices,
@@ -86,13 +87,19 @@ import {
   TOTAL_WAVES_PER_SAGA,
 } from '../data/sagasCatalog';
 import {
+  getNextEvolutionUnlockWave,
+  getSteppedPhaseCapForWave,
   getTowerAscentFloorInfo,
-  getTowerCheckpointStageIndex,
   rollTowerBlessingChoices,
+  TOWER_BLESSINGS_CATALOG,
   TOWER_CHECKPOINTS,
   type TowerBlessingDef,
   type TowerFloorModifier,
 } from '../data/towerAscentCatalog';
+import type {
+  SyncFlankThreatInput,
+  SyncTerrainContactInput,
+} from '../three/arenaScene3D';
 import type {
   AccessorySlot,
   AnimeAccessoryDef,
@@ -439,11 +446,12 @@ const ARENA_H = 660;
 const WALL_PAD = 20;
 const WALL_TOP = WALL_PAD + 22;
 const PLAYER_RADIUS = 17;
+const MAX_ROOM_ENEMIES = 5;
 const HARD_MIN_SHOT_COOLDOWN = 0.46;
 const MAX_PROJECTILES_PER_BURST = 3;
-const ENEMY_MIN_ACTION_CD = 1.05;
-const BOSS_MIN_ACTION_CD = 0.88;
-const ENEMY_MAX_PROJ_SPEED = 265;
+const ENEMY_MIN_ACTION_CD = 0.92;
+const BOSS_MIN_ACTION_CD = 0.78;
+const ENEMY_MAX_PROJ_SPEED = 272;
 const MAX_ENEMY_PROJECTILES_ON_SCREEN = 16;
 
 interface PlayerRunState extends PlayerRunUpgradeStats {
@@ -454,6 +462,10 @@ interface PlayerRunState extends PlayerRunUpgradeStats {
   attackTimer: number;
   invulnTimer: number;
   lavaBurnTimer: number;
+  quicksandTimer: number;
+  terrainVfxCooldown: number;
+  shockZapCooldown: number;
+  playerSinkY: number;
   dashCooldown: number;
   dashTimer: number;
   dashDirX: number;
@@ -469,6 +481,7 @@ interface PlayerRunState extends PlayerRunUpgradeStats {
   auraPulseTimer: number;
   hitCounter: number;
   postDashKillTimer: number;
+  justDodgeFlashTimer: number;
 }
 
 function createInitialPlayerRunState(startMaxHp: number, startDmg: number): PlayerRunState {
@@ -525,6 +538,10 @@ function createInitialPlayerRunState(startMaxHp: number, startDmg: number): Play
     upgradeCounts: {},
     invulnTimer: 0.8,
     lavaBurnTimer: 0,
+    quicksandTimer: 0,
+    terrainVfxCooldown: 0,
+    shockZapCooldown: 0,
+    playerSinkY: 0,
     dashCooldown: 0,
     dashTimer: 0,
     dashDirX: 0,
@@ -540,6 +557,7 @@ function createInitialPlayerRunState(startMaxHp: number, startDmg: number): Play
     auraPulseTimer: 2.0,
     hitCounter: 0,
     postDashKillTimer: 0,
+    justDodgeFlashTimer: 0,
   };
 }
 
@@ -592,6 +610,10 @@ interface RoomEnemy {
   punishTimer: number;
   patternCursor: number;
   isElite?: boolean;
+  isEnemyPet?: boolean;
+  enemyPetDef?: MiniPetDef;
+  enemyPetRole?: 'harasser' | 'support' | 'flanker';
+  aiFlankSign?: 1 | -1;
   staggerTimer?: number;
   shooterShots?: number;
 }
@@ -896,12 +918,27 @@ function circleRectResolve(
   };
 }
 
-function pointInRect(px: number, py: number, rect: ArenaObstacle): boolean {
+function isSolidObstacle(obs: ArenaObstacle): boolean {
+  return obs.kind === 'stone' || obs.kind === 'lava';
+}
+
+function doesBlockProjectiles(obs: ArenaObstacle): boolean {
+  return obs.kind === 'stone';
+}
+
+function angleDiffRad(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function pointInRect(px: number, py: number, rect: ArenaObstacle, pad = 0): boolean {
   return (
-    px >= rect.x &&
-    px <= rect.x + rect.w &&
-    py >= rect.y &&
-    py <= rect.y + rect.h
+    px >= rect.x - pad &&
+    px <= rect.x + rect.w + pad &&
+    py >= rect.y - pad &&
+    py <= rect.y + rect.h + pad
   );
 }
 
@@ -927,6 +964,9 @@ function toEnemySnapshots(enemies: RoomEnemy[]): ArenaFighterSnapshot[] {
     y: e.y,
     isBoss: e.behavior === 'boss',
     isElite: Boolean(e.isElite),
+    isEnemyPet: Boolean(e.isEnemyPet),
+    enemyPetDef: e.enemyPetDef,
+    enemyPetRole: e.enemyPetRole,
     enemyRole: e.behavior,
     bossPhase2: e.bossPhase2Triggered,
   }));
@@ -1006,25 +1046,21 @@ export function RoomTowerMode({
   const warrior = profileStage.char;
   const [runStageIndex, setRunStageIndex] = useState<number>(0);
 
+  useEffect(() => {
+    setRunStageIndex(0);
+  }, [selectedSagaId]);
+
   const activeStage = useMemo(() => {
     const maxStageIdx = Math.max(0, warrior.stages.length - 1);
     if (screen === 'LOBBY') {
-      const lobbyCarryStage = isTorre
-        ? computeTowerCrossSagaCarryover(
-            getNormalizedTowerProgress(user),
-            getNormalizedSagaProgress(user),
-            selectedSagaId
-          ).inheritedStartStage
-        : 0;
-      const lobbyIdx = Math.max(0, Math.min(maxStageIdx, lobbyCarryStage));
-      const lobbySt = warrior.stages[lobbyIdx] || warrior.stages[0];
+      const lobbySt = warrior.stages[0];
       return {
         ...profileStage,
-        stageIndex: lobbyIdx,
+        stageIndex: 0,
         stageName: lobbySt.phase,
         stageLevel: lobbySt.levelReq,
         effectiveLevel: Math.max(1, lobbySt.levelReq),
-        nextStage: warrior.stages[lobbyIdx + 1] || null,
+        nextStage: warrior.stages[1] || null,
       };
     }
     const clampedIdx = Math.max(0, Math.min(maxStageIdx, runStageIndex));
@@ -1037,7 +1073,7 @@ export function RoomTowerMode({
       effectiveLevel: Math.max(profileStage.effectiveLevel, stObj.levelReq),
       nextStage: warrior.stages[clampedIdx + 1] || null,
     };
-  }, [isTorre, profileStage, runStageIndex, screen, selectedSagaId, user, warrior.stages]);
+  }, [profileStage, runStageIndex, screen, warrior.stages]);
 
   const warriorMoveset = getCharacterPhaseMoveset(
     warrior.id,
@@ -1136,6 +1172,7 @@ export function RoomTowerMode({
     maxHp: 200,
     shield: 0,
     dashReadyPct: 100,
+    dashCdLeft: 0,
     orbCharges: 0,
     orbName: '',
     orbIcon: '💠',
@@ -1150,6 +1187,7 @@ export function RoomTowerMode({
     enemiesTotal: 0,
     runSecondaryEarned: 0,
     activeSynergyIds: [] as string[],
+    activeBlessingIds: [] as string[],
     pauseReason: 'manual' as 'manual' | 'blur',
     bannerText: '',
     stageIndex: 0,
@@ -1180,8 +1218,12 @@ export function RoomTowerMode({
     startWave: 1,
     reachedRoom: 1,
     clearedRooms: 0,
+    enemiesDefeated: 0,
     secondaryEarned: 0,
     bossesDefeatedThisRun: [] as number[],
+    isNewPersonalRecord: false,
+    previousBest: 0,
+    activeBlessingIds: [] as string[],
   });
   const [runChest, setRunChest] = useState<ChestRewardSummary | null>(null);
   const [bodegaRunChest, setBodegaRunChest] = useState<BodegaChestItem | null>(null);
@@ -1252,6 +1294,7 @@ export function RoomTowerMode({
     floatLayer: null,
     joystickWrap: null,
     joystickKnob: null,
+    flankIndicators: [null, null],
     enemyBars: new Map(),
     syncThreeFrame: null,
   });
@@ -1282,11 +1325,17 @@ export function RoomTowerMode({
     startWave: 1,
     room: 1,
     clearedRooms: 0,
+    enemiesDefeated: 0,
     runSecondaryEarned: 0,
     bossesDefeatedThisRun: [] as number[],
     portalOpen: false,
     roomHandledClear: false,
     obstacles: [] as ArenaObstacle[],
+    allObstacles: [] as ArenaObstacle[],
+    terrainContacts: [] as SyncTerrainContactInput[],
+    shockPads: [] as Array<{ id: string; charge: number; discharging: boolean }>,
+    stairClimbProgress: 0,
+    prevBestBeforeRun: 0,
     enemies: [] as RoomEnemy[],
     enemiesTotal: 0,
     projectiles: [] as RoomProjectile[],
@@ -1532,6 +1581,12 @@ export function RoomTowerMode({
     if (reg.playerBarWrap) reg.playerBarWrap.style.display = 'none';
     if (reg.hurtVignette) reg.hurtVignette.style.opacity = '0';
     if (reg.joystickWrap) reg.joystickWrap.style.display = 'none';
+    if (reg.flankIndicators) {
+      for (let i = 0; i < reg.flankIndicators.length; i += 1) {
+        const el = reg.flankIndicators[i];
+        if (el) el.style.display = 'none';
+      }
+    }
     reg.enemyBars.clear();
   }, []);
 
@@ -1546,6 +1601,10 @@ export function RoomTowerMode({
     rs.particles = [];
     rs.floats = [];
     rs.obstacles = [];
+    rs.allObstacles = [];
+    rs.terrainContacts = [];
+    rs.shockPads = [];
+    rs.stairClimbProgress = 0;
     rs.bannerText = '';
     rs.bannerTimer = 0;
     rs.shakeTimer = 0;
@@ -1670,14 +1729,19 @@ export function RoomTowerMode({
       rs.particles = [];
       rs.floats = [];
       rs.enemies = [];
+      rs.terrainContacts = [];
+      rs.shockPads = [];
+      rs.stairClimbProgress = 0;
       rs.obstacles = buildWaveObstacles(
         roomNum,
         isBossRoom,
         isRespiteRoom,
         ARENA_W,
         ARENA_H,
-        theme.hazardBias || 'balanced'
+        theme.hazardBias || 'balanced',
+        isTorre
       );
+      rs.allObstacles = [...rs.obstacles];
 
       p.x = ARENA_W / 2;
       p.y = ARENA_H - 82;
@@ -1686,6 +1750,10 @@ export function RoomTowerMode({
       p.attackTimer = 0.22;
       p.invulnTimer = 0.75;
       p.lavaBurnTimer = 0;
+      p.quicksandTimer = 0;
+      p.terrainVfxCooldown = 0;
+      p.shockZapCooldown = 0;
+      p.playerSinkY = 0;
       p.stationaryTimer = 0;
       p.roomOpeningTimer = p.roomOpeningBoost > 0 ? 3.5 : 0;
       p.auraPulseTimer = 1.6;
@@ -1699,23 +1767,20 @@ export function RoomTowerMode({
 
       const charNow = activeStageRef.current.char;
       const maxStageIdx = Math.max(0, charNow.stages.length - 1);
-      const minStageForRoom = isTorre
-        ? getTowerCheckpointStageIndex(roomNum, maxStageIdx)
-        : roomNum >= 76
-        ? Math.min(maxStageIdx, 3)
-        : roomNum >= 51
-        ? Math.min(maxStageIdx, 2)
-        : roomNum >= 26
-        ? Math.min(maxStageIdx, 1)
-        : 0;
+      const minStageForRoom = getSteppedPhaseCapForWave(roomNum, maxStageIdx);
       if (!isRespiteRoom) {
         if (rs.stageIndex < minStageForRoom && rs.stageIndex < maxStageIdx) {
           rs.evolutionKi = 100;
           rs.evolutionReady = true;
           rs.autoTransformDelay = 0.3;
-        } else if (rs.evolutionKi >= 100 && (isTorre || rs.stageIndex < maxStageIdx)) {
+        } else if (
+          rs.evolutionKi >= 100 &&
+          (rs.stageIndex < minStageForRoom || (isTorre && roomNum >= 90 && rs.stageIndex >= maxStageIdx))
+        ) {
           rs.evolutionReady = true;
           rs.autoTransformDelay = 0.3;
+        } else {
+          rs.evolutionReady = false;
         }
       }
 
@@ -1763,10 +1828,10 @@ export function RoomTowerMode({
       const pool = tierCandidates.length > 0 ? tierCandidates : fallbackCandidates;
       const pactDef = RISK_PACT_MAP[rs.riskPact] || RISK_PACT_MAP.normal;
       const pathDef = rs.activeRoomPath;
-      const rawWaveStats = computeWaveEnemyStats(roomNum, isBossRoom, saga.order);
+      const rawWaveStats = computeWaveEnemyStats(roomNum, isBossRoom, saga.order, isTorre);
       const towerHpMult = towerFloorInfo
         ? towerFloorInfo.isBlockGuardian
-          ? 0.78 * towerFloorInfo.modifier.enemyHpMult
+          ? 0.84 * towerFloorInfo.modifier.enemyHpMult
           : towerFloorInfo.modifier.enemyHpMult
         : 1;
       const towerExtra = towerFloorInfo ? towerFloorInfo.modifier.extraEnemies : 0;
@@ -1777,8 +1842,115 @@ export function RoomTowerMode({
         hp: Math.round(rawWaveStats.hp * combinedHpMult),
         atk: Math.round(rawWaveStats.atk * combinedAtkMult),
         enemyCount: isBossRoom
-          ? rawWaveStats.enemyCount
-          : Math.min(9, rawWaveStats.enemyCount + (pathDef?.extraEnemies || 0) + towerExtra),
+          ? Math.min(MAX_ROOM_ENEMIES, Math.max(1, rawWaveStats.enemyCount))
+          : Math.min(
+              MAX_ROOM_ENEMIES,
+              rawWaveStats.enemyCount + (pathDef?.extraEnemies || 0) + towerExtra
+            ),
+      };
+
+      const petPool = MINI_PETS_CATALOG.filter((mp) => mp.id !== pet?.id);
+      const hostPetRoles: Array<'harasser' | 'support' | 'flanker'> = [
+        'harasser',
+        'flanker',
+        'support',
+      ];
+      const spawnHostilePet = (
+        petIdx: number,
+        sx: number,
+        sy: number,
+        hpBase: number,
+        atkBase: number,
+        forcedRole?: 'harasser' | 'support' | 'flanker'
+      ) => {
+        const chosenPet =
+          petPool[(roomNum * 3 + petIdx * 5 + saga.order) % petPool.length] ||
+          MINI_PETS_CATALOG[0];
+        const role = forcedRole || hostPetRoles[(roomNum + petIdx) % hostPetRoles.length];
+        const petHp = Math.max(24, Math.round(hpBase * (isTorre ? 0.56 : 0.46)));
+        const petAtk = Math.max(6, Math.round(atkBase * (isTorre ? 0.82 : 0.74)));
+        const roleLabel =
+          role === 'support' ? 'Apoyo' : role === 'flanker' ? 'Acecho' : 'Hostigador';
+        const sigColor = chosenPet.accentColor || '#A855F7';
+        const entryAng = Math.atan2(p.y - sy, p.x - sx);
+        let px = sx;
+        let py = sy;
+        for (const obs of rs.obstacles) {
+          if (!isSolidObstacle(obs)) continue;
+          const res = circleRectResolve(px, py, 16, obs);
+          px = res.x;
+          py = res.y;
+        }
+        rs.enemies.push({
+          id: nextEnemyIdRef.current++,
+          charId: chosenPet.id,
+          name: chosenPet.name,
+          stageName: roleLabel,
+          stageIndex: 0,
+          effectiveLevel: Math.max(1, roomNum),
+          anime: chosenPet.franchise,
+          levelDisplay: `🐾 ${roleLabel}`,
+          auraColor: sigColor,
+          profile: getChibiVisualProfile(
+            activeStageRef.current.char.id,
+            'Base',
+            1,
+            sigColor
+          ),
+          signature: {
+            moveName: chosenPet.abilityLabel,
+            telegraph: role === 'flanker' ? 'dash_strike' : role === 'support' ? 'aoe_blast' : 'beam_line',
+            style:
+              chosenPet.elementEffect === 'shock'
+                ? 'lightning_spear'
+                : chosenPet.elementEffect === 'burn'
+                ? 'flame_arc'
+                : 'meteor_orb',
+            primaryColor: sigColor,
+            secondaryColor: chosenPet.secondaryColor || '#F8FAFC',
+          },
+          x: px,
+          y: py,
+          vx: Math.cos(entryAng) * 38,
+          vy: Math.sin(entryAng) * 38,
+          radius: 14,
+          hp: petHp,
+          maxHp: petHp,
+          atk: petAtk,
+          behavior: role === 'flanker' ? 'dasher' : 'shooter',
+          actionTimer: 0.95 + petIdx * 0.32,
+          telegraphKind: 'none',
+          telegraphTimer: 0,
+          telegraphMax: 0.5,
+          targetX: px,
+          targetY: py,
+          aoePoints: [],
+          bossPhase2Triggered: false,
+          walkPhase: petIdx * 1.4,
+          attackAnimTimer: 0,
+          hitFlashTimer: 0.12,
+          facingAngle: entryAng,
+          burnTimer: 0,
+          burnDps: 0,
+          chillTimer: 0,
+          poisonStacks: 0,
+          poisonTimer: 0,
+          poisonDps: 0,
+          sweepAngle: 0,
+          sweepEndAngle: 0,
+          sweepActiveTimer: 0,
+          sweepMaxTimer: 0.8,
+          sweepHitCooldown: 0,
+          punishTimer: 0,
+          patternCursor: 0,
+          isElite: false,
+          isEnemyPet: true,
+          enemyPetDef: chosenPet,
+          enemyPetRole: role,
+          aiFlankSign: petIdx % 2 === 0 ? 1 : -1,
+          staggerTimer: 0,
+          shooterShots: role === 'harasser' ? 2 : 1,
+        });
       };
 
       if (isBossRoom) {
@@ -1830,7 +2002,7 @@ export function RoomTowerMode({
           maxHp: waveStats.hp,
           atk: waveStats.atk,
           behavior: 'boss',
-          actionTimer: 1.15,
+          actionTimer: 1.05,
           telegraphKind: 'none',
           telegraphTimer: 0,
           telegraphMax: 0.88,
@@ -1855,7 +2027,33 @@ export function RoomTowerMode({
           sweepHitCooldown: 0,
           punishTimer: 0,
           patternCursor: 0,
+          aiFlankSign: 1,
         });
+
+        // Boss / Guardian companion enemy pets (always within MAX_ROOM_ENEMIES = 5 cap)
+        const bossPetCount = isTorre
+          ? roomNum >= 20
+            ? 2
+            : 1
+          : roomNum >= 10
+          ? 1
+          : 0;
+        const bossPetSlots = [
+          { x: ARENA_W / 2 - 94, y: 158 },
+          { x: ARENA_W / 2 + 94, y: 158 },
+        ];
+        const basePetRefHp = Math.round(waveStats.hp * 0.42);
+        for (let bp = 0; bp < bossPetCount && rs.enemies.length < MAX_ROOM_ENEMIES; bp += 1) {
+          const slot = bossPetSlots[bp % bossPetSlots.length];
+          spawnHostilePet(
+            bp,
+            slot.x,
+            slot.y,
+            basePetRefHp,
+            waveStats.atk,
+            bp === 0 ? 'support' : 'flanker'
+          );
+        }
 
         rs.bannerText = isTorre
           ? towerFloorInfo?.isTowerBoss
@@ -1872,7 +2070,20 @@ export function RoomTowerMode({
           anime: bossChar.anime,
         });
       } else {
-        const enemyCount = waveStats.enemyCount;
+        const totalCount = Math.min(
+          MAX_ROOM_ENEMIES,
+          Math.max(isTorre ? 3 : 2, waveStats.enemyCount)
+        );
+        const petCount = isTorre
+          ? roomNum >= 14 && totalCount >= 4
+            ? 2
+            : 1
+          : roomNum >= 12 && totalCount >= 4
+          ? 2
+          : roomNum >= 2 && totalCount >= 3
+          ? 1
+          : 0;
+        const humanCount = Math.max(1, totalCount - petCount);
         const formations = [
           {
             id: 'vanguard',
@@ -1883,11 +2094,6 @@ export function RoomTowerMode({
               { x: ARENA_W / 2, y: 112 },
               { x: 74, y: 214 },
               { x: ARENA_W - 74, y: 214 },
-              { x: ARENA_W / 2 - 64, y: 176 },
-              { x: ARENA_W / 2 + 64, y: 176 },
-              { x: ARENA_W / 2, y: 244 },
-              { x: 118, y: 274 },
-              { x: ARENA_W - 118, y: 274 },
             ],
           },
           {
@@ -1898,12 +2104,7 @@ export function RoomTowerMode({
               { x: ARENA_W - 58, y: 152 },
               { x: 58, y: 238 },
               { x: ARENA_W - 58, y: 238 },
-              { x: 64, y: 320 },
-              { x: ARENA_W - 64, y: 320 },
-              { x: 96, y: 118 },
-              { x: ARENA_W - 96, y: 118 },
-              { x: 106, y: 276 },
-              { x: ARENA_W - 106, y: 276 },
+              { x: ARENA_W / 2, y: 118 },
             ],
           },
           {
@@ -1911,31 +2112,21 @@ export function RoomTowerMode({
             label: 'Arco de Emboscada',
             slots: [
               { x: ARENA_W / 2, y: 112 },
-              { x: ARENA_W / 2 - 74, y: 132 },
-              { x: ARENA_W / 2 + 74, y: 132 },
-              { x: 68, y: 184 },
-              { x: ARENA_W - 68, y: 184 },
-              { x: 58, y: 256 },
-              { x: ARENA_W - 58, y: 256 },
-              { x: ARENA_W / 2 - 42, y: 196 },
-              { x: ARENA_W / 2 + 42, y: 196 },
-              { x: ARENA_W / 2, y: 162 },
+              { x: ARENA_W / 2 - 78, y: 138 },
+              { x: ARENA_W / 2 + 78, y: 138 },
+              { x: 64, y: 204 },
+              { x: ARENA_W - 64, y: 204 },
             ],
           },
           {
             id: 'wedge',
             label: 'Cuña de Asalto',
             slots: [
-              { x: ARENA_W / 2, y: 248 },
-              { x: ARENA_W / 2 - 52, y: 204 },
-              { x: ARENA_W / 2 + 52, y: 204 },
-              { x: ARENA_W / 2 - 96, y: 160 },
-              { x: ARENA_W / 2 + 96, y: 160 },
-              { x: 64, y: 120 },
-              { x: ARENA_W - 64, y: 120 },
-              { x: ARENA_W / 2, y: 134 },
-              { x: ARENA_W / 2 - 56, y: 118 },
-              { x: ARENA_W / 2 + 56, y: 118 },
+              { x: ARENA_W / 2, y: 236 },
+              { x: ARENA_W / 2 - 64, y: 184 },
+              { x: ARENA_W / 2 + 64, y: 184 },
+              { x: 64, y: 124 },
+              { x: ARENA_W - 64, y: 124 },
             ],
           },
           {
@@ -1944,14 +2135,9 @@ export function RoomTowerMode({
             slots: [
               { x: 64, y: 118 },
               { x: ARENA_W - 64, y: 118 },
-              { x: 60, y: 318 },
-              { x: ARENA_W - 60, y: 318 },
-              { x: 120, y: 158 },
-              { x: ARENA_W - 120, y: 158 },
-              { x: 76, y: 238 },
-              { x: ARENA_W - 76, y: 238 },
-              { x: ARENA_W / 2, y: 122 },
-              { x: ARENA_W / 2, y: 214 },
+              { x: 60, y: 282 },
+              { x: ARENA_W - 60, y: 282 },
+              { x: ARENA_W / 2, y: 148 },
             ],
           },
         ];
@@ -1972,14 +2158,18 @@ export function RoomTowerMode({
         };
 
         const pickedIds = new Set<string>();
-        const pickedProfiles: ChibiVisualProfile[] = [activeStageRef.current ? getChibiVisualProfile(
-          activeStageRef.current.char.id,
-          activeStageRef.current.stageName,
-          activeStageRef.current.effectiveLevel,
-          activeStageRef.current.char.auraColor
-        ) : getChibiVisualProfile('goku')];
+        const pickedProfiles: ChibiVisualProfile[] = [
+          activeStageRef.current
+            ? getChibiVisualProfile(
+                activeStageRef.current.char.id,
+                activeStageRef.current.stageName,
+                activeStageRef.current.effectiveLevel,
+                activeStageRef.current.char.auraColor
+              )
+            : getChibiVisualProfile('goku'),
+        ];
 
-        for (let i = 0; i < enemyCount; i += 1) {
+        for (let i = 0; i < humanCount; i += 1) {
           const unused = pool.filter((c) => !pickedIds.has(c.id));
           const candidates = unused.length > 0 ? unused : pool;
           const startIdx = (roomNum * 5 + i * 3 + saga.order * 2) % candidates.length;
@@ -1990,7 +2180,10 @@ export function RoomTowerMode({
           const scanCount = candidates.length;
           for (let k = 0; k < scanCount; k += 1) {
             const cand = candidates[(startIdx + k) % candidates.length];
-            const candStageIdx = Math.min(cand.stages.length - 1, Math.floor(roomNum / 18) + stageBonus);
+            const candStageIdx = Math.min(
+              cand.stages.length - 1,
+              Math.floor(roomNum / 18) + stageBonus
+            );
             const candStage = cand.stages[candStageIdx] || cand.stages[0];
             const prof = getChibiVisualProfile(
               cand.id,
@@ -2027,12 +2220,12 @@ export function RoomTowerMode({
           const rawPos = spawnSlots[i % spawnSlots.length];
           let sx = rawPos.x;
           let sy = rawPos.y;
-          // Ensure enemies never spawn too close to player start
           const distFromPlayer = Math.hypot(sx - p.x, sy - p.y);
           if (distFromPlayer < 135) {
             sy = Math.max(WALL_TOP + 52, Math.min(sy, p.y - 138));
           }
           for (const obs of rs.obstacles) {
+            if (!isSolidObstacle(obs)) continue;
             const res = circleRectResolve(sx, sy, 18, obs);
             sx = res.x;
             sy = res.y;
@@ -2058,13 +2251,13 @@ export function RoomTowerMode({
           pickedProfiles.push(profile);
 
           const isEliteEnemy =
-            roomNum >= 8 &&
-            (i === 0 || (roomNum >= 55 && enemyCount >= 6 && i === 3));
+            roomNum >= 7 &&
+            (i === 0 || (roomNum >= 40 && humanCount >= 3 && i === 2));
           const enemyHpFinal = isEliteEnemy
-            ? Math.round(waveStats.hp * 1.28)
+            ? Math.round(waveStats.hp * 1.32)
             : waveStats.hp;
           const enemyAtkFinal = isEliteEnemy
-            ? Math.round(waveStats.atk * 1.12)
+            ? Math.round(waveStats.atk * 1.14)
             : waveStats.atk;
           const entryAngle = Math.atan2(p.y - sy, p.x - sx);
           rs.enemies.push({
@@ -2081,14 +2274,14 @@ export function RoomTowerMode({
             signature,
             x: sx,
             y: sy,
-            vx: Math.cos(entryAngle) * 28,
-            vy: Math.sin(entryAngle) * 28,
+            vx: Math.cos(entryAngle) * 32,
+            vy: Math.sin(entryAngle) * 32,
             radius: isEliteEnemy ? 18 : 16,
             hp: enemyHpFinal,
             maxHp: enemyHpFinal,
             atk: enemyAtkFinal,
             behavior,
-            actionTimer: 0.88 + i * 0.24,
+            actionTimer: 0.78 + i * 0.22,
             telegraphKind: 'none',
             telegraphTimer: 0,
             telegraphMax: 0.65,
@@ -2114,10 +2307,10 @@ export function RoomTowerMode({
             punishTimer: 0,
             patternCursor: 0,
             isElite: isEliteEnemy,
+            aiFlankSign: i % 2 === 0 ? 1 : -1,
             staggerTimer: 0,
             shooterShots: 1,
           });
-          // Anime shunpo arrival spark burst at flank/formation entry
           for (let sp = 0; sp < 5; sp += 1) {
             const ang = (Math.PI * 2 * sp) / 5 + i * 0.4;
             rs.particles.push({
@@ -2133,43 +2326,16 @@ export function RoomTowerMode({
           }
         }
 
-        // Pre-combat relaxation passes so dense waves (33..100+) never overlap obstacles or crowd player
-        for (let pass = 0; pass < 3; pass += 1) {
-          for (let i = 0; i < rs.enemies.length; i += 1) {
-            const ei = rs.enemies[i];
-            for (let j = i + 1; j < rs.enemies.length; j += 1) {
-              const ej = rs.enemies[j];
-              const dx = ej.x - ei.x;
-              const dy = ej.y - ei.y;
-              const d = Math.hypot(dx, dy);
-              const minSep = ei.radius + ej.radius + 10;
-              if (d < minSep) {
-                const overlap = (minSep - d) * 0.5;
-                const nx = d > 0.01 ? dx / d : Math.cos(i + j + 0.7);
-                const ny = d > 0.01 ? dy / d : Math.sin(i + j + 0.7);
-                ei.x -= nx * overlap;
-                ei.y -= ny * overlap;
-                ej.x += nx * overlap;
-                ej.y += ny * overlap;
-              }
-            }
-            const pdx = ei.x - p.x;
-            const pdy = ei.y - p.y;
-            const pDist = Math.hypot(pdx, pdy);
-            if (pDist < 142) {
-              const pnx = pDist > 0.01 ? pdx / pDist : 0;
-              const pny = pDist > 0.01 ? pdy / pDist : -1;
-              ei.x += pnx * (142 - pDist);
-              ei.y += pny * (142 - pDist);
-            }
-            ei.x = Math.max(WALL_PAD + ei.radius, Math.min(ARENA_W - WALL_PAD - ei.radius, ei.x));
-            ei.y = Math.max(WALL_TOP + ei.radius, Math.min(ARENA_H - WALL_PAD - ei.radius, ei.y));
-            for (const obs of rs.obstacles) {
-              const res = circleRectResolve(ei.x, ei.y, ei.radius + 2, obs);
-              ei.x = res.x;
-              ei.y = res.y;
-            }
-          }
+        // Spawn 3D Enemy Pets up to the 5-enemy cap
+        for (let pi = 0; pi < petCount && rs.enemies.length < MAX_ROOM_ENEMIES; pi += 1) {
+          const slot = spawnSlots[(humanCount + pi) % spawnSlots.length];
+          spawnHostilePet(
+            pi,
+            slot.x,
+            slot.y,
+            waveStats.hp,
+            waveStats.atk
+          );
         }
 
         rs.bannerText = isTorre
@@ -2185,6 +2351,48 @@ export function RoomTowerMode({
           isTorre || pathDef || formation.label || (rs.workoutBoostActive && roomNum === rs.startWave)
             ? 1.75
             : 1.15;
+      }
+
+      // Pre-combat relaxation passes so enemies & hostile pets never overlap solid obstacles or crowd player
+      for (let pass = 0; pass < 3; pass += 1) {
+        for (let i = 0; i < rs.enemies.length; i += 1) {
+          const ei = rs.enemies[i];
+          for (let j = i + 1; j < rs.enemies.length; j += 1) {
+            const ej = rs.enemies[j];
+            const dx = ej.x - ei.x;
+            const dy = ej.y - ei.y;
+            const d = Math.hypot(dx, dy);
+            const minSep = ei.radius + ej.radius + 10;
+            if (d < minSep) {
+              const overlap = minSep - d;
+              const wi = ei.behavior === 'boss' ? 0.1 : ej.behavior === 'boss' ? 0.9 : 0.5;
+              const wj = 1 - wi;
+              const nx = d > 0.01 ? dx / d : Math.cos(i + j + 0.7);
+              const ny = d > 0.01 ? dy / d : Math.sin(i + j + 0.7);
+              ei.x -= nx * overlap * wi;
+              ei.y -= ny * overlap * wi;
+              ej.x += nx * overlap * wj;
+              ej.y += ny * overlap * wj;
+            }
+          }
+          const pdx = ei.x - p.x;
+          const pdy = ei.y - p.y;
+          const pDist = Math.hypot(pdx, pdy);
+          if (pDist < 142) {
+            const pnx = pDist > 0.01 ? pdx / pDist : 0;
+            const pny = pDist > 0.01 ? pdy / pDist : -1;
+            ei.x += pnx * (142 - pDist);
+            ei.y += pny * (142 - pDist);
+          }
+          ei.x = Math.max(WALL_PAD + ei.radius, Math.min(ARENA_W - WALL_PAD - ei.radius, ei.x));
+          ei.y = Math.max(WALL_TOP + ei.radius, Math.min(ARENA_H - WALL_PAD - ei.radius, ei.y));
+          for (const obs of rs.obstacles) {
+            if (!isSolidObstacle(obs)) continue;
+            const res = circleRectResolve(ei.x, ei.y, ei.radius + 2, obs);
+            ei.x = res.x;
+            ei.y = res.y;
+          }
+        }
       }
 
       resetPooledDomLayers();
@@ -2275,19 +2483,9 @@ export function RoomTowerMode({
           }
         : computeCrossSagaCarryover(getNormalizedSagaProgress(u), saga.id);
 
-      const checkpointStageIdx = isTorre
-        ? getTowerCheckpointStageIndex(startWave, maxStageIdx)
-        : startWave >= 76
-        ? Math.min(maxStageIdx, 3)
-        : startWave >= 51
-        ? Math.min(maxStageIdx, 2)
-        : startWave >= 26
-        ? Math.min(maxStageIdx, 1)
-        : 0;
-      const initialStageIdx = Math.min(
-        maxStageIdx,
-        Math.max(checkpointStageIdx, towerCarry?.inheritedStartStage || 0)
-      );
+      const checkpointStageIdx =
+        startWave <= 1 ? 0 : getSteppedPhaseCapForWave(startWave, maxStageIdx);
+      const initialStageIdx = Math.min(maxStageIdx, checkpointStageIdx);
       const initialMastery = isTorre
         ? (towerCarry?.inheritedMastery || 0) + Math.floor((startWave - 1) / 10)
         : 0;
@@ -2335,7 +2533,7 @@ export function RoomTowerMode({
       }
       if (accStats.def > 0) {
         nextPlayer.damageReduction = Math.min(
-          0.42,
+          0.26,
           Number((nextPlayer.damageReduction + accStats.def / 100).toFixed(3))
         );
       }
@@ -2373,17 +2571,17 @@ export function RoomTowerMode({
       }
       if (accStats.roomHealPct > 0) {
         nextPlayer.portalHealPct = Math.min(
-          0.25,
+          0.2,
           Number((nextPlayer.portalHealPct + accStats.roomHealPct / 100).toFixed(3))
         );
       }
       if (accStats.roomShield > 0) {
-        const clampedRoomShield = Math.min(2, accStats.roomShield);
+        const clampedRoomShield = Math.min(1, accStats.roomShield);
         nextPlayer.shieldPerRoomCap = Math.min(
           RUN_CAPS.maxShieldPerRoomCap,
           nextPlayer.shieldPerRoomCap + clampedRoomShield
         );
-        nextPlayer.shieldCharges += Math.min(3, accStats.roomShield);
+        nextPlayer.shieldCharges += Math.min(2, accStats.roomShield);
       }
       if (pact.startShieldBonus > 0) {
         nextPlayer.shieldCharges += pact.startShieldBonus;
@@ -2427,6 +2625,17 @@ export function RoomTowerMode({
         shockwaveY: ARENA_H - 82,
       };
 
+      const activeProgressMap = isTorre
+        ? getNormalizedTowerProgress(u)
+        : getNormalizedSagaProgress(u);
+      roomStateRef.current.prevBestBeforeRun = Math.max(
+        0,
+        activeProgressMap[saga.id]?.bestWave || 0
+      );
+      roomStateRef.current.stairClimbProgress = 0;
+      roomStateRef.current.allObstacles = [];
+      roomStateRef.current.terrainContacts = [];
+      roomStateRef.current.shockPads = [];
       roomStateRef.current.sagaId = saga.id;
       roomStateRef.current.startWave = startWave;
       roomStateRef.current.room = startWave;
@@ -2443,9 +2652,7 @@ export function RoomTowerMode({
         initialStageIdx >= maxStageIdx && !isTorre
           ? 100
           : sagaCarry.carryoverKiPct;
-      roomStateRef.current.evolutionReady =
-        (isTorre || initialStageIdx < maxStageIdx) &&
-        roomStateRef.current.evolutionKi >= 100;
+      roomStateRef.current.evolutionReady = false;
       roomStateRef.current.transformTimer = 0;
       roomStateRef.current.transformDuration = 1.45;
       roomStateRef.current.transformTargetStage = initialStageIdx;
@@ -2463,6 +2670,7 @@ export function RoomTowerMode({
       setRunStageIndex(initialStageIdx);
       roomStateRef.current.runSecondaryEarned = 0;
       roomStateRef.current.clearedRooms = 0;
+      roomStateRef.current.enemiesDefeated = 0;
       roomStateRef.current.bossesDefeatedThisRun = [];
       roomStateRef.current.meteorStrikes = [];
       roomStateRef.current.meteorCooldown = 2.0;
@@ -2501,10 +2709,12 @@ export function RoomTowerMode({
           isRespiteCp,
           ARENA_W,
           ARENA_H,
-          theme.hazardBias || 'balanced'
+          theme.hazardBias || 'balanced',
+          isTorre
         );
         roomStateRef.current.enemies = [];
         roomStateRef.current.obstacles = preObstacles;
+        roomStateRef.current.allObstacles = [...preObstacles];
         roomStateRef.current.portalOpen = false;
         resetPooledDomLayers();
         waveKeyCounterRef.current += 1;
@@ -2525,6 +2735,8 @@ export function RoomTowerMode({
           hp: nextPlayer.hp,
           maxHp: nextPlayer.maxHp,
           shield: nextPlayer.shieldCharges,
+          dashReadyPct: 100,
+          dashCdLeft: 0,
           orbCharges: initialOrbCharges,
           orbName: equippedOrb?.name || '',
           orbIcon: equippedOrb?.icon || '💠',
@@ -2532,6 +2744,7 @@ export function RoomTowerMode({
           enemiesLeft: 0,
           enemiesTotal: 0,
           activeSynergyIds: [],
+          activeBlessingIds: [],
           bossName: '',
           bossStage: '',
           bossMove: '',
@@ -2629,7 +2842,10 @@ export function RoomTowerMode({
 
     const p = playerRef.current;
     if (p.portalHealPct > 0 && p.hp > 0) {
-      const portalHeal = Math.max(4, Math.round(p.maxHp * p.portalHealPct));
+      const rawPortalHeal = Math.max(4, Math.round(p.maxHp * p.portalHealPct));
+      const portalHeal = isTorre
+        ? Math.max(2, Math.round(rawPortalHeal * 0.55))
+        : rawPortalHeal;
       p.hp = Math.min(p.maxHp, p.hp + portalHeal);
     }
 
@@ -2658,13 +2874,18 @@ export function RoomTowerMode({
     rs.runSecondaryEarned += reward.totalSecondaryEarned;
 
     const maxStageIdx = Math.max(0, activeStageRef.current.char.stages.length - 1);
+    const steppedCap = getSteppedPhaseCapForWave(clearedRoom, maxStageIdx);
+    const nextRoomCap = getSteppedPhaseCapForWave(Math.min(TOTAL_WAVES_PER_SAGA, clearedRoom + 1), maxStageIdx);
     if (isTorre || rs.stageIndex < maxStageIdx) {
       const timedKiBonus = timedDoneOnTime ? 18 : 0;
       const waveKiBonus =
         Math.round((reward.isBossRoom ? 28 : 18) * (torreMod?.kiGainMult || 1)) +
         timedKiBonus;
       rs.evolutionKi = Math.min(100, rs.evolutionKi + waveKiBonus);
-      if (rs.evolutionKi >= 100) {
+      if (
+        rs.evolutionKi >= 100 &&
+        (rs.stageIndex < Math.max(steppedCap, nextRoomCap) || (isTorre && clearedRoom >= 90 && rs.stageIndex >= maxStageIdx))
+      ) {
         rs.evolutionReady = true;
       }
     }
@@ -2703,13 +2924,20 @@ export function RoomTowerMode({
       grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'end');
       setVictoryMilestoneChest(reward.milestoneChest || null);
       setBodegaVictoryMilestoneChest(reward.bodegaMilestoneChest || null);
+      const earnedBlessings = TOWER_BLESSINGS_CATALOG.filter(
+        (b) => (playerRef.current.upgradeCounts[b.id] || 0) > 0
+      ).map((b) => b.id);
       setRunReport({
         sagaId: rs.sagaId,
         startWave: rs.startWave,
         reachedRoom: clearedRoom,
         clearedRooms: rs.clearedRooms,
+        enemiesDefeated: rs.enemiesDefeated,
         secondaryEarned: rs.runSecondaryEarned,
         bossesDefeatedThisRun: [...rs.bossesDefeatedThisRun],
+        isNewPersonalRecord: clearedRoom > rs.prevBestBeforeRun,
+        previousBest: rs.prevBestBeforeRun,
+        activeBlessingIds: earnedBlessings,
       });
       setScreen('SAGA_VICTORY');
       return;
@@ -2774,12 +3002,16 @@ export function RoomTowerMode({
       }
 
       const activeSyns = getActiveBoostSynergies(p.upgradeCounts);
+      const activeBlessingsNow = TOWER_BLESSINGS_CATALOG.filter(
+        (b) => (p.upgradeCounts[b.id] || 0) > 0
+      ).map((b) => b.id);
       if (activeSyns.length > 0) {
         advanceRunMission('m_synergy', 1);
       }
       setHudState((prev) => ({
         ...prev,
         activeSynergyIds: activeSyns.map((s) => s.id),
+        activeBlessingIds: activeBlessingsNow,
         evolutionMastery: rs.evolutionMastery,
         evolutionKi: Math.round(rs.evolutionKi),
         evolutionReady: rs.evolutionReady,
@@ -2977,11 +3209,72 @@ export function RoomTowerMode({
       p.dashDirX = Math.cos(p.facingAngle);
       p.dashDirY = Math.sin(p.facingAngle);
     }
-    p.dashTimer = 0.19 * p.dashDistanceMult;
-    p.invulnTimer = Math.max(p.invulnTimer, 0.28);
-    p.dashCooldown = Number((1.7 * p.dashCooldownMult).toFixed(2));
+    p.dashTimer = 0.2 * p.dashDistanceMult;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.34);
+    p.dashCooldown = Number((3.0 * p.dashCooldownMult).toFixed(2));
     p.stationaryTimer = 0;
     p.postDashKillTimer = 1.25;
+
+    // Esquiva Justa (Just-Dodge): dash near incoming projectiles, telegraphs, sweeps, or imminent meteors
+    const hasIncomingProj = rs.projectiles.some(
+      (proj) =>
+        !proj.fromPlayer &&
+        Math.hypot(proj.x - p.x, proj.y - p.y) <= PLAYER_RADIUS + proj.radius + 36
+    );
+    const hasIncomingMeteor = rs.meteorStrikes.some(
+      (m) =>
+        m.timer <= 0.9 &&
+        Math.hypot(m.x - p.x, m.y - p.y) <= m.r + PLAYER_RADIUS + 26
+    );
+    const hasIncomingEnemyStrike = rs.enemies.some((e) => {
+      if (e.hp <= 0) return false;
+      const dist = Math.hypot(e.x - p.x, e.y - p.y);
+      if (e.telegraphKind !== 'none' && e.telegraphTimer <= 0.45 && dist <= 132) {
+        return true;
+      }
+      if (e.sweepActiveTimer > 0 && dist <= 185) {
+        return true;
+      }
+      return e.behavior === 'dasher' && dist <= 64 && Math.hypot(e.vx, e.vy) > 120;
+    });
+    const triggeredJustDodge =
+      hasIncomingProj || hasIncomingMeteor || hasIncomingEnemyStrike;
+
+    if (triggeredJustDodge) {
+      p.dashCooldown = Number((p.dashCooldown * 0.58).toFixed(2));
+      p.invulnTimer = Math.max(p.invulnTimer, 0.54);
+      p.justDodgeFlashTimer = 0.45;
+      p.dashCritReady = true;
+      const maxStageJd = Math.max(0, activeStageRef.current.char.stages.length - 1);
+      const steppedCapJd = getSteppedPhaseCapForWave(rs.room, maxStageJd);
+      if (rs.stageIndex < steppedCapJd || (isTorre && rs.room >= 90)) {
+        rs.evolutionKi = Math.min(100, rs.evolutionKi + 14);
+        if (rs.evolutionKi >= 100) {
+          rs.evolutionReady = true;
+        }
+      }
+      for (let j = 0; j < 12; j += 1) {
+        const ang = (Math.PI * 2 * j) / 12;
+        rs.particles.push({
+          x: p.x + Math.cos(ang) * 12,
+          y: p.y + Math.sin(ang) * 12,
+          vx: Math.cos(ang) * 155,
+          vy: Math.sin(ang) * 155,
+          radius: 3.4,
+          color: '#2DD4BF',
+          life: 0.36,
+          maxLife: 0.36,
+        });
+      }
+      rs.floats.push({
+        x: p.x,
+        y: p.y - 28,
+        text: '⚡ ¡ESQUIVA JUSTA!',
+        color: '#2DD4BF',
+        life: 0.85,
+        vy: 34,
+      });
+    }
 
     if (p.dashCritEnabled) {
       p.dashCritReady = true;
@@ -3041,7 +3334,7 @@ export function RoomTowerMode({
       charId: activeStageRef.current.char.id,
       anime: activeStageRef.current.char.anime,
     });
-  }, [advanceRunMission]);
+  }, [advanceRunMission, isTorre]);
 
   const triggerLiveTransformation = useCallback(
     (forcedTargetStage?: number): boolean => {
@@ -3051,13 +3344,14 @@ export function RoomTowerMode({
       const char = activeStageRef.current.char;
       const maxStageIdx = Math.max(0, char.stages.length - 1);
       if (rs.transformTimer > 0) return false;
-      const isOverloadMastery = isTorre && rs.stageIndex >= maxStageIdx;
-      if (!isOverloadMastery && rs.stageIndex >= maxStageIdx) return false;
+      const steppedCap = getSteppedPhaseCapForWave(rs.room, maxStageIdx);
+      const isOverloadMastery = isTorre && rs.stageIndex >= maxStageIdx && rs.room >= 90;
+      if (!isOverloadMastery && rs.stageIndex >= steppedCap) return false;
 
       const targetIdx = isOverloadMastery
         ? maxStageIdx
         : Math.min(
-            maxStageIdx,
+            steppedCap,
             Math.max(rs.stageIndex + 1, forcedTargetStage ?? rs.stageIndex + 1)
           );
       const targetStageObj = char.stages[targetIdx] || char.stages[maxStageIdx];
@@ -3080,7 +3374,7 @@ export function RoomTowerMode({
         ? `⚡ ¡ASCENSIÓN DE MAESTRÍA Nv.${rs.evolutionMastery + 1}: ${targetStageObj.phase}!`
         : `✨ ¡EVOLUCIÓN: ${targetStageObj.phase}!`;
 
-      p.invulnTimer = Math.max(p.invulnTimer, 1.85);
+      p.invulnTimer = Math.max(p.invulnTimer, 1.9);
       p.dashTimer = 0;
       p.vx = 0;
       p.vy = 0;
@@ -3377,11 +3671,11 @@ export function RoomTowerMode({
       const synDefBonus = getActiveBoostSynergies(p.upgradeCounts).some(
         (s) => s.id === 'syn_voluntad_inmortal'
       )
-        ? 0.06
+        ? 0.05
         : 0;
       const dmg = Math.max(
         3,
-        Math.round(rawDmg * (1 - Math.min(0.4, p.damageReduction + synDefBonus)))
+        Math.round(rawDmg * (1 - Math.min(0.36, p.damageReduction + synDefBonus)))
       );
       p.hp = Math.max(0, p.hp - dmg);
       rs.roomTookDamage = true;
@@ -3446,13 +3740,20 @@ export function RoomTowerMode({
       if (p.hp <= 0) {
         clearInputs();
         grantRunChestOnce(rs.clearedRooms, rs.sagaId, 'end');
+        const earnedBlessings = TOWER_BLESSINGS_CATALOG.filter(
+          (b) => (playerRef.current.upgradeCounts[b.id] || 0) > 0
+        ).map((b) => b.id);
         setRunReport({
           sagaId: rs.sagaId,
           startWave: rs.startWave,
           reachedRoom: rs.room,
           clearedRooms: rs.clearedRooms,
+          enemiesDefeated: rs.enemiesDefeated,
           secondaryEarned: rs.runSecondaryEarned,
           bossesDefeatedThisRun: [...rs.bossesDefeatedThisRun],
+          isNewPersonalRecord: rs.room > rs.prevBestBeforeRun,
+          previousBest: rs.prevBestBeforeRun,
+          activeBlessingIds: earnedBlessings,
         });
         setScreen('GAME_OVER');
       }
@@ -3586,13 +3887,19 @@ export function RoomTowerMode({
         }
 
         if (rs.transformTimer <= 0) {
-          // Climax short separation shockwave + clear close hostile projectiles
+          // Climax short separation shockwave + clear close hostile projectiles + safe enemy recovery buffer
           rs.transformWaveTimer = 0.55;
           rs.shakeTimer = Math.max(rs.shakeTimer, 0.2);
           rs.transformLabel = '';
-          p.invulnTimer = Math.max(p.invulnTimer, 0.72);
+          p.invulnTimer = Math.max(p.invulnTimer, 0.95);
           const waveRadius = 158;
           for (const e of rs.enemies) {
+            e.sweepActiveTimer = 0;
+            e.sweepHitCooldown = Math.max(e.sweepHitCooldown, 0.65);
+            e.actionTimer = Math.max(e.actionTimer, 0.88 + Math.random() * 0.24);
+            if (e.telegraphKind !== 'none') {
+              e.telegraphTimer = Math.max(e.telegraphTimer, 0.58);
+            }
             const dx = e.x - p.x;
             const dy = e.y - p.y;
             const d = Math.hypot(dx, dy);
@@ -3609,6 +3916,7 @@ export function RoomTowerMode({
                 Math.min(ARENA_H - WALL_PAD - e.radius, e.y + ny * pushAmt)
               );
               for (const obs of rs.obstacles) {
+                if (!isSolidObstacle(obs)) continue;
                 const res = circleRectResolve(ex, ey, e.radius, obs);
                 ex = res.x;
                 ey = res.y;
@@ -3619,8 +3927,10 @@ export function RoomTowerMode({
               e.vy = ny * (e.behavior === 'boss' ? 40 : 110);
               e.staggerTimer = Math.max(
                 e.staggerTimer || 0,
-                e.behavior === 'boss' ? 0.26 : 0.48
+                e.behavior === 'boss' ? 0.36 : 0.62
               );
+            } else {
+              e.staggerTimer = Math.max(e.staggerTimer || 0, 0.35);
             }
           }
           rs.projectiles = rs.projectiles.filter((proj) => {
@@ -3656,15 +3966,7 @@ export function RoomTowerMode({
         rs.autoTransformDelay = Math.max(0, rs.autoTransformDelay - dt);
         if (rs.autoTransformDelay <= 0) {
           const maxChSt = Math.max(0, activeStageRef.current.char.stages.length - 1);
-          const minRoomSt = isTorre
-            ? getTowerCheckpointStageIndex(rs.room, maxChSt)
-            : rs.room >= 76
-            ? 3
-            : rs.room >= 51
-            ? 2
-            : rs.room >= 26
-            ? 1
-            : 0;
+          const minRoomSt = getSteppedPhaseCapForWave(rs.room, maxChSt);
           const targetSt = Math.max(rs.stageIndex + 1, minRoomSt);
           if (triggerLiveTransformation(targetSt)) {
             return;
@@ -3677,8 +3979,11 @@ export function RoomTowerMode({
       }
       if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
       if (p.lavaBurnTimer > 0) p.lavaBurnTimer = Math.max(0, p.lavaBurnTimer - dt);
+      if (p.terrainVfxCooldown > 0) p.terrainVfxCooldown = Math.max(0, p.terrainVfxCooldown - dt);
+      if (p.shockZapCooldown > 0) p.shockZapCooldown = Math.max(0, p.shockZapCooldown - dt);
       if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
       if (p.postDashKillTimer > 0) p.postDashKillTimer = Math.max(0, p.postDashKillTimer - dt);
+      if (p.justDodgeFlashTimer > 0) p.justDodgeFlashTimer = Math.max(0, p.justDodgeFlashTimer - dt);
       if (p.attackAnimTimer > 0) p.attackAnimTimer = Math.max(0, p.attackAnimTimer - dt);
       if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
       if (p.tacticalBuffTimer > 0) {
@@ -3688,11 +3993,60 @@ export function RoomTowerMode({
         p.roomOpeningTimer = Math.max(0, p.roomOpeningTimer - dt);
       }
 
-      // All arena obstacles (boulders, crystal fountains, obsidian monoliths) are solid 3D geometry — zero floor damage zones
+      // 0. Interactive Arena Terrain Obstacles (water, quicksand, wind, ice, shock, lava rim)
+      rs.shockPads = [];
+      let terrainSpeedMult = 1;
+      let windPushX = 0;
+      let windPushY = 0;
+      let onIce = false;
+      let inQuicksand = false;
+      let inWater = false;
+      let targetSinkY = 0;
+      let lavaRimContact: ArenaObstacle | null = null;
+
+      for (const obs of rs.obstacles) {
+        if (obs.kind === 'shock') {
+          const cycle = (rs.animTime + (obs.phaseOffset || 0)) % 4.0;
+          const charge = Math.min(1, cycle / 3.4);
+          const discharging = cycle >= 3.4;
+          rs.shockPads.push({ id: obs.id, charge, discharging });
+          if (pointInRect(p.x, p.y, obs, 3) && discharging && p.dashTimer <= 0 && p.shockZapCooldown <= 0) {
+            p.shockZapCooldown = 1.05;
+            rs.terrainContacts.push({ kind: 'shock', x: p.x, y: p.y, color: '#38BDF8' });
+            damagePlayer(
+              Math.max(6, Math.round((isTorre ? 13 : 10) * (1 - p.lavaResist))),
+              true,
+              '⚡ DESCARGA'
+            );
+          }
+        } else if (obs.kind === 'water' && pointInRect(p.x, p.y, obs, 2)) {
+          inWater = true;
+          terrainSpeedMult = Math.min(terrainSpeedMult, p.waterMastery ? 1.08 : 0.76);
+          targetSinkY = Math.max(targetSinkY, 0.14);
+        } else if (obs.kind === 'quicksand' && pointInRect(p.x, p.y, obs, 2)) {
+          inQuicksand = true;
+          terrainSpeedMult = Math.min(terrainSpeedMult, p.waterMastery ? 0.94 : 0.78);
+        } else if (obs.kind === 'wind' && pointInRect(p.x, p.y, obs, 2)) {
+          windPushX += (obs.windDirX ?? 0) * 118;
+          windPushY += (obs.windDirY ?? -1) * 118;
+          if (p.terrainVfxCooldown <= 0) {
+            rs.terrainContacts.push({ kind: 'wind', x: p.x, y: p.y, color: '#5EEAD4' });
+            p.terrainVfxCooldown = 0.22;
+          }
+        } else if (obs.kind === 'ice' && pointInRect(p.x, p.y, obs, 2)) {
+          onIce = true;
+          if (p.terrainVfxCooldown <= 0 && (Math.hypot(p.vx, p.vy) > 20 || p.dashTimer > 0)) {
+            rs.terrainContacts.push({ kind: 'ice', x: p.x, y: p.y, color: '#BAE6FD' });
+            p.terrainVfxCooldown = 0.22;
+          }
+        }
+      }
 
       // 1. Player Movement
       let moveX = 0;
       let moveY = 0;
+      const prevVx = p.vx;
+      const prevVy = p.vy;
       if (p.dashTimer > 0) {
         p.dashTimer = Math.max(0, p.dashTimer - dt);
         p.vx = p.dashDirX * 445;
@@ -3718,10 +4072,18 @@ export function RoomTowerMode({
           (p.roomOpeningTimer > 0 && p.roomOpeningBoost > 0
             ? 1 + 0.12 * p.roomOpeningBoost
             : 1) *
-          waveMod.playerSpeedMult;
+          waveMod.playerSpeedMult *
+          terrainSpeedMult;
         const effSpeed = Math.min(288, p.moveSpeed * buffSpeedMult);
-        p.vx = moveX * effSpeed;
-        p.vy = moveY * effSpeed;
+        const targetVx = moveX * effSpeed;
+        const targetVy = moveY * effSpeed;
+        if (onIce && !p.waterMastery) {
+          p.vx = prevVx * 0.84 + targetVx * 0.24 + windPushX * 0.3;
+          p.vy = prevVy * 0.84 + targetVy * 0.24 + windPushY * 0.3;
+        } else {
+          p.vx = targetVx + windPushX;
+          p.vy = targetVy + windPushY;
+        }
       }
 
       p.x += p.vx * dt;
@@ -3731,11 +4093,23 @@ export function RoomTowerMode({
         WALL_PAD + PLAYER_RADIUS,
         Math.min(ARENA_W - WALL_PAD - PLAYER_RADIUS, p.x)
       );
+      const inNorthStairCorridor =
+        isTorre && rs.portalOpen && Math.abs(p.x - ARENA_W / 2) <= 46;
+      const minClampY = inNorthStairCorridor ? WALL_TOP - 28 : WALL_TOP + PLAYER_RADIUS;
       p.y = Math.max(
-        WALL_TOP + PLAYER_RADIUS,
+        minClampY,
         Math.min(ARENA_H - WALL_PAD - PLAYER_RADIUS, p.y)
       );
+      rs.stairClimbProgress =
+        isTorre && rs.portalOpen && Math.abs(p.x - ARENA_W / 2) <= 50
+          ? Math.max(0, Math.min(1, (WALL_TOP + 12 - p.y) / 30))
+          : 0;
       for (const obs of rs.obstacles) {
+        if (obs.kind === 'lava') {
+          const rimHit = circleRectResolve(p.x, p.y, PLAYER_RADIUS + 4, obs);
+          if (rimHit.hit) lavaRimContact = obs;
+        }
+        if (!isSolidObstacle(obs)) continue;
         const res = circleRectResolve(p.x, p.y, PLAYER_RADIUS, obs);
         p.x = res.x;
         p.y = res.y;
@@ -3747,6 +4121,67 @@ export function RoomTowerMode({
         p.facingAngle = Math.atan2(p.vy, p.vx);
         p.walkPhase += dt * 13;
       }
+
+      // Interactive contact VFX & terrain rules
+      if (lavaRimContact) {
+        if (p.terrainVfxCooldown <= 0) {
+          rs.terrainContacts.push({ kind: 'lava', x: p.x, y: p.y, color: '#F97316' });
+          p.terrainVfxCooldown = 0.24;
+        }
+        if (p.lavaBurnTimer <= 0 && p.dashTimer <= 0) {
+          p.lavaBurnTimer = 1.05;
+          damagePlayer(
+            Math.max(5, Math.round((isTorre ? 13 : 10) * (1 - p.lavaResist))),
+            true,
+            '🌋 LAVA'
+          );
+        }
+      }
+      if (inQuicksand) {
+        if (playerSpeed < 38 && p.dashTimer <= 0) {
+          const prevQs = p.quicksandTimer;
+          p.quicksandTimer += dt;
+          if (prevQs < 0.8 && p.quicksandTimer >= 0.8) {
+            rs.floats.push({
+              x: p.x,
+              y: p.y - 26,
+              text: '⏳ ¡Arena movediza!',
+              color: '#F59E0B',
+              life: 0.75,
+              vy: 24,
+            });
+          }
+          targetSinkY = Math.max(targetSinkY, Math.min(0.42, 0.14 + p.quicksandTimer * 0.16));
+          if (p.quicksandTimer >= 2.0) {
+            if (p.terrainVfxCooldown <= 0) {
+              rs.terrainContacts.push({ kind: 'quicksand', x: p.x, y: p.y, color: '#D97706' });
+              p.terrainVfxCooldown = 0.25;
+            }
+            if (p.lavaBurnTimer <= 0) {
+              p.lavaBurnTimer = 0.95;
+              damagePlayer(
+                Math.max(4, Math.round((isTorre ? 11 : 8) * (1 - p.lavaResist))),
+                true,
+                '⏳ ARENA'
+              );
+            }
+          }
+        } else {
+          p.quicksandTimer = Math.max(0, p.quicksandTimer - dt * 2.8);
+          targetSinkY = Math.max(targetSinkY, 0.12);
+          if (p.terrainVfxCooldown <= 0 && playerSpeed > 18) {
+            rs.terrainContacts.push({ kind: 'quicksand', x: p.x, y: p.y, color: '#F59E0B' });
+            p.terrainVfxCooldown = 0.24;
+          }
+        }
+      } else {
+        p.quicksandTimer = Math.max(0, p.quicksandTimer - dt * 3.5);
+      }
+      if (inWater && p.terrainVfxCooldown <= 0 && (playerSpeed > 16 || p.dashTimer > 0)) {
+        rs.terrainContacts.push({ kind: 'water', x: p.x, y: p.y, color: '#38BDF8' });
+        p.terrainVfxCooldown = 0.2;
+      }
+      p.playerSinkY += (targetSinkY - p.playerSinkY) * Math.min(1, dt * 12);
 
       const waveRatio = Math.max(0, Math.min(1, (rs.room - 1) / 99));
       const tRoom = Math.max(0, rs.room - 1);
@@ -3782,6 +4217,7 @@ export function RoomTowerMode({
             Math.min(ARENA_H - WALL_PAD - 48, p.y + (Math.random() - 0.5) * 170)
           );
           for (const obs of rs.obstacles) {
+            if (!isSolidObstacle(obs)) continue;
             const res = circleRectResolve(mx, my, 24, obs);
             mx = res.x;
             my = res.y;
@@ -4151,11 +4587,11 @@ export function RoomTowerMode({
               petRt.shockwaveY = p.y;
 
               const healAmt = Math.max(
-                6,
-                Math.round(p.maxHp * activePet.powerFactor * petPowerMult)
+                5,
+                Math.round(p.maxHp * activePet.powerFactor * petPowerMult * 0.85)
               );
               p.hp = Math.min(p.maxHp, p.hp + healAmt);
-              const maxShields = Math.max(2, p.shieldPerRoomCap + 1);
+              const maxShields = Math.max(1, Math.min(2, p.shieldPerRoomCap + 1));
               if (p.shieldCharges < maxShields) {
                 p.shieldCharges += 1;
               }
@@ -4344,6 +4780,7 @@ export function RoomTowerMode({
                   Math.min(ARENA_H - WALL_PAD - 48, p.y + Math.sin(offsetAng) * spreadR)
                 );
                 for (const obs of rs.obstacles) {
+                  if (!isSolidObstacle(obs)) continue;
                   const res = circleRectResolve(mx, my, 24, obs);
                   mx = res.x;
                   my = res.y;
@@ -4432,10 +4869,14 @@ export function RoomTowerMode({
               if (e.behavior === 'boss') {
                 e.punishTimer = 0.75;
               }
-              e.actionTimer =
-                e.behavior === 'boss'
-                  ? Math.max(BOSS_MIN_ACTION_CD, e.bossPhase2Triggered ? 0.95 : 1.25)
-                  : Math.max(ENEMY_MIN_ACTION_CD + 0.35, 1.95 - waveRatio * 0.55);
+                e.actionTimer =
+                  e.behavior === 'boss'
+                    ? Math.max(BOSS_MIN_ACTION_CD, e.bossPhase2Triggered ? 0.86 : 1.15)
+                    : e.isEnemyPet
+                    ? isTorre
+                      ? 1.55
+                      : 1.95
+                    : Math.max(ENEMY_MIN_ACTION_CD + 0.18, 1.68 - waveRatio * 0.52);
             } else if (e.telegraphKind === 'beam_line') {
               const baseAng = Math.atan2(e.targetY - e.y, e.targetX - e.x);
               const burstCount =
@@ -4447,12 +4888,14 @@ export function RoomTowerMode({
               const spreadGap =
                 e.behavior === 'boss'
                   ? 0.16
+                  : e.isEnemyPet
+                  ? 0.2
                   : burstCount === 2
                   ? 0.26
                   : 0.24;
               const spd = Math.min(
                 ENEMY_MAX_PROJ_SPEED,
-                (e.behavior === 'boss' ? 230 : 176 + waveRatio * 72) *
+                (e.behavior === 'boss' ? 234 : e.isEnemyPet ? 222 : 182 + waveRatio * 74) *
                   theme.projSpeedMult
               );
               for (let b = 0; b < burstCount; b += 1) {
@@ -4463,7 +4906,7 @@ export function RoomTowerMode({
                   y: e.y,
                   vx: Math.cos(a) * spd,
                   vy: Math.sin(a) * spd,
-                  radius: e.behavior === 'boss' ? 7.2 : 5.6,
+                  radius: e.behavior === 'boss' ? 7.2 : e.isEnemyPet ? 4.8 : 5.6,
                   damage: burstCount >= 3 && e.behavior !== 'boss' ? Math.round(e.atk * 0.88) : e.atk,
                   style: sig.style,
                   color: sig.primaryColor,
@@ -4485,8 +4928,12 @@ export function RoomTowerMode({
               }
               e.actionTimer =
                 e.behavior === 'boss'
-                  ? Math.max(BOSS_MIN_ACTION_CD, e.bossPhase2Triggered ? 0.98 : 1.26)
-                  : Math.max(ENEMY_MIN_ACTION_CD + 0.22, 1.85 - waveRatio * 0.52);
+                  ? Math.max(BOSS_MIN_ACTION_CD, e.bossPhase2Triggered ? 0.9 : 1.18)
+                  : e.isEnemyPet
+                  ? isTorre
+                    ? 1.5
+                    : 1.85
+                  : Math.max(ENEMY_MIN_ACTION_CD + 0.12, 1.62 - waveRatio * 0.52);
             } else if (e.telegraphKind === 'radial_orbs' || e.telegraphKind === 'slash_fan') {
               const isFan = e.telegraphKind === 'slash_fan';
               const count = isFan
@@ -4531,29 +4978,69 @@ export function RoomTowerMode({
               e.punishTimer = e.behavior === 'boss' ? 0.62 : 0;
               e.actionTimer = Math.max(
                 BOSS_MIN_ACTION_CD,
-                e.bossPhase2Triggered ? 0.98 : 1.28
+                e.bossPhase2Triggered ? 0.92 : 1.2
               );
             } else if (e.telegraphKind === 'aoe_blast') {
-              for (const zone of e.aoePoints) {
-                spawnParticles(zone.x, zone.y, sig.primaryColor, 14, 140);
-                if (
-                  p.dashTimer <= 0 &&
-                  Math.hypot(p.x - zone.x, p.y - zone.y) <=
-                    zone.r + PLAYER_RADIUS * 0.65
-                ) {
-                  damagePlayer(Math.round(e.atk * 1.18), false, '💥 EXPLOSIÓN');
+              if (e.isEnemyPet && e.enemyPetRole === 'support') {
+                // Support pet pulse: heals most injured ally & hastens nearby allies
+                let injuredAlly: RoomEnemy | null = null;
+                let lowestRatio = 0.98;
+                for (const ally of rs.enemies) {
+                  if (ally.hp <= 0) continue;
+                  const ratio = ally.hp / Math.max(1, ally.maxHp);
+                  if (ratio < lowestRatio) {
+                    lowestRatio = ratio;
+                    injuredAlly = ally;
+                  }
+                  if (ally.id !== e.id && Math.hypot(ally.x - e.x, ally.y - e.y) <= 170) {
+                    ally.actionTimer = Math.max(0.25, ally.actionTimer - 0.3);
+                  }
                 }
+                if (injuredAlly) {
+                  const healAmt = Math.max(
+                    10,
+                    Math.round(injuredAlly.maxHp * (isTorre ? 0.16 : 0.12))
+                  );
+                  injuredAlly.hp = Math.min(injuredAlly.maxHp, injuredAlly.hp + healAmt);
+                  spawnParticles(injuredAlly.x, injuredAlly.y, '#22C55E', 10, 110);
+                  rs.floats.push({
+                    x: injuredAlly.x,
+                    y: injuredAlly.y - injuredAlly.radius - 8,
+                    text: `+${healAmt} 🐾`,
+                    color: '#4ADE80',
+                    life: 0.72,
+                    vy: 24,
+                  });
+                }
+                spawnParticles(e.x, e.y, '#4ADE80', 12, 120);
+                playRoomTowerSound('pet', {
+                  charId: e.charId,
+                  anime: e.anime,
+                  skillName: sig.moveName,
+                });
+                e.actionTimer = isTorre ? 3.2 : 3.9;
+              } else {
+                for (const zone of e.aoePoints) {
+                  spawnParticles(zone.x, zone.y, sig.primaryColor, 14, 140);
+                  if (
+                    p.dashTimer <= 0 &&
+                    Math.hypot(p.x - zone.x, p.y - zone.y) <=
+                      zone.r + PLAYER_RADIUS * 0.65
+                  ) {
+                    damagePlayer(Math.round(e.atk * 1.18), false, '💥 EXPLOSIÓN');
+                  }
+                }
+                playRoomTowerSound('hit', {
+                  charId: e.charId,
+                  anime: e.anime,
+                  skillName: sig.moveName,
+                });
+                e.punishTimer = 0.78;
+                e.actionTimer = Math.max(
+                  BOSS_MIN_ACTION_CD,
+                  e.bossPhase2Triggered ? 0.94 : 1.2
+                );
               }
-              playRoomTowerSound('hit', {
-                charId: e.charId,
-                anime: e.anime,
-                skillName: sig.moveName,
-              });
-              e.punishTimer = 0.78;
-              e.actionTimer = Math.max(
-                BOSS_MIN_ACTION_CD,
-                e.bossPhase2Triggered ? 1.02 : 1.28
-              );
             }
             e.telegraphKind = 'none';
             e.aoePoints = [];
@@ -4563,31 +5050,129 @@ export function RoomTowerMode({
           }
         } else {
           e.actionTimer -= dt;
-          if (e.behavior === 'chaser') {
+          const flankSign = e.aiFlankSign || (e.id % 2 === 0 ? 1 : -1);
+          if (e.isEnemyPet) {
+            if (e.enemyPetRole === 'support') {
+              let anchor: RoomEnemy | null = null;
+              let bestRatio = 1.01;
+              for (const ally of rs.enemies) {
+                if (ally.id === e.id || ally.hp <= 0) continue;
+                const r = ally.hp / Math.max(1, ally.maxHp);
+                if (ally.behavior === 'boss' || r < bestRatio) {
+                  bestRatio = r;
+                  anchor = ally;
+                  if (ally.behavior === 'boss') break;
+                }
+              }
+              const spd = (86 + waveRatio * 34) * theme.enemySpeedMult * chillMult;
+              if (anchor) {
+                const ax = anchor.x - dirX * 52 - dirY * flankSign * 38 - e.x;
+                const ay = anchor.y - dirY * 52 + dirX * flankSign * 38 - e.y;
+                const ad = Math.max(1, Math.hypot(ax, ay));
+                e.vx = ad > 14 ? (ax / ad) * spd : -dirY * flankSign * spd * 0.45;
+                e.vy = ad > 14 ? (ay / ad) * spd : dirX * flankSign * spd * 0.45;
+              } else {
+                const desiredDist = 175;
+                e.vx =
+                  (distToPlayer < desiredDist - 24 ? -dirX : distToPlayer > desiredDist + 24 ? dirX : 0) *
+                    spd *
+                    0.7 -
+                  dirY * flankSign * spd * 0.72;
+                e.vy =
+                  (distToPlayer < desiredDist - 24 ? -dirY : distToPlayer > desiredDist + 24 ? dirY : 0) *
+                    spd *
+                    0.7 +
+                  dirX * flankSign * spd * 0.72;
+              }
+              if (e.actionTimer <= 0) {
+                const someoneHurt = rs.enemies.some(
+                  (ally) => ally.hp > 0 && ally.hp < ally.maxHp * 0.88
+                );
+                if (someoneHurt) {
+                  e.telegraphKind = 'aoe_blast';
+                  e.telegraphMax = 0.68;
+                  e.telegraphTimer = 0.68;
+                  e.aoePoints = [{ x: e.x, y: e.y, r: 44 }];
+                } else if (activeEnemyProjCount < MAX_ENEMY_PROJECTILES_ON_SCREEN) {
+                  e.shooterShots = 1;
+                  e.telegraphKind = 'beam_line';
+                  e.telegraphMax = 0.42;
+                  e.telegraphTimer = 0.42;
+                  e.targetX = p.x + p.vx * 0.22;
+                  e.targetY = p.y + p.vy * 0.22;
+                } else {
+                  e.actionTimer = 0.4;
+                }
+              }
+            } else if (e.enemyPetRole === 'flanker') {
+              const targetAng = p.facingAngle + Math.PI + flankSign * 0.65;
+              const goalX = Math.max(WALL_PAD + 20, Math.min(ARENA_W - WALL_PAD - 20, p.x + Math.cos(targetAng) * 102));
+              const goalY = Math.max(WALL_TOP + 20, Math.min(ARENA_H - WALL_PAD - 20, p.y + Math.sin(targetAng) * 102));
+              const gx = goalX - e.x;
+              const gy = goalY - e.y;
+              const gd = Math.max(1, Math.hypot(gx, gy));
+              const spd = (116 + waveRatio * 52) * theme.enemySpeedMult * chillMult;
+              e.vx = (gx / gd) * spd;
+              e.vy = (gy / gd) * spd;
+              if (e.actionTimer <= 0 && distToPlayer <= 185) {
+                e.telegraphKind = 'dash_strike';
+                e.telegraphMax = 0.54;
+                e.telegraphTimer = 0.54;
+                e.targetX = p.x + p.vx * 0.22;
+                e.targetY = p.y + p.vy * 0.22;
+              }
+            } else {
+              // 'harasser' enemy pet: agile diagonal strafe-kiting + twin bolts
+              const desiredDist = 172;
+              const radialBias =
+                distToPlayer < desiredDist - 24 ? -0.58 : distToPlayer > desiredDist + 24 ? 0.58 : 0;
+              const spd = (94 + waveRatio * 34) * theme.enemySpeedMult * chillMult;
+              e.vx = (dirX * radialBias - dirY * flankSign * 0.85) * spd;
+              e.vy = (dirY * radialBias + dirX * flankSign * 0.85) * spd;
+              if (e.actionTimer <= 0) {
+                if (activeEnemyProjCount < MAX_ENEMY_PROJECTILES_ON_SCREEN) {
+                  e.shooterShots = isTorre || rs.room >= 12 ? 2 : 1;
+                  e.telegraphKind = 'beam_line';
+                  e.telegraphMax = 0.42;
+                  e.telegraphTimer = 0.42;
+                  e.targetX = p.x + p.vx * 0.26;
+                  e.targetY = p.y + p.vy * 0.26;
+                } else {
+                  e.actionTimer = 0.35;
+                }
+              }
+            }
+          } else if (e.behavior === 'chaser') {
             const spd =
-              (72 + waveRatio * 46) *
+              (80 + waveRatio * 48) *
               theme.enemySpeedMult *
               waveMod.enemySpeedMult *
               chillMult;
-            const weave = Math.sin(rs.animTime * 2.8 + e.id) * 0.28;
-            e.vx = (dirX - dirY * weave) * spd;
-            e.vy = (dirY + dirX * weave) * spd;
+            // Smart pincer approach: intercept player velocity + wrap left/right flank
+            const predX = p.x + p.vx * 0.26 - e.x;
+            const predY = p.y + p.vy * 0.26 - e.y;
+            const predD = Math.max(1, Math.hypot(predX, predY));
+            const pDirX = predX / predD;
+            const pDirY = predY / predD;
+            const flankBias = distToPlayer > 74 ? flankSign * 0.44 : flankSign * 0.14;
+            e.vx = (pDirX - pDirY * flankBias) * spd;
+            e.vy = (pDirY + pDirX * flankBias) * spd;
             if (
-              rs.room >= 20 &&
+              rs.room >= 14 &&
               e.actionTimer <= 0 &&
-              distToPlayer < 215 &&
+              distToPlayer < 220 &&
               distToPlayer > 68 &&
               activeEnemyProjCount < MAX_ENEMY_PROJECTILES_ON_SCREEN
             ) {
-              e.actionTimer = Math.max(2.15, 2.75 - waveRatio * 0.5);
+              e.actionTimer = Math.max(1.85, 2.45 - waveRatio * 0.48);
               e.attackAnimTimer = 0.14;
               const spdBolt = Math.min(
-                215,
-                (165 + waveRatio * 44) *
+                224,
+                (170 + waveRatio * 46) *
                   theme.projSpeedMult *
                   waveMod.projSpeedMult
               );
-              const ang = Math.atan2(p.y - e.y, p.x - e.x);
+              const ang = Math.atan2(p.y + p.vy * 0.15 - e.y, p.x + p.vx * 0.15 - e.x);
               rs.projectiles.push({
                 fromPlayer: false,
                 x: e.x,
@@ -4608,17 +5193,11 @@ export function RoomTowerMode({
             }
           } else if (e.behavior === 'shooter') {
             const desiredDist = 185;
-            const spd = (62 + waveRatio * 14) * theme.enemySpeedMult * chillMult;
-            if (distToPlayer < desiredDist - 25) {
-              e.vx = -dirX * spd;
-              e.vy = -dirY * spd;
-            } else if (distToPlayer > desiredDist + 30) {
-              e.vx = dirX * spd;
-              e.vy = dirY * spd;
-            } else {
-              e.vx = -dirY * spd * 0.72;
-              e.vy = dirX * spd * 0.72;
-            }
+            const spd = (74 + waveRatio * 20) * theme.enemySpeedMult * chillMult;
+            const radialBias =
+              distToPlayer < desiredDist - 25 ? -0.78 : distToPlayer > desiredDist + 30 ? 0.72 : 0;
+            e.vx = (dirX * radialBias - dirY * flankSign * 0.78) * spd;
+            e.vy = (dirY * radialBias + dirX * flankSign * 0.78) * spd;
             if (e.actionTimer <= 0) {
               if (activeEnemyProjCount >= MAX_ENEMY_PROJECTILES_ON_SCREEN) {
                 e.actionTimer = 0.35;
@@ -4626,14 +5205,14 @@ export function RoomTowerMode({
                 const shots =
                   rs.room >= 55 || (e.isElite && rs.room >= 28)
                     ? 3
-                    : rs.room >= 16
+                    : rs.room >= 14
                     ? 2
                     : 1;
                 e.shooterShots = shots;
                 e.telegraphKind = 'beam_line';
-                e.telegraphMax = 0.44;
-                e.telegraphTimer = 0.44;
-                const leadScale = 0.24;
+                e.telegraphMax = 0.4;
+                e.telegraphTimer = 0.4;
+                const leadScale = 0.28;
                 e.targetX = p.x + p.vx * leadScale;
                 e.targetY = p.y + p.vy * leadScale;
               }
@@ -4641,19 +5220,25 @@ export function RoomTowerMode({
           } else if (e.behavior === 'dasher') {
             if (e.actionTimer <= 0) {
               e.telegraphKind = 'dash_strike';
-              e.telegraphMax = 0.6;
-              e.telegraphTimer = 0.6;
-              e.targetX = p.x + p.vx * 0.16;
-              e.targetY = p.y + p.vy * 0.16;
+              e.telegraphMax = 0.54;
+              e.telegraphTimer = 0.54;
+              e.targetX = p.x + p.vx * 0.22;
+              e.targetY = p.y + p.vy * 0.22;
             } else {
-              const chaseSpd = (48 + waveRatio * 18) * chillMult;
-              e.vx = e.vx * 0.92 + dirX * chaseSpd * dt * 10;
-              e.vy = e.vy * 0.92 + dirY * chaseSpd * dt * 10;
+              const weaveSpd = (68 + waveRatio * 26) * theme.enemySpeedMult * chillMult;
+              const goalVx = (dirX * 0.78 - dirY * flankSign * 0.62) * weaveSpd;
+              const goalVy = (dirY * 0.78 + dirX * flankSign * 0.62) * weaveSpd;
+              e.vx = e.vx * 0.88 + goalVx * 0.12;
+              e.vy = e.vy * 0.88 + goalVy * 0.12;
             }
           } else if (e.behavior === 'boss') {
-            const spd = (e.bossPhase2Triggered ? 82 : 62) * theme.enemySpeedMult * chillMult;
-            e.vx = e.vx * 0.9 + dirX * spd * 0.1;
-            e.vy = e.vy * 0.9 + dirY * spd * 0.1;
+            const spd = (e.bossPhase2Triggered ? 90 : 68) * theme.enemySpeedMult * chillMult;
+            const bossOrbitSign = e.patternCursor % 2 === 0 ? 1 : -1;
+            const bossRadial = distToPlayer < 130 ? -0.45 : distToPlayer > 210 ? 0.68 : 0.12;
+            const goalVx = (dirX * bossRadial - dirY * bossOrbitSign * 0.74) * spd;
+            const goalVy = (dirY * bossRadial + dirX * bossOrbitSign * 0.74) * spd;
+            e.vx = e.vx * 0.9 + goalVx * 0.1;
+            e.vy = e.vy * 0.9 + goalVy * 0.1;
             if (e.actionTimer <= 0) {
               const isKeyBossWave = rs.room >= 20;
               const cycle: EnemyTelegraphPattern[] = isKeyBossWave
@@ -4678,24 +5263,24 @@ export function RoomTowerMode({
               e.telegraphMax =
                 chosen === 'sweep_beam'
                   ? e.bossPhase2Triggered
-                    ? 1.08
-                    : 1.25
+                    ? 1.02
+                    : 1.18
                   : chosen === 'meteor_combo'
-                  ? 0.98
+                  ? 0.94
                   : chosen === 'beam_line'
                   ? e.bossPhase2Triggered
-                    ? 0.85
-                    : 1.0
+                    ? 0.8
+                    : 0.94
                   : chosen === 'dash_strike'
                   ? e.bossPhase2Triggered
-                    ? 0.64
-                    : 0.78
+                    ? 0.6
+                    : 0.74
                   : e.bossPhase2Triggered
-                  ? 0.74
-                  : 0.88;
+                  ? 0.7
+                  : 0.84;
               e.telegraphTimer = e.telegraphMax;
-              e.targetX = p.x + p.vx * 0.18;
-              e.targetY = p.y + p.vy * 0.18;
+              e.targetX = p.x + p.vx * 0.2;
+              e.targetY = p.y + p.vy * 0.2;
 
               if (chosen === 'sweep_beam') {
                 const aimAng = Math.atan2(p.y - e.y, p.x - e.x);
@@ -4729,8 +5314,12 @@ export function RoomTowerMode({
           }
         }
 
+        const prevEx = e.x;
+        const prevEy = e.y;
         e.x += e.vx * dt;
         e.y += e.vy * dt;
+        const hitSideWall =
+          e.x <= WALL_PAD + e.radius || e.x >= ARENA_W - WALL_PAD - e.radius;
         e.x = Math.max(
           WALL_PAD + e.radius,
           Math.min(ARENA_W - WALL_PAD - e.radius, e.x)
@@ -4739,14 +5328,16 @@ export function RoomTowerMode({
           WALL_TOP + e.radius,
           Math.min(ARENA_H - WALL_PAD - e.radius, e.y)
         );
+        let hitSolidObs = false;
         for (const obs of rs.obstacles) {
+          if (!isSolidObstacle(obs)) continue;
           const res = circleRectResolve(e.x, e.y, e.radius, obs);
           if (res.hit) {
+            hitSolidObs = true;
             const pushDx = res.x - e.x;
             const pushDy = res.y - e.y;
             e.x = res.x;
             e.y = res.y;
-            // Tangential slide around pillar so enemies don't stall on obstacle faces
             const pLen = Math.hypot(pushDx, pushDy);
             if (pLen > 0.001) {
               const nx = pushDx / pLen;
@@ -4754,13 +5345,15 @@ export function RoomTowerMode({
               const tx = -ny;
               const ty = nx;
               const sideSign = tx * dirX + ty * dirY >= 0 ? 1 : -1;
-              e.x += tx * sideSign * 42 * dt;
-              e.y += ty * sideSign * 42 * dt;
+              e.x += tx * sideSign * 46 * dt;
+              e.y += ty * sideSign * 46 * dt;
             }
           }
         }
-
-        if (Math.hypot(e.vx, e.vy) > 10) {
+        if ((hitSideWall || hitSolidObs) && (e.behavior === 'shooter' || e.isEnemyPet)) {
+          e.aiFlankSign = (e.aiFlankSign || 1) === 1 ? -1 : 1;
+        }
+        if (Math.hypot(e.x - prevEx, e.y - prevEy) > 0.1 || Math.hypot(e.vx, e.vy) > 10) {
           e.walkPhase += dt * 10;
         }
       }
@@ -4802,6 +5395,7 @@ export function RoomTowerMode({
           Math.min(ARENA_H - WALL_PAD - e.radius, e.y)
         );
         for (const obs of rs.obstacles) {
+          if (!isSolidObstacle(obs)) continue;
           const res = circleRectResolve(e.x, e.y, e.radius, obs);
           e.x = res.x;
           e.y = res.y;
@@ -4873,10 +5467,31 @@ export function RoomTowerMode({
         }
         if (bouncedOrDead) continue;
 
-        if (
-          rs.obstacles.some((o) => pointInRect(proj.x, proj.y, o))
-        ) {
-          spawnParticles(proj.x, proj.y, proj.color, 4, 70);
+        const hitObs = rs.obstacles.find(
+          (o) => doesBlockProjectiles(o) && pointInRect(proj.x, proj.y, o)
+        );
+        if (hitObs) {
+          if (hitObs.destructible && typeof hitObs.hp === 'number') {
+            const pillarDmg = Math.max(
+              12,
+              Math.round(proj.damage * (proj.fromPlayer ? 0.42 : 0.95))
+            );
+            hitObs.hp = Math.max(0, hitObs.hp - pillarDmg);
+            spawnParticles(proj.x, proj.y, hitObs.hp <= 0 ? '#CBD5E1' : '#94A3B8', hitObs.hp <= 0 ? 12 : 5, 110);
+            if (hitObs.hp <= 0) {
+              rs.obstacles = rs.obstacles.filter((o) => o.id !== hitObs.id);
+              rs.floats.push({
+                x: hitObs.x + hitObs.w / 2,
+                y: hitObs.y + hitObs.h / 2 - 12,
+                text: '💥 PILAR ROTO',
+                color: '#CBD5E1',
+                life: 0.75,
+                vy: 24,
+              });
+            }
+          } else {
+            spawnParticles(proj.x, proj.y, proj.color, 4, 70);
+          }
           continue;
         }
 
@@ -4889,7 +5504,7 @@ export function RoomTowerMode({
               let hitDmg = proj.damage;
               let hitCrit = Boolean(proj.isCrit);
 
-              if (!proj.fromPet && e.behavior === 'boss' && p.bossSlayerBonus > 0) {
+              if (!proj.fromPet && (e.behavior === 'boss' || e.isElite) && p.bossSlayerBonus > 0) {
                 hitDmg = Math.round(hitDmg * (1 + p.bossSlayerBonus));
               }
               if (e.punishTimer > 0) {
@@ -4967,9 +5582,14 @@ export function RoomTowerMode({
       for (const e of rs.enemies) {
         if (e.hp <= 0) {
           killsThisStep += 1;
+          rs.enemiesDefeated += 1;
           rs.lastKillX = e.x;
           rs.lastKillY = e.y;
           rs.lastKillColor = e.auraColor || '#FACC15';
+          const steppedCapKill = getSteppedPhaseCapForWave(rs.room, maxStageForChar);
+          const canReadyNext =
+            rs.stageIndex < steppedCapKill ||
+            (isTorre && rs.room >= 90 && rs.stageIndex >= maxStageForChar);
           if (isTorre || rs.stageIndex < maxStageForChar) {
             const baseKillKi =
               e.behavior === 'boss'
@@ -4983,7 +5603,7 @@ export function RoomTowerMode({
               baseKillKi * (isTorre && rs.towerModifier ? rs.towerModifier.kiGainMult : 1)
             );
             rs.evolutionKi = Math.min(100, rs.evolutionKi + killKi);
-            if (rs.evolutionKi >= 100) {
+            if (rs.evolutionKi >= 100 && canReadyNext) {
               rs.evolutionReady = true;
             }
           }
@@ -5089,7 +5709,9 @@ export function RoomTowerMode({
 
       if (rs.portalOpen) {
         const portalDist = Math.hypot(p.x - ARENA_W / 2, p.y - (WALL_TOP + 10));
-        if (portalDist <= 36) {
+        const climbedTorreStairs =
+          isTorre && Math.abs(p.x - ARENA_W / 2) <= 46 && p.y <= WALL_TOP - 14;
+        if ((!isTorre && portalDist <= 36) || climbedTorreStairs) {
           handleRoomClearedTransition();
           return;
         }
@@ -5134,6 +5756,52 @@ export function RoomTowerMode({
       if (reg.syncThreeFrame) {
         const activePet = equippedPetRef.current;
         const petRt = petStateRef.current;
+        const flankThreats: SyncFlankThreatInput[] = [];
+        for (const e of rs.enemies) {
+          if (e.hp <= 0) continue;
+          const dx = e.x - p.x;
+          const dy = e.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          const ang = Math.atan2(dy, dx);
+          const offAxis = Math.abs(angleDiffRad(ang, p.facingAngle)) > 0.95;
+          const isFlankRush =
+            (offAxis && dist <= 235) ||
+            (e.telegraphKind === 'dash_strike' && offAxis && dist <= 290) ||
+            (e.enemyPetRole === 'flanker' && dist <= 210);
+          if (isFlankRush) {
+            const urgency = Math.max(
+              0.35,
+              Math.min(
+                1,
+                1 - dist / 285 + (e.telegraphKind === 'dash_strike' ? 0.32 : 0)
+              )
+            );
+            flankThreats.push({
+              angle: ang,
+              urgency,
+              color: e.telegraphKind !== 'none' ? '#EF4444' : '#FB923C',
+            });
+          }
+        }
+        for (const proj of rs.projectiles) {
+          if (proj.fromPlayer) continue;
+          const dx = proj.x - p.x;
+          const dy = proj.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 170) {
+            const ang = Math.atan2(dy, dx);
+            if (Math.abs(angleDiffRad(ang, p.facingAngle)) > 0.95) {
+              flankThreats.push({
+                angle: ang,
+                urgency: 0.95,
+                color: '#F87171',
+              });
+            }
+          }
+        }
+        flankThreats.sort((a, b) => b.urgency - a.urgency);
+        const topFlankThreats = flankThreats.slice(0, 2);
+
         reg.syncThreeFrame({
           animTime: rs.animTime,
           shakeTimer: rs.shakeTimer,
@@ -5180,6 +5848,8 @@ export function RoomTowerMode({
             hitFlashTimer: e.hitFlashTimer,
             isBoss: e.behavior === 'boss',
             isElite: Boolean(e.isElite),
+            isEnemyPet: Boolean(e.isEnemyPet),
+            enemyPetRole: e.enemyPetRole,
             bossPhase2: e.bossPhase2Triggered,
             telegraphKind: e.telegraphKind,
             telegraphTimer: e.telegraphTimer,
@@ -5204,6 +5874,23 @@ export function RoomTowerMode({
           particles: rs.particles,
           floats: rs.floats,
           lockTargetId,
+          dashTrailColor:
+            playerChibiRef.current.trimColor ||
+            playerChibiRef.current.auraColor ||
+            '#2DD4BF',
+          justDodgeFlashTimer: p.justDodgeFlashTimer,
+          stairClimbProgress: rs.stairClimbProgress,
+          playerSinkY: p.playerSinkY,
+          terrainContacts: rs.terrainContacts,
+          shockPads: rs.shockPads,
+          flankThreats: topFlankThreats,
+          obstaclesState: rs.allObstacles
+            .filter((o) => o.destructible)
+            .map((o) => ({
+              id: o.id,
+              hpPct: o.maxHp ? Math.max(0, (o.hp ?? 0) / o.maxHp) : 1,
+              destroyed: (o.hp ?? 0) <= 0,
+            })),
           transform: {
             active: rs.transformTimer > 0,
             progress:
@@ -5219,8 +5906,10 @@ export function RoomTowerMode({
             hurtVignette: reg.hurtVignette,
             enemyBars: reg.enemyBars,
             floatLayer: reg.floatLayer,
+            flankIndicators: reg.flankIndicators,
           },
         });
+        rs.terrainContacts = [];
       }
 
       // Virtual Touch Joystick Indicator (Screen Coordinates)
@@ -5252,7 +5941,9 @@ export function RoomTowerMode({
         simDt = dt * 0.24;
         if (rsPre.finisherTimer <= 0) {
           rsPre.portalOpen = true;
-          rsPre.bannerText = 'Portal superior abierto ▲';
+          rsPre.bannerText = isTorre
+            ? 'Escalinata Norte iluminada ▲'
+            : 'Portal superior abierto ▲';
           rsPre.bannerTimer = 1.75;
           setFinisherOverlay({ active: false, isBoss: false, label: '' });
           playRoomTowerSound('room_clear', {
@@ -5305,17 +5996,21 @@ export function RoomTowerMode({
           maxHp: Math.round(p.maxHp),
           shield: p.shieldCharges,
           dashReadyPct: (() => {
-            const totalCd = Math.max(0.4, 1.7 * p.dashCooldownMult);
+            const totalCd = Math.max(0.6, 3.0 * p.dashCooldownMult);
             return p.dashCooldown <= 0
               ? 100
               : Math.min(99, Math.round(((totalCd - p.dashCooldown) / totalCd) * 100));
           })(),
+          dashCdLeft: Number(Math.max(0, p.dashCooldown).toFixed(1)),
           orbCharges: rs.orbCharges,
           orbName: rs.orbName,
           orbIcon: rs.orbIcon,
           portalOpen: rs.portalOpen,
           enemiesLeft: rs.enemies.length,
           enemiesTotal: rs.enemiesTotal,
+          activeBlessingIds: TOWER_BLESSINGS_CATALOG.filter(
+            (b) => (p.upgradeCounts[b.id] || 0) > 0
+          ).map((b) => b.id),
           bossName: boss ? boss.name : '',
           bossStage: boss ? boss.stageName : '',
           bossMove: boss ? boss.signature.moveName : '',
@@ -5505,6 +6200,10 @@ export function RoomTowerMode({
                   <span>·</span>
                   <span>Sagas {unlockedCount}/12</span>
                   <span>·</span>
+                  <span className="text-amber-300 font-bold">
+                    {isTorre ? `Récord: Piso ${bestFloor}/100` : `Récord: Sala ${bestFloor}/100`}
+                  </span>
+                  <span>·</span>
                   <span className="text-teal-300 font-bold">
                     ATK {lobbyEffectiveStats.totalAtkWithEquip} · HP {lobbyEffectiveStats.totalHpWithEquip}
                   </span>
@@ -5642,6 +6341,9 @@ export function RoomTowerMode({
                   {isTorre
                     ? `Mejor piso: ${selectedSagaEntry.bestWave}/100`
                     : `Mejor oleada: ${selectedSagaEntry.bestWave}/100`}
+                </div>
+                <div className="text-[10px] font-bold text-slate-400 tabular-nums">
+                  Récord global: {isTorre ? 'Piso' : 'Sala'} {bestFloor}/100
                 </div>
                 {(sagaCarryover.carryoverKiPct > 0 || sagaCarryover.carryoverDmgBonusPct > 0) && (
                   <div className="text-[10px] font-bold text-amber-300 tabular-nums">
@@ -6430,6 +7132,8 @@ export function RoomTowerMode({
         wallPad={WALL_PAD}
         wallTop={WALL_TOP}
         theme={activeTier}
+        mode={isTorre ? 'torre' : 'salas'}
+        roomNumber={hudState.room}
         obstacles={activeWaveMeta.obstacles}
         portalOpen={activeWaveMeta.portalOpen}
         waveKey={activeWaveMeta.waveKey}
@@ -6649,7 +7353,23 @@ export function RoomTowerMode({
               HP {hudState.hp}/{hudState.maxHp}
               {hudState.shield > 0 ? ` · 🛡️×${hudState.shield}` : ''}
             </span>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isTorre && hudState.activeBlessingIds.length > 0 && (
+                <span
+                  title={TOWER_BLESSINGS_CATALOG.filter((b) =>
+                    hudState.activeBlessingIds.includes(b.id)
+                  )
+                    .map((b) => `${b.icon} ${b.title} (Nv.${playerRef.current.upgradeCounts[b.id] || 1})`)
+                    .join(' · ')}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-400/50 text-[10px] font-black text-orange-200"
+                >
+                  <span>🏛️</span>
+                  <span>
+                    {hudState.activeBlessingIds.length}{' '}
+                    {hudState.activeBlessingIds.length === 1 ? 'Bend.' : 'Bend.'}
+                  </span>
+                </span>
+              )}
               {hudState.activeSynergyIds.length > 0 && screen === 'PLAYING' && (
                 <button
                   type="button"
@@ -6681,7 +7401,9 @@ export function RoomTowerMode({
                 }
               >
                 {hudState.portalOpen
-                  ? 'Portal abierto ▲'
+                  ? isTorre
+                    ? 'Escalinata abierta ▲'
+                    : 'Portal abierto ▲'
                   : hudState.bossName && hudState.bossMaxHp > 0
                   ? '👑 Jefe activo'
                   : `Enemigos ${hudState.enemiesLeft}/${Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)}`}
@@ -6773,14 +7495,22 @@ export function RoomTowerMode({
                   : '✨ Evolucionar [E]'}
               </button>
             ) : (
-              <span className="shrink-0 text-slate-300 truncate max-w-[116px]">
-                {hudState.isTransforming
-                  ? 'Despertando...'
-                  : hudState.nextStageName
-                  ? `Ki ${hudState.evolutionKi}% → ${hudState.nextStageName}`
-                  : isTorre
-                  ? `Maestría ${hudState.evolutionKi}% (Nv.${hudState.evolutionMastery})`
-                  : 'Fase Máxima'}
+              <span className="shrink-0 text-slate-300 truncate max-w-[144px]">
+                {(() => {
+                  if (hudState.isTransforming) return 'Despertando...';
+                  const maxChHud = Math.max(0, warrior.stages.length - 1);
+                  const stepCapHud = getSteppedPhaseCapForWave(hudState.room, maxChHud);
+                  const unlockW = getNextEvolutionUnlockWave(hudState.stageIndex, maxChHud);
+                  if (hudState.nextStageName) {
+                    if (hudState.stageIndex >= stepCapHud && unlockW) {
+                      return `${isTorre ? 'P.' : 'O.'}${unlockW} (${hudState.evolutionKi}%) → ${hudState.nextStageName}`;
+                    }
+                    return `Ki ${hudState.evolutionKi}% → ${hudState.nextStageName}`;
+                  }
+                  return isTorre
+                    ? `Maestría ${hudState.evolutionKi}% (Nv.${hudState.evolutionMastery})`
+                    : 'Fase Máxima';
+                })()}
               </span>
             )}
           </div>
@@ -6878,7 +7608,7 @@ export function RoomTowerMode({
                 onClick={handleRoomClearedTransition}
                 className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition whitespace-nowrap"
               >
-                Portal ▲
+                {isTorre ? 'Subir Escalinata ▲' : 'Portal ▲'}
               </button>
             )}
             {hudState.orbCharges > 0 && (
@@ -6896,15 +7626,25 @@ export function RoomTowerMode({
               type="button"
               onClick={triggerDash}
               disabled={hudState.dashReadyPct < 100}
-              className={`min-h-[44px] min-w-[74px] sm:min-w-[78px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+              title="Dash 360° [Espacio / Shift] — Esquiva Justa reembolsa enfriamiento"
+              className={`relative overflow-hidden min-h-[44px] min-w-[82px] sm:min-w-[88px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
                 hudState.dashReadyPct >= 100
-                  ? 'bg-[#0A0B0F]/92 border-[#2DD4BF] text-[#2DD4BF] active:scale-95'
-                  : 'bg-[#07080B]/85 border-[#1B1E26] text-slate-500'
+                  ? 'bg-[#0A0B0F]/92 border-[#2DD4BF] text-[#2DD4BF] shadow-[0_0_12px_rgba(45,212,191,0.22)] active:scale-95'
+                  : 'bg-[#07080B]/88 border-[#1E293B] text-slate-300'
               }`}
             >
-              <Wind className="w-3.5 h-3.5" />
-              <span>
-                {hudState.dashReadyPct >= 100 ? 'Dash' : `${hudState.dashReadyPct}%`}
+              {hudState.dashReadyPct < 100 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 bg-[#2DD4BF]/20 transition-[width] duration-75"
+                  style={{ width: `${Math.max(0, Math.min(99, hudState.dashReadyPct))}%` }}
+                />
+              )}
+              <Wind className="w-3.5 h-3.5 relative z-10" />
+              <span className="relative z-10 tabular-nums">
+                {hudState.dashReadyPct >= 100
+                  ? 'Dash'
+                  : `${hudState.dashCdLeft.toFixed(1)}s`}
               </span>
             </button>
           </div>
@@ -7335,7 +8075,7 @@ export function RoomTowerMode({
             <div className="flex flex-col gap-2">
               {checkpointBoostChoices.map((u) => {
                 const curStacks = playerRef.current.upgradeCounts[u.id] || 0;
-                const unlockedSynergies = getSynergiesUnlockedBy(
+                const synLinks = getSynergyLinksForUpgrade(
                   playerRef.current.upgradeCounts,
                   u.id
                 );
@@ -7366,14 +8106,24 @@ export function RoomTowerMode({
                       <div className="text-[11px] text-slate-400 leading-snug">
                         {u.desc}
                       </div>
-                      {unlockedSynergies.length > 0 && (
+                      {synLinks.length > 0 && (
                         <div className="mt-1 space-y-0.5">
-                          {unlockedSynergies.map((syn) => (
+                          {synLinks.slice(0, 2).map((link) => (
                             <div
-                              key={syn.id}
-                              className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#121A2A] border border-amber-400/45 text-amber-200"
+                              key={link.synergy.id}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                link.unlockedNow
+                                  ? 'bg-[#121A2A] border-amber-400/55 text-amber-200'
+                                  : link.ownedPartnerTitles.length > 0
+                                  ? 'bg-[#0C1B24] border-sky-400/45 text-sky-200'
+                                  : 'bg-[#090D16] border-[#1F293D] text-slate-300'
+                              }`}
                             >
-                              🔗 Sinergia {syn.icon} {syn.title}: {syn.desc}
+                              {link.unlockedNow
+                                ? `🔗 Activa sinergia: ${link.synergy.icon} ${link.synergy.title}`
+                                : link.ownedPartnerTitles.length > 0
+                                ? `💠 Conecta con ${link.ownedPartnerTitles[0]} → ${link.synergy.icon} ${link.synergy.title}`
+                                : `✨ Parte de sinergia: ${link.synergy.icon} ${link.synergy.title}`}
                             </div>
                           ))}
                         </div>
@@ -7462,10 +8212,9 @@ export function RoomTowerMode({
             <div className="flex flex-col gap-2">
               {upgradeChoices.map((u) => {
                 const curStacks = playerRef.current.upgradeCounts[u.id] || 0;
-                const unlockedSynergies = getSynergiesUnlockedBy(
-                  playerRef.current.upgradeCounts,
-                  u.id
-                );
+                const synLinks = upgradeIsTowerBlessing
+                  ? []
+                  : getSynergyLinksForUpgrade(playerRef.current.upgradeCounts, u.id);
                 return (
                   <button
                     key={u.id}
@@ -7493,14 +8242,24 @@ export function RoomTowerMode({
                       <div className="text-[11px] text-slate-400 leading-snug">
                         {u.desc}
                       </div>
-                      {unlockedSynergies.length > 0 && (
+                      {synLinks.length > 0 && (
                         <div className="mt-1 space-y-0.5">
-                          {unlockedSynergies.map((syn) => (
+                          {synLinks.slice(0, 2).map((link) => (
                             <div
-                              key={syn.id}
-                              className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#121A2A] border border-amber-400/45 text-amber-200"
+                              key={link.synergy.id}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                link.unlockedNow
+                                  ? 'bg-[#121A2A] border-amber-400/55 text-amber-200'
+                                  : link.ownedPartnerTitles.length > 0
+                                  ? 'bg-[#0C1B24] border-sky-400/45 text-sky-200'
+                                  : 'bg-[#090D16] border-[#1F293D] text-slate-300'
+                              }`}
                             >
-                              🔗 Sinergia {syn.icon} {syn.title}: {syn.desc}
+                              {link.unlockedNow
+                                ? `🔗 Activa sinergia: ${link.synergy.icon} ${link.synergy.title} — ${link.synergy.desc}`
+                                : link.ownedPartnerTitles.length > 0
+                                ? `💠 Vinculado con ${link.ownedPartnerTitles[0]} → ${link.synergy.icon} ${link.synergy.title}`
+                                : `✨ Sinergia posible: ${link.synergy.icon} ${link.synergy.title}`}
                             </div>
                           ))}
                         </div>
@@ -7657,6 +8416,12 @@ export function RoomTowerMode({
               </div>
             )}
 
+            {runReport.isNewPersonalRecord && (
+              <div className="rounded-xl border border-amber-400/65 bg-amber-500/15 px-3 py-1.5 text-xs font-black text-amber-300">
+                🏆 ¡NUEVO RÉCORD PERSONAL! ({isTorre ? 'Piso' : 'Sala'} {runReport.reachedRoom}/100)
+              </div>
+            )}
+
             <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
               <div className="flex justify-between">
                 <span className="text-slate-400">
@@ -7665,12 +8430,64 @@ export function RoomTowerMode({
                 <strong className="text-white">{runReport.clearedRooms}</strong>
               </div>
               <div className="flex justify-between">
+                <span className="text-slate-400">Enemigos / Jefes derrotados:</span>
+                <strong className="text-slate-100">
+                  {runReport.enemiesDefeated} · 👑 {runReport.bossesDefeatedThisRun.length}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Récord personal:</span>
+                <strong className="text-teal-300">
+                  {isTorre ? 'Piso' : 'Sala'} {Math.max(bestFloor, runReport.reachedRoom)}/100
+                </strong>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-slate-400">Total ganado:</span>
                 <strong style={{ color: SECONDARY_CURRENCY_COLOR }}>
                   {SECONDARY_CURRENCY_ICON} +{runReport.secondaryEarned}{' '}
                   {SECONDARY_CURRENCY_NAME}
                 </strong>
               </div>
+              {(() => {
+                const activeSyns = getActiveBoostSynergies(playerRef.current.upgradeCounts);
+                if (activeSyns.length === 0) return null;
+                return (
+                  <div className="pt-1.5 border-t border-[#151822] text-left">
+                    <div className="text-[10px] font-black uppercase text-amber-300 mb-1">
+                      🔗 Sinergias activadas ({activeSyns.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {activeSyns.map((syn) => (
+                        <span
+                          key={syn.id}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[#101622] border border-amber-400/35 text-slate-200"
+                        >
+                          {syn.icon} {syn.title}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+              {runReport.activeBlessingIds.length > 0 && (
+                <div className="pt-1.5 border-t border-[#151822] text-left">
+                  <div className="text-[10px] font-black uppercase text-orange-300 mb-1">
+                    🏛️ Bendiciones de Torre ({runReport.activeBlessingIds.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {TOWER_BLESSINGS_CATALOG.filter((b) =>
+                      runReport.activeBlessingIds.includes(b.id)
+                    ).map((b) => (
+                      <span
+                        key={b.id}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-[#101622] border border-orange-400/35 text-slate-200"
+                      >
+                        {b.icon} {b.title}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {bodegaVictoryMilestoneChest && (
@@ -7795,6 +8612,12 @@ export function RoomTowerMode({
               Caíste en {isTorre ? 'el Piso' : 'la Sala'} {runReport.reachedRoom}/100
             </h4>
 
+            {runReport.isNewPersonalRecord && (
+              <div className="rounded-xl border border-amber-400/65 bg-amber-500/15 px-3 py-1.5 text-xs font-black text-amber-300">
+                🏆 ¡NUEVO RÉCORD PERSONAL! ({isTorre ? 'Piso' : 'Sala'} {runReport.reachedRoom} · Antes {runReport.previousBest})
+              </div>
+            )}
+
             <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 text-xs space-y-1.5 tabular-nums">
               <div className="flex justify-between">
                 <span className="text-slate-400">{isTorre ? 'Torre:' : 'Saga:'}</span>
@@ -7807,9 +8630,15 @@ export function RoomTowerMode({
                 <strong className="text-white">{runReport.clearedRooms}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">Récord global:</span>
+                <span className="text-slate-400">Enemigos / Jefes derrotados:</span>
+                <strong className="text-slate-100">
+                  {runReport.enemiesDefeated} · 👑 {runReport.bossesDefeatedThisRun.length}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Récord personal:</span>
                 <strong className="text-teal-300">
-                  {isTorre ? 'Piso' : 'Sala'} {bestFloor}
+                  {isTorre ? 'Piso' : 'Sala'} {Math.max(bestFloor, runReport.reachedRoom)}/100
                 </strong>
               </div>
               <div className="flex justify-between">
@@ -7819,6 +8648,46 @@ export function RoomTowerMode({
                   {SECONDARY_CURRENCY_NAME}
                 </strong>
               </div>
+              {(() => {
+                const activeSyns = getActiveBoostSynergies(playerRef.current.upgradeCounts);
+                if (activeSyns.length === 0) return null;
+                return (
+                  <div className="pt-1.5 border-t border-[#151822] text-left">
+                    <div className="text-[10px] font-black uppercase text-amber-300 mb-1">
+                      🔗 Sinergias activadas ({activeSyns.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {activeSyns.map((syn) => (
+                        <span
+                          key={syn.id}
+                          className="text-[10px] px-1.5 py-0.5 rounded bg-[#101622] border border-amber-400/35 text-slate-200"
+                        >
+                          {syn.icon} {syn.title}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+              {runReport.activeBlessingIds.length > 0 && (
+                <div className="pt-1.5 border-t border-[#151822] text-left">
+                  <div className="text-[10px] font-black uppercase text-orange-300 mb-1">
+                    🏛️ Bendiciones activas ({runReport.activeBlessingIds.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {TOWER_BLESSINGS_CATALOG.filter((b) =>
+                      runReport.activeBlessingIds.includes(b.id)
+                    ).map((b) => (
+                      <span
+                        key={b.id}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-[#101622] border border-orange-400/35 text-slate-200"
+                      >
+                        {b.icon} {b.title}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {runMissions.some((m) => m.completed) && (
                 <div className="flex justify-between pt-1 border-t border-[#151822]">
                   <span className="text-slate-400">Misiones rápidas:</span>

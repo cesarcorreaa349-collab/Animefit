@@ -151,19 +151,19 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
   if (slot === 2) {
     return {
       id: 'horde',
-      label: '👥 Horda en Ascenso',
-      shortRule: '+2 enemigos en el piso (HP -10%) · +28% carga de Ki de evolución',
+      label: '👥 Horda Táctica',
+      shortRule: 'Escuadrón completo (máx. 5) con +6% vel. y mascota extra · +28% Ki de evolución',
       color: '#FB7185',
-      enemySpeedMult: 1.0,
+      enemySpeedMult: 1.06,
       playerSpeedMult: 1.04,
-      extraEnemies: 2,
+      extraEnemies: 1,
       timeLimitSec: 0,
       bonusRewardMult: 1.25,
       kiGainMult: 1.28,
       critBonus: 0,
       hasMeteors: false,
-      enemyHpMult: 0.9,
-      projSpeedMult: 1.0,
+      enemyHpMult: 1.04,
+      projSpeedMult: 1.04,
     };
   }
 
@@ -269,16 +269,39 @@ export function getTowerAscentFloorInfo(floorNum: number): TowerAscentFloorInfo 
   };
 }
 
+export function getSteppedPhaseCapForWave(
+  waveNum: number,
+  maxStageIdx: number
+): number {
+  const wave = Math.max(1, Math.floor(waveNum));
+  if (maxStageIdx <= 0) return 0;
+  if (wave >= 90) return maxStageIdx;
+  if (wave < 10 || maxStageIdx === 1) return 0;
+  const step10 = Math.floor(wave / 10); // 1..8 across waves 10..89
+  return Math.min(
+    maxStageIdx - 1,
+    Math.max(1, Math.floor(((step10 - 1) * (maxStageIdx - 1)) / 7) + 1)
+  );
+}
+
+export function getNextEvolutionUnlockWave(
+  currentStageIdx: number,
+  maxStageIdx: number
+): number | null {
+  if (maxStageIdx <= 0 || currentStageIdx >= maxStageIdx) return null;
+  for (let w = 10; w <= 90; w += 10) {
+    if (getSteppedPhaseCapForWave(w, maxStageIdx) > currentStageIdx) {
+      return w;
+    }
+  }
+  return 90;
+}
+
 export function getTowerCheckpointStageIndex(
   floorNum: number,
   maxStageIdx: number
 ): number {
-  const floor = Math.max(1, Math.floor(floorNum));
-  if (maxStageIdx <= 0) return 0;
-  if (floor >= 61) return Math.min(maxStageIdx, 3);
-  if (floor >= 31) return Math.min(maxStageIdx, 2);
-  if (floor >= 11) return Math.min(maxStageIdx, 1);
-  return 0;
+  return getSteppedPhaseCapForWave(floorNum, maxStageIdx);
 }
 
 export interface TowerBlessingDef extends RunUpgradeDef {
@@ -291,24 +314,25 @@ export const TOWER_BLESSINGS_CATALOG: TowerBlessingDef[] = [
   {
     id: 'bless_ascension_flame',
     title: 'Bendición de la Llama Ascendente',
-    desc: '+18% Daño total, +28% Ki de evolución y +1 Maestría de Fase.',
+    desc: '+12% Daño total, +14% Daño vs Jefes/Élites, +26% Ki y +1 Maestría.',
     category: 'ataque',
     rarity: 'épico',
     icon: '🔥',
     accent: '#F97316',
     maxStacks: 6,
     masteryBonus: 1,
-    evolutionKiGrant: 28,
-    healPct: 0.16,
+    evolutionKiGrant: 26,
+    healPct: 0.12,
     apply: (s) => {
-      s.damageMult = Math.min(3.2, Number((s.damageMult + 0.18).toFixed(3)));
-      s.critChance = Math.min(0.68, Number((s.critChance + 0.05).toFixed(3)));
+      s.damageMult = Math.min(2.35, Number((s.damageMult + 0.12).toFixed(3)));
+      s.bossSlayerBonus = Math.min(0.5, Number((s.bossSlayerBonus + 0.14).toFixed(3)));
+      s.critChance = Math.min(0.55, Number((s.critChance + 0.04).toFixed(3)));
     },
   },
   {
     id: 'bless_tower_aegis',
     title: 'Égida del Guardián de Torre',
-    desc: '+45 HP Máx., cura +34% HP, +2 Escudos y +1 Maestría defensiva.',
+    desc: '+30 HP Máx., cura +20% HP, +1 Escudo, +5% Defensa y +1 Maestría.',
     category: 'defensa',
     rarity: 'épico',
     icon: '🛡️',
@@ -316,83 +340,93 @@ export const TOWER_BLESSINGS_CATALOG: TowerBlessingDef[] = [
     maxStacks: 6,
     masteryBonus: 1,
     evolutionKiGrant: 22,
-    healPct: 0.34,
+    healPct: 0.2,
     apply: (s) => {
-      s.maxHp += 45;
-      s.hp = Math.min(s.maxHp, s.hp + 45);
-      s.shieldCharges += 2;
-      s.damageReduction = Math.min(0.45, Number((s.damageReduction + 0.04).toFixed(3)));
+      s.maxHp += 30;
+      s.hp = Math.min(s.maxHp, s.hp + 30);
+      s.shieldCharges = Math.min(2, s.shieldCharges + 1);
+      s.damageReduction = Math.min(0.34, Number((s.damageReduction + 0.05).toFixed(3)));
     },
   },
   {
     id: 'bless_sky_tempest',
-    title: 'Bendición Tempestad Celestial',
-    desc: '+18% Vel. Ataque, +14% Vel. Movimiento y +1 Proyectil si aún puedes sumar.',
+    title: 'Tempestad Celestial (Dash 360°)',
+    desc: '-14% Recarga Dash 360°, +12% Vel. Ataque/Mov. y Crítico garantizado tras Dash.',
     category: 'movilidad',
     rarity: 'legendario',
     icon: '⚡',
     accent: '#FACC15',
     maxStacks: 4,
     masteryBonus: 1,
-    evolutionKiGrant: 25,
-    healPct: 0.18,
+    evolutionKiGrant: 24,
+    healPct: 0.12,
     apply: (s) => {
-      s.attackRate = Math.min(3.1, Number((s.attackRate + 0.2).toFixed(3)));
-      s.moveSpeed = Math.min(285, Math.round(s.moveSpeed * 1.1));
-      if (s.multiShot < 3) s.multiShot += 1;
+      s.dashCooldownMult = Math.max(
+        0.52,
+        Number((s.dashCooldownMult * 0.86).toFixed(3))
+      );
+      s.dashDistanceMult = Math.min(
+        1.38,
+        Number((s.dashDistanceMult + 0.06).toFixed(3))
+      );
+      s.dashCritEnabled = true;
+      s.attackRate = Math.min(2.55, Number((s.attackRate + 0.14).toFixed(3)));
+      s.moveSpeed = Math.min(272, Math.round(s.moveSpeed * 1.07));
     },
   },
   {
     id: 'bless_awaken_ki',
     title: 'Despertar del Siguiente Piso',
-    desc: '+50% Ki de evolución inmediato, +12% Crítico y +2 Maestría de Evolución.',
+    desc: '+45% Ki de evolución inmediato, +9% Crítico y +2 Maestría de Fase.',
     category: 'supervivencia',
     rarity: 'legendario',
     icon: '✨',
     accent: '#C084FC',
     maxStacks: 6,
     masteryBonus: 2,
-    evolutionKiGrant: 50,
-    healPct: 0.2,
+    evolutionKiGrant: 45,
+    healPct: 0.14,
     apply: (s) => {
-      s.critChance = Math.min(0.7, Number((s.critChance + 0.12).toFixed(3)));
-      s.critMult = Math.min(2.6, Number((s.critMult + 0.14).toFixed(3)));
+      s.critChance = Math.min(0.58, Number((s.critChance + 0.09).toFixed(3)));
+      s.critMult = Math.min(2.35, Number((s.critMult + 0.1).toFixed(3)));
     },
   },
   {
     id: 'bless_vampiric_climb',
-    title: 'Pacto de Sangre Ascendente',
-    desc: '+4 HP al derrotar enemigos, +10% curación por piso y +12% Daño.',
+    title: 'Pacto de Resistencia Ascendente',
+    desc: '+3 HP al derrotar enemigos, +5% curación por piso, +5% Esquiva y +9% Daño.',
     category: 'supervivencia',
     rarity: 'raro',
     icon: '❤️‍🔥',
     accent: '#FB7185',
     maxStacks: 5,
     masteryBonus: 1,
-    evolutionKiGrant: 24,
-    healPct: 0.26,
+    evolutionKiGrant: 22,
+    healPct: 0.18,
     apply: (s) => {
-      s.vampiricHeal += 4;
-      s.portalHealPct = Math.min(0.28, Number((s.portalHealPct + 0.08).toFixed(3)));
-      s.damageMult = Math.min(3.2, Number((s.damageMult + 0.12).toFixed(3)));
+      s.vampiricHeal = Math.min(9, s.vampiricHeal + 3);
+      s.portalHealPct = Math.min(0.18, Number((s.portalHealPct + 0.05).toFixed(3)));
+      s.dodgeChance = Math.min(0.24, Number((s.dodgeChance + 0.05).toFixed(3)));
+      s.damageMult = Math.min(2.35, Number((s.damageMult + 0.09).toFixed(3)));
     },
   },
   {
     id: 'bless_elemental_crown',
-    title: 'Corona Elemental de la Torre',
-    desc: 'Potencia Rayo en Cadena + Quemadura + +16% Daño y +1 Maestría.',
+    title: 'Corona Elemental & Verdugo',
+    desc: 'Rayo en Cadena + Quemadura, +13% Daño vs Jefes y +12% Daño total.',
     category: 'elemental',
     rarity: 'épico',
     icon: '🌩️',
     accent: '#2DD4BF',
     maxStacks: 5,
     masteryBonus: 1,
-    evolutionKiGrant: 30,
-    healPct: 0.18,
+    evolutionKiGrant: 26,
+    healPct: 0.12,
     apply: (s) => {
-      s.chainLightningLevel += 1;
+      s.chainLightningLevel = Math.min(2, s.chainLightningLevel + 1);
       s.burnLevel += 1;
-      s.damageMult = Math.min(3.2, Number((s.damageMult + 0.16).toFixed(3)));
+      s.bossSlayerBonus = Math.min(0.5, Number((s.bossSlayerBonus + 0.13).toFixed(3)));
+      s.damageMult = Math.min(2.35, Number((s.damageMult + 0.12).toFixed(3)));
     },
   },
 ];

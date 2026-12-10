@@ -88,28 +88,28 @@ export interface RunUpgradeDef {
 }
 
 export const RUN_CAPS = {
-  maxDamageMult: 2.15,
-  maxAttackRate: 2.3,
+  maxDamageMult: 1.85,
+  maxAttackRate: 1.98,
   maxMultiShot: 2,
   maxSideShot: 1,
   maxRearShot: 1,
   maxTotalProjectilesPerBurst: 3,
   maxPierce: 1,
   maxBounce: 1,
-  maxProjSpeedMult: 1.55,
-  maxCritChance: 0.42,
-  maxCritMult: 2.15,
-  maxMoveSpeed: 254,
-  minDashCooldownMult: 0.55,
-  maxDashDistanceMult: 1.4,
-  maxDamageReduction: 0.32,
-  maxDodgeChance: 0.25,
-  maxShieldPerRoomCap: 2,
-  maxVampiricHeal: 8,
-  maxPortalHealPct: 0.16,
-  maxLavaResist: 0.78,
-  maxPetPowerBonus: 0.9,
-  minPetCooldownMult: 0.64,
+  maxProjSpeedMult: 1.5,
+  maxCritChance: 0.36,
+  maxCritMult: 1.98,
+  maxMoveSpeed: 248,
+  minDashCooldownMult: 0.58,
+  maxDashDistanceMult: 1.36,
+  maxDamageReduction: 0.28,
+  maxDodgeChance: 0.2,
+  maxShieldPerRoomCap: 1,
+  maxVampiricHeal: 6,
+  maxPortalHealPct: 0.12,
+  maxLavaResist: 0.72,
+  maxPetPowerBonus: 0.75,
+  minPetCooldownMult: 0.68,
 } as const;
 
 export function getTotalBurstProjectiles(p: PlayerRunUpgradeStats): number {
@@ -553,14 +553,14 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
         RUN_CAPS.maxShieldPerRoomCap,
         p.shieldPerRoomCap + 1
       );
-      p.shieldCharges = Math.min(RUN_CAPS.maxShieldPerRoomCap, p.shieldCharges + 1);
+      p.shieldCharges = Math.min(RUN_CAPS.maxShieldPerRoomCap + 1, p.shieldCharges + 1);
     },
   },
   {
     id: 'upg_def_dodge',
     icon: '🌫️',
     title: 'Reflejo Evasivo',
-    desc: '+9% probabilidad de esquivar impactos enemigos (tope 25%).',
+    desc: '+7% probabilidad de esquivar impactos enemigos (tope 20%).',
     category: 'defensa',
     rarity: 'raro',
     accent: '#94A3B8',
@@ -569,7 +569,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.dodgeChance = Math.min(
         RUN_CAPS.maxDodgeChance,
-        Number((p.dodgeChance + 0.09).toFixed(2))
+        Number((p.dodgeChance + 0.07).toFixed(2))
       );
     },
   },
@@ -583,14 +583,14 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     accent: '#EC4899',
     maxStacks: 2,
     apply: (p) => {
-      p.thornsPct = Math.min(1.5, Number((p.thornsPct + 0.72).toFixed(2)));
+      p.thornsPct = Math.min(1.3, Number((p.thornsPct + 0.65).toFixed(2)));
     },
   },
   {
     id: 'upg_def_emergency',
     icon: '🆘',
     title: 'Barrera de Emergencia',
-    desc: 'Una vez por sala, al bajar del 30% HP activa +1 escudo e invulnerabilidad.',
+    desc: 'Una vez por sala, al bajar del 28% HP activa +1 escudo e invulnerabilidad breve.',
     category: 'defensa',
     rarity: 'épico',
     accent: '#F59E0B',
@@ -604,27 +604,27 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
   {
     id: 'upg_def_bastion',
     icon: '🏰',
-    title: 'Bastión Inquebrantable',
-    desc: '+22% HP máximo y +7% reducción de daño.',
+    title: 'Bastión Firme',
+    desc: '+16% HP máximo y +5% reducción de daño.',
     category: 'defensa',
     rarity: 'épico',
     accent: '#10B981',
     maxStacks: 2,
     apply: (p) => {
-      const bonus = Math.round(p.maxHp * 0.22);
+      const bonus = Math.round(p.maxHp * 0.16);
       p.maxHp += bonus;
       p.hp = Math.min(p.maxHp, p.hp + bonus);
       p.damageReduction = Math.min(
         RUN_CAPS.maxDamageReduction,
-        Number((p.damageReduction + 0.07).toFixed(2))
+        Number((p.damageReduction + 0.05).toFixed(2))
       );
     },
   },
   {
     id: 'upg_def_aegis',
     icon: '🔱',
-    title: 'Égida Legendaria',
-    desc: '+12% reducción de daño, +8% evasión y +1 escudo inmediato.',
+    title: 'Égida Templada',
+    desc: '+8% reducción de daño, +6% evasión y +1 escudo inmediato.',
     category: 'defensa',
     rarity: 'legendario',
     accent: '#A855F7',
@@ -632,11 +632,11 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.damageReduction = Math.min(
         RUN_CAPS.maxDamageReduction,
-        Number((p.damageReduction + 0.12).toFixed(2))
+        Number((p.damageReduction + 0.08).toFixed(2))
       );
       p.dodgeChance = Math.min(
         RUN_CAPS.maxDodgeChance,
-        Number((p.dodgeChance + 0.08).toFixed(2))
+        Number((p.dodgeChance + 0.06).toFixed(2))
       );
       p.shieldCharges = Math.min(RUN_CAPS.maxShieldPerRoomCap + 1, p.shieldCharges + 1);
     },
@@ -647,21 +647,21 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_surv_vamp',
     icon: '🩸',
     title: 'Sifón Moderado',
-    desc: 'Recuperas +3 HP por cada enemigo eliminado (máx. +8 HP por baja).',
+    desc: 'Recuperas +2 HP por cada enemigo eliminado (máx. +6 HP por baja).',
     category: 'supervivencia',
     rarity: 'raro',
     accent: '#22C55E',
     maxStacks: 3,
     canPick: (p) => p.vampiricHeal < RUN_CAPS.maxVampiricHeal,
     apply: (p) => {
-      p.vampiricHeal = Math.min(RUN_CAPS.maxVampiricHeal, p.vampiricHeal + 3);
+      p.vampiricHeal = Math.min(RUN_CAPS.maxVampiricHeal, p.vampiricHeal + 2);
     },
   },
   {
     id: 'upg_surv_portal_heal',
     icon: '🌿',
     title: 'Aliento del Portal',
-    desc: 'Curación de +8% HP al limpiar cada sala y entrar al portal.',
+    desc: 'Curación de +6% HP al limpiar cada sala y avanzar.',
     category: 'supervivencia',
     rarity: 'común',
     accent: '#34D399',
@@ -670,24 +670,24 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     apply: (p) => {
       p.portalHealPct = Math.min(
         RUN_CAPS.maxPortalHealPct,
-        Number((p.portalHealPct + 0.08).toFixed(2))
+        Number((p.portalHealPct + 0.06).toFixed(2))
       );
     },
   },
   {
     id: 'upg_surv_lava_ward',
     icon: '🌋',
-    title: 'Piel Ignífuga',
-    desc: 'Reduce un 45% el daño de lava y retrasa su quemadura.',
+    title: 'Piel Elemental',
+    desc: 'Reduce un 45% el daño de lava, arena movediza y pads eléctricos.',
     category: 'supervivencia',
     rarity: 'común',
     accent: '#F97316',
     maxStacks: 2,
-    canPick: () => false,
+    canPick: (p) => p.lavaResist < RUN_CAPS.maxLavaResist,
     apply: (p) => {
       p.lavaResist = Math.min(
         RUN_CAPS.maxLavaResist,
-        Number((p.lavaResist + 0.38).toFixed(2))
+        Number((p.lavaResist + 0.36).toFixed(2))
       );
     },
   },
@@ -695,12 +695,12 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     id: 'upg_surv_water_walk',
     icon: '🌊',
     title: 'Control de Chakra Acuático',
-    desc: 'Anula la ralentización del agua y ganas +8% velocidad al pisarla.',
+    desc: 'Anula la lentitud de agua/arena, estabiliza el hielo y da +8% velocidad en agua.',
     category: 'supervivencia',
     rarity: 'raro',
     accent: '#38BDF8',
     maxStacks: 1,
-    canPick: () => false,
+    canPick: (p) => !p.waterMastery,
     apply: (p) => {
       p.waterMastery = true;
     },
@@ -1049,6 +1049,49 @@ export function getSynergiesUnlockedBy(
   return BOOST_SYNERGIES.filter(
     (syn) => !isSynergyActive(syn, upgradeCounts) && isSynergyActive(syn, simulated)
   );
+}
+
+export interface UpgradeSynergyLinkInfo {
+  synergy: BoostSynergyDef;
+  unlockedNow: boolean;
+  alreadyActive: boolean;
+  ownedPartnerTitles: string[];
+}
+
+export function getSynergyLinksForUpgrade(
+  upgradeCounts: Record<string, number>,
+  candidateUpgradeId: string
+): UpgradeSynergyLinkInfo[] {
+  const simulated = {
+    ...upgradeCounts,
+    [candidateUpgradeId]: (upgradeCounts[candidateUpgradeId] || 0) + 1,
+  };
+  const results: UpgradeSynergyLinkInfo[] = [];
+  for (const syn of BOOST_SYNERGIES) {
+    const participates = syn.requiredGroups.some((grp) =>
+      grp.includes(candidateUpgradeId)
+    );
+    if (!participates) continue;
+    const wasActive = isSynergyActive(syn, upgradeCounts);
+    const nowActive = isSynergyActive(syn, simulated);
+    const ownedPartnerTitles: string[] = [];
+    for (const grp of syn.requiredGroups) {
+      if (grp.includes(candidateUpgradeId)) continue;
+      for (const id of grp) {
+        if ((upgradeCounts[id] || 0) > 0) {
+          const found = RUN_UPGRADES_CATALOG.find((u) => u.id === id);
+          if (found) ownedPartnerTitles.push(found.title);
+        }
+      }
+    }
+    results.push({
+      synergy: syn,
+      unlockedNow: !wasActive && nowActive,
+      alreadyActive: wasActive,
+      ownedPartnerTitles,
+    });
+  }
+  return results;
 }
 
 export function rollRunUpgradeChoices(

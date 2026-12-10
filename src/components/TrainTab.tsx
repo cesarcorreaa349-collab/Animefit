@@ -14,6 +14,7 @@ import {
   FolderOpen,
   FolderPlus,
   Gift,
+  Lightbulb,
   Link2,
   Minus,
   Moon,
@@ -4172,6 +4173,35 @@ export function TrainTab({
                     )}
                   </div>
                 </div>
+
+                {(() => {
+                  const feedback = summaryInfo.completionFeedback || {
+                    focusTag: 'Entrenamiento completado',
+                    summaryLine: `Cerraste ${summaryInfo.completedSets} series efectivas (${summaryInfo.totalVolume.toLocaleString('es-ES')} kg totales).`,
+                    practicalTip:
+                      'Hidrátate, descansa 48 h el grupo muscular principal y busca sostener la técnica limpia en la próxima tanda.',
+                  };
+                  return (
+                    <div className="rounded-2xl border border-[#38BDF8]/40 bg-gradient-to-br from-[#0B111C] to-[#07090F] p-3.5 text-left space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
+                          <Lightbulb className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+                          Devolución del entreno
+                        </span>
+                        <span className="text-[10px] font-bold text-[#94A3B8] px-2 py-0.5 rounded-md bg-[#101218] border border-[#1B1E26]">
+                          {feedback.focusTag}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-[#F1F5F9] leading-snug">
+                        {feedback.summaryLine}
+                      </p>
+                      <p className="text-[11.5px] text-[#CBD5E1] leading-snug pt-1 border-t border-[#1B1E26]/80">
+                        <strong className="text-[#FACC15]">Consejo:</strong>{' '}
+                        {feedback.practicalTip}
+                      </p>
+                    </div>
+                  );
+                })()}
 
                 {(summaryInfo.bodegaChestGranted || summaryInfo.bodegaStreakChestGranted) && (
                   <div className="space-y-2">

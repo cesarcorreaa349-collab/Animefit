@@ -92,6 +92,7 @@ import {
   StoryChapter,
   StoryProgress,
   UserProfile,
+  WorkoutCompletionFeedback,
   WorkoutSummaryInfo,
 } from './types/animefit';
 import {
@@ -978,6 +979,11 @@ export default function App() {
     let surpassedExerciseCount = 0;
     let oneRmRecordCount = 0;
     let totalVolume = 0;
+    let cardioSets = 0;
+    let strengthSets = 0;
+    let heavySetsCount = 0;
+    let highRepSetsCount = 0;
+    const muscleSetCounts: Record<string, number> = {};
 
     const updatedPrs: Record<string, number> = { ...(currentUser.prs || {}) };
     const updatedOneRm: Record<string, number> = {
@@ -989,6 +995,7 @@ export default function App() {
       const isCardio = Boolean(exDef?.isCardio);
       const isBodyweight = Boolean(exDef?.isBodyweight);
       const exName = item.exName || exDef?.name;
+      const muscleLabel = exDef?.muscle ? String(exDef.muscle) : '';
 
       // Baseline BEFORE this session started (prefer snapshotted baseline; fallback to history-only)
       let hadPrior = item.baselineHasPrior;
@@ -1013,6 +1020,17 @@ export default function App() {
         const w = Math.max(0, Number(s.weight) || 0);
         const r = Math.max(0, Number(s.reps) || 0);
         totalVolume += w * r;
+
+        if (isCardio) {
+          cardioSets++;
+        } else {
+          strengthSets++;
+          if (r > 0 && r <= 6 && w > 0) heavySetsCount++;
+          if (r >= 15) highRepSetsCount++;
+        }
+        if (muscleLabel) {
+          muscleSetCounts[muscleLabel] = (muscleSetCounts[muscleLabel] || 0) + 1;
+        }
 
         const score = isCardio ? w : isBodyweight && w === 0 ? r : w;
         if (score > bestSessionScore) bestSessionScore = score;
@@ -1236,6 +1254,96 @@ export default function App() {
       );
     }
 
+    const topMuscleEntry = Object.entries(muscleSetCounts)
+      .filter(([m]) => m && m !== 'Cardio')
+      .sort((a, b) => b[1] - a[1])[0];
+    const topMuscle = topMuscleEntry ? topMuscleEntry[0] : '';
+    const recentStrengthVols = (currentUser.history || [])
+      .slice(-5)
+      .map((h) => Math.max(0, Number(h.volume) || 0))
+      .filter((v) => v > 0);
+    const prevAvgVolume =
+      recentStrengthVols.length > 0
+        ? recentStrengthVols.reduce((acc, v) => acc + v, 0) /
+          recentStrengthVols.length
+        : 0;
+    const durationMin = Math.max(1, Math.round(finalDurationMs / 60000));
+    const isCircuit = Boolean(activeWorkout.circuitMode);
+
+    let completionFeedback: WorkoutCompletionFeedback;
+    if (surpassedExerciseCount > 0 || oneRmRecordCount > 0) {
+      const prLabel =
+        surpassedExerciseCount > 0
+          ? `${surpassedExerciseCount} ${surpassedExerciseCount === 1 ? 'marca personal' : 'marcas personales'}`
+          : `${oneRmRecordCount} nuevo(s) 1RM`;
+      completionFeedback = {
+        focusTag: 'Récord personal',
+        summaryLine: `Superaste ${prLabel} en ${completedSets} series${topMuscle ? ` con foco en ${topMuscle}` : ''}.`,
+        practicalTip:
+          heavySetsCount >= 3
+            ? 'Tras cargas exigentes, dale 48 h de recuperación a este grupo muscular y en la próxima tanda prioriza consolidar técnica antes de volver a subir peso.'
+            : 'Gran salto de rendimiento: mantén la bajada controlada (2 s) e hidrátate bien para fijar estas ganancias en tu próxima sesión.',
+      };
+    } else if (cardioSets > 0 && strengthSets === 0) {
+      completionFeedback = {
+        focusTag: 'Cardio y resistencia',
+        summaryLine: `Completaste ${completedSets} ${completedSets === 1 ? 'bloque' : 'bloques'} de cardio en ${durationMin} min, sumando base aeróbica.`,
+        practicalTip:
+          'Baja pulsaciones caminando 3–5 minutos, repón agua y deja al menos 24 h antes de meter series pesadas de pierna.',
+      };
+    } else if (isCircuit) {
+      completionFeedback = {
+        focusTag: 'Ritmo en circuito',
+        summaryLine: `Cerraste ${completedSets} series en circuito (${roundedVolume.toLocaleString('es-ES')} kg totales) con gran densidad de trabajo.`,
+        practicalTip:
+          'Controla la respiración nasal entre rondas y prioriza un descanso nocturno de 7–8 h para recuperar energía y sistema nervioso.',
+      };
+    } else if (
+      strengthSets > 0 &&
+      heavySetsCount >= Math.max(2, Math.ceil(strengthSets * 0.45))
+    ) {
+      completionFeedback = {
+        focusTag: 'Fuerza e intensidad',
+        summaryLine: `Trabajaste en rango pesado (${completedSets} series${topMuscle ? ` · eje en ${topMuscle}` : ''}, ${roundedVolume.toLocaleString('es-ES')} kg).`,
+        practicalTip:
+          'En tandas pesadas descansa 2–3 minutos reales entre series y activa el core antes de sacar la carga para proteger articulaciones.',
+      };
+    } else if (
+      strengthSets > 0 &&
+      highRepSetsCount >= Math.max(2, Math.ceil(strengthSets * 0.45))
+    ) {
+      completionFeedback = {
+        focusTag: 'Velocidad y resistencia',
+        summaryLine: `Registraste ${completedSets} series de repeticiones altas (${roundedVolume.toLocaleString('es-ES')} kg)${topMuscle ? ` enfocadas en ${topMuscle}` : ''}.`,
+        practicalTip:
+          'Mantén la subida explosiva sin rebotar abajo del recorrido y suma proteína e hidratación post-entreno para acelerar la recuperación.',
+      };
+    } else if (prevAvgVolume > 0 && roundedVolume >= prevAvgVolume * 1.12) {
+      completionFeedback = {
+        focusTag: 'Volumen destacado',
+        summaryLine: `Moviste ${roundedVolume.toLocaleString('es-ES')} kg en ${completedSets} series, por encima de tu media reciente (${Math.round(prevAvgVolume).toLocaleString('es-ES')} kg).`,
+        practicalTip:
+          'Buen pico de trabajo: dedica 5 min a movilidad suave hoy y evita llegar al fallo en las primeras series de tu próximo entrenamiento.',
+      };
+    } else if (completedSets <= 5 || durationMin <= 20) {
+      completionFeedback = {
+        focusTag: 'Sesión breve cumplida',
+        summaryLine: `Sumaste ${completedSets} series efectivas en ${durationMin} min: sostener el ritmo también cuenta en días cortos.`,
+        practicalTip:
+          'Para exprimir sesiones cortas, empieza con un ejercicio multiarticular clave y apunta a mejorar 1 repetición o 1–2,5 kg la próxima vez.',
+      };
+    } else {
+      completionFeedback = {
+        focusTag:
+          streakUpdate.nextStreak >= 3 ? 'Constancia sólida' : 'Sesión equilibrada',
+        summaryLine: `Completaste ${completedSets} series (${roundedVolume.toLocaleString('es-ES')} kg)${topMuscle ? ` con eje en ${topMuscle}` : ''}${streakUpdate.nextStreak >= 2 ? ` · racha de ${streakUpdate.nextStreak} días` : ''}.`,
+        practicalTip:
+          topMuscle === 'Pierna' || topMuscle === 'Espalda'
+            ? 'Tras trabajar grupos grandes, estira suave cadera y espalda baja, y busca sumar +1 rep o un ajuste mínimo de carga en la siguiente sesión.'
+            : 'Deja 48 h antes de volver a exigir el mismo músculo y anota qué ejercicio sentiste más sólido para priorizarlo en la próxima tanda.',
+      };
+    }
+
     return {
       earnedXp,
       earnedCoins,
@@ -1265,6 +1373,7 @@ export default function App() {
       furyAtkBonusPct: FURY_MODE_ATK_BONUS_PCT,
       salasBoostGranted: true,
       totalSalasBoostCharges,
+      completionFeedback,
     };
   };
 

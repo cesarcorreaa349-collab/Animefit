@@ -15,6 +15,8 @@ export interface ChibiHudBadgeProps {
   isPlayer: boolean;
   isBoss?: boolean;
   isElite?: boolean;
+  isEnemyPet?: boolean;
+  enemyPetRole?: 'harasser' | 'support' | 'flanker';
   enemyRole?: FighterRoleKind;
   bossPhase2?: boolean;
   wrapRef?: Ref<HTMLDivElement>;
@@ -28,6 +30,8 @@ export function ChibiHudBadge({
   isPlayer,
   isBoss = false,
   isElite = false,
+  isEnemyPet = false,
+  enemyPetRole,
   enemyRole,
   bossPhase2 = false,
   wrapRef,
@@ -35,15 +39,21 @@ export function ChibiHudBadge({
   phase2BadgeRef,
 }: ChibiHudBadgeProps) {
   const clampedHp = Math.max(0, Math.min(100, Math.round(initialHpPct * 100)));
-  const isEliteMob = !isPlayer && !isBoss && isElite;
-  const isShooter = !isPlayer && !isBoss && enemyRole === 'shooter';
-  const isDasher = !isPlayer && !isBoss && enemyRole === 'dasher';
-  const isChaser = !isPlayer && !isBoss && enemyRole === 'chaser';
+  const isEliteMob = !isPlayer && !isBoss && !isEnemyPet && isElite;
+  const isShooter = !isPlayer && !isBoss && !isEnemyPet && enemyRole === 'shooter';
+  const isDasher = !isPlayer && !isBoss && !isEnemyPet && enemyRole === 'dasher';
+  const isChaser = !isPlayer && !isBoss && !isEnemyPet && enemyRole === 'chaser';
 
   const labelColor = isBoss
     ? '#FCA5A5'
     : isPlayer
     ? '#FEF08A'
+    : isEnemyPet
+    ? enemyPetRole === 'support'
+      ? '#6EE7B7'
+      : enemyPetRole === 'flanker'
+      ? '#FDBA74'
+      : '#7DD3FC'
     : isEliteMob
     ? '#FDE047'
     : isShooter
@@ -54,6 +64,8 @@ export function ChibiHudBadge({
 
   const prefixIcon = isBoss
     ? '👑 '
+    : isEnemyPet
+    ? '🐾 '
     : isEliteMob
     ? '★ '
     : isShooter
@@ -68,6 +80,12 @@ export function ChibiHudBadge({
     ? '1px solid rgba(52,211,153,0.6)'
     : isBoss
     ? '1px solid rgba(248,113,113,0.8)'
+    : isEnemyPet
+    ? enemyPetRole === 'support'
+      ? '1px solid rgba(52,211,153,0.8)'
+      : enemyPetRole === 'flanker'
+      ? '1px solid rgba(251,146,60,0.82)'
+      : '1px solid rgba(56,189,248,0.8)'
     : isEliteMob
     ? '1px solid rgba(250,204,21,0.88)'
     : isShooter
@@ -80,6 +98,12 @@ export function ChibiHudBadge({
     ? 'linear-gradient(90deg, #059669, #34D399)'
     : isBoss
     ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15)'
+    : isEnemyPet
+    ? enemyPetRole === 'support'
+      ? 'linear-gradient(90deg, #059669, #34D399)'
+      : enemyPetRole === 'flanker'
+      ? 'linear-gradient(90deg, #EA580C, #FB923C)'
+      : 'linear-gradient(90deg, #0284C7, #38BDF8)'
     : isEliteMob
     ? 'linear-gradient(90deg, #E11D48, #F59E0B, #FACC15)'
     : isShooter
@@ -122,8 +146,8 @@ export function ChibiHudBadge({
       <div
         className="rounded-full overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         style={{
-          width: isBoss ? 72 : isEliteMob ? 54 : isPlayer ? 46 : 44,
-          height: isBoss ? 7 : isEliteMob ? 6 : 5.5,
+          width: isBoss ? 72 : isEnemyPet ? 38 : isEliteMob ? 54 : isPlayer ? 46 : 44,
+          height: isBoss ? 7 : isEnemyPet ? 5 : isEliteMob ? 6 : 5.5,
           backgroundColor: '#030509',
           border: barBorder,
         }}

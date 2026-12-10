@@ -336,7 +336,14 @@ export interface ArenaBiomeTheme {
   animePool: string[];
 }
 
-export type ArenaObstacleKind = 'stone' | 'water' | 'lava';
+export type ArenaObstacleKind =
+  | 'stone'
+  | 'water'
+  | 'quicksand'
+  | 'lava'
+  | 'wind'
+  | 'ice'
+  | 'shock';
 
 export interface ArenaObstacle {
   id: string;
@@ -345,6 +352,12 @@ export interface ArenaObstacle {
   y: number;
   w: number;
   h: number;
+  windDirX?: number;
+  windDirY?: number;
+  phaseOffset?: number;
+  destructible?: boolean;
+  hp?: number;
+  maxHp?: number;
 }
 
 const CHAR_MAP = new Map<string, CharacterDef>(CHARACTERS.map((c) => [c.id, c]));
@@ -3617,93 +3630,180 @@ export function buildWaveObstacles(
   isRespiteRoom: boolean,
   arenaW = 420,
   arenaH = 660,
-  hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced'
+  hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced',
+  isTorre = false
 ): ArenaObstacle[] {
   const midY = Math.round(arenaH * 0.48);
-  const topBandY = Math.round(arenaH * 0.32);
-  const botBandY = Math.round(arenaH * 0.62);
-
-  if (isRespiteRoom) {
-    return [
-      { id: `r${roomNumber}_wL`, kind: 'water', x: 74, y: topBandY - 10, w: 44, h: 44 },
-      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 118, y: topBandY - 10, w: 44, h: 44 },
-    ];
-  }
-
-  const pickSecondary = (): ArenaObstacleKind => {
-    if (hazardBias === 'lava') return 'lava';
-    if (hazardBias === 'water') return 'water';
-    if (hazardBias === 'stone') return roomNumber % 2 === 0 ? 'stone' : 'lava';
-    const tier = Math.floor((roomNumber - 1) / 10);
-    return roomNumber % 3 === 0 || tier >= 3 ? 'lava' : 'water';
+  const topBandY = Math.round(arenaH * 0.31);
+  const botBandY = Math.round(arenaH * 0.63);
+  const torrePillarHp = Math.round(98 + Math.max(0, roomNumber - 1) * 10);
+  const finalizeObstacles = (list: ArenaObstacle[]): ArenaObstacle[] => {
+    if (!isTorre) return list;
+    return list.map((obs) =>
+      obs.kind === 'stone'
+        ? {
+            ...obs,
+            destructible: true,
+            hp: torrePillarHp,
+            maxHp: torrePillarHp,
+          }
+        : obs
+    );
   };
 
+  if (isRespiteRoom) {
+    return finalizeObstacles([
+      { id: `r${roomNumber}_wL`, kind: 'water', x: 74, y: topBandY - 8, w: 56, h: 48 },
+      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 130, y: topBandY - 8, w: 56, h: 48 },
+    ]);
+  }
+
+  const pickTerrainPair = (): [ArenaObstacleKind, ArenaObstacleKind] => {
+    if (hazardBias === 'lava') {
+      return isTorre || roomNumber % 2 === 0
+        ? ['lava', 'quicksand']
+        : ['lava', 'shock'];
+    }
+    if (hazardBias === 'water') {
+      return roomNumber % 3 === 0 ? ['water', 'ice'] : ['water', 'wind'];
+    }
+    if (hazardBias === 'stone') {
+      return isTorre ? ['quicksand', 'shock'] : ['quicksand', 'wind'];
+    }
+    const rot = (roomNumber + (isTorre ? 2 : 0)) % 5;
+    if (rot === 0) return ['water', 'quicksand'];
+    if (rot === 1) return ['lava', 'wind'];
+    if (rot === 2) return ['ice', 'shock'];
+    if (rot === 3) return ['quicksand', 'lava'];
+    return ['water', 'shock'];
+  };
+
+  const [hazA, hazB] = pickTerrainPair();
+
   if (isBossRoom) {
-    const tier = Math.floor(roomNumber / 10);
-    const pillarKind: ArenaObstacleKind =
-      hazardBias === 'lava' || tier % 2 === 0 ? 'lava' : 'water';
-    return [
+    const bossRot = Math.floor(roomNumber / 5) % 4;
+    if (bossRot === 0) {
+      return finalizeObstacles([
+        { id: `b${roomNumber}_s1`, kind: 'stone', x: 74, y: topBandY + 8, w: 42, h: 42 },
+        { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 116, y: topBandY + 8, w: 42, h: 42 },
+        { id: `b${roomNumber}_h1`, kind: 'lava', x: 72, y: botBandY - 12, w: 48, h: 46 },
+        { id: `b${roomNumber}_h2`, kind: 'quicksand', x: arenaW - 126, y: botBandY - 14, w: 54, h: 50 },
+      ]);
+    }
+    if (bossRot === 1) {
+      return finalizeObstacles([
+        { id: `b${roomNumber}_s1`, kind: 'stone', x: 74, y: topBandY + 8, w: 42, h: 42 },
+        { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 116, y: topBandY + 8, w: 42, h: 42 },
+        { id: `b${roomNumber}_h1`, kind: 'water', x: 64, y: botBandY - 14, w: 60, h: 46 },
+        { id: `b${roomNumber}_h2`, kind: 'shock', x: arenaW - 124, y: botBandY - 12, w: 50, h: 50, phaseOffset: 0.4 },
+      ]);
+    }
+    if (bossRot === 2) {
+      return finalizeObstacles([
+        { id: `b${roomNumber}_s1`, kind: 'stone', x: 78, y: topBandY + 12, w: 42, h: 42 },
+        { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 120, y: topBandY + 12, w: 42, h: 42 },
+        { id: `b${roomNumber}_h1`, kind: 'wind', x: 70, y: botBandY - 14, w: 56, h: 48, windDirX: 1, windDirY: -0.35 },
+        { id: `b${roomNumber}_h2`, kind: 'ice', x: arenaW - 126, y: botBandY - 14, w: 56, h: 48 },
+      ]);
+    }
+    return finalizeObstacles([
       { id: `b${roomNumber}_s1`, kind: 'stone', x: 76, y: topBandY + 10, w: 42, h: 42 },
       { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 118, y: topBandY + 10, w: 42, h: 42 },
-      { id: `b${roomNumber}_h1`, kind: pillarKind, x: 76, y: botBandY - 14, w: 44, h: 44 },
-      { id: `b${roomNumber}_h2`, kind: pillarKind, x: arenaW - 120, y: botBandY - 14, w: 44, h: 44 },
-    ];
+      { id: `b${roomNumber}_h1`, kind: isTorre ? 'shock' : 'water', x: 70, y: botBandY - 14, w: 52, h: 48, phaseOffset: 0 },
+      { id: `b${roomNumber}_h2`, kind: 'lava', x: arenaW - 122, y: botBandY - 14, w: 48, h: 46 },
+    ]);
   }
 
-  const pattern = (roomNumber - 1) % 6;
-  const sec = pickSecondary();
+  const pattern = (roomNumber - 1 + (isTorre ? 1 : 0)) % 8;
 
+  // Pattern 0: Twin stone cover + central river stream crossing
   if (pattern === 0) {
-    return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 82, y: topBandY, w: 42, h: 42 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 124, y: topBandY, w: 42, h: 42 },
-      { id: `w${roomNumber}_3`, kind: 'water', x: 82, y: botBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 126, y: botBandY, w: 44, h: 44 },
-    ];
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 80, y: topBandY - 6, w: 42, h: 42 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 122, y: topBandY - 6, w: 42, h: 42 },
+      { id: `w${roomNumber}_3`, kind: 'water', x: 64, y: midY + 18, w: 94, h: 42 },
+      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 158, y: midY + 18, w: 94, h: 42 },
+    ]);
   }
+  // Pattern 1: Quicksand flanks + staggered stone pillars
   if (pattern === 1) {
-    return [
-      { id: `w${roomNumber}_1`, kind: 'water', x: 76, y: midY - 22, w: 44, h: 44 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: arenaW - 120, y: midY - 22, w: 44, h: 44 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: 102, y: topBandY - 18, w: 40, h: 40 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 142, y: botBandY + 12, w: 40, h: 40 },
-    ];
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'quicksand', x: 66, y: midY - 26, w: 56, h: 52 },
+      { id: `w${roomNumber}_2`, kind: 'quicksand', x: arenaW - 122, y: midY - 26, w: 56, h: 52 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: 112, y: topBandY - 14, w: 40, h: 40 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 152, y: botBandY + 8, w: 40, h: 40 },
+    ]);
   }
+  // Pattern 2: Lava flank barriers + opposing stone shields + center wind draft
   if (pattern === 2) {
-    return [
-      { id: `w${roomNumber}_1`, kind: sec, x: 78, y: topBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_2`, kind: sec, x: arenaW - 122, y: botBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 124, y: topBandY, w: 42, h: 42 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: 80, y: botBandY, w: 42, h: 42 },
-    ];
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'lava', x: 70, y: topBandY + 4, w: 46, h: 46 },
+      { id: `w${roomNumber}_2`, kind: 'lava', x: arenaW - 116, y: botBandY - 6, w: 46, h: 46 },
+      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 122, y: topBandY + 4, w: 42, h: 42 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: 74, y: botBandY - 6, w: 42, h: 42 },
+      {
+        id: `w${roomNumber}_5`,
+        kind: 'wind',
+        x: arenaW / 2 - 34,
+        y: midY - 22,
+        w: 68,
+        h: 46,
+        windDirX: roomNumber % 2 === 0 ? 1 : -1,
+        windDirY: 0,
+      },
+    ]);
   }
+  // Pattern 3: Center cover monolith flanked by water/quicksand or ice/shock
   if (pattern === 3) {
-    return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 24, y: midY - 21, w: 48, h: 42 },
-      { id: `w${roomNumber}_2`, kind: 'water', x: 74, y: midY - 21, w: 42, h: 42 },
-      { id: `w${roomNumber}_3`, kind: sec, x: arenaW - 116, y: midY - 21, w: 42, h: 42 },
-    ];
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 23, y: midY - 21, w: 46, h: 42 },
+      { id: `w${roomNumber}_2`, kind: hazA, x: 64, y: midY - 24, w: 56, h: 48, phaseOffset: 0.2 },
+      { id: `w${roomNumber}_3`, kind: hazB, x: arenaW - 120, y: midY - 24, w: 56, h: 48, phaseOffset: 1.7, windDirX: -1, windDirY: 0 },
+    ]);
   }
+  // Pattern 4: Ice skating corridor + lava & stone corner anchors
   if (pattern === 4) {
-    return [
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 88, y: topBandY - 6, w: 42, h: 48 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 130, y: botBandY - 18, w: 42, h: 48 },
-      { id: `w${roomNumber}_3`, kind: 'lava', x: arenaW - 124, y: topBandY, w: 44, h: 44 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: 80, y: botBandY, w: 44, h: 44 },
-    ];
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 86, y: topBandY - 6, w: 42, h: 46 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 128, y: botBandY - 14, w: 42, h: 46 },
+      { id: `w${roomNumber}_3`, kind: 'ice', x: arenaW / 2 - 44, y: midY - 24, w: 88, h: 50 },
+      { id: `w${roomNumber}_4`, kind: isTorre ? 'lava' : 'water', x: arenaW - 120, y: topBandY, w: 48, h: 46 },
+      { id: `w${roomNumber}_5`, kind: 'water', x: 72, y: botBandY - 4, w: 54, h: 46 },
+    ]);
   }
-  return [
-    { id: `w${roomNumber}_1`, kind: 'stone', x: 96, y: midY - 21, w: 42, h: 42 },
-    { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 138, y: midY - 21, w: 42, h: 42 },
-    { id: `w${roomNumber}_3`, kind: sec, x: 74, y: topBandY - 12, w: 44, h: 42 },
-    { id: `w${roomNumber}_4`, kind: sec, x: arenaW - 118, y: botBandY + 8, w: 44, h: 42 },
-  ];
+  // Pattern 5: Twin electric shock pads + side cover
+  if (pattern === 5) {
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'stone', x: 94, y: midY - 21, w: 42, h: 42 },
+      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 136, y: midY - 21, w: 42, h: 42 },
+      { id: `w${roomNumber}_3`, kind: 'shock', x: 68, y: topBandY - 10, w: 52, h: 48, phaseOffset: 0 },
+      { id: `w${roomNumber}_4`, kind: 'shock', x: arenaW - 120, y: botBandY + 2, w: 52, h: 48, phaseOffset: 1.9 },
+    ]);
+  }
+  // Pattern 6: Wind tunnel & quicksand sink pit
+  if (pattern === 6) {
+    return finalizeObstacles([
+      { id: `w${roomNumber}_1`, kind: 'wind', x: 74, y: topBandY, w: 60, h: 46, windDirX: 1, windDirY: 0.25 },
+      { id: `w${roomNumber}_2`, kind: 'wind', x: arenaW - 134, y: botBandY - 6, w: 60, h: 46, windDirX: -1, windDirY: -0.25 },
+      { id: `w${roomNumber}_3`, kind: 'quicksand', x: arenaW / 2 - 30, y: midY - 26, w: 60, h: 52 },
+      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 120, y: topBandY, w: 40, h: 40 },
+    ]);
+  }
+  // Pattern 7: Volcanic forge / dual hazard mix
+  return finalizeObstacles([
+    { id: `w${roomNumber}_1`, kind: 'lava', x: arenaW / 2 - 24, y: topBandY + 8, w: 48, h: 44 },
+    { id: `w${roomNumber}_2`, kind: 'stone', x: 84, y: midY - 12, w: 42, h: 42 },
+    { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 126, y: midY - 12, w: 42, h: 42 },
+    { id: `w${roomNumber}_4`, kind: hazA, x: 74, y: botBandY + 2, w: 56, h: 46, phaseOffset: 0.5, windDirX: 0.9, windDirY: -0.2 },
+    { id: `w${roomNumber}_5`, kind: hazB, x: arenaW - 130, y: botBandY + 2, w: 56, h: 46, phaseOffset: 2.1, windDirX: -0.9, windDirY: -0.2 },
+  ]);
 }
 
 export function computeWaveEnemyStats(
   roomNumber: number,
   isBoss: boolean,
-  sagaOrder = 1
+  sagaOrder = 1,
+  isTorre = false
 ): {
   hp: number;
   atk: number;
@@ -3712,33 +3812,42 @@ export function computeWaveEnemyStats(
   bossVsNormalHpRatio: number;
 } {
   const room = Math.max(1, Math.floor(roomNumber));
-  const t = room - 1; // Continuous 0..99+ progression without cliff spikes
+  const t = room - 1;
   const effectiveT = t <= 99 ? t : 99 + (t - 99) * 0.72;
-  const sagaHpMult = 1 + Math.max(0, sagaOrder - 1) * 0.18;
-  const sagaAtkMult = 1 + Math.max(0, sagaOrder - 1) * 0.12;
+  const sagaHpMult = 1 + Math.max(0, sagaOrder - 1) * 0.2;
+  const sagaAtkMult = 1 + Math.max(0, sagaOrder - 1) * 0.13;
+  const torreHpMult = isTorre ? 1.32 + Math.min(0.12, effectiveT * 0.0012) : 1;
+  const torreAtkMult = isTorre ? 1.2 + Math.min(0.08, effectiveT * 0.0008) : 1;
 
   const normalHp = Math.round(
-    (78 + effectiveT * 13.5 + Math.pow(effectiveT, 1.32) * 1.65) * sagaHpMult
+    (96 + effectiveT * 16.2 + Math.pow(effectiveT, 1.35) * 1.92) *
+      sagaHpMult *
+      torreHpMult
   );
   const normalAtk = Math.round(
-    (11 + effectiveT * 0.92 + Math.pow(effectiveT, 1.08) * 0.32) * sagaAtkMult
+    (12.5 + effectiveT * 1.04 + Math.pow(effectiveT, 1.1) * 0.35) *
+      sagaAtkMult *
+      torreAtkMult
   );
 
+  // Strict max 5 active enemies per room/floor (Boss encounters integrate pets inside the 5-enemy cap)
   let enemyCount = 1;
   if (!isBoss) {
-    if (room <= 5) enemyCount = 3;
-    else if (room <= 14) enemyCount = 4;
-    else if (room <= 32) enemyCount = 5;
-    else if (room <= 58) enemyCount = 6;
-    else if (room <= 84) enemyCount = 7;
-    else enemyCount = 8;
+    if (isTorre) {
+      enemyCount = room <= 2 ? 4 : 5;
+    } else {
+      if (room <= 4) enemyCount = 3;
+      else if (room <= 12) enemyCount = 4;
+      else enemyCount = 5;
+    }
   }
 
   const speedScale = Number(
     (
-      0.94 +
-      Math.min(0.42, effectiveT * 0.0042) +
-      Math.min(0.14, Math.max(0, sagaOrder - 1) * 0.025)
+      (0.98 +
+        Math.min(0.42, effectiveT * 0.0042) +
+        Math.min(0.15, Math.max(0, sagaOrder - 1) * 0.026)) *
+      (isTorre ? 1.08 : 1)
     ).toFixed(3)
   );
 
@@ -3752,17 +3861,16 @@ export function computeWaveEnemyStats(
     };
   }
 
-  // Boss HP ratio scales smoothly from ~8.5x (Sala 10) up to ~11.0x (Sala 100) and caps cleanly beyond 100
   const cappedRatioT = Math.min(130, effectiveT);
-  const bossHpRatio = Math.min(12.2, 8.5 + (cappedRatioT / 99) * 2.5);
-  const bossAtkRatio = Math.min(2.12, 1.62 + (cappedRatioT / 99) * 0.38);
+  const bossHpRatio = Math.min(13.0, 9.2 + (cappedRatioT / 99) * 2.8);
+  const bossAtkRatio = Math.min(2.18, 1.68 + (cappedRatioT / 99) * 0.4);
   const bossHp = Math.round(normalHp * bossHpRatio);
   const bossAtk = Math.round(normalAtk * bossAtkRatio);
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: Math.min(1.58, Number((speedScale * 1.1).toFixed(3))),
+    speedScale: Math.min(1.68, Number((speedScale * 1.12).toFixed(3))),
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }
