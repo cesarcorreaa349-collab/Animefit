@@ -6,9 +6,21 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+:root {
+  --af-crimson: #E62129;
+  --af-crimson-hover: #F13038;
+  --af-crimson-soft: rgba(230, 33, 41, 0.14);
+  --af-gold: #FACC15;
+  --af-cyan: #38BDF8;
+  --af-surface-0: #040508;
+  --af-surface-1: #090C12;
+  --af-surface-2: #0F141E;
+  --af-border: #1B2230;
+}
+
 @layer base {
   html, body {
-    background-color: #030406;
+    background-color: #040508;
     color: #F1F5F9;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
@@ -17,7 +29,33 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    text-wrap: balance;
   }
+}
+
+.af-crimson-btn {
+  background: linear-gradient(135deg, #E62129 0%, #B8141B 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 20px rgba(230, 33, 41, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.af-crimson-btn:hover {
+  background: linear-gradient(135deg, #F13038 0%, #C81820 100%);
+}
+
+@keyframes postWorkoutSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.post-workout-slide-in {
+  animation: postWorkoutSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 ::-webkit-scrollbar {

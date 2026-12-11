@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import type { MiniPetDef, PetSilhouette } from '../data/petsCatalog';
+import {
+  getPetTacticalRole,
+  PET_TACTICAL_ROLE_META,
+  type MiniPetDef,
+  type PetSilhouette,
+} from '../data/petsCatalog';
 
 // Shared unit geometries for all 3D pets (never disposed)
 const PET_GEO = {
@@ -298,11 +303,114 @@ function addElementalFlair(
   }
 }
 
+function addTacticalRoleAccents(
+  root: THREE.Group,
+  pet: MiniPetDef,
+  isEnemy: boolean
+): void {
+  const tacticalRole = getPetTacticalRole(pet);
+  const roleColor = isEnemy
+    ? tacticalRole === 'apoyo'
+      ? '#FB7185'
+      : tacticalRole === 'control'
+      ? '#F97316'
+      : '#EF4444'
+    : PET_TACTICAL_ROLE_META[tacticalRole].color;
+
+  const badgeMat = makePetMat(roleColor, {
+    roughness: 0.2,
+    metalness: 0.65,
+    clearcoat: 0.9,
+    emissive: roleColor,
+    emissiveIntensity: isEnemy ? 0.72 : 0.45,
+  });
+
+  if (tacticalRole === 'hostigamiento') {
+    // Sleek twin aero speed fins on flanks
+    for (const side of [-1, 1]) {
+      put(
+        root,
+        PET_GEO.cone,
+        badgeMat,
+        [side * 0.34, 0.38, -0.14],
+        [0.055, 0.24, 0.1],
+        [-1.05, side * 0.28, side * -0.42],
+        false
+      );
+    }
+  } else if (tacticalRole === 'apoyo') {
+    // Floating sanctuary halo + crystal prism above crown
+    put(
+      root,
+      PET_GEO.thinTorus,
+      badgeMat,
+      [0, 0.86, -0.05],
+      [0.24, 0.24, 0.18],
+      [Math.PI / 2 - 0.18, 0, 0],
+      false
+    );
+    put(
+      root,
+      PET_GEO.octa,
+      badgeMat,
+      [0, 0.94, -0.05],
+      [0.055, 0.085, 0.055],
+      undefined,
+      false
+    );
+  } else {
+    // Control / pressure: twin armored shoulder crests + rune band
+    for (const side of [-1, 1]) {
+      put(
+        root,
+        PET_GEO.box,
+        badgeMat,
+        [side * 0.3, 0.43, 0.02],
+        [0.09, 0.14, 0.14],
+        [0.2, 0, side * -0.35],
+        false
+      );
+    }
+    put(
+      root,
+      PET_GEO.thinTorus,
+      badgeMat,
+      [0, 0.24, 0],
+      [0.39, 0.39, 0.24],
+      [Math.PI / 2, 0, 0],
+      false
+    );
+  }
+
+  if (isEnemy) {
+    // Unmistakable enemy crimson dorsal horns/crest
+    const crimsonMat = makePetMat('#EF4444', {
+      roughness: 0.18,
+      metalness: 0.55,
+      emissive: '#DC2626',
+      emissiveIntensity: 0.85,
+    });
+    for (const side of [-1, 1]) {
+      put(
+        root,
+        PET_GEO.cone,
+        crimsonMat,
+        [side * 0.16, 0.86, 0.04],
+        [0.042, 0.16, 0.042],
+        [-0.25, 0, side * -0.32],
+        false
+      );
+    }
+  }
+}
+
 export function buildDetailedPetMesh3D(
   pet: MiniPetDef,
-  opts?: { includeFlair?: boolean }
+  opts?: { includeFlair?: boolean; isEnemy?: boolean }
 ): THREE.Group {
+  const root = new THREE.Group();
   const group = new THREE.Group();
+  root.add(group);
   const sil: PetSilhouette =
     pet.silhouette ||
     (pet.franchise === 'Bakugan'
@@ -660,11 +768,215 @@ export function buildDetailedPetMesh3D(
     }
   }
 
-  if (opts?.includeFlair !== false) {
-    addElementalFlair(group, pet);
+  // Additional 6 sculpted Chibi 3D silhouettes (mecha_striker, celestial_fox, aqua_serpent, geo_golem, phantom_reaper, nova_phoenix)
+  if (sil === 'mecha_striker') {
+    group.clear();
+    const armorMat = makePetMat(accent, {
+      map: getPetSurfaceTexture('armor', accent, secondary),
+      roughness: 0.22,
+      metalness: 0.76,
+      clearcoat: 0.9,
+    });
+    const visorMat = makePetMat(secondary, {
+      roughness: 0.14,
+      metalness: 0.5,
+      emissive: secondary,
+      emissiveIntensity: 0.85,
+    });
+    put(group, PET_GEO.box, armorMat, [0, 0.3, 0], [0.32, 0.3, 0.24]);
+    put(group, PET_GEO.octa, coreGlowMat, [0, 0.32, 0.15], [0.08, 0.09, 0.05], undefined, false);
+    for (const side of [-1, 1]) {
+      put(group, PET_GEO.box, visorMat, [side * 0.24, 0.41, 0], [0.14, 0.12, 0.18], [0.1, 0, side * -0.25]);
+      put(group, PET_GEO.capsule, darkMetal, [side * 0.23, 0.24, 0.07], [0.065, 0.13, 0.065], [0.4, 0, side * -0.35]);
+      put(group, PET_GEO.capsule, armorMat, [side * 0.13, 0.09, 0.02], [0.08, 0.11, 0.09]);
+      put(group, PET_GEO.box, visorMat, [side * 0.34, 0.46, -0.18], [0.3, 0.16, 0.04], [0.22, side * -0.35, side * 0.45]);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 0.62, 0.04);
+    put(head, PET_GEO.sphere, armorMat, [0, 0, 0], [0.25, 0.22, 0.24]);
+    put(head, PET_GEO.box, visorMat, [0, 0.03, 0.18], [0.26, 0.08, 0.1]);
+    put(head, PET_GEO.cone, visorMat, [0, 0.25, 0.06], [0.06, 0.24, 0.09], [0.25, 0, 0]);
+    for (const side of [-1, 1]) {
+      put(head, PET_GEO.cone, whiteTrim, [side * 0.16, 0.22, -0.02], [0.048, 0.22, 0.05], [-0.2, 0, side * -0.45]);
+    }
+    addCreatureEyes(head, secondary, { x: 0.105, y: 0.02, z: 0.22, scale: 0.9, fierce: true, glowing: true });
+    group.add(head);
+  } else if (sil === 'celestial_fox') {
+    group.clear();
+    const furMat = makePetMat(accent, {
+      map: getPetSurfaceTexture('fur', accent, secondary),
+      roughness: 0.34,
+      clearcoat: 0.4,
+    });
+    const silkMat = makePetMat(secondary, {
+      roughness: 0.24,
+      emissive: secondary,
+      emissiveIntensity: 0.32,
+    });
+    put(group, PET_GEO.capsule, furMat, [0, 0.25, 0], [0.19, 0.23, 0.2], [0.45, 0, 0]);
+    put(group, PET_GEO.sphere, silkMat, [0, 0.37, 0.08], [0.23, 0.15, 0.2]);
+    for (const [lx, lz] of [
+      [-0.12, 0.11],
+      [0.12, 0.11],
+      [-0.13, -0.12],
+      [0.13, -0.12],
+    ]) {
+      put(group, PET_GEO.capsule, furMat, [lx, 0.09, lz], [0.062, 0.11, 0.065]);
+    }
+    // 3 radiant mystic fox tails fanned behind
+    for (const [tx, rotZ] of [
+      [0, 0],
+      [-0.18, 0.45],
+      [0.18, -0.45],
+    ]) {
+      put(group, PET_GEO.cone, furMat, [tx, 0.35, -0.28], [0.11, 0.34, 0.11], [-0.75, 0, rotZ]);
+      put(group, PET_GEO.cone, coreGlowMat, [tx * 1.25, 0.47, -0.37], [0.08, 0.16, 0.08], [-0.6, 0, rotZ]);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 0.58, 0.08);
+    put(head, PET_GEO.sphere, furMat, [0, 0, 0], [0.25, 0.22, 0.24]);
+    put(head, PET_GEO.sphereLow, whiteTrim, [0, -0.05, 0.19], [0.11, 0.075, 0.12]);
+    put(head, PET_GEO.octa, coreGlowMat, [0, 0.12, 0.22], [0.048, 0.065, 0.032], undefined, false);
+    for (const side of [-1, 1]) {
+      put(head, PET_GEO.cone, furMat, [side * 0.16, 0.27, -0.02], [0.075, 0.28, 0.065], [-0.1, 0, side * -0.42]);
+      put(head, PET_GEO.cone, silkMat, [side * 0.18, 0.31, 0.01], [0.045, 0.17, 0.04], [-0.1, 0, side * -0.42]);
+    }
+    addCreatureEyes(head, secondary, { x: 0.11, y: 0.02, z: 0.21, scale: 0.96, fierce: true });
+    group.add(head);
+  } else if (sil === 'aqua_serpent') {
+    group.clear();
+    const scaleMat = makePetMat(accent, {
+      map: getPetSurfaceTexture('scales', accent, secondary),
+      roughness: 0.28,
+      metalness: 0.22,
+      clearcoat: 0.78,
+    });
+    const finMat = makePetMat(secondary, {
+      roughness: 0.2,
+      emissive: secondary,
+      emissiveIntensity: 0.45,
+    });
+    // Coiled chibi sea-serpent body segments
+    put(group, PET_GEO.torus, scaleMat, [0, 0.14, 0], [0.25, 0.25, 0.24], [Math.PI / 2, 0, 0]);
+    put(group, PET_GEO.capsule, scaleMat, [0, 0.34, 0.04], [0.16, 0.26, 0.16], [0.18, 0, 0]);
+    put(group, PET_GEO.cone, finMat, [0, 0.36, -0.2], [0.08, 0.32, 0.16], [-0.8, 0, 0]);
+    for (const side of [-1, 1]) {
+      put(group, PET_GEO.box, finMat, [side * 0.23, 0.4, -0.04], [0.24, 0.14, 0.03], [0.1, side * -0.35, side * 0.35]);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 0.61, 0.1);
+    put(head, PET_GEO.sphere, scaleMat, [0, 0, 0], [0.22, 0.2, 0.25]);
+    put(head, PET_GEO.box, scaleMat, [0, -0.05, 0.18], [0.16, 0.09, 0.16]);
+    put(head, PET_GEO.cone, finMat, [0, 0.22, -0.04], [0.06, 0.24, 0.14], [-0.4, 0, 0]);
+    for (const side of [-1, 1]) {
+      put(head, PET_GEO.cone, finMat, [side * 0.19, 0.08, -0.04], [0.05, 0.22, 0.04], [0, 0, side * -1.05]);
+    }
+    addCreatureEyes(head, secondary, { x: 0.1, y: 0.03, z: 0.21, scale: 0.92, fierce: true });
+    group.add(head);
+  } else if (sil === 'geo_golem') {
+    group.clear();
+    const stoneMat = makePetMat(accent, {
+      map: getPetSurfaceTexture('shell', accent, secondary),
+      roughness: 0.56,
+      metalness: 0.25,
+      clearcoat: 0.35,
+    });
+    const crystalMat = makePetMat(secondary, {
+      roughness: 0.16,
+      metalness: 0.45,
+      emissive: secondary,
+      emissiveIntensity: 0.7,
+    });
+    put(group, PET_GEO.dodeca, stoneMat, [0, 0.32, 0], [0.3, 0.28, 0.26]);
+    put(group, PET_GEO.octa, crystalMat, [0, 0.34, 0.23], [0.085, 0.1, 0.06], undefined, false);
+    for (const side of [-1, 1]) {
+      put(group, PET_GEO.dodeca, stoneMat, [side * 0.31, 0.36, 0.04], [0.14, 0.15, 0.14]);
+      put(group, PET_GEO.octa, crystalMat, [side * 0.33, 0.51, 0.02], [0.06, 0.11, 0.06], [0, 0, side * -0.35]);
+      put(group, PET_GEO.box, stoneMat, [side * 0.16, 0.09, 0.04], [0.13, 0.15, 0.14]);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 0.62, 0.06);
+    put(head, PET_GEO.dodeca, stoneMat, [0, 0, 0], [0.24, 0.21, 0.23]);
+    put(head, PET_GEO.octa, crystalMat, [0, 0.22, 0], [0.08, 0.14, 0.08], undefined, false);
+    addCreatureEyes(head, secondary, { x: 0.11, y: 0.01, z: 0.19, scale: 0.9, fierce: true, glowing: true });
+    group.add(head);
+  } else if (sil === 'phantom_reaper') {
+    group.clear();
+    const cloakMat = makePetMat(accent, {
+      roughness: 0.38,
+      metalness: 0.25,
+      emissive: shiftColorHex(accent, -55),
+      emissiveIntensity: 0.35,
+    });
+    const spectralMat = makePetMat(secondary, {
+      roughness: 0.18,
+      emissive: secondary,
+      emissiveIntensity: 0.85,
+      transparent: true,
+      opacity: 0.86,
+    });
+    put(group, PET_GEO.cone, cloakMat, [0, 0.28, 0], [0.26, 0.44, 0.26], [0, 0, 0]);
+    for (const side of [-1, 1]) {
+      put(group, PET_GEO.box, spectralMat, [side * 0.32, 0.48, -0.1], [0.28, 0.14, 0.03], [0.2, side * -0.3, side * 0.5]);
+      put(group, PET_GEO.cone, cloakMat, [side * 0.22, 0.3, 0.12], [0.06, 0.22, 0.06], [0.55, 0, side * -0.45]);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 0.59, 0.05);
+    put(head, PET_GEO.sphere, cloakMat, [0, 0, 0], [0.25, 0.24, 0.25]);
+    put(head, PET_GEO.cone, cloakMat, [0, 0.22, -0.06], [0.18, 0.24, 0.22], [-0.35, 0, 0]);
+    addCreatureEyes(head, secondary, { x: 0.105, y: 0.02, z: 0.22, scale: 0.95, fierce: true, glowing: true });
+    group.add(head);
+  } else if (sil === 'nova_phoenix') {
+    group.clear();
+    const plumeMat = makePetMat(accent, {
+      map: getPetSurfaceTexture('fur', accent, secondary),
+      roughness: 0.28,
+      clearcoat: 0.65,
+      emissive: shiftColorHex(accent, -50),
+      emissiveIntensity: 0.28,
+    });
+    const solarMat = makePetMat(secondary, {
+      roughness: 0.14,
+      emissive: secondary,
+      emissiveIntensity: 0.9,
+      clearcoat: 0.95,
+    });
+    put(group, PET_GEO.capsule, plumeMat, [0, 0.28, 0.02], [0.19, 0.23, 0.19], [0.2, 0, 0]);
+    put(group, PET_GEO.cone, solarMat, [0, 0.26, -0.26], [0.14, 0.36, 0.08], [-1.05, 0, 0]);
+    for (const side of [-1, 1]) {
+      put(group, PET_GEO.box, plumeMat, [side * 0.36, 0.45, -0.08], [0.38, 0.18, 0.035], [0.18, side * -0.28, side * 0.42]);
+      put(group, PET_GEO.box, solarMat, [side * 0.44, 0.56, -0.12], [0.28, 0.1, 0.028], [0.2, side * -0.32, side * 0.62]);
+      put(group, PET_GEO.capsule, solarMat, [side * 0.12, 0.09, 0.04], [0.065, 0.1, 0.075]);
+    }
+    const head = new THREE.Group();
+    head.position.set(0, 0.59, 0.07);
+    put(head, PET_GEO.sphere, plumeMat, [0, 0, 0], [0.23, 0.22, 0.23]);
+    put(head, PET_GEO.cone, solarMat, [0, -0.04, 0.23], [0.055, 0.14, 0.055], [Math.PI / 2, 0, 0]);
+    put(head, PET_GEO.cone, solarMat, [0, 0.25, -0.02], [0.07, 0.26, 0.08], [-0.35, 0, 0]);
+    for (const side of [-1, 1]) {
+      put(head, PET_GEO.cone, solarMat, [side * 0.13, 0.2, -0.03], [0.048, 0.2, 0.05], [-0.25, 0, side * -0.4]);
+    }
+    addCreatureEyes(head, secondary, { x: 0.1, y: 0.03, z: 0.2, scale: 0.94, fierce: true });
+    group.add(head);
   }
 
-  return group;
+  // Normalize shorter quadruped / turtle silhouettes so all 100 Chibi 3D pets stand proud at balanced height
+  const heightNorm =
+    sil === 'leaf_bud'
+      ? 1.16
+      : sil === 'aqua_shell'
+      ? 1.09
+      : sil === 'psychic_orb' || sil === 'shadow_wisp'
+      ? 1.07
+      : 1.02;
+  group.scale.setScalar(heightNorm);
+
+  if (opts?.includeFlair !== false) {
+    addElementalFlair(root, pet);
+    addTacticalRoleAccents(root, pet, Boolean(opts?.isEnemy));
+  }
+
+  return root;
 }
 
 export function disposePetMesh3D(group: THREE.Object3D): void {

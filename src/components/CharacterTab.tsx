@@ -67,6 +67,11 @@ import {
 import { loadDailyMissionsState } from '../utils/dailyMissions';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
+import {
+  PetPackOpenerSection,
+  type PetPackOpenResult,
+  type PetPackOption,
+} from './PetPackOpenerSection';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
 import { WeeklySundaySummaryCard } from './WeeklySundaySummary';
 import { WeeklyVolumeChart } from './WeeklyVolumeChart';
@@ -91,6 +96,9 @@ interface CharacterTabProps {
     rewardId: string | null
   ) => void;
   onRestoreBackup?: (payload: AnimeFitUserBackupPayload) => boolean | void;
+  onEquipPet?: (petId: string | null) => void;
+  onToggleFavoritePet?: (petId: string) => void;
+  onOpenPetPack?: (packId: PetPackOption['id']) => PetPackOpenResult | null | void;
 }
 
 export function CharacterTab({
@@ -104,6 +112,9 @@ export function CharacterTab({
   onEquipBestAccessories,
   onEquipStreakCosmetic,
   onRestoreBackup,
+  onEquipPet,
+  onToggleFavoritePet,
+  onOpenPetPack,
 }: CharacterTabProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -253,8 +264,8 @@ export function CharacterTab({
   return (
     <div className="flex flex-col gap-5">
       <section
-        className="rounded-2xl border p-6 text-center bg-[radial-gradient(circle_at_50%_20%,rgba(14,165,233,0.06),#0A0B0F_75%)]"
-        style={{ borderColor: `${ringAccent}66` }}
+        className="rounded-2xl border p-6 text-center bg-[radial-gradient(circle_at_50%_14%,rgba(230,33,41,0.14),#090B10_72%)] shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+        style={{ borderColor: ringAccent ? `${ringAccent}77` : 'rgba(230,33,41,0.5)' }}
       >
         <div
           className="relative w-36 h-36 mx-auto mb-3 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
@@ -565,11 +576,11 @@ export function CharacterTab({
       </section>
 
       {/* Quick Section Filter Tabs for Guerrero */}
-      <div className="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#0A0B0F] border border-[#1B1E26]">
+      <div className="grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#080A10] border border-[#1E2432]">
         {(
           [
             { id: 'all', label: 'Todo' },
-            { id: 'combat', label: 'Fases' },
+            { id: 'combat', label: 'Fases y Equipo' },
             { id: 'progress', label: 'Progreso' },
             { id: 'profile', label: 'Perfil' },
           ] as const
@@ -578,10 +589,10 @@ export function CharacterTab({
             key={tab.id}
             type="button"
             onClick={() => setActiveSection(tab.id)}
-            className={`min-h-[38px] px-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors text-center ${
+            className={`min-h-[40px] px-1.5 rounded-xl text-[11px] sm:text-xs font-black transition-all text-center whitespace-nowrap ${
               activeSection === tab.id
-                ? 'bg-[#1E40AF] text-[#F1F5F9] shadow-sm'
-                : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                ? 'bg-[#E62129] text-white shadow-[0_0_12px_rgba(230,33,41,0.3)]'
+                : 'text-[#8A92A2] hover:text-[#F1F5F9] hover:bg-[#10141E]'
             }`}
           >
             {tab.label}
@@ -592,7 +603,7 @@ export function CharacterTab({
       {(activeSection === 'all' || activeSection === 'combat') && (
         <>
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
-            <PhaseMovesetPreview moveset={activeMoveset} />
+            <PhaseMovesetPreview moveset={activeMoveset} stageIndex={st.stageIndex} />
             {trainingBonus.badgeLabel && (
               <div className="mt-2.5 text-[11px] font-bold text-[#FACC15] text-center tabular-nums">
                 🔥 Bono de entreno PvP: {trainingBonus.badgeLabel} · +
@@ -755,6 +766,17 @@ export function CharacterTab({
                 )}
               </div>
             )}
+          </section>
+
+          <section className="bg-[#0A0B0F] border border-[#E62129]/35 rounded-2xl p-4 sm:p-5">
+            <PetPackOpenerSection
+              user={user}
+              onEquipPet={onEquipPet}
+              onToggleFavoritePet={onToggleFavoritePet}
+              onOpenPetPack={onOpenPetPack}
+              title="Mascotas Equipadas y Sobres de Compañeros"
+              subtitle="Equipa tu mascota favorita o abre sobres Despertar Chibi, Torre y Clásicos."
+            />
           </section>
         </>
       )}

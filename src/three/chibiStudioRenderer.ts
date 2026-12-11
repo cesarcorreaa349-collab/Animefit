@@ -225,10 +225,10 @@ function renderPetImmediate(pet: MiniPetDef): string | null {
     studioFillPoint.intensity = 0.38;
   }
 
-  studioCamera.fov = 32;
+  studioCamera.fov = 33;
   studioCamera.updateProjectionMatrix();
-  studioCamera.position.set(0.18, 0.72, 1.98);
-  studioCamera.lookAt(0, 0.4, 0);
+  studioCamera.position.set(0.2, 0.78, 2.24);
+  studioCamera.lookAt(0, 0.44, 0);
 
   studioScene.add(mesh);
   studioRenderer.render(studioScene, studioCamera);
@@ -355,7 +355,7 @@ export function usePet3DSnapshot(
   enabled: boolean,
   pet: MiniPetDef | null | undefined
 ): string | null {
-  const key = pet ? `pet:${pet.id}:${pet.accentColor}:${pet.secondaryColor}` : '';
+  const key = pet ? `pet2:${pet.id}:${pet.accentColor}:${pet.secondaryColor}` : '';
   const [url, setUrl] = useState<string | null>(() =>
     enabled && key ? SNAPSHOT_CACHE.get(key) ?? null : null
   );

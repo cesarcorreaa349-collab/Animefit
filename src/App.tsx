@@ -9,7 +9,6 @@ import {
   PackageOpen,
   Store,
   Swords,
-  Trophy,
   X,
   Zap,
 } from 'lucide-react';
@@ -23,8 +22,12 @@ import {
 } from './components/LevelUpCelebration';
 import { Modal } from './components/Modal';
 import { OnboardingScreen } from './components/OnboardingScreen';
+import {
+  type PetPackOpenResult,
+  type PetPackOption,
+} from './components/PetPackOpenerSection';
+import type { PetPackId } from './data/petsCatalog';
 import { PvpTab } from './components/PvpTab';
-import { RankingTab } from './components/RankingTab';
 import { ShopTab } from './components/ShopTab';
 import { StoryTab } from './components/StoryTab';
 import {
@@ -152,6 +155,7 @@ import {
   loadDB,
   markExplicitLogout,
   mergeRichUserProfiles,
+  openPetPackTransaction,
   persistDB,
   playConsumeItemSound,
   playEvolutionSound,
@@ -163,7 +167,9 @@ import {
   sanitizeDB,
   sellInventoryItemTransaction,
   syncDBFromBackups,
+  toggleFavoritePetTransaction,
 } from './utils/animefit';
+import { buildEnrichedCompletionFeedback } from './utils/workoutFeedback';
 
 interface ToastItem {
   id: number;
@@ -1270,79 +1276,24 @@ export default function App() {
     const durationMin = Math.max(1, Math.round(finalDurationMs / 60000));
     const isCircuit = Boolean(activeWorkout.circuitMode);
 
-    let completionFeedback: WorkoutCompletionFeedback;
-    if (surpassedExerciseCount > 0 || oneRmRecordCount > 0) {
-      const prLabel =
-        surpassedExerciseCount > 0
-          ? `${surpassedExerciseCount} ${surpassedExerciseCount === 1 ? 'marca personal' : 'marcas personales'}`
-          : `${oneRmRecordCount} nuevo(s) 1RM`;
-      completionFeedback = {
-        focusTag: 'Récord personal',
-        summaryLine: `Superaste ${prLabel} en ${completedSets} series${topMuscle ? ` con foco en ${topMuscle}` : ''}.`,
-        practicalTip:
-          heavySetsCount >= 3
-            ? 'Tras cargas exigentes, dale 48 h de recuperación a este grupo muscular y en la próxima tanda prioriza consolidar técnica antes de volver a subir peso.'
-            : 'Gran salto de rendimiento: mantén la bajada controlada (2 s) e hidrátate bien para fijar estas ganancias en tu próxima sesión.',
-      };
-    } else if (cardioSets > 0 && strengthSets === 0) {
-      completionFeedback = {
-        focusTag: 'Cardio y resistencia',
-        summaryLine: `Completaste ${completedSets} ${completedSets === 1 ? 'bloque' : 'bloques'} de cardio en ${durationMin} min, sumando base aeróbica.`,
-        practicalTip:
-          'Baja pulsaciones caminando 3–5 minutos, repón agua y deja al menos 24 h antes de meter series pesadas de pierna.',
-      };
-    } else if (isCircuit) {
-      completionFeedback = {
-        focusTag: 'Ritmo en circuito',
-        summaryLine: `Cerraste ${completedSets} series en circuito (${roundedVolume.toLocaleString('es-ES')} kg totales) con gran densidad de trabajo.`,
-        practicalTip:
-          'Controla la respiración nasal entre rondas y prioriza un descanso nocturno de 7–8 h para recuperar energía y sistema nervioso.',
-      };
-    } else if (
-      strengthSets > 0 &&
-      heavySetsCount >= Math.max(2, Math.ceil(strengthSets * 0.45))
-    ) {
-      completionFeedback = {
-        focusTag: 'Fuerza e intensidad',
-        summaryLine: `Trabajaste en rango pesado (${completedSets} series${topMuscle ? ` · eje en ${topMuscle}` : ''}, ${roundedVolume.toLocaleString('es-ES')} kg).`,
-        practicalTip:
-          'En tandas pesadas descansa 2–3 minutos reales entre series y activa el core antes de sacar la carga para proteger articulaciones.',
-      };
-    } else if (
-      strengthSets > 0 &&
-      highRepSetsCount >= Math.max(2, Math.ceil(strengthSets * 0.45))
-    ) {
-      completionFeedback = {
-        focusTag: 'Velocidad y resistencia',
-        summaryLine: `Registraste ${completedSets} series de repeticiones altas (${roundedVolume.toLocaleString('es-ES')} kg)${topMuscle ? ` enfocadas en ${topMuscle}` : ''}.`,
-        practicalTip:
-          'Mantén la subida explosiva sin rebotar abajo del recorrido y suma proteína e hidratación post-entreno para acelerar la recuperación.',
-      };
-    } else if (prevAvgVolume > 0 && roundedVolume >= prevAvgVolume * 1.12) {
-      completionFeedback = {
-        focusTag: 'Volumen destacado',
-        summaryLine: `Moviste ${roundedVolume.toLocaleString('es-ES')} kg en ${completedSets} series, por encima de tu media reciente (${Math.round(prevAvgVolume).toLocaleString('es-ES')} kg).`,
-        practicalTip:
-          'Buen pico de trabajo: dedica 5 min a movilidad suave hoy y evita llegar al fallo en las primeras series de tu próximo entrenamiento.',
-      };
-    } else if (completedSets <= 5 || durationMin <= 20) {
-      completionFeedback = {
-        focusTag: 'Sesión breve cumplida',
-        summaryLine: `Sumaste ${completedSets} series efectivas en ${durationMin} min: sostener el ritmo también cuenta en días cortos.`,
-        practicalTip:
-          'Para exprimir sesiones cortas, empieza con un ejercicio multiarticular clave y apunta a mejorar 1 repetición o 1–2,5 kg la próxima vez.',
-      };
-    } else {
-      completionFeedback = {
-        focusTag:
-          streakUpdate.nextStreak >= 3 ? 'Constancia sólida' : 'Sesión equilibrada',
-        summaryLine: `Completaste ${completedSets} series (${roundedVolume.toLocaleString('es-ES')} kg)${topMuscle ? ` con eje en ${topMuscle}` : ''}${streakUpdate.nextStreak >= 2 ? ` · racha de ${streakUpdate.nextStreak} días` : ''}.`,
-        practicalTip:
-          topMuscle === 'Pierna' || topMuscle === 'Espalda'
-            ? 'Tras trabajar grupos grandes, estira suave cadera y espalda baja, y busca sumar +1 rep o un ajuste mínimo de carga en la siguiente sesión.'
-            : 'Deja 48 h antes de volver a exigir el mismo músculo y anota qué ejercicio sentiste más sólido para priorizarlo en la próxima tanda.',
-      };
-    }
+    const completionFeedback: WorkoutCompletionFeedback =
+      buildEnrichedCompletionFeedback({
+        user: currentUser,
+        exercises: activeWorkout.exercises,
+        completedSets,
+        roundedVolume,
+        durationMin,
+        surpassedExerciseCount,
+        oneRmRecordCount,
+        heavySetsCount,
+        highRepSetsCount,
+        cardioSets,
+        strengthSets,
+        topMuscle,
+        isCircuit,
+        prevAvgVolume,
+        streakCount: streakUpdate.nextStreak,
+      });
 
     return {
       earnedXp,
@@ -1373,6 +1324,7 @@ export default function App() {
       furyAtkBonusPct: FURY_MODE_ATK_BONUS_PCT,
       salasBoostGranted: true,
       totalSalasBoostCharges,
+      workoutName: activeWorkout.name,
       completionFeedback,
     };
   };
@@ -2987,6 +2939,73 @@ export default function App() {
     [currentUser, pushToast, updateDb]
   );
 
+  const handleToggleFavoritePet = useCallback(
+    (petId: string) => {
+      if (!currentUser) return;
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const nextUser = toggleFavoritePetTransaction(u, petId);
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: nextUser,
+          },
+        };
+      }, true);
+    },
+    [currentUser, updateDb]
+  );
+
+  const handleOpenPetPack = useCallback(
+    (packId: PetPackId): PetPackOpenResult | null => {
+      if (!currentUser) return null;
+      const latestUser =
+        latestDbRef.current.users[currentUser.username] || currentUser;
+      const res = openPetPackTransaction(latestUser, packId);
+      if (!res.ok || !res.user || !res.pet) {
+        pushToast(res.error || 'No se pudo abrir este sobre.');
+        return { ok: false, error: res.error };
+      }
+      const nextUserSnapshot = res.user;
+      playShopCoinSound('buy');
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: nextUserSnapshot,
+          },
+        };
+      }, true);
+
+      if (res.isDuplicate) {
+        pushToast(
+          res.maxedOut
+            ? `♻️ ${res.pet.name} (Nv.5 Máx): +${res.shardsEarned || 0} ✨ y +${res.refundCoins || 0} 🪙.`
+            : `♻️ ${res.pet.name} subió a Nv.${res.masteryLevel || 2} (+${res.shardsEarned || 0} ✨ y +${res.refundCoins || 0} 🪙).`
+        );
+      } else {
+        pushToast(
+          `✨ ¡Nueva mascota de sobre: ${res.pet.name} (${res.pet.franchise} · ${res.pet.rarity})!`
+        );
+      }
+      return {
+        ok: true,
+        pet: res.pet,
+        isDuplicate: res.isDuplicate,
+        refundCoins: res.refundCoins,
+        shardsEarned: res.shardsEarned,
+        masteryLevel: res.masteryLevel,
+        maxedOut: res.maxedOut,
+      };
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
   const handleSwitchCharacter = useCallback(
     (charId: string) => {
       if (!currentUser) return;
@@ -3328,10 +3347,12 @@ export default function App() {
       <LevelUpCelebration event={levelUpEvent} />
 
       {/* Top Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-[#030406]/92 backdrop-blur-md border-b border-[#1B1E26]">
+      <header className="sticky top-0 z-30 bg-[#04060A]/94 backdrop-blur-md border-b border-[#1B2130]">
         <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="text-sm sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)]">
-            ⚡ ANIME<span className="text-[#FACC15]">FIT</span>
+          <div className="text-sm sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1">
+            <span className="text-[#E62129]">⚡</span>
+            <span>ANIME</span>
+            <span className="text-[#FACC15]">FIT</span>
           </div>
 
           <nav className="hidden md:flex items-center gap-5 text-sm font-semibold">
@@ -3340,7 +3361,7 @@ export default function App() {
               onClick={() => setMainTab('entrenar')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 mainTab === 'entrenar'
-                  ? 'text-[#FACC15] border-[#FACC15]'
+                  ? 'text-white border-[#E62129]'
                   : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
@@ -3351,24 +3372,32 @@ export default function App() {
               onClick={() => setMainTab('historia')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 mainTab === 'historia'
-                  ? 'text-[#FACC15] border-[#FACC15]'
+                  ? 'text-white border-[#E62129]'
                   : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
-              Modo Historia
+              Historia · Torre · Salas
             </button>
             <button
               type="button"
               onClick={() => setMainTab('pvp')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors relative inline-flex items-center gap-1.5 ${
-                mainTab === 'pvp'
-                  ? 'text-[#FACC15] border-[#FACC15]'
+                mainTab === 'pvp' || mainTab === 'ranking'
+                  ? 'text-white border-[#E62129]'
                   : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               <span>PvP</span>
               {pvp.incomingInvites.length > 0 && (
                 <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+              )}
+              {(currentUser.friendNotifications || []).some((n) => !n.read) && (
+                <span className="px-1.5 py-0.2 rounded bg-[#E62129] text-white text-[10px] font-black tabular-nums leading-tight">
+                  {
+                    (currentUser.friendNotifications || []).filter((n) => !n.read)
+                      .length
+                  }
+                </span>
               )}
             </button>
             <button
@@ -3405,32 +3434,11 @@ export default function App() {
               onClick={() => setMainTab('personaje')}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 mainTab === 'personaje'
-                  ? 'text-[#FACC15] border-[#FACC15]'
+                  ? 'text-white border-[#E62129]'
                   : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
-              Mi Personaje
-            </button>
-            <button
-              type="button"
-              onClick={() => setMainTab('ranking')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
-                mainTab === 'ranking'
-                  ? 'text-[#FACC15] border-[#FACC15]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
-              }`}
-            >
-              <span>Ranking</span>
-              {(currentUser.friendNotifications || []).some((n) => !n.read) && (
-                <span className="text-[11px] font-black text-[#38BDF8] tabular-nums">
-                  (
-                  {
-                    (currentUser.friendNotifications || []).filter((n) => !n.read)
-                      .length
-                  }
-                  )
-                </span>
-              )}
+              Guerrero
             </button>
           </nav>
 
@@ -3617,6 +3625,8 @@ export default function App() {
             onOpenAccessorySupplyBox={handleOpenAccessorySupplyBox}
             onBuyPet={handleBuyPet}
             onEquipPet={handleEquipPet}
+            onToggleFavoritePet={handleToggleFavoritePet}
+            onOpenPetPack={handleOpenPetPack}
             onConsumeItem={handleConsumeCombatItem}
             onOpenBodega={() => setMainTab('bodega')}
             onDiscoverRoomCodex={handleDiscoverRoomCodex}
@@ -3625,10 +3635,12 @@ export default function App() {
           />
         )}
 
-        {mainTab === 'pvp' && (
+        {(mainTab === 'pvp' || mainTab === 'ranking') && (
           <PvpTab
             currentUser={currentUser}
             allUsers={db.users}
+            groups={db.groups}
+            initialSubTab={mainTab === 'ranking' ? 'ranking' : 'combate'}
             connected={pvp.connected}
             reconnecting={pvp.reconnecting}
             onlineUsers={pvp.onlineUsers}
@@ -3640,6 +3652,14 @@ export default function App() {
             activeMatch={pvp.activeMatch}
             onRetryConnect={pvp.retryConnect}
             onAddFriendByName={handleAddFriendByName}
+            onToggleFriend={handleToggleFriend}
+            onCloneRoutine={handleCloneRoutine}
+            onToggleGroup={handleToggleGroup}
+            onCreateGroup={handleCreateGroup}
+            onMarkFriendNotificationsRead={handleMarkFriendNotificationsRead}
+            onEquipPet={handleEquipPet}
+            onToggleFavoritePet={handleToggleFavoritePet}
+            onOpenPetPack={handleOpenPetPack}
             onSendChallenge={pvp.sendChallenge}
             onAcceptInvite={pvp.acceptInvite}
             onDeclineInvite={pvp.declineInvite}
@@ -3698,6 +3718,9 @@ export default function App() {
             onEquipAccessory={handleEquipAccessory}
             onEquipBestAccessories={handleEquipBestAccessories}
             onEquipStreakCosmetic={handleEquipStreakCosmetic}
+            onEquipPet={handleEquipPet}
+            onToggleFavoritePet={handleToggleFavoritePet}
+            onOpenPetPack={handleOpenPetPack}
             onRestoreBackup={(payload: AnimeFitUserBackupPayload) => {
               updateDb((prev) => {
                 const existing = prev.users[currentUser.username];
@@ -3733,99 +3756,85 @@ export default function App() {
             }}
           />
         )}
-
-        {mainTab === 'ranking' && (
-          <RankingTab
-            currentUser={currentUser}
-            allUsers={db.users}
-            groups={db.groups}
-            onToggleFriend={handleToggleFriend}
-            onAddFriendByName={handleAddFriendByName}
-            onCloneRoutine={handleCloneRoutine}
-            onToggleGroup={handleToggleGroup}
-            onCreateGroup={handleCreateGroup}
-            onChallengeFriend={(username) => {
-              setMainTab('pvp');
-              pvp.sendChallenge(username);
-            }}
-            onMarkFriendNotificationsRead={handleMarkFriendNotificationsRead}
-          />
-        )}
       </main>
 
-      {/* Mobile Bottom 5-Tab Navigation */}
+      {/* Mobile Bottom 4-Tab Navigation */}
       <nav
         aria-label="Navegación principal"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#030406]/95 backdrop-blur-md border-t border-[#1B1E26]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#04060A]/96 backdrop-blur-md border-t border-[#1B2130]"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="grid grid-cols-4 h-16">
           <button
             type="button"
             onClick={() => setMainTab('entrenar')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold border-t-2 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'entrenar'
-                ? 'text-[#FACC15] border-[#FACC15] bg-[#FACC15]/5'
+                ? 'text-white border-[#E62129] bg-[#E62129]/10'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
-            <Dumbbell className="w-5 h-5" />
+            <Dumbbell
+              className={`w-5 h-5 ${
+                mainTab === 'entrenar' ? 'text-[#E62129]' : ''
+              }`}
+            />
             <span>Entrenar</span>
           </button>
           <button
             type="button"
             onClick={() => setMainTab('historia')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold border-t-2 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'historia'
-                ? 'text-[#FACC15] border-[#FACC15] bg-[#FACC15]/5'
+                ? 'text-white border-[#E62129] bg-[#E62129]/10'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
-            <BookOpen className="w-5 h-5" />
+            <BookOpen
+              className={`w-5 h-5 ${
+                mainTab === 'historia' ? 'text-[#E62129]' : ''
+              }`}
+            />
             <span>Historia</span>
           </button>
           <button
             type="button"
             onClick={() => setMainTab('pvp')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-bold border-t-2 transition-colors ${
-              mainTab === 'pvp'
-                ? 'text-[#FACC15] border-[#FACC15] bg-[#FACC15]/5'
+            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
+              mainTab === 'pvp' || mainTab === 'ranking'
+                ? 'text-white border-[#E62129] bg-[#E62129]/10'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
-            <Swords className="w-5 h-5" />
+            <Swords
+              className={`w-5 h-5 ${
+                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#E62129]' : ''
+              }`}
+            />
             <span>PvP</span>
             {pvp.incomingInvites.length > 0 && (
-              <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-[#22C55E]" />
+              <span className="absolute top-2 right-5 w-2 h-2 rounded-full bg-[#22C55E]" />
+            )}
+            {(currentUser.friendNotifications || []).some((n) => !n.read) && (
+              <span className="absolute top-1.5 right-3 px-1 rounded bg-[#E62129] text-[9px] font-black text-white tabular-nums leading-tight">
+                {(currentUser.friendNotifications || []).filter((n) => !n.read).length}
+              </span>
             )}
           </button>
           <button
             type="button"
             onClick={() => setMainTab('personaje')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10px] font-bold border-t-2 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'personaje'
-                ? 'text-[#FACC15] border-[#FACC15] bg-[#FACC15]/5'
+                ? 'text-white border-[#E62129] bg-[#E62129]/10'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
-            <Zap className="w-5 h-5" />
+            <Zap
+              className={`w-5 h-5 ${
+                mainTab === 'personaje' ? 'text-[#E62129]' : ''
+              }`}
+            />
             <span>Guerrero</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMainTab('ranking')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-bold border-t-2 transition-colors ${
-              mainTab === 'ranking'
-                ? 'text-[#FACC15] border-[#FACC15] bg-[#FACC15]/5'
-                : 'text-[#8A92A2] border-transparent'
-            }`}
-          >
-            <Trophy className="w-5 h-5" />
-            <span>Ranking</span>
-            {(currentUser.friendNotifications || []).some((n) => !n.read) && (
-              <span className="absolute top-1.5 right-3 text-[10px] font-black text-[#38BDF8] tabular-nums">
-                {(currentUser.friendNotifications || []).filter((n) => !n.read).length}
-              </span>
-            )}
           </button>
         </div>
       </nav>

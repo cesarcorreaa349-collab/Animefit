@@ -405,12 +405,7 @@ const COMPACT_BUILD_IDS = new Set([
   'edward', 'inumaki',
 ]);
 
-const SHARP_HEAD_IDS = new Set([
-  'vegeta', 'sasuke', 'gojo', 'levi', 'jinwoo', 'itachi', 'freezer', 'hit',
-  'hisoka', 'law', 'megumi', 'aizen', 'sukuna', 'byakuya', 'shanks', 'sanji',
-  'trunks', 'kakashi', 'madara', 'obito', 'minato', 'gaara', 'yuta', 'aki',
-  'yuno', 'nanami', 'uryu', 'ace', 'zenitsu', 'inosuke',
-]);
+const SHARP_HEAD_IDS = new Set<string>([]);
 
 function normalizeStage(s?: string): string {
   return (s || '')
@@ -2219,7 +2214,7 @@ export function getChibiVisualProfile(
   if (charId === 'goku') {
     if (st.includes('ultra instinto dominado')) {
       spec.hairStyle = 'ssj2_spiky';
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.hairColor = '#F8FAFC';
       spec.hairSecondaryColor = '#CBD5E1';
       spec.eyeColor = '#CBD5E1';
@@ -2235,7 +2230,7 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     } else if (st.includes('ultra instinto')) {
       spec.hairStyle = 'spiky_saiyan';
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.hairColor = '#1B2029';
       spec.hairSecondaryColor = '#93C5FD';
       spec.eyeColor = '#CBD5E1';
@@ -2247,7 +2242,7 @@ export function getChibiVisualProfile(
       matchedSpecificStage = true;
     } else if (st.includes('blue')) {
       spec.hairStyle = 'ssj2_spiky';
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.hairColor = '#00D4FF';
       spec.hairSecondaryColor = '#38BDF8';
       spec.eyeColor = '#38BDF8';
@@ -2271,7 +2266,7 @@ export function getChibiVisualProfile(
       spec.hover = true;
       matchedSpecificStage = true;
     } else if (st.includes('super saiyajin')) {
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.hairColor = '#FACC15';
       spec.hairSecondaryColor = '#F59E0B';
       spec.eyeColor = '#14B8A6';
@@ -2403,7 +2398,7 @@ export function getChibiVisualProfile(
       spec.combatExpression = 'fierce';
       matchedSpecificStage = true;
     } else if (st.includes('ssj')) {
-      spec.headShape = 'sharp_v';
+      spec.headShape = 'balanced';
       spec.hairStyle = st.includes('2') ? 'ssj2_spiky' : 'spiky_ssj';
       spec.hairColor = st.includes('2') ? '#FDE047' : '#FACC15';
       spec.hairSecondaryColor = st.includes('2') ? '#FACC15' : '#F59E0B';
@@ -2435,7 +2430,7 @@ export function getChibiVisualProfile(
     }
   } else if (charId === 'trunks' && (st.includes('saiyajin') || st.includes('rage') || st.includes('ssj'))) {
     const isTrunks2 = st.includes('2') || st.includes('rage') || st.includes('ultra');
-    spec.headShape = 'sharp_v';
+    spec.headShape = 'balanced';
     spec.hairStyle = isTrunks2 ? 'ssj2_spiky' : 'spiky_ssj';
     spec.hairColor = '#FDE047';
     spec.hairSecondaryColor = st.includes('rage') ? '#38BDF8' : '#FACC15';
@@ -3140,10 +3135,10 @@ export function getChibiVisualProfile(
   }
   if (charId === 'gon' && st.includes('adulto')) {
     spec.bodyBuild = 'muscular';
-    spec.headShape = 'sharp_v';
+    spec.headShape = 'balanced';
   } else if (charId === 'toshiro' && (st.includes('adulta') || st.includes('daiguren'))) {
     spec.bodyBuild = 'heroic_tall';
-    spec.headShape = 'sharp_v';
+    spec.headShape = 'slender_oval';
   }
 
   // Enable crackling 3D energy sparks for lightning / high-voltage forms across all anime
@@ -3166,16 +3161,30 @@ export function getChibiVisualProfile(
 
 export function resolvePlayerProjectileVisual(
   charId: string,
-  _stageName: string,
+  stageName: string,
   _level: number,
   slot: RoomSkillSlot,
-  moveset: PhaseMoveset
+  moveset: PhaseMoveset,
+  stageIndexArg?: number
 ): PlayerProjectileVisual {
   const char = CHAR_MAP.get(charId);
   const anime = char?.anime || '';
   const aura = moveset.accentColor || char?.auraColor || '#38BDF8';
   const skill = moveset[slot];
   const normalized = normalizeStage(skill.name);
+  const matchedIdx =
+    typeof stageIndexArg === 'number'
+      ? Math.max(0, stageIndexArg)
+      : Math.max(
+          0,
+          char?.stages.findIndex(
+            (s) => normalizeStage(s.phase) === normalizeStage(stageName || moveset.stageName)
+          ) ?? 0
+        );
+  const phaseDmgScale = Number((1 + Math.min(8, matchedIdx) * 0.05).toFixed(3));
+  const phaseSpeedScale = Number((1 + Math.min(8, matchedIdx) * 0.025).toFixed(3));
+  const phaseCdScale = Number(Math.max(0.86, 1 - Math.min(8, matchedIdx) * 0.015).toFixed(3));
+  const phaseRadiusBonus = matchedIdx >= 4 ? 1.4 : matchedIdx >= 2 ? 0.7 : 0;
 
   let style: ProjectileVisualStyle = 'ki_beam';
   let color = aura;
@@ -3285,10 +3294,10 @@ export function resolvePlayerProjectileVisual(
       color,
       coreColor,
       trailColor,
-      speedMult: 1.08,
-      damageMult: 0.94,
-      cooldownMult: 0.92,
-      radiusBonus: 0,
+      speedMult: Number((1.08 * phaseSpeedScale).toFixed(3)),
+      damageMult: Number((0.94 * phaseDmgScale).toFixed(3)),
+      cooldownMult: Number((0.92 * phaseCdScale).toFixed(3)),
+      radiusBonus: phaseRadiusBonus,
     };
   }
   if (slot === 'ultimate') {
@@ -3299,10 +3308,10 @@ export function resolvePlayerProjectileVisual(
       color,
       coreColor,
       trailColor,
-      speedMult: 0.96,
-      damageMult: 1.18,
-      cooldownMult: 1.22,
-      radiusBonus: 2.5,
+      speedMult: Number((0.96 * phaseSpeedScale).toFixed(3)),
+      damageMult: Number((1.18 * phaseDmgScale).toFixed(3)),
+      cooldownMult: Number((1.22 * phaseCdScale).toFixed(3)),
+      radiusBonus: 2.5 + phaseRadiusBonus,
     };
   }
   return {
@@ -3312,10 +3321,10 @@ export function resolvePlayerProjectileVisual(
     color,
     coreColor,
     trailColor,
-    speedMult: 1.0,
-    damageMult: 1.04,
-    cooldownMult: 1.0,
-    radiusBonus: 1.0,
+    speedMult: Number((1.0 * phaseSpeedScale).toFixed(3)),
+    damageMult: Number((1.04 * phaseDmgScale).toFixed(3)),
+    cooldownMult: Number((1.0 * phaseCdScale).toFixed(3)),
+    radiusBonus: 1.0 + phaseRadiusBonus,
   };
 }
 

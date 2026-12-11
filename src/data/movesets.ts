@@ -1181,6 +1181,55 @@ function buildAutomaticStageMoveset(
   };
 }
 
+export function getPhaseSkillPowerBonus(
+  charId: string,
+  level: number,
+  stageNameOverride?: string
+): {
+  stageIndex: number;
+  stageName: string;
+  powerBonusPct: number;
+  speedBonusPct: number;
+  tierLabel: string;
+} {
+  const found = CHARACTERS.find((c) => c.id === charId);
+  if (!found || !found.stages.length) {
+    return {
+      stageIndex: 0,
+      stageName: stageNameOverride?.trim() || 'Guerrero Base',
+      powerBonusPct: 0,
+      speedBonusPct: 0,
+      tierLabel: 'Base',
+    };
+  }
+  let stageIndex = 0;
+  let stageName = found.stages[0].phase;
+  for (let i = 0; i < found.stages.length; i += 1) {
+    if (level >= found.stages[i].levelReq) {
+      stageIndex = i;
+      stageName = found.stages[i].phase;
+    }
+  }
+  if (stageNameOverride && stageNameOverride.trim()) {
+    const idx = found.stages.findIndex(
+      (s) => s.phase.toLowerCase() === stageNameOverride.trim().toLowerCase()
+    );
+    if (idx >= 0) {
+      stageIndex = idx;
+      stageName = found.stages[idx].phase;
+    } else {
+      stageName = stageNameOverride.trim();
+    }
+  }
+  return {
+    stageIndex,
+    stageName,
+    powerBonusPct: stageIndex * 5,
+    speedBonusPct: Math.round(stageIndex * 2.5),
+    tierLabel: stageIndex === 0 ? 'Base' : `Fase ${stageIndex + 1}`,
+  };
+}
+
 export function getCharacterPhaseMoveset(
   charId: string,
   level: number,

@@ -1783,7 +1783,7 @@ export function StoryTab({
   return (
     <div className="flex flex-col gap-5">
       {/* Combat Mode Switcher: Historia vs Torre vs Salas */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0A0B0F] border border-[#1B1E26]">
+      <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#080A10] border border-[#1E2432] shadow-[0_10px_28px_rgba(0,0,0,0.4)]">
         <button
           type="button"
           onClick={() => {
@@ -1791,17 +1791,17 @@ export function StoryTab({
             stopAllCombatAudio();
             setCombatSubMode('story');
           }}
-          className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
+          className={`min-h-[48px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-all text-center leading-tight ${
             combatSubMode === 'story'
-              ? 'bg-[#1E40AF] text-[#F1F5F9] shadow-sm'
-              : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+              ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-sm border border-[#60A5FA]/45'
+              : 'text-[#8A92A2] hover:text-[#F1F5F9] hover:bg-[#10141E]'
           }`}
         >
-          <span className="inline-flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#93C5FD]" />
             <span>Historia</span>
           </span>
-          <span className="text-[9px] sm:text-[11px] font-bold opacity-80 tabular-nums">
+          <span className="text-[9px] sm:text-[11px] font-bold opacity-85 tabular-nums">
             {completedCount}/{STORY_CHAPTERS.length}
           </span>
         </button>
@@ -1812,19 +1812,23 @@ export function StoryTab({
             stopAllCombatAudio();
             setCombatSubMode('tower_ascent');
           }}
-          className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
+          className={`min-h-[48px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-all text-center leading-tight ${
             combatSubMode === 'tower_ascent'
-              ? 'bg-gradient-to-br from-[#EA580C] to-[#9A3412] text-[#F1F5F9] shadow-sm border border-[#FDBA74]/40'
-              : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+              ? 'bg-gradient-to-br from-[#E62129] to-[#991B1B] text-white shadow-[0_0_16px_rgba(230,33,41,0.32)] border border-[#FB7185]/55'
+              : 'text-[#8A92A2] hover:text-rose-200 hover:bg-[#160B0E]'
           }`}
         >
-          <span className="inline-flex items-center gap-1">
-            <Flame className="w-3.5 h-3.5 shrink-0 text-[#FDBA74]" />
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
+            <Flame className="w-3.5 h-3.5 shrink-0 text-[#FDE047]" />
             <span>Torre</span>
           </span>
-          {towerRecord > 0 && (
-            <span className="text-[9px] sm:text-[11px] font-bold opacity-85 tabular-nums">
-              Piso {towerRecord}
+          {towerRecord > 0 ? (
+            <span className="text-[9px] sm:text-[11px] font-bold opacity-90 tabular-nums">
+              Piso {towerRecord} · Alta
+            </span>
+          ) : (
+            <span className="text-[9px] sm:text-[10px] font-bold opacity-80">
+              Ascenso
             </span>
           )}
         </button>
@@ -1835,13 +1839,13 @@ export function StoryTab({
             stopAllCombatAudio();
             setCombatSubMode('tower');
           }}
-          className={`min-h-[46px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-colors text-center leading-tight ${
+          className={`min-h-[48px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-all text-center leading-tight ${
             combatSubMode === 'tower'
-              ? 'bg-gradient-to-br from-[#0F766E] to-[#115E59] text-[#F1F5F9] shadow-sm border border-[#2DD4BF]/50'
-              : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+              ? 'bg-gradient-to-br from-[#0F766E] to-[#115E59] text-[#F1F5F9] shadow-sm border border-[#2DD4BF]/55'
+              : 'text-[#8A92A2] hover:text-teal-200 hover:bg-[#0B1415]'
           }`}
         >
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap">
             <Swords className="w-3.5 h-3.5 shrink-0 text-[#2DD4BF]" />
             <span>Salas</span>
           </span>
@@ -2128,7 +2132,7 @@ export function StoryTab({
                     completed
                       ? 'bg-[#101218] border border-[#22C55E]/40 text-[#F1F5F9]'
                       : canPlayNew
-                      ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9]'
+                      ? 'af-crimson-btn text-white'
                       : 'bg-[#101218] text-[#8A92A2] cursor-not-allowed'
                   }`}
                 >

@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Check,
   Clock,
   Copy,
   Flame,
+  History,
   KeyRound,
+  PackageOpen,
   RotateCcw,
   Share2,
   Shield,
   Sparkles,
   Swords,
+  Trophy,
   UserPlus,
   Users,
   Volume2,
@@ -33,8 +37,10 @@ import {
 import { pickRotatingVictoryQuote } from '../data/victoryQuotes';
 import { OnlinePvpUser } from '../hooks/usePvpSocket';
 import {
+  CommunityGroup,
   PvpEmoteEvent,
   PvpInvite,
+  PvpLocalHistoryEntry,
   PvpMatchState,
   UserProfile,
 } from '../types/animefit';
@@ -51,12 +57,67 @@ import {
   subscribeCombatSound,
   unlockPvpAudio,
 } from '../utils/animefit';
+import {
+  appendPvpMatchHistory,
+  loadPvpMatchHistory,
+} from '../utils/workoutFeedback';
 import { CharacterAvatar } from './CharacterAvatar';
+import {
+  PetPackOpenerSection,
+  type PetPackOpenResult,
+  type PetPackOption,
+} from './PetPackOpenerSection';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
+import { RankingTab } from './RankingTab';
+
+export type PvpLobbySubTab =
+  | 'combate'
+  | 'ranking'
+  | 'historial'
+  | 'torneos'
+  | 'sobres';
+
+interface PvpBracketSlot {
+  name: string;
+  charId: string;
+  level: number;
+  online: boolean;
+}
+
+interface PvpTournamentBracketState {
+  cupName: string;
+  createdAt: string;
+  semiFinals: [PvpBracketSlot, PvpBracketSlot, PvpBracketSlot, PvpBracketSlot];
+  semiWinners: [string | null, string | null];
+  champion: string | null;
+}
+
+function getTournamentStorageKey(username: string): string {
+  return `animefit_pvp_tournament_v1_${(username || 'default').trim().toLowerCase()}`;
+}
+
+function loadTournamentBracket(
+  username: string
+): PvpTournamentBracketState | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(getTournamentStorageKey(username));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.semiFinals) || parsed.semiFinals.length !== 4) {
+      return null;
+    }
+    return parsed as PvpTournamentBracketState;
+  } catch {
+    return null;
+  }
+}
 
 interface PvpTabProps {
   currentUser: UserProfile;
   allUsers: Record<string, UserProfile>;
+  groups?: CommunityGroup[];
+  initialSubTab?: PvpLobbySubTab;
   connected: boolean;
   reconnecting?: boolean;
   onlineUsers: OnlinePvpUser[];
@@ -68,6 +129,14 @@ interface PvpTabProps {
   activeMatch: PvpMatchState | null;
   onRetryConnect?: () => void;
   onAddFriendByName: (name: string) => void;
+  onToggleFriend?: (targetUsername: string) => void;
+  onCloneRoutine?: (authorUsername: string, routineId: string) => void;
+  onToggleGroup?: (groupId: string) => void;
+  onCreateGroup?: (name: string, desc: string) => void;
+  onMarkFriendNotificationsRead?: (ids?: string[]) => void;
+  onEquipPet?: (petId: string | null) => void;
+  onToggleFavoritePet?: (petId: string) => void;
+  onOpenPetPack?: (packId: PetPackOption['id']) => PetPackOpenResult | null | void;
   onSendChallenge: (toUsername: string) => void;
   onAcceptInvite: (inviteId: string) => void;
   onDeclineInvite: (inviteId: string) => void;
@@ -92,6 +161,8 @@ interface PvpTabProps {
 export function PvpTab({
   currentUser,
   allUsers,
+  groups = [],
+  initialSubTab = 'combate',
   connected,
   reconnecting = false,
   onlineUsers,
@@ -103,6 +174,13 @@ export function PvpTab({
   activeMatch,
   onRetryConnect,
   onAddFriendByName,
+  onToggleFriend,
+  onCloneRoutine,
+  onToggleGroup,
+  onCreateGroup,
+  onMarkFriendNotificationsRead,
+  onEquipPet,
+  onOpenPetPack,
   onSendChallenge,
   onAcceptInvite,
   onDeclineInvite,
@@ -120,6 +198,7 @@ export function PvpTab({
   onToast,
   onOpenShop,
 }: PvpTabProps) {
+  const [subTab, setSubTab] = useState<PvpLobbySubTab>(initialSubTab);
   const [joinCode, setJoinCode] = useState('');
   const [friendNameInput, setFriendNameInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -128,6 +207,13 @@ export function PvpTab({
   const [flashEventId, setFlashEventId] = useState<string | null>(null);
   const [visibleEmote, setVisibleEmote] = useState<PvpEmoteEvent | null>(null);
   const [victoryQuote, setVictoryQuote] = useState<string | null>(null);
+  const [matchHistory, setMatchHistory] = useState<PvpLocalHistoryEntry[]>(() =>
+    loadPvpMatchHistory(currentUser.username)
+  );
+  const [tournament, setTournament] =
+    useState<PvpTournamentBracketState | null>(() =>
+      loadTournamentBracket(currentUser.username)
+    );
   const victoryHandledMatchRef = useRef<string | null>(null);
   const playedPvpEventIdsRef = useRef<Set<string>>(new Set());
   const playedEmoteIdsRef = useRef<Set<string>>(new Set());
@@ -137,6 +223,15 @@ export function PvpTab({
   );
 
   useEffect(() => subscribeCombatSound(setSoundEnabled), []);
+
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
+  useEffect(() => {
+    setMatchHistory(loadPvpMatchHistory(currentUser.username));
+    setTournament(loadTournamentBracket(currentUser.username));
+  }, [currentUser.username]);
 
   useEffect(() => {
     return () => {
@@ -343,6 +438,19 @@ export function PvpTab({
     victoryHandledMatchRef.current = activeMatchId;
 
     const didWin = activeMatchWinner === currentUser.username;
+    const loggedXp = activeMatch?.xpRewards?.[currentUser.username] ?? 0;
+    const loggedCoins = activeMatch?.coinRewards?.[currentUser.username] ?? 0;
+    if (activeMatch) {
+      const updatedHist = appendPvpMatchHistory(
+        currentUser.username,
+        activeMatch,
+        didWin,
+        loggedXp,
+        loggedCoins
+      );
+      setMatchHistory(updatedHist);
+    }
+
     if (didWin) {
       const winnerStage = getActiveCharacterStage(currentUser, activeMeCharId);
       const extraQuotes = getUserExtraVictoryQuotes(currentUser);
@@ -379,6 +487,7 @@ export function PvpTab({
       });
     }
   }, [
+    activeMatch,
     activeMatchId,
     activeMatchStatus,
     activeMatchWinner,
@@ -1324,13 +1433,108 @@ export function PvpTab({
   const otherOnlineUsers = onlineUsers.filter(
     (u) => u.username !== currentUser.username && !friendsList.includes(u.username)
   );
+  const unreadFriendCount = useMemo(
+    () =>
+      (currentUser.friendNotifications || []).filter(
+        (n) => !n.read && n.fromUsername !== currentUser.username
+      ).length,
+    [currentUser.friendNotifications, currentUser.username]
+  );
+
+  const saveTournamentState = (next: PvpTournamentBracketState | null) => {
+    setTournament(next);
+    if (typeof window === 'undefined') return;
+    try {
+      const key = getTournamentStorageKey(currentUser.username);
+      if (!next) {
+        window.localStorage.removeItem(key);
+      } else {
+        window.localStorage.setItem(key, JSON.stringify(next));
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const handleCreateCopaRelampago = () => {
+    const candidates: PvpBracketSlot[] = [];
+    const seen = new Set<string>([currentUser.username]);
+
+    for (const ou of onlineUsers) {
+      if (seen.has(ou.username)) continue;
+      seen.add(ou.username);
+      candidates.push({
+        name: ou.username,
+        charId: ou.charId || 'vegeta',
+        level: ou.level || 1,
+        online: true,
+      });
+    }
+    for (const fname of friendsList) {
+      if (seen.has(fname)) continue;
+      const fu = allUsers[fname];
+      if (!fu) continue;
+      seen.add(fname);
+      candidates.push({
+        name: fu.username,
+        charId: fu.charId || 'vegeta',
+        level: getLevelInfo(fu.xp || 0).level,
+        online: onlineMap.has(fu.username),
+      });
+    }
+    for (const u of Object.values(allUsers)) {
+      if (candidates.length >= 3) break;
+      if (seen.has(u.username)) continue;
+      seen.add(u.username);
+      candidates.push({
+        name: u.username,
+        charId: u.charId || 'goku',
+        level: getLevelInfo(u.xp || 0).level,
+        online: onlineMap.has(u.username),
+      });
+    }
+    const fallbacks: PvpBracketSlot[] = [
+      { name: 'Rival Crimson', charId: 'vegeta', level: Math.max(1, lv.level), online: false },
+      { name: 'Sombra Z', charId: 'sasuke', level: Math.max(1, lv.level), online: false },
+      { name: 'Maestro Tenkaichi', charId: 'gojo', level: Math.max(1, lv.level), online: false },
+    ];
+    while (candidates.length < 3) {
+      candidates.push(fallbacks[candidates.length]);
+    }
+
+    const nextBracket: PvpTournamentBracketState = {
+      cupName: `Copa Relámpago #${Math.floor(Date.now() % 900) + 100}`,
+      createdAt: new Date().toISOString(),
+      semiFinals: [
+        {
+          name: currentUser.username,
+          charId: currentUser.charId,
+          level: lv.level,
+          online: connected,
+        },
+        candidates[0],
+        candidates[1],
+        candidates[2],
+      ],
+      semiWinners: [null, null],
+      champion: null,
+    };
+    saveTournamentState(nextBracket);
+    onToast('🏆 ¡Cuadro de Copa Relámpago creado! Reta a tu rival o abre sala de copa.');
+  };
+
+  const totalPvpWins = currentUser.pvpWins || 0;
+  const totalPvpLosses = currentUser.pvpLosses || 0;
+  const totalPvpMatches = totalPvpWins + totalPvpLosses;
+  const pvpWinRate =
+    totalPvpMatches > 0 ? Math.round((totalPvpWins / totalPvpMatches) * 100) : 0;
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Fighter PvP Summary Banner */}
+    <div className="flex flex-col gap-4">
+      {/* Competitive PvP Arena Hero */}
       <section
-        className="rounded-2xl border p-5 bg-[radial-gradient(circle_at_15%_15%,rgba(14,165,233,0.06),#0A0B0F_72%)] flex flex-col gap-3.5"
-        style={{ borderColor: `${st.char.auraColor}55` }}
+        className="rounded-2xl border p-4 sm:p-5 bg-[radial-gradient(circle_at_90%_12%,rgba(230,33,41,0.16),#080B12_62%)] flex flex-col gap-3.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+        style={{ borderColor: 'rgba(230, 33, 41, 0.45)' }}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -1338,12 +1542,13 @@ export function PvpTab({
               charId={st.char.id}
               stageName={st.stageName}
               level={st.effectiveLevel}
+              frameId={currentUser.equippedCosmetics?.frameId}
               size="md"
             />
             <div className="min-w-0">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#38BDF8] flex items-center gap-1.5">
-                <Swords className="w-3.5 h-3.5" />
-                Arena PvP en Tiempo Real
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#E62129] flex items-center gap-1.5">
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span>Coliseo PvP Online & Liga</span>
               </div>
               <h2 className="text-lg sm:text-xl font-black text-[#F1F5F9] truncate">
                 {currentUser.equippedCosmetics?.emblemId
@@ -1351,27 +1556,23 @@ export function PvpTab({
                   : ''}
                 {currentUser.username} · {st.char.name}
               </h2>
-              <p className="text-xs text-[#8A92A2] mt-0.5 tabular-nums">
+              <p className="text-xs text-[#94A3B8] mt-0.5 tabular-nums">
                 Nv.{lv.level} · {st.stageName} ·{' '}
                 <span className="font-bold" style={{ color: lobbyMoveset.energy.color }}>
                   {lobbyMoveset.energy.name}
                 </span>{' '}
-                · HP {myMaxHp} · ATK {myBaseAtk} ·{' '}
-                <span className="text-[#22C55E] font-bold">
-                  {currentUser.pvpWins || 0}V
-                </span>{' '}
-                /{' '}
-                <span className="text-[#EF4444] font-bold">
-                  {currentUser.pvpLosses || 0}D
-                </span>
+                · HP {myMaxHp} · ATK {myBaseAtk}
               </p>
-              {lobbyTrainingBonus.badgeLabel && (
-                <p className="text-[11px] font-bold text-[#FACC15] mt-1 tabular-nums">
-                  🔥 Bono de entreno: {lobbyTrainingBonus.badgeLabel} · +
-                  {lobbyTrainingBonus.bonusAura}% {lobbyMoveset.energy.shortName} inicial · +
-                  {lobbyTrainingBonus.ultBoostPct}% Definitiva
-                </p>
-              )}
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px] font-extrabold tabular-nums">
+                <span className="px-2 py-0.5 rounded-md bg-[#0E1813] border border-[#22C55E]/35 text-[#4ADE80]">
+                  {totalPvpWins}V / {totalPvpLosses}D ({pvpWinRate}%)
+                </span>
+                {lobbyTrainingBonus.badgeLabel && (
+                  <span className="text-[#FACC15]">
+                    🔥 +{lobbyTrainingBonus.bonusAura}% {lobbyMoveset.energy.shortName} · +{lobbyTrainingBonus.ultBoostPct}% Ult
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1380,17 +1581,17 @@ export function PvpTab({
               <button
                 type="button"
                 onClick={onOpenShop}
-                className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/35 hover:bg-amber-500/20 text-xs font-black text-amber-300 tabular-nums"
+                className="min-h-[38px] px-3 rounded-xl bg-amber-500/12 border border-amber-500/40 hover:bg-amber-500/20 text-xs font-black text-amber-300 tabular-nums whitespace-nowrap"
               >
                 🪙 {Math.max(0, Math.floor(Number(currentUser.coins || 0)))} · Tienda
               </button>
             )}
-            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] text-xs font-bold">
+            <div className="min-h-[38px] inline-flex items-center gap-2 px-3 rounded-xl bg-[#07090F] border border-[#1E2433] text-xs font-bold whitespace-nowrap">
               {connected ? (
                 <>
                   <Wifi className="w-4 h-4 text-[#22C55E]" />
                   <span className="text-[#22C55E]">
-                    Conectado ({onlineUsers.length})
+                    En línea ({onlineUsers.length})
                   </span>
                 </>
               ) : (
@@ -1403,7 +1604,7 @@ export function PvpTab({
                     <button
                       type="button"
                       onClick={onRetryConnect}
-                      className="ml-1 px-2 py-0.5 rounded-md bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#38BDF8]"
+                      className="ml-1 px-2 py-0.5 rounded-md bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#F1F5F9]"
                     >
                       Reintentar
                     </button>
@@ -1417,65 +1618,66 @@ export function PvpTab({
         <PhaseMovesetPreview moveset={lobbyMoveset} compact />
       </section>
 
-      {/* Public Random Arena Card + Daily PvP XP Cap */}
-      <section className="rounded-2xl border border-amber-500/35 bg-[#0A0B0F] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-black text-white">
-              Arena Pública Aleatoria (Recompensas Activas)
-            </h3>
-            <span className="text-xs font-black text-sky-300 tabular-nums">
-              XP PvP hoy: {dailyPvpXpEarned} / {DAILY_PVP_XP_CAP}
-            </span>
-          </div>
-          <p className="text-xs text-[#8A92A2] leading-relaxed">
-            Empareja al azar contra rivales fuera de tu lista de amigos. Otorga monedas (+20 victoria / +8 derrota) y XP hasta {DAILY_PVP_XP_CAP} XP por día local.
-          </p>
-          <p className="text-[11px] text-amber-300/90">
-            Anti-farmeo: Salas privadas, retos a amigos y revanchas otorgan 0 monedas y 0 XP.
-          </p>
-        </div>
-
-        <div className="shrink-0">
-          {queuedPublic ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-amber-300 tabular-nums">
-                Buscando rival ({queueSize} en cola)...
-              </span>
-              {onLeavePublicQueue && (
-                <button
-                  type="button"
-                  onClick={onLeavePublicQueue}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-[#101218] border border-rose-500/40 text-xs font-bold text-rose-300"
-                >
-                  Salir
-                </button>
-              )}
-            </div>
-          ) : (
+      {/* PvP Sub-Navigation (Combate, Ranking, Historial, Torneos, Sobres) */}
+      <nav
+        aria-label="Secciones de Arena PvP"
+        className="flex gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl bg-[#080B12] border border-[#1C2230]"
+      >
+        {(
+          [
+            { id: 'combate', label: 'Combate', icon: Swords },
+            {
+              id: 'ranking',
+              label: 'Ranking',
+              icon: Trophy,
+              badge: unreadFriendCount,
+            },
+            { id: 'historial', label: 'Historial', icon: History },
+            { id: 'torneos', label: 'Torneos', icon: Award },
+            { id: 'sobres', label: 'Sobres', icon: PackageOpen },
+          ] as Array<{
+            id: PvpLobbySubTab;
+            label: string;
+            icon: typeof Swords;
+            badge?: number;
+          }>
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = subTab === tab.id;
+          return (
             <button
+              key={tab.id}
               type="button"
-              disabled={!connected || !onJoinPublicQueue}
-              onClick={() => onJoinPublicQueue?.()}
-              className="min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black disabled:opacity-50 whitespace-nowrap"
+              onClick={() => setSubTab(tab.id)}
+              className={`min-h-[42px] flex-1 px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                active
+                  ? 'bg-[#E62129] border-[#FF4D54] text-white shadow-[0_0_16px_rgba(230,33,41,0.3)]'
+                  : 'bg-[#0C101A] border-[#1B2230] text-[#94A3B8] hover:text-white hover:border-[#E62129]/45'
+              }`}
             >
-              ⚔️ Buscar Duelo Público
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{tab.label}</span>
+              {tab.badge && tab.badge > 0 ? (
+                <span className="px-1.5 py-0.5 rounded bg-white text-[#E62129] text-[10px] font-black leading-none tabular-nums">
+                  {tab.badge}
+                </span>
+              ) : null}
             </button>
-          )}
-        </div>
-      </section>
+          );
+        })}
+      </nav>
 
-      {/* Incoming PvP Invites */}
+      {/* Incoming PvP Invites always visible in lobby so user never misses a live challenge */}
       {incomingInvites.length > 0 && (
-        <section className="rounded-2xl border-2 border-[#FACC15] bg-[#0A0B0F] p-4 flex flex-col gap-3">
-          <div className="text-xs font-black uppercase tracking-wider text-[#FACC15] flex items-center gap-1.5">
-            <Zap className="w-4 h-4" />
+        <section className="rounded-2xl border-2 border-[#E62129] bg-[#13080B] p-4 flex flex-col gap-3 shadow-[0_0_24px_rgba(230,33,41,0.2)]">
+          <div className="text-xs font-black uppercase tracking-wider text-[#FCA5A5] flex items-center gap-1.5">
+            <Zap className="w-4 h-4 text-[#E62129]" />
             Desafíos PvP Entrantes
           </div>
           {incomingInvites.map((inv) => (
             <div
               key={inv.id}
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-[#07080B] border border-[#1B1E26]"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl bg-[#07090F] border border-[#E62129]/40"
             >
               <div className="flex items-center gap-3">
                 <CharacterAvatar
@@ -1499,14 +1701,14 @@ export function PvpTab({
                 <button
                   type="button"
                   onClick={() => onAcceptInvite(inv.id)}
-                  className="min-h-[40px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black"
+                  className="min-h-[42px] px-4 rounded-xl bg-[#E62129] hover:bg-[#f02f37] text-white text-xs font-black whitespace-nowrap"
                 >
                   ⚔️ Aceptar Duelo
                 </button>
                 <button
                   type="button"
                   onClick={() => onDeclineInvite(inv.id)}
-                  className="min-h-[40px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2]"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] whitespace-nowrap"
                 >
                   Rechazar
                 </button>
@@ -1516,235 +1718,618 @@ export function PvpTab({
         </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Room Code Matchmaking */}
-        <section className="lg:col-span-5 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
-          <div>
-            <h3 className="text-base font-extrabold text-[#F1F5F9] flex items-center gap-2">
-              <KeyRound className="w-4 h-4 text-[#FACC15]" />
-              Sala Privada con Código
-            </h3>
-            <p className="text-xs text-[#8A92A2] mt-1">
-              Crea una sala y pasa el código a tu amigo por WhatsApp para pelear en vivo desde cualquier celular.
-            </p>
-          </div>
+      {subTab === 'combate' && (
+        <>
+          {/* Public Random Arena Card + Daily PvP XP Cap */}
+          <section className="rounded-2xl border border-[#E62129]/45 bg-[linear-gradient(135deg,rgba(230,33,41,0.1),#090C14_55%)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base font-black text-white">
+                  Arena Pública Aleatoria
+                </h3>
+                <span className="text-xs font-black text-[#FACC15] tabular-nums">
+                  XP PvP hoy: {dailyPvpXpEarned} / {DAILY_PVP_XP_CAP}
+                </span>
+              </div>
+              <p className="text-xs text-[#94A3B8] leading-relaxed">
+                Empareja al azar contra rivales fuera de tu lista de amigos. Otorga monedas (+20 victoria / +8 derrota) y XP hasta {DAILY_PVP_XP_CAP} XP por día local.
+              </p>
+              <p className="text-[11px] text-amber-300/90">
+                Anti-farmeo: Salas privadas, retos a amigos y revanchas otorgan 0 monedas y 0 XP.
+              </p>
+            </div>
 
-          {roomCode ? (
-            <div className="rounded-xl bg-[#07080B] border border-[#FACC15]/50 p-3.5 text-center space-y-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#8A92A2]">
-                Esperando rival en la sala...
-              </div>
-              <div className="text-2xl font-black tracking-[0.25em] text-[#FACC15] font-mono">
-                {roomCode}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyRoomCode()}
-                  className={`min-h-[40px] rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    copiedCode
-                      ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#22C55E]'
-                      : 'bg-[#101218] border-[#1B1E26] text-[#F1F5F9] hover:border-[#38BDF8]'
-                  }`}
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#22C55E]" />
-                      ¡Copiado!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
-                      Copiar
-                    </>
+            <div className="shrink-0">
+              {queuedPublic ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-amber-300 tabular-nums">
+                    Buscando rival ({queueSize} en cola)...
+                  </span>
+                  {onLeavePublicQueue && (
+                    <button
+                      type="button"
+                      onClick={onLeavePublicQueue}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#101218] border border-rose-500/45 text-xs font-bold text-rose-300 whitespace-nowrap"
+                    >
+                      Salir
+                    </button>
                   )}
-                </button>
+                </div>
+              ) : (
                 <button
                   type="button"
-                  onClick={() => void handleShareRoomCode()}
-                  className={`min-h-[40px] rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    sharedCode
-                      ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#22C55E]'
-                      : 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] border-[#38BDF8]/40 text-[#030406] font-black'
-                  }`}
+                  disabled={!connected || !onJoinPublicQueue}
+                  onClick={() => onJoinPublicQueue?.()}
+                  className="min-h-[46px] px-5 rounded-xl af-crimson-btn text-white text-xs sm:text-sm font-black disabled:opacity-50 whitespace-nowrap"
                 >
-                  {sharedCode ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#22C55E]" />
-                      ¡Listo!
-                    </>
-                  ) : (
-                    <>
-                      <Share2 className="w-3.5 h-3.5" />
-                      Compartir código
-                    </>
-                  )}
-                </button>
-              </div>
-              {onLeaveRoom && (
-                <button
-                  type="button"
-                  onClick={onLeaveRoom}
-                  className="text-[11px] font-semibold text-[#8A92A2] hover:text-[#FCA5A5] pt-0.5"
-                >
-                  Cerrar sala
+                  ⚔️ Buscar Duelo Público
                 </button>
               )}
             </div>
-          ) : (
-            <button
-              type="button"
-              disabled={!connected}
-              onClick={onCreateRoom}
-              className="min-h-[44px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black disabled:opacity-50"
-            >
-              ⚡ Crear Sala PvP
-            </button>
-          )}
+          </section>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!joinCode.trim()) return;
-              onJoinRoom(joinCode.trim());
-            }}
-            className="flex gap-2 pt-2 border-t border-[#1B1E26]"
-          >
-            <input
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              maxLength={6}
-              placeholder="Código (ej: KI7X2)"
-              className="flex-1 min-h-[42px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-xs sm:text-sm font-mono uppercase text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
-            />
-            <button
-              type="submit"
-              disabled={!connected}
-              className="min-h-[42px] px-4 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] text-xs font-black whitespace-nowrap disabled:opacity-50"
-            >
-              Entrar
-            </button>
-          </form>
-        </section>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Room Code Matchmaking */}
+            <section className="lg:col-span-5 bg-[#090C14] border border-[#1C2230] rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
+              <div>
+                <h3 className="text-base font-extrabold text-[#F1F5F9] flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-[#FACC15]" />
+                  Sala Privada con Código
+                </h3>
+                <p className="text-xs text-[#8A92A2] mt-1">
+                  Crea una sala y pasa el código a tu amigo para pelear en vivo desde cualquier celular.
+                </p>
+              </div>
 
-        {/* Friends Direct PvP Challenge */}
-        <section className="lg:col-span-7 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-extrabold text-[#F1F5F9] flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#38BDF8]" />
-              Retar a Mis Amigos ({friendsList.length})
-            </h3>
+              {roomCode ? (
+                <div className="rounded-xl bg-[#07080B] border border-[#E62129]/55 p-3.5 text-center space-y-2.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#8A92A2]">
+                    Esperando rival en la sala...
+                  </div>
+                  <div className="text-2xl font-black tracking-[0.25em] text-[#FACC15] font-mono">
+                    {roomCode}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRoomCode()}
+                      className={`min-h-[42px] rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                        copiedCode
+                          ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#22C55E]'
+                          : 'bg-[#101218] border-[#1B1E26] text-[#F1F5F9] hover:border-[#38BDF8]'
+                      }`}
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                          ¡Copiado!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
+                          Copiar
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleShareRoomCode()}
+                      className={`min-h-[42px] rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                        sharedCode
+                          ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#22C55E]'
+                          : 'bg-[#E62129] border-[#FF4D54]/50 text-white font-black'
+                      }`}
+                    >
+                      {sharedCode ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#22C55E]" />
+                          ¡Listo!
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-3.5 h-3.5" />
+                          Compartir
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  {onLeaveRoom && (
+                    <button
+                      type="button"
+                      onClick={onLeaveRoom}
+                      className="text-[11px] font-semibold text-[#8A92A2] hover:text-[#FCA5A5] pt-0.5"
+                    >
+                      Cerrar sala
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!connected}
+                  onClick={onCreateRoom}
+                  className="min-h-[44px] w-full rounded-xl bg-[#161B26] border border-[#E62129]/45 hover:bg-[#E62129] text-[#F1F5F9] text-xs font-black disabled:opacity-50 transition-colors"
+                >
+                  ⚡ Crear Sala PvP
+                </button>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!joinCode.trim()) return;
+                  onJoinRoom(joinCode.trim());
+                }}
+                className="flex gap-2 pt-2 border-t border-[#1B1E26]"
+              >
+                <input
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  maxLength={6}
+                  placeholder="Código (ej: KI7X2)"
+                  className="flex-1 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-xs sm:text-sm font-mono uppercase text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                />
+                <button
+                  type="submit"
+                  disabled={!connected}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#E62129] text-white text-xs font-black whitespace-nowrap disabled:opacity-50"
+                >
+                  Entrar
+                </button>
+              </form>
+            </section>
+
+            {/* Friends Direct PvP Challenge */}
+            <section className="lg:col-span-7 bg-[#090C14] border border-[#1C2230] rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-extrabold text-[#F1F5F9] flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#E62129]" />
+                  Retar a Mis Amigos ({friendsList.length})
+                </h3>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!friendNameInput.trim()) return;
+                  onAddFriendByName(friendNameInput);
+                  setFriendNameInput('');
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={friendNameInput}
+                  onChange={(e) => setFriendNameInput(e.target.value)}
+                  placeholder="Agregar amigo por usuario..."
+                  className="flex-1 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-xs sm:text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-[#10141E] border border-[#1E2534] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Agregar
+                </button>
+              </form>
+
+              {friendsList.length === 0 ? (
+                <p className="text-xs text-[#8A92A2] py-2">
+                  Aún no agregaste amigos. Escribe el usuario de un amigo arriba o usa una Sala Privada con código para pelear al instante.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {friendsList.map((fname) => {
+                    const online = onlineMap.get(fname);
+                    const fu = allUsers[fname];
+                    const fLv = fu ? getLevelInfo(fu.xp || 0).level : online?.level || 1;
+                    const fCharId = fu?.charId || online?.charId || 'vegeta';
+                    const fStage = fu
+                      ? getCharacterStage(fCharId, fLv).stageName
+                      : online?.stageName || 'Guerrero';
+                    return (
+                      <div
+                        key={fname}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26]"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <CharacterAvatar
+                            charId={fCharId}
+                            stageName={fStage}
+                            level={fLv}
+                            frameId={fu?.equippedCosmetics?.frameId}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-[#F1F5F9] truncate flex items-center gap-1.5">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  online ? 'bg-[#22C55E]' : 'bg-[#64748B]'
+                                }`}
+                              />
+                              <span className="truncate">{fname}</span>
+                            </div>
+                            <div className="text-xs text-[#8A92A2] truncate">
+                              Nv.{fLv} · {fStage} ·{' '}
+                              <span className={online ? 'text-[#22C55E]' : 'text-[#64748B]'}>
+                                {online ? 'En línea' : 'Offline'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!online || !connected}
+                          onClick={() => onSendChallenge(fname)}
+                          className={`min-h-[40px] px-3.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                            online
+                              ? 'bg-[#E62129] hover:bg-[#f02f37] text-white'
+                              : 'bg-[#101218] border border-[#1B1E26] text-[#64748B] cursor-not-allowed'
+                          }`}
+                        >
+                          <Swords className="w-3.5 h-3.5" />
+                          {online ? 'Retar' : 'Offline'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {otherOnlineUsers.length > 0 && (
+                <div className="pt-3 border-t border-[#1B1E26] space-y-2">
+                  <div className="text-xs font-bold text-[#8A92A2]">
+                    Otros guerreros conectados ahora:
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {otherOnlineUsers.map((ou) => (
+                      <button
+                        key={ou.username}
+                        type="button"
+                        onClick={() => onSendChallenge(ou.username)}
+                        className="min-h-[38px] px-3 rounded-lg bg-[#07080B] border border-[#22C55E]/40 text-xs font-bold text-[#F1F5F9] hover:border-[#E62129] inline-flex items-center gap-1.5"
+                      >
+                        <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                        ⚔️ Retar a {ou.username} (Nv.{ou.level})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      {subTab === 'ranking' && (
+        <RankingTab
+          currentUser={currentUser}
+          allUsers={allUsers}
+          groups={groups}
+          embeddedInPvp
+          defaultSubTab="pvp_season"
+          onToggleFriend={(u) => onToggleFriend?.(u)}
+          onAddFriendByName={onAddFriendByName}
+          onCloneRoutine={(author, rid) => onCloneRoutine?.(author, rid)}
+          onToggleGroup={(gid) => onToggleGroup?.(gid)}
+          onCreateGroup={(n, d) => onCreateGroup?.(n, d)}
+          onChallengeFriend={(uname) => onSendChallenge(uname)}
+          onMarkFriendNotificationsRead={onMarkFriendNotificationsRead}
+        />
+      )}
+
+      {subTab === 'historial' && (
+        <section className="bg-[#090C14] border border-[#1C2230] rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-black text-[#F1F5F9] flex items-center gap-2">
+                <History className="w-4 h-4 text-[#E62129]" />
+                Historial de Combates PvP
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Registro detallado de tus últimos duelos online en este dispositivo.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-black tabular-nums">
+              <span className="px-2.5 py-1 rounded-lg bg-[#0E1813] border border-[#22C55E]/35 text-[#4ADE80]">
+                {totalPvpWins} Victorias
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-[#160A0D] border border-[#E62129]/40 text-[#FCA5A5]">
+                {totalPvpLosses} Derrotas
+              </span>
+            </div>
           </div>
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!friendNameInput.trim()) return;
-              onAddFriendByName(friendNameInput);
-              setFriendNameInput('');
-            }}
-            className="flex gap-2"
-          >
-            <input
-              value={friendNameInput}
-              onChange={(e) => setFriendNameInput(e.target.value)}
-              placeholder="Agregar amigo por usuario..."
-              className="flex-1 min-h-[42px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-xs sm:text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
-            />
-            <button
-              type="submit"
-              className="min-h-[42px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              Agregar
-            </button>
-          </form>
-
-          {friendsList.length === 0 ? (
-            <p className="text-xs text-[#8A92A2] py-2">
-              Aún no agregaste amigos. Escribe el usuario de un amigo arriba o usa una Sala Privada con código para pelear al instante.
-            </p>
+          {matchHistory.length === 0 ? (
+            <div className="rounded-xl border border-[#1B2230] bg-[#06080D] p-6 text-center space-y-2">
+              <p className="text-sm font-bold text-[#F1F5F9]">
+                Todavía no hay duelos cerrados en tu historial local.
+              </p>
+              <p className="text-xs text-[#8A92A2]">
+                Completa una pelea en la Arena Pública o Sala Privada para ver rondas, daño total y recompensas.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSubTab('combate')}
+                className="min-h-[40px] px-4 rounded-xl bg-[#E62129] text-white text-xs font-black mt-1"
+              >
+                Ir a Combate
+              </button>
+            </div>
           ) : (
-            <div className="flex flex-col gap-2">
-              {friendsList.map((fname) => {
-                const online = onlineMap.get(fname);
-                const fu = allUsers[fname];
-                const fLv = fu ? getLevelInfo(fu.xp || 0).level : online?.level || 1;
-                const fCharId = fu?.charId || online?.charId || 'vegeta';
-                const fStage = fu
-                  ? getCharacterStage(fCharId, fLv).stageName
-                  : online?.stageName || 'Guerrero';
+            <div className="flex flex-col gap-2.5">
+              {matchHistory.map((item) => {
+                const oppLv = item.opponentLevel || 1;
+                const oppStage = getCharacterStage(
+                  item.opponentCharId || 'vegeta',
+                  oppLv
+                ).stageName;
+                const dateStr = new Date(item.dateIso).toLocaleDateString(
+                  'es-ES',
+                  { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+                );
                 return (
                   <div
-                    key={fname}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26]"
+                    key={item.id}
+                    className={`rounded-xl border px-3.5 py-3 bg-[#07090F] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      item.won
+                        ? 'border-[#22C55E]/40'
+                        : 'border-[#E62129]/35'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <CharacterAvatar
-                        charId={fCharId}
-                        stageName={fStage}
-                        level={fLv}
-                        frameId={fu?.equippedCosmetics?.frameId}
+                        charId={item.opponentCharId || 'vegeta'}
+                        stageName={oppStage}
+                        level={oppLv}
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-[#F1F5F9] truncate flex items-center gap-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              online ? 'bg-[#22C55E]' : 'bg-[#64748B]'
+                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
+                              item.won
+                                ? 'bg-[#22C55E]/15 text-[#4ADE80]'
+                                : 'bg-[#E62129]/15 text-[#FCA5A5]'
                             }`}
-                          />
-                          <span className="truncate">{fname}</span>
-                        </div>
-                        <div className="text-xs text-[#8A92A2] truncate">
-                          Nv.{fLv} · {fStage} ·{' '}
-                          <span className={online ? 'text-[#22C55E]' : 'text-[#64748B]'}>
-                            {online ? 'En línea' : 'Offline'}
+                          >
+                            {item.won ? 'Victoria' : 'Derrota'}
                           </span>
+                          <span className="text-sm font-black text-[#F1F5F9] truncate">
+                            vs {item.opponent}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#8A92A2] mt-0.5 tabular-nums">
+                          {dateStr} · {item.rounds} rondas · {item.damageDealt} daño ·{' '}
+                          {item.matchKind === 'public_random'
+                            ? 'Arena Pública'
+                            : 'Sala / Reto'}
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={!online || !connected}
-                      onClick={() => onSendChallenge(fname)}
-                      className={`min-h-[38px] px-3.5 rounded-xl text-xs font-black whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
-                        online
-                          ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9]'
-                          : 'bg-[#101218] border border-[#1B1E26] text-[#64748B] cursor-not-allowed'
-                      }`}
-                    >
-                      <Swords className="w-3.5 h-3.5" />
-                      {online ? 'Retar' : 'Offline'}
-                    </button>
+
+                    <div className="flex items-center gap-2 shrink-0 tabular-nums text-xs font-black">
+                      {item.xpEarned > 0 && (
+                        <span className="px-2 py-1 rounded-lg bg-[#FACC15]/12 border border-[#FACC15]/30 text-[#FACC15]">
+                          +{item.xpEarned} XP
+                        </span>
+                      )}
+                      {item.coinsEarned > 0 && (
+                        <span className="px-2 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-300">
+                          +{item.coinsEarned} 🪙
+                        </span>
+                      )}
+                      {onlineMap.has(item.opponent) && (
+                        <button
+                          type="button"
+                          onClick={() => onSendChallenge(item.opponent)}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-[#E62129] text-white text-[11px] font-black whitespace-nowrap"
+                        >
+                          Revancha
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
+        </section>
+      )}
 
-          {otherOnlineUsers.length > 0 && (
-            <div className="pt-3 border-t border-[#1B1E26] space-y-2">
-              <div className="text-xs font-bold text-[#8A92A2]">
-                Otros guerreros conectados ahora:
+      {subTab === 'torneos' && (
+        <section className="bg-[#090C14] border border-[#E62129]/35 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-[10.5px] font-black uppercase tracking-wider text-[#E62129]">
+                Torneos y Retos por Llaves
               </div>
-              <div className="flex flex-wrap gap-2">
-                {otherOnlineUsers.map((ou) => (
-                  <button
-                    key={ou.username}
-                    type="button"
-                    onClick={() => onSendChallenge(ou.username)}
-                    className="min-h-[36px] px-3 rounded-lg bg-[#07080B] border border-[#22C55E]/40 text-xs font-bold text-[#F1F5F9] hover:border-[#FACC15] inline-flex items-center gap-1.5"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-                    ⚔️ Retar a {ou.username} (Nv.{ou.level})
-                  </button>
-                ))}
+              <h3 className="text-base sm:text-lg font-black text-[#F1F5F9]">
+                Copa Relámpago PvP (4 Guerreros)
+              </h3>
+              <p className="text-xs text-[#94A3B8] mt-0.5">
+                Armá un cuadro rápido contra amigos o rivales en línea y lanzá sala privada o reto directo desde cada cruce.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleCreateCopaRelampago}
+                className="min-h-[42px] px-4 rounded-xl af-crimson-btn text-white text-xs font-black whitespace-nowrap"
+              >
+                {tournament ? '↻ Nuevo Cuadro' : '🏆 Crear Copa Relámpago'}
+              </button>
+              <button
+                type="button"
+                disabled={!connected}
+                onClick={() => {
+                  onCreateRoom();
+                  setSubTab('combate');
+                }}
+                className="min-h-[42px] px-3.5 rounded-xl bg-[#10141F] border border-[#1E2534] hover:border-[#FACC15] text-xs font-black text-[#FACC15] whitespace-nowrap disabled:opacity-50"
+              >
+                🔑 Sala de Torneo
+              </button>
+            </div>
+          </div>
+
+          {tournament ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#07090F] border border-[#1B2230]">
+                <span className="text-xs font-black text-[#FACC15]">
+                  🏆 {tournament.cupName}
+                </span>
+                {tournament.champion ? (
+                  <span className="text-xs font-black text-[#4ADE80]">
+                    Campeón: {tournament.champion}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-bold text-[#94A3B8]">
+                    En curso · Marca ganadores tras cada duelo
+                  </span>
+                )}
               </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[0, 1].map((matchIdx) => {
+                  const p1 = tournament.semiFinals[matchIdx * 2];
+                  const p2 = tournament.semiFinals[matchIdx * 2 + 1];
+                  const winner = tournament.semiWinners[matchIdx];
+                  const rivalOnline = onlineMap.has(p2.name);
+                  return (
+                    <div
+                      key={matchIdx}
+                      className="rounded-xl border border-[#1E2636] bg-[#070A11] p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-black text-[#94A3B8] uppercase">
+                        <span>Semifinal {matchIdx + 1}</span>
+                        {winner && (
+                          <span className="text-[#4ADE80]">Pasa: {winner}</span>
+                        )}
+                      </div>
+                      {[p1, p2].map((fighter) => {
+                        const isWinner = winner === fighter.name;
+                        const isMe = fighter.name === currentUser.username;
+                        return (
+                          <div
+                            key={fighter.name}
+                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
+                              isWinner
+                                ? 'bg-[#0E1813] border-[#22C55E]/50'
+                                : 'bg-[#0B0E16] border-[#1B2230]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-black text-white truncate">
+                                {fighter.name} {isMe ? '(Tú)' : ''}
+                              </div>
+                              <div className="text-[10px] text-[#94A3B8]">
+                                Nv.{fighter.level} ·{' '}
+                                {onlineMap.has(fighter.name) || isMe
+                                  ? 'En línea'
+                                  : 'Offline / Simulado'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextWinners: [string | null, string | null] = [
+                                  ...tournament.semiWinners,
+                                ] as [string | null, string | null];
+                                nextWinners[matchIdx] = fighter.name;
+                                saveTournamentState({
+                                  ...tournament,
+                                  semiWinners: nextWinners,
+                                  champion:
+                                    tournament.champion &&
+                                    !nextWinners.includes(tournament.champion)
+                                      ? null
+                                      : tournament.champion,
+                                });
+                              }}
+                              className={`min-h-[32px] px-2.5 rounded-lg text-[10.5px] font-black whitespace-nowrap ${
+                                isWinner
+                                  ? 'bg-[#22C55E] text-slate-950'
+                                  : 'bg-[#131926] border border-[#232C3F] text-slate-200 hover:border-[#E62129]'
+                              }`}
+                            >
+                              {isWinner ? '✓ Ganador' : 'Avanzar'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                      {matchIdx === 0 && rivalOnline && (
+                        <button
+                          type="button"
+                          onClick={() => onSendChallenge(p2.name)}
+                          className="min-h-[38px] w-full rounded-lg bg-[#E62129] text-white text-xs font-black"
+                        >
+                          ⚔️ Retar ahora a {p2.name}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Gran Final */}
+              <div className="rounded-xl border border-[#FACC15]/45 bg-[#120E06] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="text-[10.5px] font-black uppercase text-[#FACC15]">
+                    Gran Final de Copa
+                  </div>
+                  <div className="text-sm font-black text-white mt-0.5">
+                    {tournament.semiWinners[0] || 'Ganador Semifinal 1'} vs{' '}
+                    {tournament.semiWinners[1] || 'Ganador Semifinal 2'}
+                  </div>
+                </div>
+                {tournament.semiWinners[0] && tournament.semiWinners[1] && (
+                  <div className="flex flex-wrap gap-2">
+                    {[tournament.semiWinners[0], tournament.semiWinners[1]].map(
+                      (finalist) => (
+                        <button
+                          key={finalist}
+                          type="button"
+                          onClick={() => {
+                            saveTournamentState({
+                              ...tournament,
+                              champion: finalist,
+                            });
+                            onToast(`👑 ¡${finalist} se coronó campeón de ${tournament.cupName}!`);
+                          }}
+                          className={`min-h-[36px] px-3 rounded-lg text-xs font-black whitespace-nowrap ${
+                            tournament.champion === finalist
+                              ? 'bg-[#FACC15] text-slate-950'
+                              : 'bg-[#1D2332] border border-[#FACC15]/40 text-[#FACC15]'
+                          }`}
+                        >
+                          👑 {finalist}
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#1B2230] bg-[#06080D] p-5 text-center text-xs text-[#94A3B8]">
+              Presiona <strong className="text-white">“Crear Copa Relámpago”</strong> para armar las llaves automáticas con los guerreros conectados o tus amigos.
             </div>
           )}
         </section>
-      </div>
+      )}
+
+      {subTab === 'sobres' && (
+        <section className="bg-[#090C14] border border-[#E62129]/35 rounded-2xl p-4 sm:p-5">
+          <PetPackOpenerSection
+            user={currentUser}
+            onEquipPet={onEquipPet}
+            onToggleFavoritePet={onToggleFavoritePet}
+            onOpenPetPack={onOpenPetPack}
+            title="Sobres de Mascotas PvP"
+            subtitle="Gana monedas en combates públicos o entrenos para abrir sobres Despertar Chibi, Torre, PvP Élite y Clásicos."
+          />
+        </section>
+      )}
     </div>
   );
 }

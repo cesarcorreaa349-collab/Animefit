@@ -554,6 +554,9 @@ export interface UserProfile {
   accessoryDuplicates?: Record<string, number>;
   ownedPets?: string[];
   equippedPetId?: string | null;
+  favoritePets?: string[];
+  petDuplicates?: Record<string, number>;
+  petShards?: number;
   shopDailyPurchases?: DailyShopPurchaseTracker;
   accessoryShopDailyPurchases?: DailyAccessoryPurchaseTracker;
   pvpDailyXp?: DailyPvpXpTracker;
@@ -756,13 +759,42 @@ export type MainTab =
   | 'bodega';
 export type RankingSubTab = 'global' | 'publicas' | 'social';
 
+export type WorkoutSensationKey = 'liviano' | 'solido' | 'pesado';
+
+export interface ExerciseSessionComparison {
+  exId: string;
+  exName: string;
+  prevLabel: string | null;
+  currLabel: string;
+  deltaLabel: string;
+  improved: boolean;
+}
+
 export interface WorkoutCompletionFeedback {
   focusTag: string;
   summaryLine: string;
   practicalTip: string;
+  motivatingInsight?: string;
+  tipsBySensation?: Record<WorkoutSensationKey, string>;
+  exerciseComparisons?: ExerciseSessionComparison[];
+}
+
+export interface PvpLocalHistoryEntry {
+  id: string;
+  dateIso: string;
+  opponent: string;
+  opponentCharId: string;
+  opponentLevel: number;
+  won: boolean;
+  rounds: number;
+  damageDealt: number;
+  xpEarned: number;
+  coinsEarned: number;
+  matchKind?: PvpMatchKind;
 }
 
 export interface WorkoutSummaryInfo {
+  workoutName?: string;
   earnedXp: number;
   earnedCoins?: number;
   baseVolumeXp: number;

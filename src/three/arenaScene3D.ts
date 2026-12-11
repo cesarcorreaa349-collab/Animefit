@@ -135,6 +135,9 @@ export interface ArenaFrameSyncPayload {
     hp: number;
     maxHp: number;
     shieldCharges: number;
+    inWater?: boolean;
+    inQuicksand?: boolean;
+    burning?: boolean;
   };
   pet: {
     x: number;
@@ -153,6 +156,10 @@ export interface ArenaFrameSyncPayload {
   lockTargetId: number | null;
   dashTrailColor?: string;
   justDodgeFlashTimer?: number;
+  justDodgeEmpowerTimer?: number;
+  ultimateFlashTimer?: number;
+  ultimateFlashMaxTimer?: number;
+  ultimateFlashColor?: string;
   stairClimbProgress?: number;
   playerSinkY?: number;
   terrainContacts?: SyncTerrainContactInput[];
@@ -917,6 +924,13 @@ export class ArenaScene3DController {
   private transformMoteMat: THREE.MeshBasicMaterial | null = null;
   private transformWaveRing: THREE.Mesh | null = null;
   private transformWaveMat: THREE.MeshBasicMaterial | null = null;
+  private ultimateGroup: THREE.Group | null = null;
+  private ultimatePillar: THREE.Mesh | null = null;
+  private ultimatePillarMat: THREE.MeshBasicMaterial | null = null;
+  private ultimateGroundRing: THREE.Mesh | null = null;
+  private ultimateGroundRingMat: THREE.MeshBasicMaterial | null = null;
+  private ultimateTorus: THREE.Mesh | null = null;
+  private ultimateTorusMat: THREE.MeshBasicMaterial | null = null;
 
   constructor(config: ArenaSceneInitConfig) {
     this.mountEl = config.mountEl;
@@ -1529,6 +1543,76 @@ export class ArenaScene3DController {
     this.vfxGroup.add(tWave);
     this.transformWaveRing = tWave;
     this.transformWaveMat = tWaveMat;
+
+    // Just-Dodge (Esquiva Justa) instant radial ring burst
+    const jdRingMat = new THREE.MeshBasicMaterial({
+      map: getAuraRingTexture(),
+      color: '#2DD4BF',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const jdRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 1.05, 32), jdRingMat);
+    jdRing.rotation.x = -Math.PI / 2;
+    jdRing.position.y = 0.09;
+    jdRing.visible = false;
+    this.vfxGroup.add(jdRing);
+    this.justDodgeRingMesh = jdRing;
+    this.justDodgeRingMat = jdRingMat;
+
+    // Pre-allocated 3D Definitiva (Ultimate) impact pillar + shockwave ring + rising torus
+    const uGroup = new THREE.Group();
+    uGroup.visible = false;
+    const uPillarMat = new THREE.MeshBasicMaterial({
+      color: '#FACC15',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const uPillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 1.55, 7.2, 20, 1, true),
+      uPillarMat
+    );
+    uPillar.position.y = 3.5;
+    const uGroundRingMat = new THREE.MeshBasicMaterial({
+      map: getAuraRingTexture(),
+      color: '#FACC15',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const uGroundRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 1.28, 36),
+      uGroundRingMat
+    );
+    uGroundRing.rotation.x = -Math.PI / 2;
+    uGroundRing.position.y = 0.11;
+    const uTorusMat = new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const uTorus = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.09, 10, 32), uTorusMat);
+    uTorus.rotation.x = Math.PI / 2;
+    uTorus.position.y = 0.7;
+    uGroup.add(uPillar, uGroundRing, uTorus);
+    this.vfxGroup.add(uGroup);
+    this.ultimateGroup = uGroup;
+    this.ultimatePillar = uPillar;
+    this.ultimatePillarMat = uPillarMat;
+    this.ultimateGroundRing = uGroundRing;
+    this.ultimateGroundRingMat = uGroundRingMat;
+    this.ultimateTorus = uTorus;
+    this.ultimateTorusMat = uTorusMat;
   }
 
   public resize(): void {
@@ -1602,6 +1686,7 @@ export class ArenaScene3DController {
     if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
     if (this.transformGroup) this.transformGroup.visible = false;
     if (this.transformWaveRing) this.transformWaveRing.visible = false;
+    if (this.ultimateGroup) this.ultimateGroup.visible = false;
     this.dashTrailTimer = 0;
     this.finisherFlashTimer = 0;
     this.bossIntroTimer = 0;
@@ -1875,17 +1960,7 @@ export class ArenaScene3DController {
     pavingSlab.receiveShadow = true;
     this.arenaGroup.add(pavingSlab);
 
-    // Raised 3D center stone dais bevel & perimeter curb slabs
-    const centerDais = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.95, 3.18, 0.08, 24),
-      plinthFloorMat
-    );
-    centerDais.position.set(midX, 0.025, midZ);
-    centerDais.receiveShadow = true;
-    centerDais.castShadow = true;
-    this.arenaGroup.add(centerDais);
-
-    // Center Clan Emblem Carved Decal
+    // Center Clan Emblem Carved Decal (strictly flush on flat straight arena floor)
     const emblemTex = buildEmblemDecalTexture(theme.emblemType, theme.accentColor);
     const emblemMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(5.2, 5.2),
@@ -1896,7 +1971,7 @@ export class ArenaScene3DController {
       })
     );
     emblemMesh.rotation.x = -Math.PI / 2;
-    emblemMesh.position.set(midX, 0.068, midZ);
+    emblemMesh.position.set(midX, 0.008, midZ);
     this.arenaGroup.add(emblemMesh);
 
     // 3. Perimeter Walls / Open Sky Parapets
@@ -2686,7 +2761,34 @@ export class ArenaScene3DController {
     }
   }
 
+  private resetDynamicPools(): void {
+    for (const s of this.telegraphPool) s.mesh.visible = false;
+    for (const l of this.laneTelegraphPool) l.mesh.visible = false;
+    for (const sb of this.sweepBeamPool) sb.group.visible = false;
+    for (const p of this.projectilePool) p.group.visible = false;
+    for (const m of this.meteorPool) m.group.visible = false;
+    for (const pt of this.particlePool) pt.mesh.visible = false;
+    for (const b of this.koBurstPool) {
+      b.life = 0;
+      b.group.visible = false;
+    }
+    for (const tc of this.terrainContactPool) {
+      tc.life = 0;
+      tc.group.visible = false;
+    }
+    for (const g of this.dashTrailPool) {
+      g.life = 0;
+      g.group.visible = false;
+    }
+    if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
+    if (this.transformWaveRing) this.transformWaveRing.visible = false;
+    if (this.transformGroup) this.transformGroup.visible = false;
+    if (this.ultimateGroup) this.ultimateGroup.visible = false;
+    this.reticleMesh.visible = false;
+  }
+
   public rebuildObstacles(obstacles: ArenaObstacle[]): void {
+    this.resetDynamicPools();
     while (this.obstaclesGroup.children.length > 0) {
       const c = this.obstaclesGroup.children[0];
       this.obstaclesGroup.remove(c);
@@ -2866,8 +2968,23 @@ export class ArenaScene3DController {
         surfaceMesh.receiveShadow = true;
         g.add(surfaceMesh);
 
+        const minWaterDim = Math.min(ww, wh);
+        const shoreFoam = new THREE.Mesh(
+          new THREE.RingGeometry(minWaterDim * 0.34, minWaterDim * 0.41, 24),
+          new THREE.MeshBasicMaterial({
+            color: '#E0F2FE',
+            transparent: true,
+            opacity: 0.42,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        shoreFoam.rotation.x = -Math.PI / 2;
+        shoreFoam.position.y = 0.064;
+        g.add(shoreFoam);
+
         const rippleA = new THREE.Mesh(
-          new THREE.RingGeometry(Math.min(ww, wh) * 0.16, Math.min(ww, wh) * 0.24, 24),
+          new THREE.RingGeometry(minWaterDim * 0.14, minWaterDim * 0.22, 24),
           rippleMat
         );
         rippleA.rotation.x = -Math.PI / 2;
@@ -2875,6 +2992,20 @@ export class ArenaScene3DController {
         g.add(rippleA);
         this.waterMeshes.push(rippleA);
 
+        const rippleB = new THREE.Mesh(
+          new THREE.RingGeometry(minWaterDim * 0.09, minWaterDim * 0.15, 22),
+          rippleMat.clone()
+        );
+        rippleB.rotation.x = -Math.PI / 2;
+        rippleB.position.y = 0.078;
+        g.add(rippleB);
+        this.waterMeshes.push(rippleB);
+
+        const foamDotMat = new THREE.MeshBasicMaterial({
+          color: '#E0F2FE',
+          transparent: true,
+          opacity: 0.72,
+        });
         for (let r = 0; r < 3; r += 1) {
           const ang = seed + r * 2.1;
           const pebble = new THREE.Mesh(
@@ -2884,6 +3015,12 @@ export class ArenaScene3DController {
           pebble.position.set(Math.cos(ang) * ww * 0.46, 0.14, Math.sin(ang) * wh * 0.46);
           pebble.castShadow = true;
           g.add(pebble);
+
+          if (r < 2) {
+            const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), foamDotMat);
+            drop.position.set(Math.cos(ang + 1.1) * ww * 0.18, 0.14, Math.sin(ang + 1.1) * wh * 0.18);
+            g.add(drop);
+          }
         }
 
         this.obstaclesGroup.add(g);
@@ -2941,23 +3078,44 @@ export class ArenaScene3DController {
         g.add(pitMesh);
 
         const minDim = Math.min(ww, wh);
+        const funnelCenter = new THREE.Mesh(
+          new THREE.CircleGeometry(minDim * 0.14, 20),
+          new THREE.MeshBasicMaterial({
+            color: '#451A03',
+            transparent: true,
+            opacity: 0.72,
+          })
+        );
+        funnelCenter.rotation.x = -Math.PI / 2;
+        funnelCenter.position.y = 0.044;
+        g.add(funnelCenter);
+
         const swirlOuter = new THREE.Mesh(
-          new THREE.RingGeometry(minDim * 0.24, minDim * 0.34, 24, 1, 0, Math.PI * 1.45),
+          new THREE.RingGeometry(minDim * 0.25, minDim * 0.35, 24, 1, 0, Math.PI * 1.45),
           vortexMat
         );
         swirlOuter.rotation.x = -Math.PI / 2;
         swirlOuter.position.y = 0.058;
         g.add(swirlOuter);
-        this.quicksandMeshes.push({ mesh: swirlOuter, speed: 1.9 });
+        this.quicksandMeshes.push({ mesh: swirlOuter, speed: 1.95 });
 
         const swirlInner = new THREE.Mesh(
-          new THREE.RingGeometry(minDim * 0.09, minDim * 0.17, 20, 1, 0.9, Math.PI * 1.35),
+          new THREE.RingGeometry(minDim * 0.13, minDim * 0.21, 20, 1, 0.9, Math.PI * 1.35),
           vortexMat
         );
         swirlInner.rotation.x = -Math.PI / 2;
         swirlInner.position.y = 0.064;
         g.add(swirlInner);
-        this.quicksandMeshes.push({ mesh: swirlInner, speed: -2.8 });
+        this.quicksandMeshes.push({ mesh: swirlInner, speed: -2.85 });
+
+        const swirlDeep = new THREE.Mesh(
+          new THREE.RingGeometry(minDim * 0.05, minDim * 0.1, 16, 1, 1.8, Math.PI * 1.25),
+          vortexMat
+        );
+        swirlDeep.rotation.x = -Math.PI / 2;
+        swirlDeep.position.y = 0.069;
+        g.add(swirlDeep);
+        this.quicksandMeshes.push({ mesh: swirlDeep, speed: 3.7 });
 
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'wind') {
@@ -3169,6 +3327,19 @@ export class ArenaScene3DController {
         magmaPool.position.y = 0.14;
         g.add(magmaPool);
 
+        const coreShape = createOrganicBlobShape(ww * 0.21, wh * 0.21, seed + 0.9, 12);
+        const coreGeo = new THREE.ShapeGeometry(coreShape);
+        coreGeo.rotateX(-Math.PI / 2);
+        const magmaCoreMat = new THREE.MeshStandardMaterial({
+          color: '#FEF08A',
+          roughness: 0.2,
+          emissive: '#FACC15',
+          emissiveIntensity: 1.25,
+        });
+        const corePool = new THREE.Mesh(coreGeo, magmaCoreMat);
+        corePool.position.y = 0.155;
+        g.add(corePool);
+
         for (let k = 0; k < 4; k += 1) {
           const ang = seed + k * 1.57;
           const rock = new THREE.Mesh(
@@ -3181,9 +3352,14 @@ export class ArenaScene3DController {
         }
 
         const emberOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), magmaMat);
-        emberOrb.position.y = 0.62;
+        emberOrb.position.set(0, 0.62, 0);
         g.add(emberOrb);
         this.lavaMeshes.push(emberOrb);
+
+        const emberOrbB = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), magmaCoreMat);
+        emberOrbB.position.set(ww * 0.16, 0.48, -wh * 0.12);
+        g.add(emberOrbB);
+        this.lavaMeshes.push(emberOrbB);
 
         this.obstaclesGroup.add(g);
       }
@@ -3290,8 +3466,9 @@ export class ArenaScene3DController {
           this.enemyPetRigs.delete(e.id);
         }
         if (!this.enemyPetRigs.has(e.id)) {
-          const petRig = buildPetRig3D(e.enemyPetDef);
-          const enemyPetScale = 1.24;
+          const petRig = buildPetRig3D(e.enemyPetDef, { isEnemy: true });
+          // ~78-85% of base fighter scale (slightly bigger than allied pets, just below main characters)
+          const enemyPetScale = 1.09;
           petRig.bodyPivot.scale.setScalar(enemyPetScale);
           const roleColor =
             e.enemyPetRole === 'support'
@@ -3299,19 +3476,33 @@ export class ArenaScene3DController {
               : e.enemyPetRole === 'flanker'
               ? '#FB923C'
               : '#38BDF8';
+          const hostileOuterRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.76, 0.9, 26),
+            new THREE.MeshBasicMaterial({
+              color: '#EF4444',
+              transparent: true,
+              opacity: 0.78,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+          );
+          hostileOuterRing.rotation.x = -Math.PI / 2;
+          hostileOuterRing.position.y = 0.026;
+          petRig.root.add(hostileOuterRing);
+
           const roleMat = new THREE.MeshBasicMaterial({
             color: roleColor,
             transparent: true,
-            opacity: 0.78,
+            opacity: 0.82,
             side: THREE.DoubleSide,
             depthWrite: false,
           });
           const roleRing = new THREE.Mesh(
-            new THREE.RingGeometry(0.54, 0.72, 24),
+            new THREE.RingGeometry(0.56, 0.72, 24),
             roleMat
           );
           roleRing.rotation.x = -Math.PI / 2;
-          roleRing.position.y = 0.04;
+          roleRing.position.y = 0.032;
           petRig.root.add(roleRing);
 
           const roleParts = new THREE.Group();
@@ -3419,9 +3610,14 @@ export class ArenaScene3DController {
       transformProgress?: number;
       isFrozen?: boolean;
       staggerTimer?: number;
+      inWater?: boolean;
+      inQuicksand?: boolean;
+      burning?: boolean;
     }
   ): void {
-    rig.root.position.set(opts.worldX, opts.worldY || 0, opts.worldZ);
+    const wy = opts.worldY || 0;
+    rig.root.position.set(opts.worldX, wy, opts.worldZ);
+    rig.shadowDisc.position.y = -wy + 0.018;
 
     // Rotate 3D figurine cleanly toward movement / target
     // In Three.js XZ plane: facingAngle=0 (+X), facingAngle=-PI/2 (-Z north)
@@ -3441,6 +3637,9 @@ export class ArenaScene3DController {
       rig.leftArm.rotation.set(-0.5, 0.24, -0.2);
       rig.rightArm.rotation.set(-0.74, -0.16, 0.22);
       if (rig.hitImpactRing) rig.hitImpactRing.visible = false;
+      rig.statusWaterRing.visible = false;
+      rig.statusSandRing.visible = false;
+      rig.statusBurnRing.visible = false;
       rig.bodyPivot.visible = true;
       for (let i = 0; i < rig.flashMaterials.length; i += 1) {
         const mat = rig.flashMaterials[i];
@@ -3638,6 +3837,44 @@ export class ArenaScene3DController {
     if (rig.shieldDome) {
       rig.shieldDome.visible = (opts.shieldCharges || 0) > 0;
       rig.shieldDome.rotation.y = opts.animTime * 0.8;
+    }
+
+    // 3D Terrain Status Rings anchored cleanly at floor height
+    const floorRelY = -(opts.worldY || 0);
+    if (opts.inWater) {
+      rig.statusWaterRing.visible = true;
+      rig.statusWaterRing.position.y = floorRelY + 0.055;
+      rig.statusWaterRing.rotation.z = opts.animTime * 2.4;
+      const wPulse = 0.94 + Math.sin(opts.animTime * 7.5) * 0.1;
+      rig.statusWaterRing.scale.set(wPulse, wPulse, 1);
+      (rig.statusWaterRing.material as THREE.MeshBasicMaterial).opacity =
+        0.58 + Math.sin(opts.animTime * 8) * 0.18;
+    } else {
+      rig.statusWaterRing.visible = false;
+    }
+
+    if (opts.inQuicksand) {
+      rig.statusSandRing.visible = true;
+      rig.statusSandRing.position.y = floorRelY + 0.062;
+      rig.statusSandRing.rotation.z = -opts.animTime * 3.8;
+      const sPulse = 0.92 + Math.sin(opts.animTime * 9.5) * 0.1;
+      rig.statusSandRing.scale.set(sPulse, sPulse, 1);
+      (rig.statusSandRing.material as THREE.MeshBasicMaterial).opacity =
+        0.66 + Math.sin(opts.animTime * 10) * 0.18;
+    } else {
+      rig.statusSandRing.visible = false;
+    }
+
+    if (opts.burning) {
+      rig.statusBurnRing.visible = true;
+      rig.statusBurnRing.position.y = floorRelY + 0.072;
+      rig.statusBurnRing.rotation.z = opts.animTime * 4.4;
+      const bPulse = 0.95 + Math.sin(opts.animTime * 14) * 0.12;
+      rig.statusBurnRing.scale.set(bPulse, bPulse, 1);
+      (rig.statusBurnRing.material as THREE.MeshBasicMaterial).opacity =
+        0.72 + Math.sin(opts.animTime * 16) * 0.2;
+    } else {
+      rig.statusBurnRing.visible = false;
     }
 
     // Crisp hit-flash & additive impact pulse (preserves facial features 100% legible and cleanly restores base materials)
@@ -3964,12 +4201,15 @@ export class ArenaScene3DController {
         shieldCharges: payload.player.shieldCharges,
         isTransforming,
         transformProgress: transformProg,
+        inWater: Boolean(payload.player.inWater),
+        inQuicksand: Boolean(payload.player.inQuicksand),
+        burning: Boolean(payload.player.burning),
       });
 
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 2.05 + playerClimbY, pWZ);
+        const scr = this.projectToScreen(pWX, 1.98 + playerClimbY, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -4068,18 +4308,67 @@ export class ArenaScene3DController {
       }
     }
 
+    // 1a-bis. Definitiva (Ultimate) 3D Shockwave Burst & Energy Pillar
+    const ultTimer = payload.ultimateFlashTimer || 0;
+    const ultMax = Math.max(0.1, payload.ultimateFlashMaxTimer || 0.72);
+    const ultColor = payload.ultimateFlashColor || payload.dashTrailColor || '#FACC15';
+    if (
+      this.ultimateGroup &&
+      this.ultimatePillar &&
+      this.ultimatePillarMat &&
+      this.ultimateGroundRing &&
+      this.ultimateGroundRingMat &&
+      this.ultimateTorus &&
+      this.ultimateTorusMat
+    ) {
+      if (ultTimer > 0) {
+        const uProg = 1 - Math.max(0, Math.min(1, ultTimer / ultMax));
+        const uFade = Math.max(0, 1 - uProg);
+        this.ultimateGroup.visible = true;
+        this.ultimateGroup.position.set(pWX, playerClimbY, pWZ);
+        this.ultimatePillarMat.color.set(ultColor);
+        this.ultimatePillarMat.opacity = uFade * 0.52;
+        const pRad = 0.75 + uProg * 2.1;
+        this.ultimatePillar.scale.set(pRad, 1.15 - uProg * 0.35, pRad);
+        this.ultimateGroundRingMat.color.set(ultColor);
+        this.ultimateGroundRingMat.opacity = uFade * 0.92;
+        const gScale = 1.0 + uProg * 8.2;
+        this.ultimateGroundRing.scale.set(gScale, gScale, 1);
+        this.ultimateGroundRing.rotation.z = payload.animTime * 5.2;
+        this.ultimateTorusMat.color.set('#FFFFFF');
+        this.ultimateTorusMat.opacity = uFade * 0.85;
+        this.ultimateTorus.position.y = 0.4 + uProg * 3.4;
+        const tScale = 1.0 + uProg * 4.4;
+        this.ultimateTorus.scale.set(tScale, tScale, 1);
+        if (!isTransforming) {
+          this.playerAuraLight.color.set(ultColor);
+          this.playerAuraLight.intensity = 2.8 + uFade * 3.2;
+        }
+      } else {
+        this.ultimateGroup.visible = false;
+      }
+    }
+
     // 1b. Dash Afterimage & Motion Streak Trail colored by current phase + Just-Dodge burst
     const trailHex = payload.dashTrailColor;
     if (this.justDodgeRingMesh && this.justDodgeRingMat) {
       const jdTimer = payload.justDodgeFlashTimer || 0;
+      const jdEmpower = payload.justDodgeEmpowerTimer || 0;
       if (jdTimer > 0) {
-        const jdProg = 1 - Math.min(1, jdTimer / 0.45);
+        const jdProg = 1 - Math.min(1, jdTimer / 0.52);
         this.justDodgeRingMesh.visible = true;
         this.justDodgeRingMesh.position.set(pWX, 0.09 + playerClimbY, pWZ);
-        const s = 1.0 + jdProg * 3.2;
+        const s = 1.0 + jdProg * 3.4;
         this.justDodgeRingMesh.scale.set(s, s, 1);
-        this.justDodgeRingMat.color.set(trailHex || '#2DD4BF');
+        this.justDodgeRingMat.color.set('#2DD4BF');
         this.justDodgeRingMat.opacity = Math.max(0, (1 - jdProg) * 0.95);
+      } else if (jdEmpower > 0) {
+        const pulse = 1.12 + Math.sin(payload.animTime * 14) * 0.14;
+        this.justDodgeRingMesh.visible = true;
+        this.justDodgeRingMesh.position.set(pWX, 0.08 + playerClimbY, pWZ);
+        this.justDodgeRingMesh.scale.set(pulse, pulse, 1);
+        this.justDodgeRingMat.color.set('#2DD4BF');
+        this.justDodgeRingMat.opacity = 0.36 + Math.sin(payload.animTime * 10) * 0.12;
       } else {
         this.justDodgeRingMesh.visible = false;
       }
@@ -4130,9 +4419,10 @@ export class ArenaScene3DController {
       const petWX = this.toWorldX(payload.pet.x);
       const petWZ = this.toWorldZ(payload.pet.y);
       this.petRig.root.position.set(petWX, 0, petWZ);
-      this.petRig.bodyPivot.position.y = Math.sin(payload.animTime * 5.2) * 0.14;
+      this.petRig.shadowDisc.position.y = 0.018;
+      this.petRig.bodyPivot.position.y = 0.03 + Math.sin(payload.animTime * 5.2) * 0.09;
       this.petRig.bodyPivot.rotation.y = -payload.pet.angle + Math.PI * 0.5;
-      const pScale = payload.pet.castFlashTimer > 0 ? 1.24 : 1.0;
+      const pScale = payload.pet.castFlashTimer > 0 ? 1.2 : 1.0;
       this.petRig.bodyPivot.scale.setScalar(pScale);
 
       if (payload.pet.shockwaveTimer > 0) {
@@ -4171,16 +4461,18 @@ export class ArenaScene3DController {
         const hitPetRatio = e.hitFlashTimer > 0 ? Math.min(1, e.hitFlashTimer / 0.2) : 0;
         const stagPetRatio = e.staggerTimer && e.staggerTimer > 0 ? Math.min(1, e.staggerTimer / 0.32) : 0;
         pr.root.position.set(eWX, 0, eWZ);
+        pr.shadowDisc.position.y = 0.018;
         pr.bodyPivot.position.y = e.frozen
-          ? 0.08
-          : Math.sin(payload.animTime * 6.4 + e.id) * 0.14 +
-            (e.attackAnimTimer > 0 ? 0.16 : 0);
+          ? 0.04
+          : 0.03 +
+            Math.max(0, Math.sin(payload.animTime * 6.4 + e.id) * 0.09) +
+            (e.attackAnimTimer > 0 ? 0.12 : 0);
         pr.bodyPivot.rotation.y = Math.PI * 0.5 - e.facingAngle;
         pr.bodyPivot.rotation.x =
           (petEntry.role === 'flanker' ? 0.16 : 0.04) - hitPetRatio * 0.24 - stagPetRatio * 0.15;
         const pScale =
           petEntry.baseScale *
-          (hitPetRatio > 0 ? 1.18 : e.attackAnimTimer > 0 ? 1.12 : 1.0);
+          (hitPetRatio > 0 ? 1.16 : e.attackAnimTimer > 0 ? 1.1 : 1.0);
         pr.bodyPivot.scale.set(
           pScale * (1 + hitPetRatio * 0.08),
           pScale * (1 - hitPetRatio * 0.07),
@@ -4196,7 +4488,7 @@ export class ArenaScene3DController {
         if (e.attackAnimTimer > 0) {
           const swProg = 1 - Math.min(1, e.attackAnimTimer / 0.28);
           pr.shockwaveRing.visible = true;
-          pr.shockwaveRing.position.set(0, 0.06, 0);
+          pr.shockwaveRing.position.set(0, 0.055, 0);
           pr.shockwaveRing.scale.setScalar(1.35 + swProg * 3.0);
           (pr.shockwaveRing.material as THREE.MeshBasicMaterial).opacity = Math.max(
             0,
@@ -4226,7 +4518,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.25 : e.isEnemyPet ? 1.94 : e.isElite ? 2.58 : 2.3;
+        const headY = e.isBoss ? 2.95 : e.isEnemyPet ? 2.02 : e.isElite ? 2.34 : 2.08;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
@@ -4619,6 +4911,7 @@ export class ArenaScene3DController {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.resetDynamicPools();
 
     disposeGroup3D(this.scene);
 

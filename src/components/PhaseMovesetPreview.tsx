@@ -4,13 +4,17 @@ import type { PhaseMoveset } from '../types/animefit';
 interface PhaseMovesetPreviewProps {
   moveset: PhaseMoveset;
   compact?: boolean;
+  stageIndex?: number;
 }
 
 export function PhaseMovesetPreview({
   moveset,
   compact = false,
+  stageIndex = 0,
 }: PhaseMovesetPreviewProps) {
   const energy = moveset.energy;
+  const phaseDmgBonusPct = Math.max(0, stageIndex) * 5;
+  const phaseSpdBonusPct = Math.round(Math.max(0, stageIndex) * 2.5);
   const slots = [
     {
       key: 'physical',
@@ -49,9 +53,16 @@ export function PhaseMovesetPreview({
   return (
     <div className={compact ? 'pt-3 border-t border-[#1B1E26]' : 'pt-4 border-t border-[#1B1E26]'}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-2.5 text-left">
-        <div className="text-xs font-extrabold text-[#F1F5F9]">
-          Movimientos PvP ·{' '}
-          <span style={{ color: moveset.accentColor }}>{moveset.stageName}</span>
+        <div className="text-xs font-extrabold text-[#F1F5F9] flex flex-wrap items-center gap-1.5">
+          <span>
+            Movimientos de Fase ·{' '}
+            <span style={{ color: moveset.accentColor }}>{moveset.stageName}</span>
+          </span>
+          {phaseDmgBonusPct > 0 && (
+            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-[#140F04] border border-amber-400/50 text-amber-200 tabular-nums">
+              +{phaseDmgBonusPct}% Poder · +{phaseSpdBonusPct}% Vel.
+            </span>
+          )}
         </div>
         <div className="text-[11px] font-semibold text-[#8A92A2]">
           {moveset.styleLabel} ·{' '}

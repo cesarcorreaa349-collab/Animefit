@@ -31,6 +31,11 @@ import { TOWER_CHECKPOINTS } from '../data/towerAscentCatalog';
 import {
   getMiniPetById,
   getOwnedPetIds,
+  getPetMasteryLevel,
+  getPetPackDefinition,
+  MINI_PETS_CATALOG,
+  type MiniPetDef,
+  type PetPackId,
 } from '../data/petsCatalog';
 import {
   DAILY_SURVIVAL_COIN_CAP,
@@ -902,6 +907,40 @@ export function mergeRichUserProfiles(
     localHadExtraData = true;
   }
 
+  const mergedFavoritePets = Array.from(
+    new Set([
+      ...(Array.isArray(serverUser.favoritePets) ? serverUser.favoritePets : []),
+      ...(Array.isArray(localUser.favoritePets) ? localUser.favoritePets : []),
+    ])
+  )
+    .map(String)
+    .filter(Boolean);
+  if (
+    mergedFavoritePets.length >
+    (Array.isArray(serverUser.favoritePets) ? serverUser.favoritePets.length : 0)
+  ) {
+    localHadExtraData = true;
+  }
+
+  const mergedPetDuplicates: Record<string, number> = {
+    ...(serverUser.petDuplicates || {}),
+  };
+  for (const [petId, rawCount] of Object.entries(localUser.petDuplicates || {})) {
+    const cnt = Math.max(0, Math.floor(Number(rawCount || 0)));
+    if (cnt > (mergedPetDuplicates[petId] || 0)) {
+      mergedPetDuplicates[petId] = cnt;
+      localHadExtraData = true;
+    }
+  }
+
+  const mergedPetShards = Math.max(
+    Math.max(0, Math.floor(Number(serverUser.petShards || 0))),
+    Math.max(0, Math.floor(Number(localUser.petShards || 0)))
+  );
+  if (mergedPetShards > Math.max(0, Math.floor(Number(serverUser.petShards || 0)))) {
+    localHadExtraData = true;
+  }
+
   const mergedRoomMilestones = Array.from(
     new Set([
       ...(Array.isArray(serverUser.roomBossMilestonesDefeated)
@@ -1134,6 +1173,9 @@ export function mergeRichUserProfiles(
     accessoryDuplicates: mergedAccDuplicates,
     ownedPets: mergedOwnedPets,
     equippedPetId: mergedEquippedPetId,
+    favoritePets: mergedFavoritePets,
+    petDuplicates: mergedPetDuplicates,
+    petShards: mergedPetShards,
     shopDailyPurchases: mergedShopDaily,
     accessoryShopDailyPurchases: mergedAccDaily,
     pvpDailyXp: mergedPvpDaily,
@@ -4163,6 +4205,186 @@ export function equipPetTransaction(
   return {
     ...user,
     equippedPetId: nextId,
+  };
+}
+
+export function toggleFavoritePetTransaction(
+  user: UserProfile,
+  petId: string
+): UserProfile {
+  const pet = getMiniPetById(petId);
+  if (!pet) return user;
+  const owned = getOwnedPetIds(user);
+  if (!owned.includes(pet.id)) return user;
+  const currentFavs = Array.isArray(user.favoritePets)
+    ? user.favoritePets.map(String)
+    : [];
+  const exists = currentFavs.includes(pet.id);
+  const nextFavs = exists
+    ? currentFavs.filter((id) => id !== pet.id)
+    : Array.from(new Set([...currentFavs, pet.id]));
+  return {
+    ...user,
+    favoritePets: nextFavs,
+  };
+}
+
+export interface PetPackTransactionResult {
+  ok: boolean;
+  error?: string;
+  user?: UserProfile;
+  pet?: MiniPetDef;
+  isDuplicate?: boolean;
+  refundCoins?: number;
+  shardsEarned?: number;
+  masteryLevel?: number;
+  maxedOut?: boolean;
+  balanceBefore: number;
+  balanceAfter: number;
+}
+
+export function openPetPackTransaction(
+  user: UserProfile,
+  packId: PetPackId,
+  rng: () => number = Math.random
+): PetPackTransactionResult {
+  const packDef = getPetPackDefinition(packId);
+  const costCoins = packDef.costCoins;
+  const balanceBefore = Math.max(0, Math.floor(Number(user.coins || 0)));
+  if (balanceBefore < costCoins) {
+    return {
+      ok: false,
+      error: `Necesitas ${costCoins} monedas para abrir ${packDef.title} (tienes ${balanceBefore}).`,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+    };
+  }
+
+  const eligibleSet = new Set(packDef.eligiblePetIds);
+  const basePool = MINI_PETS_CATALOG.filter((p) => eligibleSet.has(p.id));
+  const fullPool = basePool.length > 0 ? basePool : MINI_PETS_CATALOG;
+
+  // Respect explicit Wave 2 split when a mixed pack defines newWaveChancePct (e.g. 75% torre_elite, 30% pvp_elite)
+  let scopedPool = fullPool;
+  if (packDef.newWaveChancePct > 0 && packDef.newWaveChancePct < 100) {
+    const wave2Pool = fullPool.filter((p) => p.wave === 2);
+    const wave1Pool = fullPool.filter((p) => (p.wave ?? 1) === 1);
+    const preferWave2 = rng() * 100 < packDef.newWaveChancePct;
+    if (preferWave2 && wave2Pool.length > 0) {
+      scopedPool = wave2Pool;
+    } else if (!preferWave2 && wave1Pool.length > 0) {
+      scopedPool = wave1Pool;
+    }
+  }
+
+  // Roll explicit rarity from pack's rarityOdds table
+  const rollPct = rng() * 100;
+  let accPct = 0;
+  let desiredRarity = packDef.rarityOdds[packDef.rarityOdds.length - 1]?.rarity || 'raro';
+  for (const tier of packDef.rarityOdds) {
+    accPct += tier.pct;
+    if (rollPct <= accPct) {
+      desiredRarity = tier.rarity;
+      break;
+    }
+  }
+
+  const owned = getOwnedPetIds(user);
+  const ownedSet = new Set(owned);
+  const rarityPool = scopedPool.filter((p) => p.rarity === desiredRarity);
+  const fallbackRarityPool = fullPool.filter((p) => p.rarity === desiredRarity);
+  const activeRarityPool = rarityPool.length > 0 ? rarityPool : fallbackRarityPool;
+  const unownedInRarity = activeRarityPool.filter((p) => !ownedSet.has(p.id));
+  const unownedInScoped = scopedPool.filter((p) => !ownedSet.has(p.id));
+
+  const pool =
+    unownedInRarity.length > 0 && rng() < 0.78
+      ? unownedInRarity
+      : unownedInScoped.length > 0 && rng() < 0.65
+      ? unownedInScoped
+      : activeRarityPool.length > 0
+      ? activeRarityPool
+      : scopedPool;
+
+  const picked = pool[Math.floor(rng() * pool.length)] || fullPool[0];
+  const afterCost = balanceBefore - costCoins;
+
+  if (ownedSet.has(picked.id)) {
+    const prevDups = Math.max(0, Math.floor(Number(user.petDuplicates?.[picked.id] || 0)));
+    const prevLevel = getPetMasteryLevel(prevDups);
+    const maxedOut = prevLevel >= 5;
+    const nextDups = prevDups + 1;
+    const masteryLevel = getPetMasteryLevel(nextDups);
+    const baseShards =
+      picked.rarity === 'mítico'
+        ? 40
+        : picked.rarity === 'legendario'
+        ? 28
+        : picked.rarity === 'épico'
+        ? 20
+        : picked.rarity === 'raro'
+        ? 14
+        : 10;
+    const shardsEarned = maxedOut ? baseShards * 2 : baseShards;
+    const baseRefund =
+      picked.rarity === 'mítico'
+        ? 160
+        : picked.rarity === 'legendario'
+        ? 125
+        : picked.rarity === 'épico'
+        ? 95
+        : picked.rarity === 'raro'
+        ? 75
+        : 60;
+    const refundCoins = maxedOut ? Math.round(baseRefund * 1.35) : baseRefund;
+    const balanceAfter = afterCost + refundCoins;
+    const prevShards = Math.max(0, Math.floor(Number(user.petShards || 0)));
+
+    return {
+      ok: true,
+      user: {
+        ...user,
+        coins: balanceAfter,
+        petDuplicates: {
+          ...(user.petDuplicates || {}),
+          [picked.id]: nextDups,
+        },
+        petShards: prevShards + shardsEarned,
+      },
+      pet: picked,
+      isDuplicate: true,
+      refundCoins,
+      shardsEarned,
+      masteryLevel,
+      maxedOut,
+      balanceBefore,
+      balanceAfter,
+    };
+  }
+
+  const nextOwned = [...owned, picked.id];
+  const nextIndicators = {
+    ...(user.newContentIndicators || {}),
+    pets: Array.from(new Set([...(user.newContentIndicators?.pets || []), picked.id])),
+  };
+
+  return {
+    ok: true,
+    user: {
+      ...user,
+      coins: afterCost,
+      ownedPets: nextOwned,
+      equippedPetId: user.equippedPetId || picked.id,
+      newContentIndicators: nextIndicators,
+    },
+    pet: picked,
+    isDuplicate: false,
+    refundCoins: 0,
+    shardsEarned: 0,
+    masteryLevel: 1,
+    maxedOut: false,
+    balanceBefore,
+    balanceAfter: afterCost,
   };
 }
 

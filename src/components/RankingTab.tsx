@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Bell, Check, UserPlus } from 'lucide-react';
+import { Bell, Check, Flame, Swords, Trophy, UserPlus, Users } from 'lucide-react';
 import {
   CommunityGroup,
   RankingSubTab,
@@ -15,6 +15,8 @@ import {
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
 
+type ExtendedRankingSubTab = 'pvp_season' | RankingSubTab;
+
 interface RankingTabProps {
   currentUser: UserProfile;
   allUsers: Record<string, UserProfile>;
@@ -26,6 +28,8 @@ interface RankingTabProps {
   onCreateGroup: (name: string, desc: string) => void;
   onChallengeFriend?: (username: string) => void;
   onMarkFriendNotificationsRead?: (ids?: string[]) => void;
+  embeddedInPvp?: boolean;
+  defaultSubTab?: ExtendedRankingSubTab;
 }
 
 export function RankingTab({
@@ -39,8 +43,10 @@ export function RankingTab({
   onCreateGroup,
   onChallengeFriend,
   onMarkFriendNotificationsRead,
+  embeddedInPvp = false,
+  defaultSubTab = embeddedInPvp ? 'pvp_season' : 'global',
 }: RankingTabProps) {
-  const [subTab, setSubTab] = useState<RankingSubTab>('global');
+  const [subTab, setSubTab] = useState<ExtendedRankingSubTab>(defaultSubTab);
   const [friendInput, setFriendInput] = useState('');
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
@@ -48,6 +54,22 @@ export function RankingTab({
 
   const leaderboard = useMemo(
     () => Object.values(allUsers).sort((a, b) => (b.xp || 0) - (a.xp || 0)),
+    [allUsers]
+  );
+
+  const pvpLeaderboard = useMemo(
+    () =>
+      Object.values(allUsers).sort((a, b) => {
+        const aw = a.pvpWins || 0;
+        const bw = b.pvpWins || 0;
+        if (bw !== aw) return bw - aw;
+        const aTotal = aw + (a.pvpLosses || 0);
+        const bTotal = bw + (b.pvpLosses || 0);
+        const aRate = aTotal > 0 ? aw / aTotal : 0;
+        const bRate = bTotal > 0 ? bw / bTotal : 0;
+        if (bRate !== aRate) return bRate - aRate;
+        return (b.xp || 0) - (a.xp || 0);
+      }),
     [allUsers]
   );
 
@@ -78,13 +100,36 @@ export function RankingTab({
     [allUsers, currentUser.username]
   );
 
+  const myPvpRank =
+    pvpLeaderboard.findIndex((u) => u.username === currentUser.username) + 1;
+  const myKiRank =
+    leaderboard.findIndex((u) => u.username === currentUser.username) + 1;
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
+      {!embeddedInPvp && (
+        <section className="rounded-2xl border border-[#E62129]/45 bg-[linear-gradient(135deg,rgba(230,33,41,0.12),#080B12_65%)] p-4 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-black uppercase tracking-wider text-[#E62129]">
+              Clasificación Competitiva
+            </div>
+            <h2 className="text-base sm:text-lg font-black text-[#F1F5F9]">
+              Ranking PvP, Ki y Comunidad
+            </h2>
+          </div>
+          <div className="text-right tabular-nums text-xs">
+            <div className="font-black text-[#FACC15]">
+              #{myPvpRank || '-'} Arena · #{myKiRank || '-'} Ki
+            </div>
+          </div>
+        </section>
+      )}
+
       {friendNotifications.length > 0 && (
-        <section className="bg-[#0A0B0F] border border-[#38BDF8]/50 rounded-2xl p-4 flex flex-col gap-3">
+        <section className="bg-[#090C14] border border-[#E62129]/45 rounded-2xl p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#38BDF8] shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#160A0D] border border-[#E62129]/45 flex items-center justify-center text-[#E62129] shrink-0">
                 <Bell className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -100,7 +145,7 @@ export function RankingTab({
               <button
                 type="button"
                 onClick={() => onMarkFriendNotificationsRead()}
-                className="min-h-[36px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                className="min-h-[36px] px-3 rounded-lg bg-[#10141F] border border-[#1E2534] hover:border-[#E62129] text-xs font-bold text-[#CBD5E1] hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Check className="w-3.5 h-3.5 text-[#22C55E]" />
                 Marcar vistas
@@ -154,7 +199,7 @@ export function RankingTab({
                           onToggleFriend(notif.fromUsername);
                           onMarkFriendNotificationsRead?.([notif.id]);
                         }}
-                        className="min-h-[38px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
+                        className="min-h-[38px] px-3 rounded-lg bg-[#E62129] hover:bg-[#ef2f37] text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         Agregar
@@ -177,47 +222,169 @@ export function RankingTab({
           </div>
         </section>
       )}
-      <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0A0B0F] border border-[#1B1E26]">
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#080B12] border border-[#1C2230]">
         <button
           type="button"
-          onClick={() => setSubTab('global')}
-          className={`min-h-[42px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-extrabold inline-flex items-center justify-center gap-1 border transition-colors text-center leading-tight ${
-            subTab === 'global'
-              ? 'bg-[#FACC15]/18 text-[#FACC15] border-[#FACC15]'
+          onClick={() => setSubTab('pvp_season')}
+          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap ${
+            subTab === 'pvp_season'
+              ? 'bg-[#E62129]/18 text-white border-[#E62129]'
               : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
-          <span>🏆</span>
-          <span>Global</span>
+          <Swords className="w-3.5 h-3.5 text-[#E62129] shrink-0" />
+          <span>Liga PvP</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('global')}
+          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap ${
+            subTab === 'global'
+              ? 'bg-[#FACC15]/16 text-[#FACC15] border-[#FACC15]'
+              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+          }`}
+        >
+          <Trophy className="w-3.5 h-3.5 shrink-0" />
+          <span>Global Ki</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab('publicas')}
-          className={`min-h-[42px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-extrabold inline-flex items-center justify-center gap-1 border transition-colors text-center leading-tight tabular-nums ${
+          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap tabular-nums ${
             subTab === 'publicas'
-              ? 'bg-[#38BDF8]/18 text-[#38BDF8] border-[#38BDF8]'
+              ? 'bg-[#38BDF8]/16 text-[#38BDF8] border-[#38BDF8]'
               : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
-          <span>🌐</span>
-          <span>Públicas ({publicRoutines.length})</span>
+          <Flame className="w-3.5 h-3.5 shrink-0" />
+          <span>Rutinas ({publicRoutines.length})</span>
         </button>
         <button
           type="button"
           onClick={() => setSubTab('social')}
-          className={`min-h-[42px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-extrabold inline-flex items-center justify-center gap-1 border transition-colors text-center leading-tight ${
+          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap ${
             subTab === 'social'
-              ? 'bg-[#38BDF8]/18 text-[#38BDF8] border-[#38BDF8]'
+              ? 'bg-[#E62129]/16 text-[#FCA5A5] border-[#E62129]'
               : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
-          <span>👥</span>
-          <span>Amigos</span>
+          <Users className="w-3.5 h-3.5 shrink-0" />
+          <span>Amigos & Clanes</span>
         </button>
       </div>
 
+      {subTab === 'pvp_season' && (
+        <section className="bg-[#090C14] border border-[#E62129]/35 rounded-2xl p-3.5 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-black text-[#F1F5F9]">
+                Ranking de Arena PvP
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Ordenado por victorias oficiales en duelos online y efectividad. Tu puesto: #{myPvpRank || '-'}.
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-[#140A0D] border border-[#E62129]/45 text-[11px] font-black text-[#FCA5A5] tabular-nums">
+              {currentUser.pvpWins || 0}V / {currentUser.pvpLosses || 0}D
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {pvpLeaderboard.map((u, idx) => {
+              const lv = getLevelInfo(u.xp || 0);
+              const st = getActiveCharacterStage(u);
+              const isMe = u.username === currentUser.username;
+              const isFriend = friends.includes(u.username);
+              const wins = u.pvpWins || 0;
+              const losses = u.pvpLosses || 0;
+              const total = wins + losses;
+              const winPct = total > 0 ? Math.round((wins / total) * 100) : 0;
+
+              return (
+                <div
+                  key={u.username}
+                  className={`flex items-center justify-between gap-2 sm:gap-3 px-3 py-2.5 rounded-xl bg-[#07090F] border ${
+                    isMe
+                      ? 'border-[#E62129] shadow-[0_0_14px_rgba(230,33,41,0.18)]'
+                      : idx < 3
+                      ? 'border-[#FACC15]/35'
+                      : 'border-[#1B2130]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    <span
+                      className={`w-6 text-center font-black text-sm tabular-nums shrink-0 ${
+                        idx === 0
+                          ? 'text-[#FACC15]'
+                          : idx < 3
+                          ? 'text-[#E62129]'
+                          : 'text-[#8A92A2]'
+                      }`}
+                    >
+                      #{idx + 1}
+                    </span>
+                    <CharacterAvatar
+                      charId={st.char.id}
+                      stageName={st.stageName}
+                      level={st.effectiveLevel}
+                      frameId={u.equippedCosmetics?.frameId}
+                      size="sm"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-black text-[#F1F5F9] truncate">
+                        {u.username}
+                        {isMe && (
+                          <span className="ml-1.5 text-[10px] font-black text-[#E62129]">
+                            · Tú
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#8A92A2] truncate tabular-nums">
+                        Nv.{lv.level} · {st.char.name} · {winPct}% winrate
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="text-right tabular-nums">
+                      <div className="text-xs sm:text-sm font-black text-[#22C55E]">
+                        {wins}V
+                      </div>
+                      <div className="text-[10px] text-[#94A3B8]">{losses}D</div>
+                    </div>
+                    {!isMe && onChallengeFriend && (
+                      <button
+                        type="button"
+                        onClick={() => onChallengeFriend(u.username)}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-[#E62129] hover:bg-[#f02d35] text-white text-[11px] font-black whitespace-nowrap"
+                      >
+                        Retar
+                      </button>
+                    )}
+                    {!isMe && !onChallengeFriend && (
+                      <button
+                        type="button"
+                        onClick={() => onToggleFriend(u.username)}
+                        className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
+                          isFriend
+                            ? 'bg-[#101218] border border-[#1B1E26] text-[#F1F5F9]'
+                            : 'bg-[#E62129] text-white'
+                        }`}
+                      >
+                        {isFriend ? '✓ Amigo' : '+ Amigo'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {subTab === 'global' && (
-        <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-3.5 sm:p-5">
+        <section className="bg-[#090C14] border border-[#1B2230] rounded-2xl p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="text-base font-extrabold text-[#F1F5F9]">
               Top Guerreros por Ki (XP)

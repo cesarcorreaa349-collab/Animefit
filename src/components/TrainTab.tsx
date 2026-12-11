@@ -14,11 +14,9 @@ import {
   FolderOpen,
   FolderPlus,
   Gift,
-  Lightbulb,
   Link2,
   Minus,
   Moon,
-  PackageOpen,
   Pause,
   Pencil,
   Play,
@@ -33,7 +31,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
@@ -63,6 +60,7 @@ import {
   getCharacterStage,
   getExerciseById,
   getFuryRemainingMs,
+  getGlobalDisplayRecords,
   getGlobalExerciseBaseline,
   getLastExerciseSetsHistory,
   getLevelInfo,
@@ -71,11 +69,10 @@ import {
   unlockRestAudio,
 } from '../utils/animefit';
 import { PedometerStatus } from '../hooks/useAutoPedometer';
-import { CharacterAvatar } from './CharacterAvatar';
-import { ChestRewardCard } from './ChestRewardCard';
 import { DraggableExerciseStrip } from './DraggableExerciseStrip';
 import { ExerciseSvg } from './ExerciseSvg';
 import { Modal } from './Modal';
+import { PostWorkoutToastCard } from './PostWorkoutToastCard';
 import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
 import {
   buildSleepHoursUpdate,
@@ -98,6 +95,7 @@ import {
   updateBilboRoundingStep,
   validatePositiveBilboNumber,
 } from '../utils/bilboMethod';
+import { getStreakCombatAdvantage } from '../utils/workoutFeedback';
 import { loadDailyMissionsState } from '../utils/dailyMissions';
 import {
   BAR_WEIGHT_PRESETS_KG,
@@ -352,6 +350,7 @@ export function TrainTab({
   const [bilboCustomIncInput, setBilboCustomIncInput] = useState<string>('');
   const [bilboNewCycleRmInput, setBilboNewCycleRmInput] = useState<string>('');
   const [bilboError, setBilboError] = useState<string | null>(null);
+  const [bilboQuickModalOpen, setBilboQuickModalOpen] = useState(false);
 
   useEffect(() => {
     const loaded = loadBilboState(user.username);
@@ -3970,314 +3969,152 @@ export function TrainTab({
           )}
         </Modal>
 
-        {/* Workout Summary Modal */}
-        <Modal
-          open={summaryInfo !== null}
-          title="🏁 ¡Entrenamiento Completado!"
+        {/* Non-invasive Post-Workout Toast Feedback */}
+        <PostWorkoutToastCard
+          summary={summaryInfo}
           onClose={() => setSummaryInfo(null)}
+          onOpenBodega={onOpenBodega}
+        />
+
+        {/* Quick Método Bilbo Config & Cycle Overview Modal */}
+        <Modal
+          open={bilboQuickModalOpen}
+          title="⚡ Método Bilbo · Press Banca"
+          onClose={() => setBilboQuickModalOpen(false)}
         >
-          {summaryInfo && (() => {
-            const afterLv = getLevelInfo(user.xp);
-            const afterStage = getActiveCharacterStage(user);
-            const accent = summaryInfo.auraColor || '#FACC15';
-            const streakGrew = summaryInfo.streakCount > summaryInfo.prevStreakCount;
-            const sparks = [
-              { sx: '-46px', sy: '-32px' },
-              { sx: '46px', sy: '-34px' },
-              { sx: '-56px', sy: '8px' },
-              { sx: '56px', sy: '10px' },
-              { sx: '-28px', sy: '38px' },
-              { sx: '30px', sy: '36px' },
-            ];
+          {(() => {
+            const cycleEntries = getBilboCycleEntries(bilboState);
+            const halfStart = computeBilboStartWeight(
+              bilboState.rmKg,
+              bilboState.roundingStepKg
+            );
             return (
-              <div className="flex flex-col gap-3.5">
-                <div
-                  className="relative overflow-hidden rounded-2xl border p-5 text-center bg-[#07080B]"
-                  style={{ borderColor: `${accent}88` }}
-                >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 streak-burst-flash"
-                    style={{
-                      background: `radial-gradient(circle at 50% 28%, ${accent}44, transparent 70%)`,
-                    }}
-                  />
-
-                  <div className="relative z-10 flex flex-col items-center">
-                    <div className="relative inline-flex items-center justify-center">
-                      {sparks.map((sp, i) => (
-                        <span
-                          key={i}
-                          aria-hidden="true"
-                          className="streak-spark pointer-events-none absolute w-2 h-2 rounded-full"
-                          style={
-                            {
-                              backgroundColor: accent,
-                              '--sx': sp.sx,
-                              '--sy': sp.sy,
-                            } as React.CSSProperties
-                          }
-                        />
-                      ))}
-                      <CharacterAvatar
-                        charId={user.charId}
-                        stageName={afterStage.stageName}
-                        level={afterStage.effectiveLevel}
-                        size="lg"
-                        className="mx-auto"
-                      />
+              <div className="space-y-3">
+                <div className="rounded-xl border border-[#38BDF8]/35 bg-[#07090F] p-3 flex items-center justify-between gap-2 tabular-nums">
+                  <div>
+                    <div className="text-[10px] font-black uppercase text-[#38BDF8]">
+                      Ciclo {bilboState.cycleNumber} · Siguiente serie
                     </div>
-
-                    {/* 1.8s CSS Animated Streak Badge */}
-                    <div
-                      className="streak-counter-pop mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border bg-[#0A0B0F]/95"
-                      style={{
-                        borderColor: `${accent}AA`,
-                        boxShadow: `0 0 18px ${accent}33`,
-                      }}
-                    >
-                      <Flame
-                        className="w-4 h-4 streak-icon-pulse shrink-0"
-                        style={{ color: accent }}
-                      />
-                      <span className="text-xs sm:text-sm font-black text-[#F1F5F9] tabular-nums">
-                        Racha diaria:{' '}
-                        <span style={{ color: accent }}>
-                          {summaryInfo.streakCount}{' '}
-                          {summaryInfo.streakCount === 1 ? 'día' : 'días'}
-                        </span>
-                        {streakGrew && summaryInfo.prevStreakCount > 0 && (
-                          <span className="text-[#22C55E] ml-1.5">
-                            ({summaryInfo.prevStreakCount} → {summaryInfo.streakCount})
-                          </span>
-                        )}
+                    <div className="text-xl font-black text-white mt-0.5">
+                      {bilboState.currentWeightKg} kg{' '}
+                      <span className="text-xs font-bold text-slate-400">
+                        (base 50% RM: {halfStart} kg)
                       </span>
                     </div>
-                    {summaryInfo.pausedSundayToday && (
-                      <div className="text-[11px] font-bold text-[#38BDF8] mt-1">
-                        🛡️ Pausa de domingo conservada
-                      </div>
-                    )}
-
-                    <div className="text-2xl font-black text-[#FACC15] mt-3 tabular-nums">
-                      +{summaryInfo.earnedXp} XP Total
-                    </div>
-                    {(summaryInfo.earnedCoins || 0) > 0 && (
-                      <div className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-xs font-black text-amber-300 tabular-nums">
-                        🪙 +{summaryInfo.earnedCoins} monedas ganadas
-                      </div>
-                    )}
-                    {summaryInfo.furyActivated && (
-                      <div className="mt-2 w-full rounded-xl border border-rose-500/55 bg-gradient-to-r from-[#22090D] to-[#120A10] px-3 py-2 text-xs font-extrabold text-rose-200">
-                        🔥 ¡Modo Furia Activado por 6 horas! (+
-                        {summaryInfo.furyAtkBonusPct || FURY_MODE_ATK_BONUS_PCT}% ATK en
-                        Historia, Torre y Salas)
-                      </div>
-                    )}
-                    {summaryInfo.salasBoostGranted && (
-                      <div className="mt-2 w-full rounded-xl border border-[#FACC15]/50 bg-[#161306] px-3 py-2 text-xs font-extrabold text-[#FACC15]">
-                        ⚡ ¡Impulso inicial listo para Salas! (+25 HP, +12% daño y +1 🛡️ Escudo · Cargas:{' '}
-                        {summaryInfo.totalSalasBoostCharges || 1})
-                      </div>
-                    )}
-                    <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
-                      {summaryInfo.durationMs
-                        ? `⏱️ ${formatDuration(summaryInfo.durationMs)} · `
-                        : ''}
-                      {summaryInfo.completedSets} series ·{' '}
-                      {summaryInfo.totalVolume.toLocaleString('es-ES')} kg levantados
-                      {(summaryInfo.oneRmRecordCount || 0) > 0 &&
-                        ` · ${summaryInfo.oneRmRecordCount} nuevo(s) 1RM`}
-                    </div>
-
-                    {/* XP Breakdown */}
-                    <div className="w-full grid grid-cols-2 gap-2 mt-3.5 text-left">
-                      <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase text-[#8A92A2]">
-                          XP por Volumen
-                        </div>
-                        <div className="text-sm font-black text-[#38BDF8] tabular-nums mt-0.5">
-                          +{summaryInfo.baseVolumeXp} XP
-                        </div>
-                        <div className="text-[10px] text-[#8A92A2] tabular-nums">
-                          {summaryInfo.totalVolume.toLocaleString('es-ES')} kg ÷ 20
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase text-[#8A92A2]">
-                          Bono PRs (2.ª sesión+)
-                        </div>
-                        <div className="text-sm font-black text-[#FACC15] tabular-nums mt-0.5">
-                          +{summaryInfo.prBonusXp} XP
-                          {(summaryInfo.prBonusSecondary || 0) > 0 && (
-                            <span className="ml-1.5 text-teal-300">
-                              · {SECONDARY_CURRENCY_ICON} +{summaryInfo.prBonusSecondary}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[10px] text-[#8A92A2] tabular-nums">
-                          {summaryInfo.surpassedExerciseCount > 0
-                            ? `${summaryInfo.surpassedExerciseCount} ej. × (+15 XP, +6 ${SECONDARY_CURRENCY_ICON})`
-                            : 'Sin PR previo superado'}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Level & Next Evolution Progress */}
-                    <div className="w-full mt-3 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] p-3 text-left">
-                      <div className="flex items-center justify-between text-xs font-bold tabular-nums">
-                        <span className="text-[#FACC15]">Nivel {afterLv.level}</span>
-                        <span className="text-[#8A92A2]">
-                          {afterLv.currentXp} / {afterLv.neededXp} XP ({afterLv.pct}%)
-                        </span>
-                      </div>
-                      <div className="h-2.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden my-1.5">
-                        <div
-                          className="h-full transition-all duration-300"
-                          style={{
-                            width: `${afterLv.pct}%`,
-                            background: `linear-gradient(90deg, #38BDF8, ${accent})`,
-                          }}
-                        />
-                      </div>
-                      <div className="text-[11px] text-[#8A92A2] tabular-nums">
-                        {afterStage.nextStage ? (
-                          <>
-                            Próxima evolución:{' '}
-                            <strong className="text-[#38BDF8]">
-                              {afterStage.nextStage.phase}
-                            </strong>{' '}
-                            (Nv.{afterStage.nextStage.levelReq})
-                          </>
-                        ) : (
-                          <>👑 Transformación máxima desbloqueada: {afterStage.stageName}</>
-                        )}
-                      </div>
-                    </div>
-
-                    {summaryInfo.newLevel > summaryInfo.prevLevel && (
-                      <div className="w-full mt-2.5 px-3.5 py-2 rounded-xl bg-[#38BDF8]/12 border border-[#38BDF8]/50 text-xs font-extrabold text-[#38BDF8] tabular-nums">
-                        ⬆️ ¡Subiste de Nivel! ({summaryInfo.prevLevel} →{' '}
-                        {summaryInfo.newLevel})
-                      </div>
-                    )}
-                    {summaryInfo.evolved && (
-                      <div className="w-full mt-2.5 p-2.5 rounded-xl bg-[#FACC15]/15 border border-[#FACC15]">
-                        <div className="text-[11px] font-bold text-[#FACC15]">
-                          ⚡ ¡Evolución Desbloqueada!
-                        </div>
-                        <div className="text-sm font-black text-[#F1F5F9] mt-0.5">
-                          {summaryInfo.stageName}
-                        </div>
-                      </div>
-                    )}
                   </div>
+                  <span className="px-2 py-1 rounded-lg bg-[#101521] border border-[#1E2636] text-[11px] font-black text-[#FACC15]">
+                    RM {bilboState.rmKg} kg
+                  </span>
                 </div>
 
-                {(() => {
-                  const feedback = summaryInfo.completionFeedback || {
-                    focusTag: 'Entrenamiento completado',
-                    summaryLine: `Cerraste ${summaryInfo.completedSets} series efectivas (${summaryInfo.totalVolume.toLocaleString('es-ES')} kg totales).`,
-                    practicalTip:
-                      'Hidrátate, descansa 48 h el grupo muscular principal y busca sostener la técnica limpia en la próxima tanda.',
-                  };
-                  return (
-                    <div className="rounded-2xl border border-[#38BDF8]/40 bg-gradient-to-br from-[#0B111C] to-[#07090F] p-3.5 text-left space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#38BDF8]">
-                          <Lightbulb className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
-                          Devolución del entreno
-                        </span>
-                        <span className="text-[10px] font-bold text-[#94A3B8] px-2 py-0.5 rounded-md bg-[#101218] border border-[#1B1E26]">
-                          {feedback.focusTag}
-                        </span>
-                      </div>
-                      <p className="text-xs font-semibold text-[#F1F5F9] leading-snug">
-                        {feedback.summaryLine}
-                      </p>
-                      <p className="text-[11.5px] text-[#CBD5E1] leading-snug pt-1 border-t border-[#1B1E26]/80">
-                        <strong className="text-[#FACC15]">Consejo:</strong>{' '}
-                        {feedback.practicalTip}
-                      </p>
-                    </div>
-                  );
-                })()}
-
-                {(summaryInfo.bodegaChestGranted || summaryInfo.bodegaStreakChestGranted) && (
-                  <div className="space-y-2">
-                    {summaryInfo.bodegaChestGranted && (() => {
-                      const meta = BODEGA_CHEST_META[summaryInfo.bodegaChestGranted.kind];
-                      return (
-                        <div
-                          className="rounded-xl border bg-[#07080B] px-3 py-2.5 flex items-center gap-2.5"
-                          style={{ borderColor: `${meta.accentColor}77` }}
-                        >
-                          <span className="text-2xl shrink-0">{meta.badgeIcon}</span>
-                          <div className="min-w-0 flex-1 text-left">
-                            <div className="text-xs font-black text-amber-300">
-                              {meta.name} guardado en Bodega
-                            </div>
-                            <div className="text-[11px] text-slate-300 truncate">
-                              {summaryInfo.bodegaChestGranted.origin}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                    {summaryInfo.bodegaStreakChestGranted && (() => {
-                      const meta = BODEGA_CHEST_META[summaryInfo.bodegaStreakChestGranted.kind];
-                      return (
-                        <div
-                          className="rounded-xl border bg-[#07080B] px-3 py-2.5 flex items-center gap-2.5"
-                          style={{ borderColor: `${meta.accentColor}77` }}
-                        >
-                          <span className="text-2xl shrink-0">{meta.badgeIcon}</span>
-                          <div className="min-w-0 flex-1 text-left">
-                            <div className="text-xs font-black text-emerald-300">
-                              🎁 ¡{summaryInfo.streakCount} días seguidos! {meta.name} en Bodega
-                            </div>
-                            <div className="text-[11px] text-slate-300 truncate">
-                              {summaryInfo.bodegaStreakChestGranted.origin}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                    {onOpenBodega && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl border border-[#1B2230] bg-[#080B11] p-2.5">
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      1RM actual (kg)
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        value={bilboRmInput}
+                        onChange={(e) => setBilboRmInput(e.target.value)}
+                        className="w-full min-h-[36px] rounded-lg bg-[#030508] border border-[#1E2636] px-2.5 text-xs font-black text-white tabular-nums"
+                      />
                       <button
                         type="button"
                         onClick={() => {
-                          setSummaryInfo(null);
-                          onOpenBodega();
+                          const parsed = validatePositiveBilboNumber(bilboRmInput);
+                          if (!parsed) {
+                            setBilboError('Ingresa un RM válido en kg.');
+                            return;
+                          }
+                          const updated = updateBilboRm(bilboState, parsed, true);
+                          if (updated) {
+                            commitBilboState(updated);
+                            setBilboError(null);
+                          }
                         }}
-                        className="min-h-[44px] w-full rounded-xl bg-amber-400 text-slate-950 font-black text-xs inline-flex items-center justify-center gap-1.5"
+                        className="min-h-[36px] px-2.5 rounded-lg bg-[#E62129] text-white text-[11px] font-black shrink-0"
                       >
-                        <PackageOpen className="w-4 h-4" />
-                        Ir a Bodega y Abrir Cofres 3D
+                        Aplicar
                       </button>
-                    )}
-                  </div>
-                )}
-
-                {summaryInfo.streakChest && (
-                  <div className="space-y-2">
-                    <div className="rounded-xl bg-[#22C55E]/12 border border-[#22C55E]/45 px-3 py-2 text-xs font-extrabold text-[#4ADE80] text-center">
-                      🎁 ¡Completaste {summaryInfo.streakCount} días seguidos! Recompensa desbloqueada:
                     </div>
-                    <ChestRewardCard chest={summaryInfo.streakChest} compact />
+                  </div>
+
+                  <div className="rounded-xl border border-[#1B2230] bg-[#080B11] p-2.5">
+                    <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Salto por sesión
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {BILBO_INCREMENT_PRESETS.map((inc) => (
+                        <button
+                          key={inc}
+                          type="button"
+                          onClick={() => {
+                            const updated = updateBilboIncrement(bilboState, inc);
+                            if (updated) commitBilboState(updated);
+                          }}
+                          className={`min-h-[32px] px-2 rounded-lg border text-[11px] font-black tabular-nums ${
+                            bilboState.incrementKg === inc
+                              ? 'bg-[#E62129] border-[#E62129] text-white'
+                              : 'bg-[#030508] border-[#1E2636] text-slate-300'
+                          }`}
+                        >
+                          +{inc}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {cycleEntries.length > 0 && (
+                  <div className="rounded-xl border border-[#1B2230] bg-[#07090F] p-2.5 space-y-1">
+                    <div className="text-[10px] font-black uppercase text-slate-400">
+                      Últimas sesiones del ciclo ({cycleEntries.length})
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 tabular-nums">
+                      {cycleEntries.slice(-4).map((ent) => (
+                        <span
+                          key={ent.id}
+                          className="text-[10.5px] font-bold px-2 py-0.5 rounded bg-[#0F141F] border border-[#1E2636] text-slate-200"
+                        >
+                          S.{ent.sessionNumber}: {ent.weightKg}kg × {ent.reps} (1RM {ent.estimated1RmKg})
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSummaryInfo(null);
-                    onNavigateToCharacter();
-                  }}
-                  className="min-h-[46px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-bold"
-                >
-                  Ver Mi Guerrero
-                </button>
+                {bilboError && (
+                  <p className="text-xs font-bold text-rose-400">{bilboError}</p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextRm = validatePositiveBilboNumber(bilboRmInput) || bilboState.rmKg;
+                      const res = startNewBilboCycle(bilboState, nextRm);
+                      if (res.ok) {
+                        commitBilboState(res.state);
+                        setBilboError(null);
+                      } else {
+                        setBilboError(res.error);
+                      }
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#10141F] border border-[#38BDF8]/45 text-xs font-black text-[#38BDF8]"
+                  >
+                    ↻ Nuevo Ciclo (50% RM)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBilboQuickModalOpen(false)}
+                    className="min-h-[38px] px-4 rounded-xl bg-[#111520] border border-[#1E2636] text-xs font-bold text-slate-200"
+                  >
+                    Listo
+                  </button>
+                </div>
               </div>
             );
           })()}
@@ -4287,6 +4124,8 @@ export function TrainTab({
   }
 
   const idleStreak = computeDailyStreakSummary(user);
+  const idleStreakAdvantage = getStreakCombatAdvantage(user);
+  const idleQuickRecords = getGlobalDisplayRecords(user).slice(0, 3);
 
   // IDLE VIEW: ROUTINES + GENERATOR + MANUAL BUILDER + CATALOG
   const pausedSessionSummary =
@@ -4406,12 +4245,15 @@ export function TrainTab({
         </section>
       )}
 
-      <section className="bg-[#0A0B0F] border border-[#FACC15]/40 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+      <section className="rounded-2xl border border-[#E62129]/45 bg-[radial-gradient(circle_at_top_left,rgba(230,33,41,0.14),rgba(10,12,18,0.98)_56%)] p-4 sm:p-5 flex flex-col gap-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.42)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-black text-[#F1F5F9]">
-                Centro de Entrenamiento
+            <div className="text-[10.5px] font-black uppercase tracking-[0.18em] text-[#E62129]">
+              Centro de Entrenamiento
+            </div>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <h2 className="text-xl sm:text-2xl font-black text-[#F1F5F9] tracking-tight">
+                Forja tu Fuerza
               </h2>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#07080B] border border-[#F97316]/45 text-[11px] font-extrabold text-[#F97316] tabular-nums">
                 <Flame className="w-3 h-3" />
@@ -4419,12 +4261,17 @@ export function TrainTab({
                 {idleStreak.currentStreak === 1 ? 'día' : 'días'}
                 {idleStreak.pausedOnSunday ? ' · Pausa dom.' : ''}
               </span>
+              {idleStreakAdvantage.bonusLabel && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#E62129]/12 border border-[#E62129]/45 text-[11px] font-extrabold text-rose-200 tabular-nums">
+                  ⚔️ {idleStreakAdvantage.bonusLabel}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#07080B] border border-[#22C55E]/40 text-[11px] font-bold text-[#4ADE80] tabular-nums">
                 <Gift className="w-3 h-3" />
                 {idleStreak.currentStreak > 0 &&
                 idleStreak.currentStreak % 2 === 1
-                  ? '1 día más → Cofre de Racha'
-                  : '2 días seguidos → Cofre de Racha'}
+                  ? '1 día más → Cofre'
+                  : '2 días seguidos → Cofre'}
               </span>
               {furyRemainingMs > 0 && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-400/50 text-[11px] font-black text-rose-200 tabular-nums">
@@ -4434,22 +4281,78 @@ export function TrainTab({
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-[#8A92A2] mt-0.5">
-              Completa series y gana energía (1 XP por cada 20 kg) + 6h de Modo Furia y Cofre en Bodega
+            <p className="text-xs text-[#94A3B8] mt-1">
+              Cada 20 kg sumas 1 XP + 6h de Modo Furia y Cofres en Bodega al cerrar tu sesión.
             </p>
           </div>
           <button
             type="button"
             onClick={onStartFreeWorkout}
-            className="min-h-[46px] w-full sm:w-auto px-5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-black whitespace-nowrap shadow-[0_0_14px_rgba(29,78,216,0.28)] inline-flex items-center justify-center gap-1.5 shrink-0"
+            className="af-crimson-btn min-h-[46px] w-full sm:w-auto px-5 rounded-xl text-sm font-black whitespace-nowrap inline-flex items-center justify-center gap-2 shrink-0"
           >
             <Play className="w-4 h-4 fill-current" />
             Entrenamiento Libre
           </button>
         </div>
 
+        {/* Atajo Método Bilbo + Tus 1RM/PRs Destacados */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+          <div className="lg:col-span-5 rounded-xl border border-[#38BDF8]/35 bg-[#070A11] px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] font-black uppercase tracking-wider text-[#38BDF8]">
+                ⚡ Atajo Método Bilbo (Banca)
+              </div>
+              <div className="text-xs font-black text-white tabular-nums mt-0.5 truncate">
+                Ciclo {bilboState.cycleNumber} · Obj. {bilboState.currentWeightKg} kg{' '}
+                <span className="text-slate-400 font-bold">(1RM {bilboState.rmKg} kg)</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setBilboRmInput(String(bilboState.rmKg));
+                setBilboError(null);
+                setBilboQuickModalOpen(true);
+              }}
+              className="min-h-[34px] px-3 rounded-lg bg-[#111927] border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[11px] font-black text-[#7DD3FC] whitespace-nowrap shrink-0"
+            >
+              Ajustar RM
+            </button>
+          </div>
+
+          <div className="lg:col-span-7 rounded-xl border border-[#1B2230] bg-[#070A11] px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#FACC15]">
+              <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+              <span>Tus marcas / 1RM</span>
+            </div>
+            {idleQuickRecords.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 tabular-nums">
+                {idleQuickRecords.map((rec) => (
+                  <span
+                    key={rec.key}
+                    className="px-2 py-0.5 rounded-lg bg-[#0D111B] border border-[#1E2636] text-[10.5px] font-bold text-slate-200"
+                  >
+                    {rec.name}:{' '}
+                    <strong className="text-[#FACC15]">
+                      {rec.oneRm > 0
+                        ? `${Math.round(rec.oneRm)} kg 1RM`
+                        : rec.isCardio
+                        ? `${rec.pr} min`
+                        : `${rec.pr} ${rec.isBodyweight ? 'reps' : 'kg'}`}
+                    </strong>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className="text-[11px] text-slate-400">
+                Registra tu primera serie para fijar tu 1RM y comparativas.
+              </span>
+            )}
+          </div>
+        </div>
+
         {/* Misiones Diarias (3) */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {dailyMissionsSnapshot.missions.map((m) => {
             const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
             return (
@@ -4458,7 +4361,7 @@ export function TrainTab({
                 className={`rounded-xl border px-3 py-2 space-y-1 ${
                   m.completed
                     ? 'bg-emerald-950/20 border-emerald-400/45'
-                    : 'bg-[#07080B] border-[#1B1E26]'
+                    : 'bg-[#07090F] border-[#1B2230]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 text-[11px] font-black">
@@ -4474,7 +4377,7 @@ export function TrainTab({
                     className="h-full rounded-full"
                     style={{
                       width: `${pct}%`,
-                      backgroundColor: m.completed ? '#34D399' : '#2DD4BF',
+                      backgroundColor: m.completed ? '#34D399' : '#E62129',
                     }}
                   />
                 </div>
@@ -4491,34 +4394,33 @@ export function TrainTab({
           })}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => {
               setAiFolderId(activeFolder ? activeFolder.id : '');
               setAiOpen(true);
             }}
-            className="min-h-[42px] px-3 rounded-xl bg-[#0EA5E9]/15 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#38BDF8] text-xs sm:text-sm font-extrabold text-center leading-tight"
+            className="min-h-[42px] px-3 rounded-xl bg-[#0EA5E9]/15 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#38BDF8] text-xs sm:text-sm font-extrabold text-center whitespace-nowrap"
           >
             ⚡ Rutina Automática
           </button>
           <button
             type="button"
             onClick={() => openBuilder()}
-            className="min-h-[42px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs sm:text-sm font-bold text-[#F1F5F9] text-center leading-tight"
+            className="min-h-[42px] px-3 rounded-xl bg-[#10131C] border border-[#1E2636] hover:border-[#E62129]/65 text-xs sm:text-sm font-bold text-[#F1F5F9] text-center whitespace-nowrap"
           >
             ✏️ Crear Rutina
           </button>
+          <button
+            type="button"
+            onClick={() => openSelector('catalog')}
+            className="min-h-[42px] px-3.5 rounded-xl bg-[#07090F] border border-[#1B2230] hover:border-[#38BDF8] text-xs font-bold text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-between gap-2 whitespace-nowrap"
+          >
+            <span className="truncate">📚 Catálogo ({allExercises.length})</span>
+            <ChevronRight className="w-4 h-4 shrink-0 text-[#38BDF8]" />
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => openSelector('catalog')}
-          className="min-h-[38px] px-3.5 rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-between gap-2"
-        >
-          <span>📚 Catálogo de Ejercicios ({allExercises.length}) + Personalizados</span>
-          <ChevronRight className="w-4 h-4 shrink-0 text-[#38BDF8]" />
-        </button>
       </section>
 
       <WellnessTrackerSection
