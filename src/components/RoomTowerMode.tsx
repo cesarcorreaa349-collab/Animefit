@@ -352,7 +352,7 @@ function buildRoomPathPair(nextRoom: number): [RoomPathOption, RoomPathOption] {
           tag: 'Escudo y Ritmo',
           desc: 'Recibes +1 🛡️ Escudo inmediato y +10% HP antes de entrar.',
           tradeoff: 'Presión estándar (×1.0 botín)',
-          accent: '#38BDF8',
+          accent: '#34D399',
           icon: '🛡️',
           rewardMult: 1,
           enemyHpMult: 1,
@@ -807,7 +807,7 @@ interface PetRuntimeState {
 
 const PET_RARITY_LABELS: Record<PetRarity, { label: string; color: string }> = {
   común: { label: 'Común', color: '#94A3B8' },
-  raro: { label: 'Raro', color: '#38BDF8' },
+  raro: { label: 'Raro', color: '#34D399' },
   épico: { label: 'Épico', color: '#A855F7' },
   legendario: { label: 'Legendario', color: '#FACC15' },
   mítico: { label: 'Mítico', color: '#FB7185' },
@@ -871,7 +871,7 @@ function getWaveBracketModifier(room: number): WaveBracketModifier {
     return {
       id: 'wind_rush',
       label: '💨 Vientos Veloz',
-      color: '#38BDF8',
+      color: '#E2E8F0',
       hasMeteors: false,
       playerSpeedMult: 1.09,
       enemySpeedMult: 1.06,
@@ -957,7 +957,7 @@ function circleRectResolve(
 }
 
 function isSolidObstacle(obs: ArenaObstacle): boolean {
-  return obs.kind === 'stone' || obs.kind === 'lava';
+  return obs.kind === 'stone';
 }
 
 function doesBlockProjectiles(obs: ArenaObstacle): boolean {
@@ -1283,6 +1283,7 @@ export function RoomTowerMode({
       sinking: false,
       sinkingPct: 0,
       burning: false,
+      slidingIce: false,
     },
   });
   const [upgradeChoices, setUpgradeChoices] = useState<RunUpgradeDef[]>([]);
@@ -1479,6 +1480,7 @@ export function RoomTowerMode({
       sinking: false,
       sinkingPct: 0,
       burning: false,
+      slidingIce: false,
     },
   });
 
@@ -1727,6 +1729,7 @@ export function RoomTowerMode({
       sinking: false,
       sinkingPct: 0,
       burning: false,
+      slidingIce: false,
     };
     petStateRef.current.castFlashTimer = 0;
     petStateRef.current.shockwaveTimer = 0;
@@ -1754,6 +1757,7 @@ export function RoomTowerMode({
         sinking: false,
         sinkingPct: 0,
         burning: false,
+        slidingIce: false,
       },
     }));
     lastRenderedEnemyIdsRef.current = '';
@@ -1858,6 +1862,7 @@ export function RoomTowerMode({
         sinking: false,
         sinkingPct: 0,
         burning: false,
+        slidingIce: false,
       };
       setFinisherOverlay({ active: false, isBoss: false, label: '' });
       rs.projectiles = [];
@@ -2942,6 +2947,7 @@ export function RoomTowerMode({
             sinking: false,
             sinkingPct: 0,
             burning: false,
+            slidingIce: false,
           },
         }));
         setCheckpointBoostChoices(
@@ -4059,12 +4065,17 @@ export function RoomTowerMode({
       }
     };
 
-    const damagePlayer = (rawDmg: number, bypassShield = false, labelOverride?: string) => {
+    const damagePlayer = (
+      rawDmg: number,
+      bypassShield = false,
+      labelOverride?: string,
+      lethalForce = false
+    ) => {
       const p = playerRef.current;
       const rs = roomStateRef.current;
-      if (p.invulnTimer > 0 || screenRef.current !== 'PLAYING') return;
+      if ((!lethalForce && p.invulnTimer > 0) || screenRef.current !== 'PLAYING') return;
 
-      if (!bypassShield && p.dodgeChance > 0 && Math.random() < p.dodgeChance) {
+      if (!lethalForce && !bypassShield && p.dodgeChance > 0 && Math.random() < p.dodgeChance) {
         p.invulnTimer = 0.44;
         rs.floats.push({
           x: p.x,
@@ -4077,7 +4088,7 @@ export function RoomTowerMode({
         return;
       }
 
-      if (!bypassShield && p.shieldCharges > 0) {
+      if (!lethalForce && !bypassShield && p.shieldCharges > 0) {
         p.shieldCharges -= 1;
         p.invulnTimer = 0.75;
         rs.floats.push({
@@ -4100,11 +4111,13 @@ export function RoomTowerMode({
       )
         ? 0.05
         : 0;
-      const dmg = Math.max(
-        3,
-        Math.round(rawDmg * (1 - Math.min(0.36, p.damageReduction + synDefBonus)))
-      );
-      p.hp = Math.max(0, p.hp - dmg);
+      const dmg = lethalForce
+        ? Math.max(1, Math.round(p.hp))
+        : Math.max(
+            3,
+            Math.round(rawDmg * (1 - Math.min(0.36, p.damageReduction + synDefBonus)))
+          );
+      p.hp = lethalForce ? 0 : Math.max(0, p.hp - dmg);
       rs.roomTookDamage = true;
       p.invulnTimer = 0.68;
       p.hitFlashTimer = 0.24;
@@ -4473,16 +4486,17 @@ export function RoomTowerMode({
         }
       }
 
-      // 0. Interactive Arena Terrain Obstacles (water, quicksand, wind, ice, shock, lava rim)
+      // 0. Interactive Arena Terrain Obstacles (water, quicksand, wind, ice, shock, lava)
       rs.shockPads = [];
       let terrainSpeedMult = 1;
       let windPushX = 0;
       let windPushY = 0;
       let onIce = false;
       let inQuicksand = false;
+      let quicksandObs: ArenaObstacle | null = null;
       let inWater = false;
+      let inLava = false;
       let targetSinkY = 0;
-      let lavaRimContact: ArenaObstacle | null = null;
 
       for (const obs of rs.obstacles) {
         if (obs.kind === 'shock') {
@@ -4501,11 +4515,15 @@ export function RoomTowerMode({
           }
         } else if (obs.kind === 'water' && pointInRect(p.x, p.y, obs, 2)) {
           inWater = true;
-          terrainSpeedMult = Math.min(terrainSpeedMult, p.waterMastery ? 1.08 : 0.76);
-          targetSinkY = Math.max(targetSinkY, 0.14);
+          terrainSpeedMult = Math.min(terrainSpeedMult, p.waterMastery ? 1.08 : 0.72);
+          targetSinkY = Math.max(targetSinkY, 0.16);
         } else if (obs.kind === 'quicksand' && pointInRect(p.x, p.y, obs, 2)) {
           inQuicksand = true;
-          terrainSpeedMult = Math.min(terrainSpeedMult, p.waterMastery ? 0.94 : 0.78);
+          quicksandObs = obs;
+          terrainSpeedMult = Math.min(terrainSpeedMult, p.waterMastery ? 0.9 : 0.66);
+        } else if (obs.kind === 'lava' && pointInRect(p.x, p.y, obs, 3)) {
+          inLava = true;
+          terrainSpeedMult = Math.min(terrainSpeedMult, 0.88);
         } else if (obs.kind === 'wind' && pointInRect(p.x, p.y, obs, 2)) {
           windPushX += (obs.windDirX ?? 0) * 118;
           windPushY += (obs.windDirY ?? -1) * 118;
@@ -4515,9 +4533,9 @@ export function RoomTowerMode({
           }
         } else if (obs.kind === 'ice' && pointInRect(p.x, p.y, obs, 2)) {
           onIce = true;
-          if (p.terrainVfxCooldown <= 0 && (Math.hypot(p.vx, p.vy) > 20 || p.dashTimer > 0)) {
+          if (p.terrainVfxCooldown <= 0 && (Math.hypot(p.vx, p.vy) > 18 || p.dashTimer > 0)) {
             rs.terrainContacts.push({ kind: 'ice', x: p.x, y: p.y, color: '#BAE6FD' });
-            p.terrainVfxCooldown = 0.22;
+            p.terrainVfxCooldown = 0.14;
           }
         }
       }
@@ -4555,11 +4573,11 @@ export function RoomTowerMode({
       const targetVy = moveY * effSpeed;
       const inputVx =
         onIce && !p.waterMastery
-          ? prevVx * 0.84 + targetVx * 0.24 + windPushX * 0.3
+          ? prevVx * 0.9 + targetVx * 0.16 + windPushX * 0.25
           : targetVx + windPushX;
       const inputVy =
         onIce && !p.waterMastery
-          ? prevVy * 0.84 + targetVy * 0.24 + windPushY * 0.3
+          ? prevVy * 0.9 + targetVy * 0.16 + windPushY * 0.25
           : targetVy + windPushY;
 
       const wasDashing = p.dashTimer > 0;
@@ -4589,6 +4607,19 @@ export function RoomTowerMode({
         p.y += p.vy * dt;
       }
 
+      // Subtle funnel center pull when standing inside quicksand
+      if (inQuicksand && quicksandObs && p.dashTimer <= 0 && Math.hypot(moveX, moveY) < 0.08) {
+        const qcx = quicksandObs.x + quicksandObs.w * 0.5;
+        const qcy = quicksandObs.y + quicksandObs.h * 0.5;
+        const qdx = qcx - p.x;
+        const qdy = qcy - p.y;
+        const qd = Math.hypot(qdx, qdy);
+        if (qd > 3) {
+          p.x += (qdx / qd) * 20 * dt;
+          p.y += (qdy / qd) * 20 * dt;
+        }
+      }
+
       p.x = Math.max(
         WALL_PAD + PLAYER_RADIUS,
         Math.min(ARENA_W - WALL_PAD - PLAYER_RADIUS, p.x)
@@ -4609,10 +4640,6 @@ export function RoomTowerMode({
           : 0;
       for (let pass = 0; pass < 2; pass += 1) {
         for (const obs of rs.obstacles) {
-          if (pass === 0 && obs.kind === 'lava') {
-            const rimHit = circleRectResolve(p.x, p.y, PLAYER_RADIUS + 4, obs);
-            if (rimHit.hit) lavaRimContact = obs;
-          }
           if (!isSolidObstacle(obs)) continue;
           const prevX = p.x;
           const prevY = p.y;
@@ -4648,72 +4675,82 @@ export function RoomTowerMode({
       }
 
       const playerSpeed = Math.hypot(p.vx, p.vy);
+      const hasActiveMoveInput =
+        (joyRef.current.active && Math.hypot(joyRef.current.dx, joyRef.current.dy) > 0.08) ||
+        Math.hypot(moveX, moveY) > 0.08 ||
+        p.dashTimer > 0;
       p.isMoving = playerSpeed > 10 || p.dashTimer > 0;
       if (p.isMoving) {
         p.facingAngle = Math.atan2(p.vy, p.vx);
         p.walkPhase += dt * 13;
       }
 
-      // Interactive contact VFX & terrain rules
-      if (lavaRimContact) {
+      // Interactive contact VFX & exact terrain rules
+      if (inLava) {
         if (p.terrainVfxCooldown <= 0) {
           rs.terrainContacts.push({ kind: 'lava', x: p.x, y: p.y, color: '#F97316' });
-          p.terrainVfxCooldown = 0.24;
+          p.terrainVfxCooldown = 0.16;
         }
-        if (p.lavaBurnTimer <= 0 && p.dashTimer <= 0) {
-          p.lavaBurnTimer = 1.05;
-          damagePlayer(
-            Math.max(5, Math.round((isTorre ? 13 : 10) * (1 - p.lavaResist))),
-            true,
-            '🌋 LAVA'
-          );
+        if (p.dashTimer <= 0) {
+          // Keep visual burn aura intense while standing on lava & tick continuous fire DoT
+          if (p.lavaBurnTimer <= 0) {
+            p.lavaBurnTimer = 0.78;
+            damagePlayer(
+              Math.max(6, Math.round((isTorre ? 16 : 12) * (1 - p.lavaResist))),
+              true,
+              '🔥 LAVA'
+            );
+          } else {
+            p.lavaBurnTimer = Math.max(p.lavaBurnTimer, 0.35);
+          }
         }
       }
       if (inQuicksand) {
-        if (playerSpeed < 38 && p.dashTimer <= 0) {
+        if (!hasActiveMoveInput && playerSpeed < 22) {
           const prevQs = p.quicksandTimer;
           p.quicksandTimer += dt;
-          if (prevQs < 0.8 && p.quicksandTimer >= 0.8) {
+          if (prevQs < 0.5 && p.quicksandTimer >= 0.5) {
             rs.floats.push({
               x: p.x,
               y: p.y - 26,
-              text: '⏳ ¡Arena movediza!',
+              text: '⏳ ¡HUNDIÉNDOSE!',
               color: '#F59E0B',
               life: 0.75,
               vy: 24,
             });
           }
-          targetSinkY = Math.max(targetSinkY, Math.min(0.42, 0.14 + p.quicksandTimer * 0.16));
-          if (p.quicksandTimer >= 2.0) {
+          if (p.quicksandTimer >= 0.5) {
+            const sinkProg = Math.min(1, (p.quicksandTimer - 0.5) / 1.5);
+            targetSinkY = Math.max(targetSinkY, 0.14 + sinkProg * 0.96);
             if (p.terrainVfxCooldown <= 0) {
               rs.terrainContacts.push({ kind: 'quicksand', x: p.x, y: p.y, color: '#D97706' });
-              p.terrainVfxCooldown = 0.25;
+              p.terrainVfxCooldown = 0.18;
             }
-            if (p.lavaBurnTimer <= 0) {
-              p.lavaBurnTimer = 0.95;
-              damagePlayer(
-                Math.max(4, Math.round((isTorre ? 11 : 8) * (1 - p.lavaResist))),
-                true,
-                '⏳ ARENA'
-              );
-            }
+          } else {
+            targetSinkY = Math.max(targetSinkY, 0.06);
+          }
+          if (p.quicksandTimer >= 2.0) {
+            p.playerSinkY = 1.15;
+            damagePlayer(p.hp + 9999, true, '⏳ ¡TRAGADO!', true);
+            return;
           }
         } else {
-          p.quicksandTimer = Math.max(0, p.quicksandTimer - dt * 2.8);
-          targetSinkY = Math.max(targetSinkY, 0.12);
+          // Moving immediately stops sinking and resets lethal timer
+          p.quicksandTimer = 0;
+          targetSinkY = Math.max(targetSinkY, 0.08);
           if (p.terrainVfxCooldown <= 0 && playerSpeed > 18) {
             rs.terrainContacts.push({ kind: 'quicksand', x: p.x, y: p.y, color: '#F59E0B' });
-            p.terrainVfxCooldown = 0.24;
+            p.terrainVfxCooldown = 0.22;
           }
         }
       } else {
-        p.quicksandTimer = Math.max(0, p.quicksandTimer - dt * 3.5);
+        p.quicksandTimer = 0;
       }
       if (inWater && p.terrainVfxCooldown <= 0 && (playerSpeed > 16 || p.dashTimer > 0)) {
         rs.terrainContacts.push({ kind: 'water', x: p.x, y: p.y, color: '#38BDF8' });
-        p.terrainVfxCooldown = 0.2;
+        p.terrainVfxCooldown = 0.16;
       }
-      p.playerSinkY += (targetSinkY - p.playerSinkY) * Math.min(1, dt * 12);
+      p.playerSinkY += (targetSinkY - p.playerSinkY) * Math.min(1, dt * 13);
 
       const triggerHazardBrief = (
         id: string,
@@ -4725,38 +4762,38 @@ export function RoomTowerMode({
         if (rs.seenHazardKinds.has(id)) return;
         rs.seenHazardKinds.add(id);
         rs.obstacleNotice = { id, icon, label, desc, color };
-        rs.obstacleNoticeTimer = 2.05;
+        rs.obstacleNoticeTimer = 2.0;
       };
       if (inQuicksand) {
         triggerHazardBrief(
           'quicksand',
           '⏳',
           'Arena Movediza',
-          'Muévete o usa Dash para escapar antes de hundirte',
+          '0.5s Hunde · 2s Letal (muévete para salir)',
           '#F59E0B'
         );
-      } else if (lavaRimContact) {
+      } else if (inLava) {
         triggerHazardBrief(
           'lava',
-          '🌋',
-          'Cráter de Lava',
-          'Evita el borde ardiente · Quema al contacto',
+          '🔥',
+          'Lava',
+          'Quema intensamente al pisarla',
           '#F97316'
         );
       } else if (inWater) {
         triggerHazardBrief(
           'water',
           '💧',
-          'Charco de Agua',
-          'Reduce velocidad de paso · Frena enemigos también',
+          'Agua',
+          'Ralentiza · Salpica al caminar',
           '#38BDF8'
         );
       } else if (onIce) {
         triggerHazardBrief(
           'ice',
           '❄️',
-          'Placa Helada',
-          'Deslizamiento con inercia al girar o frenar',
+          'Hielo',
+          'Desliza con inercia al girar o frenar',
           '#BAE6FD'
         );
       } else if (Math.abs(windPushX) > 1 || Math.abs(windPushY) > 1) {
@@ -4771,9 +4808,13 @@ export function RoomTowerMode({
 
       rs.playerTerrainStatus = {
         wet: inWater,
-        sinking: inQuicksand && (p.quicksandTimer > 0.08 || p.playerSinkY > 0.1),
-        sinkingPct: inQuicksand ? Math.min(100, Math.round((p.quicksandTimer / 2.0) * 100)) : 0,
-        burning: p.lavaBurnTimer > 0,
+        sinking: inQuicksand && p.quicksandTimer >= 0.5,
+        sinkingPct:
+          inQuicksand && p.quicksandTimer >= 0.5
+            ? Math.min(100, Math.round(((p.quicksandTimer - 0.5) / 1.5) * 100))
+            : 0,
+        burning: inLava || p.lavaBurnTimer > 0,
+        slidingIce: onIce,
       };
 
       const waveRatio = Math.max(0, Math.min(1, (rs.room - 1) / 99));
@@ -6203,21 +6244,39 @@ export function RoomTowerMode({
         );
         if (hitObs) {
           if (hitObs.destructible && typeof hitObs.hp === 'number') {
-            const pillarDmg = Math.max(
-              12,
-              Math.round(proj.damage * (proj.fromPlayer ? 0.42 : 0.95))
+            if (proj.fromPlayer && !rs.seenHazardKinds.has('stone')) {
+              rs.seenHazardKinds.add('stone');
+              rs.obstacleNotice = {
+                id: 'stone',
+                icon: '🪨',
+                label: 'Roca (Rompible)',
+                desc: 'Ataca para agrietarla y romperla en fragmentos',
+                color: '#CBD5E1',
+              };
+              rs.obstacleNoticeTimer = 1.95;
+            }
+            const rockDmg = Math.max(
+              14,
+              Math.round(proj.damage * (proj.fromPlayer ? 0.55 : 0.95))
             );
-            hitObs.hp = Math.max(0, hitObs.hp - pillarDmg);
-            spawnParticles(proj.x, proj.y, hitObs.hp <= 0 ? '#CBD5E1' : '#94A3B8', hitObs.hp <= 0 ? 12 : 5, 110);
+            hitObs.hp = Math.max(0, hitObs.hp - rockDmg);
+            spawnParticles(
+              proj.x,
+              proj.y,
+              hitObs.hp <= 0 ? '#CBD5E1' : '#94A3B8',
+              hitObs.hp <= 0 ? 16 : 6,
+              hitObs.hp <= 0 ? 150 : 95
+            );
             if (hitObs.hp <= 0) {
               rs.obstacles = rs.obstacles.filter((o) => o.id !== hitObs.id);
+              rs.shakeTimer = Math.max(rs.shakeTimer, 0.16);
               rs.floats.push({
                 x: hitObs.x + hitObs.w / 2,
-                y: hitObs.y + hitObs.h / 2 - 12,
-                text: '💥 PILAR ROTO',
-                color: '#CBD5E1',
-                life: 0.75,
-                vy: 24,
+                y: hitObs.y + hitObs.h / 2 - 14,
+                text: '💥 ¡ROCA DESTRUIDA!',
+                color: '#FDE047',
+                life: 0.85,
+                vy: 26,
               });
             }
           } else {
@@ -6592,6 +6651,7 @@ export function RoomTowerMode({
             inWater: rs.playerTerrainStatus.wet,
             inQuicksand: rs.playerTerrainStatus.sinking,
             burning: rs.playerTerrainStatus.burning,
+            isSlidingIce: Boolean(rs.playerTerrainStatus.slidingIce),
           },
           pet: activePet
             ? {
@@ -7347,21 +7407,23 @@ export function RoomTowerMode({
             )}
           </div>
 
-          {/* Clean Tabbed Loadout & Extras Strip (NO Bestiary) */}
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          {/* Clean Aligned 6-Control Loadout & Extras Grid */}
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() =>
                 setLobbyDrawer((d) => (d === 'technique' ? 'none' : 'technique'))
               }
-              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+              className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition truncate ${
                 lobbyDrawer === 'technique'
-                  ? 'bg-[#101827] border-[#2DD4BF] text-teal-200'
+                  ? isTorre
+                    ? 'bg-[#180B0E] border-[#E62129] text-white'
+                    : 'bg-[#0C1919] border-[#2DD4BF] text-teal-200'
                   : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-slate-600'
               }`}
             >
-              <Zap className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              <span>Técnica: {SKILL_SLOT_LABELS[selectedSkillSlot]}</span>
+              <Zap className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
+              <span className="truncate">Técnica: {SKILL_SLOT_LABELS[selectedSkillSlot]}</span>
             </button>
 
             <button
@@ -7372,14 +7434,14 @@ export function RoomTowerMode({
                   onAcknowledgeNewContent?.('pets');
                 }
               }}
-              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+              className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition truncate ${
                 lobbyDrawer === 'pets'
-                  ? 'bg-[#12192A] border-[#FACC15] text-amber-200'
+                  ? 'bg-[#1A1408] border-[#FACC15] text-amber-200'
                   : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-amber-400/50'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>
+              <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="truncate">
                 Mascota{equippedPet ? `: ${equippedPet.name}` : ` (${ownedPetIds.length})`}
               </span>
             </button>
@@ -7392,16 +7454,16 @@ export function RoomTowerMode({
                   onAcknowledgeNewContent?.('accessories');
                 }
               }}
-              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+              className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition truncate ${
                 lobbyDrawer === 'accessories'
-                  ? 'bg-[#101C24] border-[#2DD4BF] text-teal-200'
+                  ? 'bg-[#0C1919] border-[#2DD4BF] text-teal-200'
                   : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-teal-400/50'
               }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              <span>Equipo ({equippedAccessories.length}/9)</span>
+              <ShoppingBag className="w-3.5 h-3.5 text-[#2DD4BF] shrink-0" />
+              <span className="truncate">Equipo ({equippedAccessories.length}/9)</span>
               {(user.newContentIndicators?.accessories?.length || 0) > 0 && (
-                <span className="px-1 rounded bg-emerald-500/20 text-[9px] text-emerald-300">
+                <span className="px-1 rounded bg-emerald-500/20 text-[9px] text-emerald-300 shrink-0">
                   Nuevo
                 </span>
               )}
@@ -7412,14 +7474,18 @@ export function RoomTowerMode({
               onClick={() =>
                 setLobbyDrawer((d) => (d === 'checkpoints' ? 'none' : 'checkpoints'))
               }
-              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+              className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition truncate ${
                 lobbyDrawer === 'checkpoints'
-                  ? 'bg-[#0E1726] border-teal-400 text-teal-200'
+                  ? isTorre
+                    ? 'bg-[#180B0E] border-[#E62129] text-white'
+                    : 'bg-[#0C1919] border-teal-400 text-teal-200'
                   : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-slate-600'
               }`}
             >
-              <Compass className="w-3.5 h-3.5 text-teal-300" />
-              <span>Checkpoints ({unlockedCheckpoints.length}/{activeCheckpointsList.length})</span>
+              <Compass className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+              <span className="truncate">
+                Checkpoints ({unlockedCheckpoints.length}/{activeCheckpointsList.length})
+              </span>
             </button>
 
             <button
@@ -7428,10 +7494,10 @@ export function RoomTowerMode({
                 setCodexTab('synergies');
                 setCodexOpen(true);
               }}
-              className="min-h-[38px] px-3 rounded-xl border border-[#1B1E26] bg-[#07080B] hover:border-[#FACC15]/50 text-xs font-black text-slate-300 inline-flex items-center gap-1.5 transition"
+              className="min-h-[40px] px-2.5 rounded-xl border border-[#1B1E26] bg-[#07080B] hover:border-[#FACC15]/50 text-xs font-black text-slate-300 inline-flex items-center justify-center gap-1.5 transition truncate"
             >
-              <BookOpen className="w-3.5 h-3.5 text-[#FACC15]" />
-              <span>
+              <BookOpen className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+              <span className="truncate">
                 Boosts y Sinergias ({(user.discoveredRoomUpgrades || []).length}/
                 {RUN_UPGRADES_CATALOG.length})
               </span>
@@ -7442,14 +7508,14 @@ export function RoomTowerMode({
               onClick={() =>
                 setLobbyDrawer((d) => (d === 'missions' ? 'none' : 'missions'))
               }
-              className={`min-h-[38px] px-3 rounded-xl border text-xs font-black inline-flex items-center gap-1.5 transition ${
+              className={`min-h-[40px] px-2.5 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition truncate ${
                 lobbyDrawer === 'missions'
-                  ? 'bg-[#12192A] border-emerald-400 text-emerald-200'
+                  ? 'bg-emerald-950/35 border-emerald-400 text-emerald-200'
                   : 'bg-[#07080B] border-[#1B1E26] text-slate-300 hover:border-emerald-400/50'
               }`}
             >
-              <Target className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Misiones ({completedDailyCount}/3)</span>
+              <Target className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <span className="truncate">Misiones ({completedDailyCount}/3)</span>
             </button>
           </div>
         </section>
@@ -8264,12 +8330,13 @@ export function RoomTowerMode({
         />
       )}
 
-      {/* Slim Floating Top HUD Overlay (Pause Top-Left + Clean Typographic Status + Sound Top-Right; no backdrop-blur over WebGL) */}
+      {/* Ultra-Compact Floating Top HUD Strip (Maximizes central 3D arena space) */}
       <header
-        className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2.5 pt-[max(6px,env(safe-area-inset-top))] pb-1 flex flex-col gap-1.5"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-20 max-w-[560px] mx-auto px-2 pt-[max(4px,env(safe-area-inset-top))] pb-0.5 flex flex-col gap-1"
       >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        {/* Row 1: Pause + Mini Portrait + Single-line Stage/Sala/Fury + Quick Actions */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => {
@@ -8284,88 +8351,58 @@ export function RoomTowerMode({
                 }
               }}
               aria-label={screen === 'PAUSED' ? 'Reanudar juego' : 'Pausar juego'}
-              className="pointer-events-auto min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-[#070A12]/90 border border-[#2C3548] hover:border-[#2DD4BF] text-white flex items-center justify-center shadow-lg active:scale-95 transition shrink-0"
+              className="pointer-events-auto h-9 w-9 rounded-lg bg-[#070A12]/92 border border-[#2C3548] hover:border-[#E62129] text-white flex items-center justify-center shadow-md active:scale-95 transition shrink-0"
             >
               {screen === 'PAUSED' ? (
-                <Play className="w-5 h-5 text-[#2DD4BF]" />
+                <Play className="w-4 h-4 text-[#2DD4BF]" />
               ) : (
-                <Pause className="w-5 h-5 text-white" />
+                <Pause className="w-4 h-4 text-white" />
               )}
             </button>
 
-            <ChibiPortrait3D
-              charId={warrior.id}
-              stageIndex={activeStage.stageIndex}
-              stageName={activeStage.stageName}
-              level={activeStage.effectiveLevel}
-              auraColor={playerChibiProfile.trimColor || warrior.auraColor}
-              size="sm"
-            />
+            <div className="scale-90 origin-left shrink-0 -my-1">
+              <ChibiPortrait3D
+                charId={warrior.id}
+                stageIndex={activeStage.stageIndex}
+                stageName={activeStage.stageName}
+                level={activeStage.effectiveLevel}
+                auraColor={playerChibiProfile.trimColor || warrior.auraColor}
+                size="sm"
+              />
+            </div>
 
             <div
-              className="flex-1 min-w-0 rounded-xl bg-[#060913]/84 border border-[#1E2638]/85 px-2.5 py-1 shadow-md"
+              className="flex-1 min-w-0 rounded-lg bg-[#060913]/85 border border-[#1E2638]/85 px-2 py-0.5 flex items-center gap-1.5 text-[10.5px] font-bold leading-tight shadow-sm"
               style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
             >
-              <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs font-black tracking-tight tabular-nums leading-tight">
-                <span className="shrink-0" style={{ color: activeTier.accentColor }}>
-                  {isTorre
-                    ? `Torre ${getTowerAscentFloorInfo(hudState.room).towerRoman} · Piso ${hudState.room}/100`
-                    : `Sala ${hudState.room}/100`}
+              <span className="shrink-0 font-black tabular-nums" style={{ color: activeTier.accentColor }}>
+                {isTorre ? `P.${hudState.room}` : `S.${hudState.room}`}
+              </span>
+              <span className="truncate text-slate-200 min-w-0">
+                {activeSagaObj.shortTitle} · {activeTier.name}
+              </span>
+              {hudState.towerTimeLimit > 0 && isTorre && (
+                <span className="shrink-0 text-[9.5px] font-black text-amber-300 tabular-nums">
+                  {hudState.towerTimedExpired ? '⚡' : `${hudState.towerTimeLeft}s`}
                 </span>
-                <span className="text-slate-500 shrink-0">·</span>
-                <span className="text-white break-words">
-                  {activeSagaObj.shortTitle}
+              )}
+              {computePlayerCombatScaling(user).furyActive && (
+                <span className="shrink-0 px-1 py-px rounded bg-[#2A0914]/95 border border-[#E62129]/75 text-[9px] font-black text-rose-200 tabular-nums">
+                  🔥+{computePlayerCombatScaling(user).furyAtkBonusPct}%
                 </span>
-                {(isTorre ? hudState.room % 5 === 0 : isTowerBossWave(hudState.room)) && (
-                  <span className="text-amber-300 text-[10.5px] font-black shrink-0">
-                    · {isTorre && hudState.room % 10 !== 0 ? '🛡️ Guardián' : '👑 Jefe'}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] sm:text-[10.5px] font-semibold text-slate-200 leading-tight mt-0.5">
-                <span className="break-words">
-                  {activeTier.name} · {playerProjVisual.skillName}
-                </span>
-                {isTorre ? (
-                  <span
-                    className="font-black shrink-0"
-                    style={{ color: getTowerAscentFloorInfo(hudState.room).modifier.color }}
-                  >
-                    · {getTowerAscentFloorInfo(hudState.room).modifier.label}
-                    {hudState.towerTimeLimit > 0
-                      ? hudState.towerTimedExpired
-                        ? ' (Sobrecarga)'
-                        : ` · ${hudState.towerTimeLeft}s`
-                      : ''}
-                  </span>
-                ) : (
-                  getWaveBracketModifier(hudState.room).id !== 'standard' && (
-                    <span
-                      className="font-black shrink-0"
-                      style={{ color: getWaveBracketModifier(hudState.room).color }}
-                    >
-                      · {getWaveBracketModifier(hudState.room).label}
-                    </span>
-                  )
-                )}
-                {computePlayerCombatScaling(user).furyActive && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2A0914]/95 border border-rose-400/70 text-[10px] font-black text-rose-200 shrink-0 shadow-sm">
-                    🔥 Furia +{computePlayerCombatScaling(user).furyAtkBonusPct}%
-                  </span>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+          <div className="flex items-center gap-1 shrink-0 tabular-nums">
             <span
-              className="text-xs font-black px-1.5 inline-flex items-center gap-1"
+              className="text-[11px] font-black px-1 inline-flex items-center gap-0.5"
               style={{
                 color: SECONDARY_CURRENCY_COLOR,
                 textShadow: '0 1px 3px rgba(0,0,0,0.95)',
               }}
             >
-              {SECONDARY_CURRENCY_ICON} +{hudState.runSecondaryEarned}
+              {SECONDARY_CURRENCY_ICON}+{hudState.runSecondaryEarned}
             </span>
             {typeof document !== 'undefined' &&
               Boolean(
@@ -8381,12 +8418,12 @@ export function RoomTowerMode({
                       ? 'Salir de pantalla completa'
                       : 'Pantalla completa'
                   }
-                  className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#070A12]/90 border border-[#2C3548] hover:border-[#2DD4BF] flex items-center justify-center text-slate-200 active:scale-95 transition"
+                  className="pointer-events-auto h-9 w-9 rounded-lg bg-[#070A12]/92 border border-[#2C3548] hover:border-[#2DD4BF] flex items-center justify-center text-slate-200 active:scale-95 transition"
                 >
                   {isNativeFullscreen ? (
-                    <Minimize2 className="w-4 h-4 text-[#2DD4BF]" />
+                    <Minimize2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
                   ) : (
-                    <Maximize2 className="w-4 h-4 text-slate-300" />
+                    <Maximize2 className="w-3.5 h-3.5 text-slate-300" />
                   )}
                 </button>
               )}
@@ -8394,181 +8431,143 @@ export function RoomTowerMode({
               type="button"
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Silenciar audio' : 'Activar audio'}
-              className="pointer-events-auto min-h-[44px] min-w-[44px] rounded-xl bg-[#070A12]/90 border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
+              className="pointer-events-auto h-9 w-9 rounded-lg bg-[#070A12]/92 border border-[#2C3548] flex items-center justify-center text-slate-200 active:scale-95 transition"
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#2DD4BF]" />
+                <Volume2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
               ) : (
-                <VolumeX className="w-4 h-4 text-slate-400" />
+                <VolumeX className="w-3.5 h-3.5 text-slate-400" />
               )}
             </button>
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#1E2638]/90 bg-[#070A12]/88 px-2.5 py-1.5 flex flex-col gap-1 tabular-nums shadow-md">
-          <div className="flex items-center justify-between text-[11px] font-bold gap-2">
-            <span className="text-emerald-300">
+        {/* Row 2: Unified Slim Bar — HP + Bar + Bend. + Sinergias + Enemigos horizontal, plus single truncated Block/Transform line */}
+        <div className="rounded-lg border border-[#1E2638]/90 bg-[#070A12]/90 px-2 py-1 flex flex-col gap-0.5 tabular-nums shadow-md">
+          <div className="flex items-center gap-1.5 text-[10px] font-bold leading-none whitespace-nowrap">
+            <span className="text-emerald-300 font-black shrink-0">
               HP {hudState.hp}/{hudState.maxHp}
-              {hudState.shield > 0 ? ` · 🛡️×${hudState.shield}` : ''}
+              {hudState.shield > 0 ? ` 🛡️${hudState.shield}` : ''}
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {isTorre && hudState.activeBlessingIds.length > 0 && (
-                <span
-                  title={TOWER_BLESSINGS_CATALOG.filter((b) =>
-                    hudState.activeBlessingIds.includes(b.id)
-                  )
-                    .map((b) => `${b.icon} ${b.title} (Nv.${playerRef.current.upgradeCounts[b.id] || 1})`)
-                    .join(' · ')}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-orange-500/15 border border-orange-400/50 text-[10px] font-black text-orange-200"
-                >
-                  <span>🏛️</span>
-                  <span>
-                    {hudState.activeBlessingIds.length}{' '}
-                    {hudState.activeBlessingIds.length === 1 ? 'Bend.' : 'Bend.'}
-                  </span>
-                </span>
-              )}
-              {hudState.playerTerrainStatus.wet && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/55 text-[9.5px] font-black text-sky-200">
-                  💧 Mojado
-                </span>
-              )}
-              {hudState.playerTerrainStatus.sinking && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/65 text-[9.5px] font-black text-amber-200 tabular-nums">
-                  ⏳ Hundido {hudState.playerTerrainStatus.sinkingPct}%
-                </span>
-              )}
-              {hudState.playerTerrainStatus.burning && (
-                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-orange-500/25 border border-orange-400/70 text-[9.5px] font-black text-orange-200">
-                  🔥 Ardiendo
-                </span>
-              )}
-              {hudState.activeSynergyIds.length > 0 && screen === 'PLAYING' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearInputs();
-                    setPauseSubView('synergies');
-                    setHudState((prev) => ({ ...prev, pauseReason: 'manual' }));
-                    setScreen('PAUSED');
-                  }}
-                  aria-label="Ver sinergias activas de la run"
-                  className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/75 text-[10px] font-black text-amber-200 shadow-[0_0_12px_rgba(250,204,21,0.3)] hover:border-amber-300 active:scale-95 transition"
-                >
-                  <span>
-                    {BOOST_SYNERGIES.filter((s) =>
-                      hudState.activeSynergyIds.includes(s.id)
-                    )
-                      .map((s) => s.icon)
-                      .join('')}
-                  </span>
-                  <span>
-                    {hudState.activeSynergyIds.length}{' '}
-                    {hudState.activeSynergyIds.length === 1 ? 'Sinergia' : 'Sinergias'}
-                  </span>
-                </button>
-              )}
-              <span
-                className={
-                  hudState.portalOpen ? 'text-teal-300 font-black' : 'text-slate-200 font-extrabold'
-                }
-              >
-                {hudState.portalOpen
-                  ? isTorre
-                    ? 'Escalinata abierta ▲'
-                    : 'Portal abierto ▲'
-                  : hudState.bossName && hudState.bossMaxHp > 0
-                  ? '👑 Jefe activo'
-                  : `Enemigos ${hudState.enemiesLeft}/${Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)}`}
-              </span>
+            <div className="flex-1 min-w-[44px] h-1.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#2DD4BF] transition-[width] duration-150"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(100, (hudState.hp / Math.max(1, hudState.maxHp)) * 100)
+                  )}%`,
+                }}
+              />
             </div>
-          </div>
-          <div className="h-2 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#059669] via-[#10B981] to-[#2DD4BF] transition-[width] duration-150"
-              style={{
-                width: `${Math.max(
-                  0,
-                  Math.min(100, (hudState.hp / Math.max(1, hudState.maxHp)) * 100)
-                )}%`,
-              }}
-            />
-          </div>
-          {!hudState.bossName && (
-            <div className="flex items-center gap-2 text-[9.5px] font-bold text-slate-400 leading-none">
-              <span className="shrink-0">
-                {isTorre
-                  ? `Bloque ${getTowerAscentFloorInfo(hudState.room).blockInTower}/2 · Piso ${getTowerAscentFloorInfo(hudState.room).floorInTower}/10`
-                  : `Tramo ${Math.floor((Math.max(1, hudState.room) - 1) / 25) * 25 + 1}–${Math.min(100, (Math.floor((Math.max(1, hudState.room) - 1) / 25) + 1) * 25)}`}
-              </span>
-              <div className="flex-1 h-1 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
-                <div
-                  className="h-full transition-[width] duration-150"
-                  style={{
-                    backgroundColor: hudState.portalOpen ? '#2DD4BF' : activeTier.accentColor,
-                    width: `${
-                      hudState.portalOpen
-                        ? 100
-                        : Math.max(
-                            6,
-                            Math.min(
-                              100,
-                              ((Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft) -
-                                hudState.enemiesLeft) /
-                                Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)) *
-                                100
-                            )
-                          )
-                    }%`,
-                  }}
-                />
-              </div>
-              <span className="shrink-0 text-slate-300">
-                {hudState.portalOpen
-                  ? '100%'
-                  : `${Math.max(0, (hudState.enemiesTotal || hudState.enemiesLeft) - hudState.enemiesLeft)}/${Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)}`}
-              </span>
-            </div>
-          )}
 
-          <div className="flex items-center gap-2 text-[9.5px] font-bold leading-none pt-0.5">
+            {hudState.playerTerrainStatus.wet && (
+              <span className="px-1 py-0.5 rounded bg-teal-500/20 border border-teal-400/55 text-[9px] font-black text-teal-200 shrink-0">
+                💧
+              </span>
+            )}
+            {hudState.playerTerrainStatus.sinking && (
+              <span className="px-1 py-0.5 rounded bg-amber-500/25 border border-amber-400/75 text-[9px] font-black text-amber-200 shrink-0">
+                ⏳{hudState.playerTerrainStatus.sinkingPct}%
+              </span>
+            )}
+            {hudState.playerTerrainStatus.burning && (
+              <span className="px-1 py-0.5 rounded bg-orange-500/25 border border-orange-400/75 text-[9px] font-black text-orange-200 shrink-0">
+                🔥
+              </span>
+            )}
+
+            {isTorre && hudState.activeBlessingIds.length > 0 && (
+              <span
+                title={TOWER_BLESSINGS_CATALOG.filter((b) =>
+                  hudState.activeBlessingIds.includes(b.id)
+                )
+                  .map((b) => `${b.icon} ${b.title} (Nv.${playerRef.current.upgradeCounts[b.id] || 1})`)
+                  .join(' · ')}
+                className="px-1 py-0.5 rounded bg-orange-500/15 border border-orange-400/50 text-[9.5px] font-black text-orange-200 shrink-0"
+              >
+                {hudState.activeBlessingIds.length} Bend.
+              </span>
+            )}
+
+            {hudState.activeSynergyIds.length > 0 && screen === 'PLAYING' && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearInputs();
+                  setPauseSubView('synergies');
+                  setHudState((prev) => ({ ...prev, pauseReason: 'manual' }));
+                  setScreen('PAUSED');
+                }}
+                aria-label="Ver sinergias activas de la run"
+                className="pointer-events-auto px-1 py-0.5 rounded bg-amber-500/20 border border-amber-400/75 text-[9.5px] font-black text-amber-200 hover:border-amber-300 active:scale-95 transition shrink-0"
+              >
+                {hudState.activeSynergyIds.length}{' '}
+                {hudState.activeSynergyIds.length === 1 ? 'Sinergia' : 'Sinergias'}
+              </button>
+            )}
+
             <span
-              className="shrink-0 font-black truncate max-w-[146px]"
-              style={{ color: playerChibiProfile.trimColor || '#FACC15' }}
+              className={`shrink-0 font-black ${
+                hudState.portalOpen ? 'text-teal-300' : 'text-slate-200'
+              }`}
             >
-              {hudState.stageName}
-              {isTorre && hudState.evolutionMastery > 0
-                ? ` · M.${hudState.evolutionMastery}`
-                : ''}
+              {hudState.portalOpen
+                ? isTorre
+                  ? '▲ Escalinata'
+                  : '▲ Portal'
+                : hudState.bossName && hudState.bossMaxHp > 0
+                ? '👑 Jefe'
+                : `Enemigos ${hudState.enemiesLeft}/${Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)}`}
             </span>
-            <div className="flex-1 h-1.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
+          </div>
+
+          <div className="flex items-center gap-1.5 text-[9px] font-bold text-slate-400 leading-none pt-0.5 min-w-0">
+            <span className="shrink-0 text-slate-300">
+              {isTorre
+                ? `Bloque ${getTowerAscentFloorInfo(hudState.room).blockInTower}/2 · Piso ${getTowerAscentFloorInfo(hudState.room).floorInTower}/10`
+                : `Tramo ${Math.floor((Math.max(1, hudState.room) - 1) / 25) * 25 + 1}-${Math.min(100, (Math.floor((Math.max(1, hudState.room) - 1) / 25) + 1) * 25)}`}
+            </span>
+            <div className="w-10 h-1 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden shrink-0">
               <div
                 className="h-full transition-[width] duration-150"
                 style={{
-                  backgroundColor:
-                    isTorre || hudState.nextStageName
-                      ? playerChibiProfile.trimColor || '#FACC15'
-                      : '#FACC15',
+                  backgroundColor: hudState.portalOpen ? '#2DD4BF' : activeTier.accentColor,
                   width: `${
-                    isTorre || hudState.nextStageName
-                      ? Math.max(4, Math.min(100, hudState.evolutionKi))
-                      : 100
+                    hudState.portalOpen
+                      ? 100
+                      : Math.max(
+                          6,
+                          Math.min(
+                            100,
+                            ((Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft) -
+                              hudState.enemiesLeft) /
+                              Math.max(1, hudState.enemiesTotal || hudState.enemiesLeft)) *
+                              100
+                          )
+                        )
                   }%`,
                 }}
               />
             </div>
+
+            <span className="text-slate-600 shrink-0">·</span>
+
             {hudState.evolutionReady && !hudState.isTransforming ? (
               <button
                 type="button"
                 onClick={() => triggerLiveTransformation()}
-                className="pointer-events-auto shrink-0 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[9.5px] active:scale-95 transition"
+                className="pointer-events-auto ml-auto shrink-0 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 font-black text-[9px] active:scale-95 transition truncate"
               >
                 {isTorre && !hudState.nextStageName
-                  ? '⚡ Maestría [E]'
-                  : '✨ Evolucionar [E]'}
+                  ? `⚡ Maestría [E]`
+                  : `✨ ${hudState.nextStageName || 'Evolucionar'} [E]`}
               </button>
             ) : (
-              <span className="shrink-0 text-slate-300 truncate max-w-[144px]">
+              <span
+                className="flex-1 min-w-0 truncate text-right font-extrabold"
+                style={{ color: playerChibiProfile.trimColor || '#FACC15' }}
+              >
                 {(() => {
                   if (hudState.isTransforming) return 'Despertando...';
                   const maxChHud = Math.max(0, warrior.stages.length - 1);
@@ -8576,33 +8575,32 @@ export function RoomTowerMode({
                   const unlockW = getNextEvolutionUnlockWave(hudState.stageIndex, maxChHud);
                   if (hudState.nextStageName) {
                     if (hudState.stageIndex >= stepCapHud && unlockW) {
-                      return `${isTorre ? 'P.' : 'O.'}${unlockW} (${hudState.evolutionKi}%) → ${hudState.nextStageName}`;
+                      return `${hudState.stageName} → ${hudState.nextStageName} (${isTorre ? 'P.' : 'O.'}${unlockW})`;
                     }
-                    return `Ki ${hudState.evolutionKi}% → ${hudState.nextStageName}`;
+                    return `${hudState.stageName} ${hudState.evolutionKi}% → ${hudState.nextStageName}`;
                   }
                   return isTorre
-                    ? `Maestría ${hudState.evolutionKi}% (Nv.${hudState.evolutionMastery})`
-                    : 'Fase Máxima';
+                    ? `${hudState.stageName} · Maestría ${hudState.evolutionKi}%`
+                    : `${hudState.stageName} (Máx)`;
                 })()}
               </span>
             )}
           </div>
 
           {hudState.bossName && hudState.bossMaxHp > 0 && (
-            <div className="pt-1 border-t border-[#1B2130]">
-              <div className="flex items-center justify-between text-[10.5px] font-black">
+            <div className="pt-0.5 border-t border-[#1B2130]">
+              <div className="flex items-center justify-between text-[9.5px] font-black leading-none mb-0.5">
                 <span className="text-rose-400 truncate">
                   👑 {hudState.bossName.toUpperCase()} ({hudState.bossStage})
-                  {hudState.bossMove ? ` · ${hudState.bossMove}` : ''}
                 </span>
                 <span className="text-rose-300 shrink-0 ml-2">
-                  {hudState.bossPhase2 ? '⚡ FASE 2 · ' : ''}
+                  {hudState.bossPhase2 ? '⚡F2 · ' : ''}
                   {hudState.bossHp}/{hudState.bossMaxHp}
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-[#030406] border border-rose-900/60 overflow-hidden mt-0.5">
+              <div className="h-1.5 rounded-full bg-[#030406] border border-rose-900/60 overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#DC2626] via-[#F97316] to-[#FACC15] transition-[width] duration-150"
+                  className="h-full bg-gradient-to-r from-[#E62129] via-[#F97316] to-[#FACC15] transition-[width] duration-150"
                   style={{
                     width: `${Math.max(
                       0,
@@ -8621,8 +8619,8 @@ export function RoomTowerMode({
           key={`banner_${hudState.bannerText}`}
           className={`salas-banner-enter pointer-events-none fixed left-1/2 z-20 max-w-[82%] truncate px-2.5 py-0.5 rounded-md bg-[#05080F]/82 border text-[10px] font-bold tracking-wide text-slate-200 ${
             hudState.bossName && hudState.bossMaxHp > 0
-              ? 'top-[108px]'
-              : 'top-[76px]'
+              ? 'top-[88px]'
+              : 'top-[64px]'
           }`}
           style={{ borderColor: `${activeTier.accentColor}44` }}
         >
@@ -8681,7 +8679,7 @@ export function RoomTowerMode({
             {/* Estado recargable de Esquiva Justa + Sinergia elemental activa */}
             <div className="flex items-center justify-end gap-1.5 flex-wrap">
               {hudState.terrainComboKind && (
-                <span className="px-2 py-0.5 rounded-md border border-sky-400/60 bg-[#06111B]/92 text-[10px] font-black text-sky-200 shadow-sm">
+                <span className="px-2 py-0.5 rounded-md border border-teal-400/60 bg-[#061414]/92 text-[10px] font-black text-teal-200 shadow-sm">
                   {hudState.terrainComboKind === 'water'
                     ? '🌊 Combo Agua'
                     : hudState.terrainComboKind === 'wind'
@@ -8996,7 +8994,7 @@ export function RoomTowerMode({
                           <button
                             type="button"
                             onClick={() => setPauseSubView('synergies')}
-                            className="text-[10px] text-sky-300 underline font-bold"
+                            className="text-[10px] text-[#FCA5A5] underline font-bold"
                           >
                             Ver detalle
                           </button>
@@ -9267,7 +9265,7 @@ export function RoomTowerMode({
                                 link.unlockedNow
                                   ? 'bg-[#121A2A] border-amber-400/55 text-amber-200'
                                   : link.ownedPartnerTitles.length > 0
-                                  ? 'bg-[#0C1B24] border-sky-400/45 text-sky-200'
+                                  ? 'bg-[#0C1919] border-teal-400/45 text-teal-200'
                                   : 'bg-[#090D16] border-[#1F293D] text-slate-300'
                               }`}
                             >
@@ -9322,7 +9320,7 @@ export function RoomTowerMode({
                     </span>
                   )}
                   {(lastClearSummary.xpEarned || 0) > 0 && (
-                    <span className="text-sky-300 ml-1">
+                    <span className="text-emerald-300 ml-1">
                       · +{lastClearSummary.xpEarned} XP
                     </span>
                   )}
@@ -9403,7 +9401,7 @@ export function RoomTowerMode({
                                 link.unlockedNow
                                   ? 'bg-[#121A2A] border-amber-400/55 text-amber-200'
                                   : link.ownedPartnerTitles.length > 0
-                                  ? 'bg-[#0C1B24] border-sky-400/45 text-sky-200'
+                                  ? 'bg-[#0C1919] border-teal-400/45 text-teal-200'
                                   : 'bg-[#090D16] border-[#1F293D] text-slate-300'
                               }`}
                             >
@@ -9533,11 +9531,11 @@ export function RoomTowerMode({
               <button
                 type="button"
                 onClick={() => handleRespiteChoice('focus')}
-                className="min-h-[52px] w-full rounded-xl border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
+                className="min-h-[52px] w-full rounded-xl border border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/25 px-4 py-2.5 text-left flex items-center gap-3 transition"
               >
-                <Flame className="w-5 h-5 text-sky-300 shrink-0" />
+                <Flame className="w-5 h-5 text-amber-300 shrink-0" />
                 <div>
-                  <div className="text-xs font-black text-sky-200">
+                  <div className="text-xs font-black text-amber-200">
                     Concentración (+14% Potencia y +14% HP)
                   </div>
                   <div className="text-[11px] text-slate-300">

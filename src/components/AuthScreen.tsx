@@ -19,7 +19,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
     <div className="min-h-screen relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(14,165,233,0.035),transparent_38%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_38%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.06),transparent_38%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_38%)]"
       />
 
       <header className="sticky top-0 z-30 bg-[#030406]/92 backdrop-blur-md border-b border-[#1B1E26]">
@@ -36,7 +36,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
       </header>
 
       <main className="relative z-10 max-w-5xl mx-auto px-4 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-5 bg-[#0A0B0F] border border-[#FACC15]/35 rounded-2xl p-6 text-center bg-[radial-gradient(circle_at_50%_20%,rgba(14,165,233,0.06),#0A0B0F_75%)]">
+        <section className="lg:col-span-5 bg-[#0A0B0F] border border-[#FACC15]/35 rounded-2xl p-6 text-center bg-[radial-gradient(circle_at_50%_20%,rgba(230,33,41,0.08),#0A0B0F_75%)]">
           <div className="text-4xl mb-3" aria-hidden="true">
             🔥⚡🥋
           </div>
@@ -57,7 +57,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
               <div className="text-xs text-[#8A92A2]">Guerreros</div>
             </div>
             <div>
-              <div className="text-xl font-black text-[#38BDF8] tabular-nums">
+              <div className="text-xl font-black text-[#E62129] tabular-nums">
                 125+
               </div>
               <div className="text-xs text-[#8A92A2]">Ejercicios</div>
@@ -84,7 +84,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
               onClick={() => setMode('login')}
               className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
                 mode === 'login'
-                  ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9]'
+                  ? 'bg-[#E62129] text-white'
                   : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
@@ -95,7 +95,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
               onClick={() => setMode('register')}
               className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
                 mode === 'register'
-                  ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9]'
+                  ? 'bg-[#E62129] text-white'
                   : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
@@ -119,7 +119,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   placeholder="Ej: Saiyajin99 o tu@correo.com"
-                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
                 />
               </div>
               <div>
@@ -131,12 +131,12 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                   value={loginPass}
                   onChange={(e) => setLoginPass(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
                 />
               </div>
               <button
                 type="submit"
-                className="min-h-[48px] w-full rounded-xl font-bold text-sm bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-[0_0_16px_rgba(29,78,216,0.28)] active:scale-[0.98] transition-transform"
+                className="min-h-[48px] w-full rounded-xl font-bold text-sm af-crimson-btn text-white active:scale-[0.98] transition-transform"
               >
                 ⚡ Entrar al Dojo
               </button>
@@ -161,7 +161,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                     value={regUser}
                     onChange={(e) => setRegUser(e.target.value)}
                     placeholder="Tu alias guerrero"
-                    className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                    className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
                   />
                 </div>
                 <div>
@@ -173,7 +173,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                     value={regPass}
                     onChange={(e) => setRegPass(e.target.value)}
                     placeholder="Mín. 3 caracteres"
-                    className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                    className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
                   />
                 </div>
               </div>
@@ -187,11 +187,11 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="Opcional: ejemplo@gmail.com"
-                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
                 />
               </div>
 
-              <div className="rounded-xl bg-[#07080B] border border-[#38BDF8]/35 p-4 flex items-center gap-3.5">
+              <div className="rounded-xl bg-[#07080B] border border-[#E62129]/40 p-4 flex items-center gap-3.5">
                 <div className="w-12 h-12 rounded-full bg-[#0A0B0F] border border-[#FACC15]/50 flex items-center justify-center text-2xl shrink-0">
                   🎲
                 </div>
@@ -207,7 +207,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
 
               <button
                 type="submit"
-                className="min-h-[48px] w-full rounded-xl font-bold text-sm bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-[0_0_16px_rgba(29,78,216,0.28)] active:scale-[0.98] transition-transform"
+                className="min-h-[48px] w-full rounded-xl font-bold text-sm af-crimson-btn text-white active:scale-[0.98] transition-transform"
               >
                 🚀 Crear Cuenta y Descubrir Mi Guerrero
               </button>

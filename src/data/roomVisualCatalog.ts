@@ -429,17 +429,17 @@ const CHARACTER_CHIBI_SPECS: Record<string, PartialChibiSpec> = {
   goku: {
     eyeShape: 'heroic',
     hairStyle: 'spiky_saiyan',
-    hairColor: '#252932',
-    hairSecondaryColor: '#1B1F28',
-    skinColor: '#F2C39E',
-    eyeColor: '#0F172A',
+    hairColor: '#0A0D14',
+    hairSecondaryColor: '#141B29',
+    skinColor: '#F3C39C',
+    eyeColor: '#0B0F18',
     outfitStyle: 'gi_orange',
-    primaryColor: '#FF781F',
-    secondaryColor: '#1E4ED8',
-    trimColor: '#38BDF8',
+    primaryColor: '#FF6A00',
+    secondaryColor: '#1D4ED8',
+    trimColor: '#F59E0B',
     headgear: 'none',
     backGear: 'none',
-    handItem: 'aura_fist',
+    handItem: 'none',
     hover: false,
     facialMark: 'none',
   },
@@ -2224,6 +2224,7 @@ export function getChibiVisualProfile(
       spec.secondaryColor = '#E0F2FE';
       spec.trimColor = '#E0F2FE';
       spec.auraColor = '#E0F2FE';
+      spec.handItem = 'aura_fist';
       spec.hasElectricSparks = true;
       spec.combatExpression = 'calm';
       spec.hover = true;
@@ -2231,12 +2232,13 @@ export function getChibiVisualProfile(
     } else if (st.includes('ultra instinto')) {
       spec.hairStyle = 'spiky_saiyan';
       spec.headShape = 'balanced';
-      spec.hairColor = '#1B2029';
+      spec.hairColor = '#0E131D';
       spec.hairSecondaryColor = '#93C5FD';
       spec.eyeColor = '#CBD5E1';
       spec.eyeShape = 'cool';
       spec.trimColor = '#60A5FA';
       spec.auraColor = '#60A5FA';
+      spec.handItem = 'aura_fist';
       spec.combatExpression = 'calm';
       spec.hover = true;
       matchedSpecificStage = true;
@@ -2249,6 +2251,7 @@ export function getChibiVisualProfile(
       spec.eyeShape = 'fierce';
       spec.trimColor = '#00D4FF';
       spec.auraColor = '#00D4FF';
+      spec.handItem = 'aura_fist';
       spec.combatExpression = 'fierce';
       spec.hover = true;
       matchedSpecificStage = true;
@@ -2262,6 +2265,7 @@ export function getChibiVisualProfile(
       spec.bodyBuild = 'slender';
       spec.trimColor = '#FF2E54';
       spec.auraColor = '#FF2E54';
+      spec.handItem = 'aura_fist';
       spec.combatExpression = 'calm';
       spec.hover = true;
       matchedSpecificStage = true;
@@ -2273,6 +2277,7 @@ export function getChibiVisualProfile(
       spec.eyeShape = 'fierce';
       spec.trimColor = '#FFE033';
       spec.auraColor = '#FFE033';
+      spec.handItem = 'aura_fist';
       spec.combatExpression = 'fierce';
       if (st.includes('3')) {
         spec.hairStyle = 'madara_mane';
@@ -2293,10 +2298,17 @@ export function getChibiVisualProfile(
     } else if (st.includes('kaioken')) {
       spec.headShape = 'balanced';
       spec.eyeShape = 'fierce';
+      spec.hairColor = '#0A0D14';
+      spec.hairSecondaryColor = '#DC2626';
       spec.trimColor = '#FF3B30';
       spec.auraColor = '#FF3B30';
-      spec.hairSecondaryColor = '#FF3B30';
+      spec.handItem = 'aura_fist';
       spec.combatExpression = 'fierce';
+      matchedSpecificStage = true;
+    } else {
+      spec.auraColor = '#F59E0B';
+      spec.trimColor = '#F59E0B';
+      spec.combatExpression = 'cheerful';
       matchedSpecificStage = true;
     }
   } else if (charId === 'vegeta') {
@@ -3642,170 +3654,210 @@ export function buildWaveObstacles(
   hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced',
   isTorre = false
 ): ArenaObstacle[] {
-  const midY = Math.round(arenaH * 0.48);
-  const topBandY = Math.round(arenaH * 0.31);
-  const botBandY = Math.round(arenaH * 0.63);
-  const torrePillarHp = Math.round(98 + Math.max(0, roomNumber - 1) * 10);
-  const finalizeObstacles = (list: ArenaObstacle[]): ArenaObstacle[] => {
-    if (!isTorre) return list;
-    return list.map((obs) =>
+  // Large-scale obstacles (~2.5 x 2.5 floor tiles = ~94-102px) with generous walkways (>=42px)
+  // Spawn (210, 578) and north portal/staircase (y < 140) always stay completely clear.
+  const rockHp = Math.round((isTorre ? 105 : 88) + Math.max(0, roomNumber - 1) * 9);
+  const finalizeObstacles = (list: ArenaObstacle[]): ArenaObstacle[] =>
+    list.map((obs) =>
       obs.kind === 'stone'
         ? {
             ...obs,
             destructible: true,
-            hp: torrePillarHp,
-            maxHp: torrePillarHp,
+            hp: rockHp,
+            maxHp: rockHp,
           }
         : obs
     );
+
+  // Preferred tactical sector slots (~2.5 x 2.5 tiles each, cleanly separated)
+  const makeSlot = (
+    kind: ArenaObstacleKind,
+    slot: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' | 'center' | 'bottom_center',
+    idx: number
+  ): ArenaObstacle => {
+    const id = `r${roomNumber}_${kind}_${idx}`;
+    const sizeW = kind === 'stone' ? 92 : 100;
+    const sizeH = kind === 'stone' ? 90 : 94;
+    const leftX = 48;
+    const rightX = Math.max(240, arenaW - 48 - sizeW);
+    const topY = 148;
+    const botY = Math.min(arenaH - 152 - sizeH, 416);
+    const centerX = Math.round((arenaW - sizeW) * 0.5);
+    const centerY = Math.round(arenaH * 0.5 - sizeH * 0.5 - 2);
+
+    const pos =
+      slot === 'top_left'
+        ? { x: leftX, y: topY }
+        : slot === 'top_right'
+        ? { x: rightX, y: topY }
+        : slot === 'bottom_left'
+        ? { x: leftX, y: botY }
+        : slot === 'bottom_right'
+        ? { x: rightX, y: botY }
+        : slot === 'bottom_center'
+        ? { x: centerX, y: Math.min(botY, 396) }
+        : { x: centerX, y: centerY };
+
+    return {
+      id,
+      kind,
+      x: pos.x,
+      y: pos.y,
+      w: sizeW,
+      h: sizeH,
+      ...(kind === 'wind'
+        ? { windDirX: idx % 2 === 0 ? 1 : -1, windDirY: 0 }
+        : {}),
+      ...(kind === 'shock' ? { phaseOffset: idx * 1.4 } : {}),
+    };
   };
 
   if (isRespiteRoom) {
     return finalizeObstacles([
-      { id: `r${roomNumber}_wL`, kind: 'water', x: 74, y: topBandY - 8, w: 56, h: 48 },
-      { id: `r${roomNumber}_wR`, kind: 'water', x: arenaW - 130, y: topBandY - 8, w: 56, h: 48 },
+      makeSlot('water', 'bottom_left', 1),
+      makeSlot('stone', 'top_right', 2),
     ]);
   }
 
-  const pickTerrainPair = (): [ArenaObstacleKind, ArenaObstacleKind] => {
-    if (hazardBias === 'lava') {
-      return isTorre || roomNumber % 2 === 0
-        ? ['lava', 'quicksand']
-        : ['lava', 'shock'];
-    }
-    if (hazardBias === 'water') {
-      return roomNumber % 3 === 0 ? ['water', 'ice'] : ['water', 'wind'];
-    }
-    if (hazardBias === 'stone') {
-      return isTorre ? ['quicksand', 'shock'] : ['quicksand', 'wind'];
-    }
-    const rot = (roomNumber + (isTorre ? 2 : 0)) % 5;
-    if (rot === 0) return ['water', 'quicksand'];
-    if (rot === 1) return ['lava', 'wind'];
-    if (rot === 2) return ['ice', 'shock'];
-    if (rot === 3) return ['quicksand', 'lava'];
-    return ['water', 'shock'];
-  };
+  // Deterministic pseudo-random rotation seeded by room + mode + bias so rooms stay varied
+  // Strictly spawns 2-3 obstacles and NEVER combines lava + quicksand + ice + water together.
+  type ComboSpec = Array<{
+    kind: ArenaObstacleKind;
+    slot: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' | 'center' | 'bottom_center';
+  }>;
 
-  const [hazA, hazB] = pickTerrainPair();
+  const balancedCombos: ComboSpec[] = [
+    [
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'stone', slot: 'center' },
+      { kind: 'quicksand', slot: 'top_right' },
+    ],
+    [
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'lava', slot: 'bottom_right' },
+      { kind: 'stone', slot: 'center' },
+    ],
+    [
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'stone', slot: 'bottom_center' },
+    ],
+    [
+      { kind: 'lava', slot: 'bottom_right' },
+      { kind: 'quicksand', slot: 'top_right' },
+      { kind: 'stone', slot: 'center' },
+    ],
+    [
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'lava', slot: 'bottom_right' },
+    ],
+    [
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'quicksand', slot: 'top_right' },
+      { kind: 'stone', slot: 'bottom_center' },
+    ],
+    [
+      { kind: 'stone', slot: 'center' },
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'lava', slot: 'bottom_right' },
+    ],
+    [
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'stone', slot: 'center' },
+    ],
+  ];
 
-  if (isBossRoom) {
-    const bossRot = Math.floor(roomNumber / 5) % 4;
-    if (bossRot === 0) {
-      return finalizeObstacles([
-        { id: `b${roomNumber}_s1`, kind: 'stone', x: 74, y: topBandY + 8, w: 42, h: 42 },
-        { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 116, y: topBandY + 8, w: 42, h: 42 },
-        { id: `b${roomNumber}_h1`, kind: 'lava', x: 72, y: botBandY - 12, w: 48, h: 46 },
-        { id: `b${roomNumber}_h2`, kind: 'quicksand', x: arenaW - 126, y: botBandY - 14, w: 54, h: 50 },
-      ]);
-    }
-    if (bossRot === 1) {
-      return finalizeObstacles([
-        { id: `b${roomNumber}_s1`, kind: 'stone', x: 74, y: topBandY + 8, w: 42, h: 42 },
-        { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 116, y: topBandY + 8, w: 42, h: 42 },
-        { id: `b${roomNumber}_h1`, kind: 'water', x: 64, y: botBandY - 14, w: 60, h: 46 },
-        { id: `b${roomNumber}_h2`, kind: 'shock', x: arenaW - 124, y: botBandY - 12, w: 50, h: 50, phaseOffset: 0.4 },
-      ]);
-    }
-    if (bossRot === 2) {
-      return finalizeObstacles([
-        { id: `b${roomNumber}_s1`, kind: 'stone', x: 78, y: topBandY + 12, w: 42, h: 42 },
-        { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 120, y: topBandY + 12, w: 42, h: 42 },
-        { id: `b${roomNumber}_h1`, kind: 'wind', x: 70, y: botBandY - 14, w: 56, h: 48, windDirX: 1, windDirY: -0.35 },
-        { id: `b${roomNumber}_h2`, kind: 'ice', x: arenaW - 126, y: botBandY - 14, w: 56, h: 48 },
-      ]);
-    }
-    return finalizeObstacles([
-      { id: `b${roomNumber}_s1`, kind: 'stone', x: 76, y: topBandY + 10, w: 42, h: 42 },
-      { id: `b${roomNumber}_s2`, kind: 'stone', x: arenaW - 118, y: topBandY + 10, w: 42, h: 42 },
-      { id: `b${roomNumber}_h1`, kind: isTorre ? 'shock' : 'water', x: 70, y: botBandY - 14, w: 52, h: 48, phaseOffset: 0 },
-      { id: `b${roomNumber}_h2`, kind: 'lava', x: arenaW - 122, y: botBandY - 14, w: 48, h: 46 },
-    ]);
-  }
+  const waterCombos: ComboSpec[] = [
+    [
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'stone', slot: 'center' },
+    ],
+    [
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'stone', slot: 'bottom_center' },
+    ],
+    [
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'quicksand', slot: 'top_right' },
+    ],
+  ];
 
-  const pattern = (roomNumber - 1 + (isTorre ? 1 : 0)) % 8;
+  const lavaCombos: ComboSpec[] = [
+    [
+      { kind: 'lava', slot: 'bottom_right' },
+      { kind: 'quicksand', slot: 'top_right' },
+      { kind: 'stone', slot: 'center' },
+    ],
+    [
+      { kind: 'lava', slot: 'bottom_right' },
+      { kind: 'stone', slot: 'bottom_center' },
+    ],
+    [
+      { kind: 'lava', slot: 'bottom_right' },
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'stone', slot: 'center' },
+    ],
+  ];
 
-  // Pattern 0: Twin stone cover + central river stream crossing
-  if (pattern === 0) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 80, y: topBandY - 6, w: 42, h: 42 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 122, y: topBandY - 6, w: 42, h: 42 },
-      { id: `w${roomNumber}_3`, kind: 'water', x: 64, y: midY + 18, w: 94, h: 42 },
-      { id: `w${roomNumber}_4`, kind: 'water', x: arenaW - 158, y: midY + 18, w: 94, h: 42 },
-    ]);
-  }
-  // Pattern 1: Quicksand flanks + staggered stone pillars
-  if (pattern === 1) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'quicksand', x: 66, y: midY - 26, w: 56, h: 52 },
-      { id: `w${roomNumber}_2`, kind: 'quicksand', x: arenaW - 122, y: midY - 26, w: 56, h: 52 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: 112, y: topBandY - 14, w: 40, h: 40 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 152, y: botBandY + 8, w: 40, h: 40 },
-    ]);
-  }
-  // Pattern 2: Lava flank barriers + opposing stone shields + center wind draft
-  if (pattern === 2) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'lava', x: 70, y: topBandY + 4, w: 46, h: 46 },
-      { id: `w${roomNumber}_2`, kind: 'lava', x: arenaW - 116, y: botBandY - 6, w: 46, h: 46 },
-      { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 122, y: topBandY + 4, w: 42, h: 42 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: 74, y: botBandY - 6, w: 42, h: 42 },
-      {
-        id: `w${roomNumber}_5`,
-        kind: 'wind',
-        x: arenaW / 2 - 34,
-        y: midY - 22,
-        w: 68,
-        h: 46,
-        windDirX: roomNumber % 2 === 0 ? 1 : -1,
-        windDirY: 0,
-      },
-    ]);
-  }
-  // Pattern 3: Center cover monolith flanked by water/quicksand or ice/shock
-  if (pattern === 3) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'stone', x: arenaW / 2 - 23, y: midY - 21, w: 46, h: 42 },
-      { id: `w${roomNumber}_2`, kind: hazA, x: 64, y: midY - 24, w: 56, h: 48, phaseOffset: 0.2 },
-      { id: `w${roomNumber}_3`, kind: hazB, x: arenaW - 120, y: midY - 24, w: 56, h: 48, phaseOffset: 1.7, windDirX: -1, windDirY: 0 },
-    ]);
-  }
-  // Pattern 4: Ice skating corridor + lava & stone corner anchors
-  if (pattern === 4) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 86, y: topBandY - 6, w: 42, h: 46 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 128, y: botBandY - 14, w: 42, h: 46 },
-      { id: `w${roomNumber}_3`, kind: 'ice', x: arenaW / 2 - 44, y: midY - 24, w: 88, h: 50 },
-      { id: `w${roomNumber}_4`, kind: isTorre ? 'lava' : 'water', x: arenaW - 120, y: topBandY, w: 48, h: 46 },
-      { id: `w${roomNumber}_5`, kind: 'water', x: 72, y: botBandY - 4, w: 54, h: 46 },
-    ]);
-  }
-  // Pattern 5: Twin electric shock pads + side cover
-  if (pattern === 5) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'stone', x: 94, y: midY - 21, w: 42, h: 42 },
-      { id: `w${roomNumber}_2`, kind: 'stone', x: arenaW - 136, y: midY - 21, w: 42, h: 42 },
-      { id: `w${roomNumber}_3`, kind: 'shock', x: 68, y: topBandY - 10, w: 52, h: 48, phaseOffset: 0 },
-      { id: `w${roomNumber}_4`, kind: 'shock', x: arenaW - 120, y: botBandY + 2, w: 52, h: 48, phaseOffset: 1.9 },
-    ]);
-  }
-  // Pattern 6: Wind tunnel & quicksand sink pit
-  if (pattern === 6) {
-    return finalizeObstacles([
-      { id: `w${roomNumber}_1`, kind: 'wind', x: 74, y: topBandY, w: 60, h: 46, windDirX: 1, windDirY: 0.25 },
-      { id: `w${roomNumber}_2`, kind: 'wind', x: arenaW - 134, y: botBandY - 6, w: 60, h: 46, windDirX: -1, windDirY: -0.25 },
-      { id: `w${roomNumber}_3`, kind: 'quicksand', x: arenaW / 2 - 30, y: midY - 26, w: 60, h: 52 },
-      { id: `w${roomNumber}_4`, kind: 'stone', x: arenaW - 120, y: topBandY, w: 40, h: 40 },
-    ]);
-  }
-  // Pattern 7: Volcanic forge / dual hazard mix
-  return finalizeObstacles([
-    { id: `w${roomNumber}_1`, kind: 'lava', x: arenaW / 2 - 24, y: topBandY + 8, w: 48, h: 44 },
-    { id: `w${roomNumber}_2`, kind: 'stone', x: 84, y: midY - 12, w: 42, h: 42 },
-    { id: `w${roomNumber}_3`, kind: 'stone', x: arenaW - 126, y: midY - 12, w: 42, h: 42 },
-    { id: `w${roomNumber}_4`, kind: hazA, x: 74, y: botBandY + 2, w: 56, h: 46, phaseOffset: 0.5, windDirX: 0.9, windDirY: -0.2 },
-    { id: `w${roomNumber}_5`, kind: hazB, x: arenaW - 130, y: botBandY + 2, w: 56, h: 46, phaseOffset: 2.1, windDirX: -0.9, windDirY: -0.2 },
-  ]);
+  const stoneCombos: ComboSpec[] = [
+    [
+      { kind: 'stone', slot: 'center' },
+      { kind: 'quicksand', slot: 'top_right' },
+    ],
+    [
+      { kind: 'stone', slot: 'bottom_center' },
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'lava', slot: 'bottom_right' },
+    ],
+    [
+      { kind: 'stone', slot: 'center' },
+      { kind: 'water', slot: 'bottom_left' },
+    ],
+  ];
+
+  const bossCombos: ComboSpec[] = [
+    [
+      { kind: 'stone', slot: 'center' },
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'lava', slot: 'bottom_right' },
+    ],
+    [
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'quicksand', slot: 'top_right' },
+      { kind: 'stone', slot: 'bottom_center' },
+    ],
+    [
+      { kind: 'lava', slot: 'bottom_right' },
+      { kind: 'ice', slot: 'top_left' },
+      { kind: 'stone', slot: 'center' },
+    ],
+    [
+      { kind: 'water', slot: 'bottom_left' },
+      { kind: 'quicksand', slot: 'top_right' },
+      { kind: 'stone', slot: 'center' },
+    ],
+  ];
+
+  const pool = isBossRoom
+    ? bossCombos
+    : hazardBias === 'water'
+    ? waterCombos
+    : hazardBias === 'lava'
+    ? lavaCombos
+    : hazardBias === 'stone'
+    ? stoneCombos
+    : balancedCombos;
+
+  const seed = Math.abs(
+    (roomNumber * 17 + (isTorre ? 11 : 3) + (isBossRoom ? 7 : 0)) % pool.length
+  );
+  const chosen = pool[seed];
+
+  return finalizeObstacles(
+    chosen.map((entry, idx) => makeSlot(entry.kind, entry.slot, idx + 1))
+  );
 }
 
 export function computeWaveEnemyStats(

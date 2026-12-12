@@ -342,7 +342,7 @@ export function computeProgressiveOverloadSuggestion(params: {
       missingRirWarning: !hasRir,
       lastSummary,
       lastRecordedWeight,
-      accentColor: canPush ? '#38BDF8' : '#F59E0B',
+      accentColor: canPush ? '#F43F5E' : '#F59E0B',
     };
   }
 
@@ -400,7 +400,7 @@ export function computeProgressiveOverloadSuggestion(params: {
       missingRirWarning: !hasRir,
       lastSummary,
       lastRecordedWeight: 0,
-      accentColor: '#38BDF8',
+      accentColor: '#F43F5E',
     };
   }
 
@@ -491,7 +491,7 @@ export function computeProgressiveOverloadSuggestion(params: {
         missingRirWarning: !hasRir,
         lastSummary,
         lastRecordedWeight,
-        accentColor: '#38BDF8',
+        accentColor: '#F43F5E',
       };
     }
 
@@ -540,7 +540,7 @@ export function computeProgressiveOverloadSuggestion(params: {
         missingRirWarning: true,
         lastSummary,
         lastRecordedWeight,
-        accentColor: '#38BDF8',
+        accentColor: '#F43F5E',
       };
     }
     const nextR = Math.min(repRange.max, Math.round(avgReps) + 1);
@@ -557,7 +557,7 @@ export function computeProgressiveOverloadSuggestion(params: {
       missingRirWarning: true,
       lastSummary,
       lastRecordedWeight,
-      accentColor: '#38BDF8',
+      accentColor: '#F43F5E',
     };
   }
 
@@ -604,7 +604,7 @@ export function computeProgressiveOverloadSuggestion(params: {
         missingRirWarning: false,
         lastSummary,
         lastRecordedWeight,
-        accentColor: '#38BDF8',
+        accentColor: '#F43F5E',
       };
     }
     const dbJump = workingWeight < 14 ? 1 : 2;

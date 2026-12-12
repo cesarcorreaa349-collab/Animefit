@@ -987,7 +987,7 @@ export function SurvivalModeView({
       const turns = item.turns || 3;
       setPierceBuffTurns(turns);
       playConsumeItemSound('buff');
-      triggerActorAnim('player', 'combat-anim-charge', '#38BDF8');
+      triggerActorAnim('player', 'combat-anim-charge', '#FACC15');
       setBattleLog((prev) => [`${item.icon} ${item.name}: Tus ataques atraviesan guardia por ${turns} turnos.`, ...prev.slice(0, 5)]);
     } else if (item.effectKind === 'emergency_energy') {
       const boost = Math.round(val || 65);
@@ -1157,10 +1157,10 @@ export function SurvivalModeView({
             onClick={onToggleSound}
             aria-label={soundEnabled ? 'Silenciar combate' : 'Activar sonido'}
             title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
-            className="min-h-[40px] w-[40px] rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] flex items-center justify-center text-[#8A92A2] hover:text-[#F1F5F9]"
+            className="min-h-[40px] w-[40px] rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] flex items-center justify-center text-[#8A92A2] hover:text-[#F1F5F9]"
           >
             {soundEnabled ? (
-              <Volume2 className="w-4 h-4 text-[#38BDF8]" />
+              <Volume2 className="w-4 h-4 text-[#FCA5A5]" />
             ) : (
               <VolumeX className="w-4 h-4" />
             )}
@@ -1286,7 +1286,7 @@ export function SurvivalModeView({
                 </div>
               )}
               {enemyGuarding && !enemyCharging && (
-                <div className="mt-1 text-[11px] font-bold text-[#38BDF8]">
+                <div className="mt-1 text-[11px] font-bold text-[#4ADE80]">
                   🛡️ Rival en Guardia
                 </div>
               )}
@@ -1310,7 +1310,7 @@ export function SurvivalModeView({
               </div>
               <div className="h-5 rounded-full bg-[#101218] border border-[#1B1E26] overflow-hidden relative">
                 <div
-                  className="h-full bg-gradient-to-r from-[#38BDF8] via-[#FACC15] to-[#22C55E] transition-all duration-75"
+                  className="h-full bg-gradient-to-r from-[#E62129] via-[#FACC15] to-[#22C55E] transition-all duration-75"
                   style={{ width: `${Math.round(clashPower)}%` }}
                 />
                 <div
@@ -1321,7 +1321,7 @@ export function SurvivalModeView({
               <button
                 type="button"
                 onClick={handleTapClash}
-                className="min-h-[60px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black text-base active:scale-95 transition-transform shadow-[0_0_20px_rgba(29,78,216,0.35)]"
+                className="min-h-[60px] w-full rounded-xl af-crimson-btn text-white font-black text-base active:scale-95 transition-transform"
               >
                 ⚡ ¡{warriorEnergy.chargeLabel.toUpperCase()}! ({Math.round(clashPower)}%)
               </button>
@@ -1332,13 +1332,13 @@ export function SurvivalModeView({
                 type="button"
                 disabled={turnBusy}
                 onClick={handleStrike}
-                className="min-w-0 min-h-[58px] px-3 py-2 rounded-xl bg-[#101218] border border-[#38BDF8]/50 text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
+                className="min-w-0 min-h-[58px] px-3 py-2 rounded-xl bg-[#101218] border border-[#E62129]/55 text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
               >
                 <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black max-w-full">
-                  <Swords className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                  <Swords className="w-3.5 h-3.5 text-[#E62129] shrink-0" />
                   <span className="truncate">{runWarrior.moveset.physical.name}</span>
                 </span>
-                <span className="text-[10px] font-semibold text-[#38BDF8] truncate max-w-full">
+                <span className="text-[10px] font-semibold text-[#FCA5A5] truncate max-w-full">
                   Físico · +30% {warriorEnergy.shortName}
                 </span>
               </button>
@@ -1407,7 +1407,7 @@ export function SurvivalModeView({
                 onClick={handleUltimate}
                 className={`min-w-0 min-h-[58px] px-3 py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 active:scale-[0.98] transition-transform ${
                   aura >= 100 && !turnBusy
-                    ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-[0_0_16px_rgba(29,78,216,0.28)]'
+                    ? 'af-crimson-btn text-white'
                     : 'bg-[#07080B] border border-[#1B1E26] text-[#8A92A2] opacity-45 cursor-not-allowed'
                 }`}
               >
@@ -1465,7 +1465,7 @@ export function SurvivalModeView({
                 </div>
               )}
               {(atkBuffTurns > 0 || pierceBuffTurns > 0 || evadeNextHit || shieldNextHit) && (
-                <div className="flex flex-wrap gap-3 text-[11px] text-sky-300 font-semibold">
+                <div className="flex flex-wrap gap-3 text-[11px] text-[#FCA5A5] font-semibold">
                   {atkBuffTurns > 0 && <span>⚔️ +30% ATK/Crít ({atkBuffTurns}t)</span>}
                   {pierceBuffTurns > 0 && <span>🎯 Perforación ({pierceBuffTurns}t)</span>}
                   {evadeNextHit && <span>💨 Evasión lista</span>}

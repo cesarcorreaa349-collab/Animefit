@@ -52,7 +52,7 @@ export function BodegaThreeReveal({
 
   return (
     <div
-      className={`relative w-full h-56 sm:h-64 rounded-2xl overflow-hidden border bg-[radial-gradient(circle_at_50%_45%,rgba(56,189,248,0.12),#05070B_75%)] ${className}`}
+      className={`relative w-full h-56 sm:h-64 rounded-2xl overflow-hidden border bg-[radial-gradient(circle_at_50%_45%,rgba(230,33,41,0.12),#05070B_75%)] ${className}`}
       style={{
         borderColor: `${accentColor}66`,
         boxShadow: `inset 0 0 42px ${accentColor}22`,

@@ -6,6 +6,36 @@ import {
   type PetSilhouette,
 } from '../data/petsCatalog';
 
+function makeNormalizedExtrudeGeo(
+  draw: (s: THREE.Shape) => void,
+  bevelThickness = 0.08,
+  bevelSize = 0.06
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  draw(shape);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.72,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize,
+    bevelThickness,
+  });
+  geo.center();
+  geo.computeBoundingBox();
+  if (geo.boundingBox) {
+    const size = new THREE.Vector3();
+    geo.boundingBox.getSize(size);
+    geo.scale(
+      size.x > 0 ? 1 / size.x : 1,
+      size.y > 0 ? 1 / size.y : 1,
+      size.z > 0 ? 1 / size.z : 1
+    );
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // Shared unit geometries for all 3D pets (never disposed)
 const PET_GEO = {
   sphere: new THREE.SphereGeometry(1, 22, 16),
@@ -18,6 +48,56 @@ const PET_GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
   torus: new THREE.TorusGeometry(1, 0.18, 10, 28),
   thinTorus: new THREE.TorusGeometry(1, 0.08, 8, 32),
+  wingBlade: makeNormalizedExtrudeGeo((s) => {
+    s.moveTo(-0.48, -0.25);
+    s.lineTo(-0.1, 0.42);
+    s.lineTo(0.48, 0.48);
+    s.lineTo(0.32, 0.05);
+    s.lineTo(0.42, -0.18);
+    s.lineTo(0.06, -0.14);
+    s.lineTo(-0.22, -0.36);
+    s.closePath();
+  }),
+  featheredWing: makeNormalizedExtrudeGeo((s) => {
+    s.moveTo(-0.46, -0.12);
+    s.quadraticCurveTo(-0.1, 0.45, 0.48, 0.36);
+    s.lineTo(0.34, 0.12);
+    s.lineTo(0.42, -0.02);
+    s.lineTo(0.24, -0.1);
+    s.lineTo(0.3, -0.24);
+    s.quadraticCurveTo(0.0, -0.32, -0.46, -0.12);
+    s.closePath();
+  }),
+  leafBlade: makeNormalizedExtrudeGeo((s) => {
+    s.moveTo(-0.48, 0);
+    s.quadraticCurveTo(-0.12, 0.44, 0.48, 0);
+    s.quadraticCurveTo(-0.12, -0.44, -0.48, 0);
+    s.closePath();
+  }),
+  armorFin: makeNormalizedExtrudeGeo((s) => {
+    s.moveTo(-0.38, -0.45);
+    s.lineTo(-0.44, 0.12);
+    s.lineTo(0.18, 0.48);
+    s.lineTo(0.46, 0.28);
+    s.lineTo(0.32, -0.45);
+    s.closePath();
+  }),
+  visorPlate: makeNormalizedExtrudeGeo((s) => {
+    s.moveTo(-0.48, -0.22);
+    s.lineTo(-0.34, 0.36);
+    s.lineTo(0.34, 0.36);
+    s.lineTo(0.48, -0.22);
+    s.lineTo(0.22, -0.4);
+    s.lineTo(-0.22, -0.4);
+    s.closePath();
+  }),
+  browStrip: makeNormalizedExtrudeGeo((s) => {
+    s.moveTo(-0.48, -0.22);
+    s.lineTo(-0.16, 0.34);
+    s.lineTo(0.48, 0.18);
+    s.lineTo(0.42, -0.28);
+    s.closePath();
+  }),
 };
 
 const PET_SURFACE_CACHE = new Map<string, THREE.CanvasTexture>();
@@ -195,7 +275,7 @@ function addCreatureEyes(
       PET_GEO.sphereLow,
       sclera,
       [side * ex, ey, ez],
-      [0.068 * s, 0.076 * s, 0.036 * s],
+      [0.074 * s, 0.084 * s, 0.038 * s],
       [0, side * 0.22, opts?.fierce ? side * -0.18 : 0],
       false
     );
@@ -204,8 +284,8 @@ function addCreatureEyes(
         head,
         PET_GEO.sphereLow,
         iris,
-        [side * (ex - 0.004 * side), ey, ez + 0.018 * s],
-        [0.048 * s, 0.06 * s, 0.025 * s],
+        [side * (ex - 0.004 * side), ey, ez + 0.019 * s],
+        [0.052 * s, 0.065 * s, 0.026 * s],
         [0, side * 0.22, 0],
         false
       );
@@ -213,8 +293,8 @@ function addCreatureEyes(
         head,
         PET_GEO.sphereLow,
         pupil,
-        [side * (ex - 0.005 * side), ey, ez + 0.028 * s],
-        [0.024 * s, 0.036 * s, 0.018 * s],
+        [side * (ex - 0.005 * side), ey, ez + 0.029 * s],
+        [0.026 * s, 0.038 * s, 0.019 * s],
         [0, side * 0.22, 0],
         false
       );
@@ -223,18 +303,27 @@ function addCreatureEyes(
       head,
       PET_GEO.sphereLow,
       gleam,
-      [side * (ex - 0.018 * side), ey + 0.024 * s, ez + 0.036 * s],
-      [0.016 * s, 0.016 * s, 0.012 * s],
+      [side * (ex - 0.018 * side), ey + 0.024 * s, ez + 0.038 * s],
+      [0.018 * s, 0.018 * s, 0.013 * s],
+      undefined,
+      false
+    );
+    put(
+      head,
+      PET_GEO.sphereLow,
+      gleam,
+      [side * (ex + 0.014 * side), ey - 0.018 * s, ez + 0.036 * s],
+      [0.01 * s, 0.01 * s, 0.009 * s],
       undefined,
       false
     );
     if (opts?.fierce) {
       put(
         head,
-        PET_GEO.box,
-        makePetMat('#0F172A', { roughness: 0.4 }),
-        [side * ex, ey + 0.075 * s, ez + 0.01],
-        [0.11 * s, 0.022 * s, 0.026 * s],
+        PET_GEO.browStrip,
+        makePetMat('#0F172A', { roughness: 0.36 }),
+        [side * ex, ey + 0.076 * s, ez + 0.012],
+        [0.118 * s, 0.028 * s, 0.028 * s],
         [0, side * 0.18, side * -0.28],
         false
       );
@@ -363,10 +452,10 @@ function addTacticalRoleAccents(
     for (const side of [-1, 1]) {
       put(
         root,
-        PET_GEO.box,
+        PET_GEO.armorFin,
         badgeMat,
         [side * 0.3, 0.43, 0.02],
-        [0.09, 0.14, 0.14],
+        [0.1, 0.15, 0.14],
         [0.2, 0, side * -0.35],
         false
       );
@@ -499,8 +588,8 @@ export function buildDetailedPetMesh3D(
     // Layered bulb & leaves on back
     put(group, PET_GEO.sphere, leafMat, [0, 0.38, -0.1], [0.22, 0.22, 0.22]);
     put(group, PET_GEO.cone, leafMat, [0, 0.56, -0.1], [0.15, 0.24, 0.15]);
-    put(group, PET_GEO.box, leafMat, [-0.22, 0.46, -0.08], [0.22, 0.03, 0.1], [0.2, 0.3, 0.45]);
-    put(group, PET_GEO.box, leafMat, [0.22, 0.46, -0.08], [0.22, 0.03, 0.1], [0.2, -0.3, -0.45]);
+    put(group, PET_GEO.leafBlade, leafMat, [-0.22, 0.46, -0.08], [0.24, 0.12, 0.04], [1.25, 0.25, 0.45]);
+    put(group, PET_GEO.leafBlade, leafMat, [0.22, 0.46, -0.08], [0.24, 0.12, 0.04], [1.25, -0.25, -0.45]);
 
     const head = new THREE.Group();
     head.position.set(0, 0.36, 0.22);
@@ -540,8 +629,8 @@ export function buildDetailedPetMesh3D(
     }
     // Fluffy curled tail or lightning tail
     if (sil === 'electric_ears') {
-      put(group, PET_GEO.box, furMat, [0, 0.24, -0.26], [0.06, 0.24, 0.04], [-0.6, 0, 0.25]);
-      put(group, PET_GEO.box, coreGlowMat, [0.06, 0.39, -0.34], [0.09, 0.24, 0.04], [-0.35, 0, -0.35]);
+      put(group, PET_GEO.armorFin, furMat, [0, 0.24, -0.26], [0.065, 0.24, 0.042], [-0.6, 0, 0.25]);
+      put(group, PET_GEO.armorFin, coreGlowMat, [0.06, 0.39, -0.34], [0.095, 0.24, 0.042], [-0.35, 0, -0.35]);
     } else {
       put(group, PET_GEO.capsule, furMat, [0, 0.26, -0.26], [0.12, 0.26, 0.12], [-0.85, 0.2, 0]);
       put(group, PET_GEO.cone, ruffMat, [0.04, 0.42, -0.36], [0.13, 0.22, 0.13], [-0.4, 0, -0.2]);
@@ -599,11 +688,11 @@ export function buildDetailedPetMesh3D(
       }
       put(group, PET_GEO.capsule, bodyMat, [side * 0.23, 0.27, 0.08], [0.07, 0.13, 0.07], [0.4, 0, side * -0.45]);
       put(group, PET_GEO.capsule, bodyMat, [side * 0.13, 0.09, 0.04], [0.085, 0.11, 0.09]);
-      put(group, PET_GEO.box, darkMetal, [side * 0.13, 0.03, 0.08], [0.11, 0.06, 0.15]);
+      put(group, PET_GEO.armorFin, darkMetal, [side * 0.13, 0.035, 0.085], [0.11, 0.07, 0.15]);
     }
     // Dragon/Cyber Wings & Tail
     for (const side of [-1, 1]) {
-      put(group, PET_GEO.box, trimMat, [side * 0.3, 0.38, -0.18], [0.34, 0.22, 0.03], [0.22, side * -0.38, side * 0.42]);
+      put(group, PET_GEO.wingBlade, trimMat, [side * 0.31, 0.39, -0.18], [0.36, 0.24, 0.038], [0.22, side * -0.38, side * 0.42]);
       put(group, PET_GEO.cone, coreGlowMat, [side * 0.42, 0.5, -0.22], [0.05, 0.18, 0.04], [0.1, 0, side * -0.9]);
     }
     put(group, PET_GEO.cone, bodyMat, [0, 0.2, -0.3], [0.11, 0.36, 0.11], [-1.05, 0, 0]);
@@ -613,13 +702,13 @@ export function buildDetailedPetMesh3D(
     const head = new THREE.Group();
     head.position.set(0, 0.6, 0.06);
     put(head, PET_GEO.sphere, bodyMat, [0, 0, 0], [0.25, 0.23, 0.26]);
-    put(head, PET_GEO.box, bodyMat, [0, -0.05, 0.2], [0.2, 0.12, 0.18]);
+    put(head, PET_GEO.visorPlate, bodyMat, [0, -0.05, 0.2], [0.21, 0.125, 0.18]);
     // Helmet crest / twin horns
     put(head, PET_GEO.cone, trimMat, [-0.14, 0.26, -0.04], [0.065, 0.28, 0.07], [-0.35, 0, 0.35]);
     put(head, PET_GEO.cone, trimMat, [0.14, 0.26, -0.04], [0.065, 0.28, 0.07], [-0.35, 0, -0.35]);
     put(head, PET_GEO.cone, coreGlowMat, [0, 0.24, 0.06], [0.055, 0.22, 0.09], [0.25, 0, 0]);
     if (sil === 'knight_crest') {
-      put(head, PET_GEO.box, trimMat, [0, 0.07, 0.22], [0.32, 0.09, 0.14], [0.12, 0, 0]);
+      put(head, PET_GEO.visorPlate, trimMat, [0, 0.07, 0.22], [0.33, 0.1, 0.14], [0.12, 0, 0]);
     }
     addCreatureEyes(head, secondary, { x: 0.105, y: 0.02, z: 0.24, scale: 0.9, fierce: true });
     group.add(head);
@@ -647,8 +736,8 @@ export function buildDetailedPetMesh3D(
     if (sil === 'angel_wing') {
       // 4 feathered wings + golden halo
       for (const side of [-1, 1]) {
-        put(group, PET_GEO.box, wingMat, [side * 0.34, 0.5, -0.14], [0.36, 0.18, 0.04], [0.15, side * -0.25, side * 0.4]);
-        put(group, PET_GEO.box, whiteTrim, [side * 0.28, 0.32, -0.14], [0.26, 0.14, 0.03], [0.15, side * -0.25, side * -0.2]);
+        put(group, PET_GEO.featheredWing, wingMat, [side * 0.35, 0.5, -0.14], [0.38, 0.21, 0.042], [0.15, side * -0.25, side * 0.4]);
+        put(group, PET_GEO.featheredWing, whiteTrim, [side * 0.29, 0.32, -0.14], [0.28, 0.16, 0.034], [0.15, side * -0.25, side * -0.2]);
       }
       put(group, PET_GEO.thinTorus, coreGlowMat, [0, 0.82, 0], [0.22, 0.22, 0.22], [Math.PI / 2, 0, 0], false);
     } else if (isShadow) {
@@ -712,20 +801,20 @@ export function buildDetailedPetMesh3D(
 
     // Folded-out Bakugan Claws / Feet
     for (const side of [-1, 1]) {
-      put(group, PET_GEO.box, trimMat, [side * 0.26, 0.22, 0.16], [0.1, 0.14, 0.14], [0.3, 0, side * -0.4]);
+      put(group, PET_GEO.armorFin, trimMat, [side * 0.26, 0.22, 0.16], [0.11, 0.15, 0.14], [0.3, 0, side * -0.4]);
       put(group, PET_GEO.cone, darkMetal, [side * 0.18, 0.08, 0.12], [0.08, 0.14, 0.1], [Math.PI / 2, 0, 0]);
     }
 
     // Unfolded Bakugan Wings / Fin Blades / Cannons
     for (const side of [-1, 1]) {
       if (isPyrus || isVentus || isHaos) {
-        put(group, PET_GEO.box, shellMat, [side * 0.38, 0.46, -0.06], [0.36, 0.22, 0.04], [0.15, side * -0.35, side * 0.48]);
+        put(group, PET_GEO.wingBlade, shellMat, [side * 0.39, 0.46, -0.06], [0.38, 0.24, 0.042], [0.15, side * -0.35, side * 0.48]);
         put(group, PET_GEO.cone, trimMat, [side * 0.46, 0.62, -0.08], [0.06, 0.24, 0.05], [0.1, 0, side * -0.75]);
       } else if (isAquos) {
         put(group, PET_GEO.cone, trimMat, [side * 0.36, 0.44, -0.02], [0.12, 0.34, 0.04], [0.2, side * -0.3, side * -0.85]);
       } else {
         // Subterra / Darkus heavy shoulder armor blades
-        put(group, PET_GEO.box, trimMat, [side * 0.34, 0.46, 0], [0.16, 0.28, 0.14], [0.15, 0, side * -0.35]);
+        put(group, PET_GEO.armorFin, trimMat, [side * 0.34, 0.46, 0], [0.18, 0.28, 0.14], [0.15, 0, side * -0.35]);
         put(group, PET_GEO.cone, coreGlowMat, [side * 0.38, 0.64, 0], [0.06, 0.2, 0.06], [0, 0, side * -0.3]);
       }
     }
@@ -743,7 +832,7 @@ export function buildDetailedPetMesh3D(
       h.rotation.y = yaw;
       h.scale.setScalar(scale);
       put(h, PET_GEO.sphere, shellMat, [0, 0, 0], [0.19, 0.16, 0.22]);
-      put(h, PET_GEO.box, shellMat, [0, -0.04, 0.16], [0.14, 0.09, 0.16]);
+      put(h, PET_GEO.visorPlate, shellMat, [0, -0.04, 0.16], [0.15, 0.095, 0.16]);
       put(h, PET_GEO.cone, trimMat, [-0.11, 0.18, -0.04], [0.05, 0.22, 0.05], [-0.45, 0, 0.35]);
       put(h, PET_GEO.cone, trimMat, [0.11, 0.18, -0.04], [0.05, 0.22, 0.05], [-0.45, 0, -0.35]);
       put(h, PET_GEO.cone, coreGlowMat, [0, 0.16, 0.08], [0.045, 0.16, 0.06], [0.35, 0, 0]);
@@ -783,18 +872,18 @@ export function buildDetailedPetMesh3D(
       emissive: secondary,
       emissiveIntensity: 0.85,
     });
-    put(group, PET_GEO.box, armorMat, [0, 0.3, 0], [0.32, 0.3, 0.24]);
+    put(group, PET_GEO.armorFin, armorMat, [0, 0.3, 0], [0.34, 0.3, 0.24]);
     put(group, PET_GEO.octa, coreGlowMat, [0, 0.32, 0.15], [0.08, 0.09, 0.05], undefined, false);
     for (const side of [-1, 1]) {
-      put(group, PET_GEO.box, visorMat, [side * 0.24, 0.41, 0], [0.14, 0.12, 0.18], [0.1, 0, side * -0.25]);
+      put(group, PET_GEO.armorFin, visorMat, [side * 0.24, 0.41, 0], [0.15, 0.13, 0.18], [0.1, 0, side * -0.25]);
       put(group, PET_GEO.capsule, darkMetal, [side * 0.23, 0.24, 0.07], [0.065, 0.13, 0.065], [0.4, 0, side * -0.35]);
       put(group, PET_GEO.capsule, armorMat, [side * 0.13, 0.09, 0.02], [0.08, 0.11, 0.09]);
-      put(group, PET_GEO.box, visorMat, [side * 0.34, 0.46, -0.18], [0.3, 0.16, 0.04], [0.22, side * -0.35, side * 0.45]);
+      put(group, PET_GEO.wingBlade, visorMat, [side * 0.35, 0.46, -0.18], [0.32, 0.18, 0.042], [0.22, side * -0.35, side * 0.45]);
     }
     const head = new THREE.Group();
     head.position.set(0, 0.62, 0.04);
     put(head, PET_GEO.sphere, armorMat, [0, 0, 0], [0.25, 0.22, 0.24]);
-    put(head, PET_GEO.box, visorMat, [0, 0.03, 0.18], [0.26, 0.08, 0.1]);
+    put(head, PET_GEO.visorPlate, visorMat, [0, 0.03, 0.18], [0.27, 0.085, 0.1]);
     put(head, PET_GEO.cone, visorMat, [0, 0.25, 0.06], [0.06, 0.24, 0.09], [0.25, 0, 0]);
     for (const side of [-1, 1]) {
       put(head, PET_GEO.cone, whiteTrim, [side * 0.16, 0.22, -0.02], [0.048, 0.22, 0.05], [-0.2, 0, side * -0.45]);
@@ -861,12 +950,12 @@ export function buildDetailedPetMesh3D(
     put(group, PET_GEO.capsule, scaleMat, [0, 0.34, 0.04], [0.16, 0.26, 0.16], [0.18, 0, 0]);
     put(group, PET_GEO.cone, finMat, [0, 0.36, -0.2], [0.08, 0.32, 0.16], [-0.8, 0, 0]);
     for (const side of [-1, 1]) {
-      put(group, PET_GEO.box, finMat, [side * 0.23, 0.4, -0.04], [0.24, 0.14, 0.03], [0.1, side * -0.35, side * 0.35]);
+      put(group, PET_GEO.wingBlade, finMat, [side * 0.24, 0.4, -0.04], [0.26, 0.16, 0.034], [0.1, side * -0.35, side * 0.35]);
     }
     const head = new THREE.Group();
     head.position.set(0, 0.61, 0.1);
     put(head, PET_GEO.sphere, scaleMat, [0, 0, 0], [0.22, 0.2, 0.25]);
-    put(head, PET_GEO.box, scaleMat, [0, -0.05, 0.18], [0.16, 0.09, 0.16]);
+    put(head, PET_GEO.visorPlate, scaleMat, [0, -0.05, 0.18], [0.17, 0.095, 0.16]);
     put(head, PET_GEO.cone, finMat, [0, 0.22, -0.04], [0.06, 0.24, 0.14], [-0.4, 0, 0]);
     for (const side of [-1, 1]) {
       put(head, PET_GEO.cone, finMat, [side * 0.19, 0.08, -0.04], [0.05, 0.22, 0.04], [0, 0, side * -1.05]);
@@ -892,7 +981,7 @@ export function buildDetailedPetMesh3D(
     for (const side of [-1, 1]) {
       put(group, PET_GEO.dodeca, stoneMat, [side * 0.31, 0.36, 0.04], [0.14, 0.15, 0.14]);
       put(group, PET_GEO.octa, crystalMat, [side * 0.33, 0.51, 0.02], [0.06, 0.11, 0.06], [0, 0, side * -0.35]);
-      put(group, PET_GEO.box, stoneMat, [side * 0.16, 0.09, 0.04], [0.13, 0.15, 0.14]);
+      put(group, PET_GEO.dodeca, stoneMat, [side * 0.16, 0.09, 0.04], [0.11, 0.11, 0.12]);
     }
     const head = new THREE.Group();
     head.position.set(0, 0.62, 0.06);
@@ -917,7 +1006,7 @@ export function buildDetailedPetMesh3D(
     });
     put(group, PET_GEO.cone, cloakMat, [0, 0.28, 0], [0.26, 0.44, 0.26], [0, 0, 0]);
     for (const side of [-1, 1]) {
-      put(group, PET_GEO.box, spectralMat, [side * 0.32, 0.48, -0.1], [0.28, 0.14, 0.03], [0.2, side * -0.3, side * 0.5]);
+      put(group, PET_GEO.wingBlade, spectralMat, [side * 0.33, 0.48, -0.1], [0.3, 0.16, 0.034], [0.2, side * -0.3, side * 0.5]);
       put(group, PET_GEO.cone, cloakMat, [side * 0.22, 0.3, 0.12], [0.06, 0.22, 0.06], [0.55, 0, side * -0.45]);
     }
     const head = new THREE.Group();
@@ -944,8 +1033,8 @@ export function buildDetailedPetMesh3D(
     put(group, PET_GEO.capsule, plumeMat, [0, 0.28, 0.02], [0.19, 0.23, 0.19], [0.2, 0, 0]);
     put(group, PET_GEO.cone, solarMat, [0, 0.26, -0.26], [0.14, 0.36, 0.08], [-1.05, 0, 0]);
     for (const side of [-1, 1]) {
-      put(group, PET_GEO.box, plumeMat, [side * 0.36, 0.45, -0.08], [0.38, 0.18, 0.035], [0.18, side * -0.28, side * 0.42]);
-      put(group, PET_GEO.box, solarMat, [side * 0.44, 0.56, -0.12], [0.28, 0.1, 0.028], [0.2, side * -0.32, side * 0.62]);
+      put(group, PET_GEO.featheredWing, plumeMat, [side * 0.37, 0.45, -0.08], [0.4, 0.21, 0.04], [0.18, side * -0.28, side * 0.42]);
+      put(group, PET_GEO.wingBlade, solarMat, [side * 0.44, 0.56, -0.12], [0.3, 0.13, 0.032], [0.2, side * -0.32, side * 0.62]);
       put(group, PET_GEO.capsule, solarMat, [side * 0.12, 0.09, 0.04], [0.065, 0.1, 0.075]);
     }
     const head = new THREE.Group();

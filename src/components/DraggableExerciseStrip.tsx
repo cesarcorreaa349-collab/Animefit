@@ -274,8 +274,8 @@ export function DraggableExerciseStrip({
                       ? 'bg-[#091610] border-[#22C55E] text-[#4ADE80] shadow-[0_0_16px_rgba(34,197,94,0.35)] ring-2 ring-[#FACC15]/55'
                       : 'bg-[#091610] border-[#22C55E] text-[#4ADE80] shadow-[0_0_12px_rgba(34,197,94,0.24)]'
                     : isActive
-                    ? 'bg-[#101218] border-[#FACC15] text-[#FACC15] shadow-[0_0_14px_rgba(29,78,216,0.26)]'
-                    : 'bg-[#0A0B0F] border-[#1B1E26] text-[#8A92A2] group-hover:border-[#38BDF8]'
+                    ? 'bg-[#101218] border-[#FACC15] text-[#FACC15] shadow-[0_0_14px_rgba(230,33,41,0.28)]'
+                    : 'bg-[#0A0B0F] border-[#1B1E26] text-[#8A92A2] group-hover:border-[#E62129]'
                 }`}
               >
                 {isCompleted && !isDragging && (
@@ -316,10 +316,10 @@ export function DraggableExerciseStrip({
             onClick={onAddClick}
             className="flex flex-col items-center gap-1.5 shrink-0 w-[68px]"
           >
-            <div className="w-14 h-14 rounded-full border-2 border-dashed border-[#38BDF8]/70 bg-[#0A0B0F]/70 hover:bg-[#101218] text-[#38BDF8] flex items-center justify-center transition-colors">
+            <div className="w-14 h-14 rounded-full border-2 border-dashed border-[#E62129]/70 bg-[#180B0E]/70 hover:bg-[#11080B] text-[#FCA5A5] flex items-center justify-center transition-colors">
               <Plus className="w-6 h-6" />
             </div>
-            <span className="text-[11px] font-bold text-[#38BDF8]">
+            <span className="text-[11px] font-bold text-[#FCA5A5]">
               {addLabel}
             </span>
           </button>

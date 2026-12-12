@@ -448,7 +448,7 @@ export function ExerciseSvg({ muscle, exercise }: ExerciseSvgProps) {
   const highlight = '#FACC15';
   const bodyStroke = '#CBD5E1';
   const bodyDark = '#1E293B';
-  const aura = '#38BDF8';
+  const aura = '#E62129';
   const equipColor = '#94A3B8';
 
   const renderAnimatedScene = () => {
@@ -897,7 +897,7 @@ export function ExerciseSvg({ muscle, exercise }: ExerciseSvgProps) {
     <div className="flex flex-col gap-2.5">
       <div className="relative rounded-2xl border border-[#1B1E26] bg-[#030406] overflow-hidden">
         <div className="flex items-center justify-between gap-2 px-3 pt-2.5 pb-1">
-          <span className="text-[11px] font-extrabold text-[#38BDF8] truncate">
+          <span className="text-[11px] font-extrabold text-[#FCA5A5] truncate">
             {meta.patternTitle}
           </span>
           <span className="text-[10px] font-bold text-[#FACC15] px-2 py-0.5 rounded-md bg-[#0A0B0F] border border-[#1B1E26] whitespace-nowrap">
@@ -912,7 +912,7 @@ export function ExerciseSvg({ muscle, exercise }: ExerciseSvgProps) {
         >
           <defs>
             <radialGradient id="exStageGlow" cx="50%" cy="55%" r="55%">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.14" />
+              <stop offset="0%" stopColor="#E62129" stopOpacity="0.14" />
               <stop offset="100%" stopColor="#030406" stopOpacity="0" />
             </radialGradient>
           </defs>
@@ -925,11 +925,11 @@ export function ExerciseSvg({ muscle, exercise }: ExerciseSvgProps) {
             <button
               type="button"
               onClick={() => setPlaying((v) => !v)}
-              className="min-h-[30px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
+              className="min-h-[30px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
             >
               {playing ? (
                 <>
-                  <Pause className="w-3 h-3 text-[#38BDF8]" />
+                  <Pause className="w-3 h-3 text-[#FCA5A5]" />
                   Pausar
                 </>
               ) : (
@@ -944,7 +944,7 @@ export function ExerciseSvg({ muscle, exercise }: ExerciseSvgProps) {
               onClick={() => setSlowMode((v) => !v)}
               className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
                 slowMode
-                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
+                  ? 'bg-[#E62129]/15 border-[#E62129]/55 text-[#FCA5A5]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#94A3B8]'
               }`}
             >

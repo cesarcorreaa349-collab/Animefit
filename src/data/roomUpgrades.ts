@@ -7,7 +7,12 @@ export type RunUpgradeCategory =
   | 'elemental'
   | 'mascota';
 
-export type RunUpgradeRarity = 'común' | 'raro' | 'épico' | 'legendario';
+export type RunUpgradeRarity =
+  | 'común'
+  | 'raro'
+  | 'épico'
+  | 'legendario'
+  | 'mítico';
 
 export const UPGRADE_CATEGORY_LABELS: Record<RunUpgradeCategory, string> = {
   ataque: 'Ataque',
@@ -24,6 +29,7 @@ export const UPGRADE_RARITY_LABELS: Record<RunUpgradeRarity, string> = {
   raro: 'Raro',
   épico: 'Épico',
   legendario: 'Legendario',
+  mítico: 'Mítico',
 };
 
 export interface PlayerRunUpgradeStats {
@@ -159,7 +165,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: '+1 proyectil frontal en abanico (máx. 2; -9% daño por proyectil).',
     category: 'ataque',
     rarity: 'épico',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 1,
     canPick: (p) =>
       p.multiShot < RUN_CAPS.maxMultiShot &&
@@ -192,7 +198,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Lanza 1 proyectil hacia atrás al disparar (72% daño; máx. 3 por ráfaga).',
     category: 'ataque',
     rarity: 'raro',
-    accent: '#60A5FA',
+    accent: '#FB7185',
     maxStacks: 1,
     canPick: (p) =>
       p.rearShot < RUN_CAPS.maxRearShot &&
@@ -351,7 +357,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Tu primer disparo después de hacer Dash es crítico garantizado.',
     category: 'critico',
     rarity: 'épico',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 1,
     canPick: (p) => !p.dashCritEnabled,
     apply: (p) => {
@@ -411,7 +417,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: '-18% tiempo de recarga del Dash.',
     category: 'movilidad',
     rarity: 'raro',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 2,
     canPick: (p) => p.dashCooldownMult > RUN_CAPS.minDashCooldownMult,
     apply: (p) => {
@@ -473,7 +479,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: '+18% velocidad de tus proyectiles para acertar a enemigos móviles.',
     category: 'movilidad',
     rarity: 'común',
-    accent: '#60A5FA',
+    accent: '#FB7185',
     maxStacks: 2,
     canPick: (p) => p.projSpeedMult < RUN_CAPS.maxProjSpeedMult,
     apply: (p) => {
@@ -490,7 +496,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: '+12% velocidad, -12% cooldown de Dash y +6% evasión.',
     category: 'movilidad',
     rarity: 'legendario',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 1,
     apply: (p) => {
       addMoveSpeed(p, 0.12);
@@ -528,7 +534,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Reduce un +9% todo el daño recibido (tope 32%).',
     category: 'defensa',
     rarity: 'raro',
-    accent: '#60A5FA',
+    accent: '#FB7185',
     maxStacks: 3,
     canPick: (p) => p.damageReduction < RUN_CAPS.maxDamageReduction,
     apply: (p) => {
@@ -545,7 +551,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Otorga +1 escudo ahora y regenera hasta 1 escudo por sala.',
     category: 'defensa',
     rarity: 'épico',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 2,
     canPick: (p) => p.shieldPerRoomCap < RUN_CAPS.maxShieldPerRoomCap,
     apply: (p) => {
@@ -698,7 +704,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Anula la lentitud de agua/arena, estabiliza el hielo y da +8% velocidad en agua.',
     category: 'supervivencia',
     rarity: 'raro',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 1,
     canPick: (p) => !p.waterMastery,
     apply: (p) => {
@@ -756,7 +762,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Tus proyectiles ralentizan a los enemigos un 25% durante 2s.',
     category: 'elemental',
     rarity: 'raro',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 2,
     apply: (p) => {
       p.chillLevel = Math.min(2, p.chillLevel + 1);
@@ -887,7 +893,7 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     desc: 'Cada Dash reduce en 0.85s el enfriamiento de tu mascota.',
     category: 'mascota',
     rarity: 'épico',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     maxStacks: 1,
     canPick: (p) => !p.petDashSync,
     apply: (p) => {
@@ -918,6 +924,110 @@ export const RUN_UPGRADES_CATALOG: RunUpgradeDef[] = [
     maxStacks: 2,
     apply: (p) => {
       p.roomOpeningBoost = Math.min(2, p.roomOpeningBoost + 1);
+    },
+  },
+
+  // ================= MÍTICAS TEMPORALES (5% TIER) =================
+  {
+    id: 'upg_mit_supernova',
+    icon: '☄️',
+    title: 'Impacto Supernova',
+    desc: '+22% daño total, +12% cadencia de ataque y +12% velocidad de disparo.',
+    category: 'ataque',
+    rarity: 'mítico',
+    accent: '#E62129',
+    maxStacks: 1,
+    apply: (p) => {
+      addDamageMult(p, 0.22);
+      addAttackRate(p, 0.12);
+      p.projSpeedMult = Math.min(
+        RUN_CAPS.maxProjSpeedMult,
+        Number((p.projSpeedMult * 1.12).toFixed(2))
+      );
+    },
+  },
+  {
+    id: 'upg_mit_crimson_crit',
+    icon: '💥',
+    title: 'Juicio Carmesí',
+    desc: '+10% probabilidad crítica y +0.35x multiplicador de daño crítico.',
+    category: 'critico',
+    rarity: 'mítico',
+    accent: '#E62129',
+    maxStacks: 1,
+    apply: (p) => {
+      p.critChance = Math.min(
+        RUN_CAPS.maxCritChance,
+        Number((p.critChance + 0.1).toFixed(3))
+      );
+      p.critMult = Math.min(
+        RUN_CAPS.maxCritMult,
+        Number((p.critMult + 0.35).toFixed(2))
+      );
+    },
+  },
+  {
+    id: 'upg_mit_ultra_instinct',
+    icon: '🌀',
+    title: 'Instinto Evasivo',
+    desc: '+11% evasión, -18% recarga de Dash y +14% velocidad de movimiento.',
+    category: 'movilidad',
+    rarity: 'mítico',
+    accent: '#F43F5E',
+    maxStacks: 1,
+    apply: (p) => {
+      p.dodgeChance = Math.min(
+        RUN_CAPS.maxDodgeChance,
+        Number((p.dodgeChance + 0.11).toFixed(3))
+      );
+      p.dashCooldownMult = Math.max(
+        RUN_CAPS.minDashCooldownMult,
+        Number((p.dashCooldownMult * 0.82).toFixed(2))
+      );
+      p.moveSpeed = Math.min(RUN_CAPS.maxMoveSpeed, Math.round(p.moveSpeed * 1.14));
+    },
+  },
+  {
+    id: 'upg_mit_immortal_core',
+    icon: '🛡️',
+    title: 'Núcleo Inmortal',
+    desc: '+24% HP máx. (curado al instante), +8% reducción de daño y +1 escudo.',
+    category: 'defensa',
+    rarity: 'mítico',
+    accent: '#FACC15',
+    maxStacks: 1,
+    apply: (p) => {
+      const gain = Math.max(24, Math.round(p.maxHp * 0.24));
+      p.maxHp += gain;
+      p.hp = Math.min(p.maxHp, p.hp + gain);
+      p.damageReduction = Math.min(
+        RUN_CAPS.maxDamageReduction,
+        Number((p.damageReduction + 0.08).toFixed(3))
+      );
+      p.shieldPerRoomCap = Math.min(
+        RUN_CAPS.maxShieldPerRoomCap,
+        p.shieldPerRoomCap + 1
+      );
+      p.shieldCharges = Math.min(p.shieldPerRoomCap, p.shieldCharges + 1);
+    },
+  },
+  {
+    id: 'upg_mit_omega_resonance',
+    icon: '⚡',
+    title: 'Resonancia Omega',
+    desc: 'Activa Rayo, Escarcha y Quemadura a la vez + 28% potencia de mascota.',
+    category: 'elemental',
+    rarity: 'mítico',
+    accent: '#E62129',
+    maxStacks: 1,
+    apply: (p) => {
+      p.chainLightningLevel = Math.min(2, Math.max(1, p.chainLightningLevel));
+      p.chillLevel = Math.min(2, Math.max(1, p.chillLevel));
+      p.burnLevel = Math.min(2, Math.max(1, p.burnLevel));
+      p.petPowerBonus = Math.min(
+        RUN_CAPS.maxPetPowerBonus,
+        Number((p.petPowerBonus + 0.28).toFixed(2))
+      );
     },
   },
 ];
@@ -971,7 +1081,7 @@ export const BOOST_SYNERGIES: BoostSynergyDef[] = [
     icon: '⚡',
     title: 'Corte Relámpago',
     desc: 'Dash libera onda expansiva y +22% daño tras esquivar.',
-    accent: '#38BDF8',
+    accent: '#F43F5E',
     requiredGroups: [
       ['upg_crit_dash', 'upg_mob_dash_slash'],
       ['upg_mob_shunpo', 'upg_mob_dash_reach', 'upg_mob_godspeed'],
@@ -1094,6 +1204,41 @@ export function getSynergyLinksForUpgrade(
   return results;
 }
 
+export const RUN_UPGRADE_RARITY_PROBABILITIES: Record<RunUpgradeRarity, number> = {
+  común: 0.4,
+  raro: 0.3,
+  épico: 0.15,
+  legendario: 0.1,
+  mítico: 0.05,
+};
+
+const RARITY_ROLL_ORDER: RunUpgradeRarity[] = [
+  'común',
+  'raro',
+  'épico',
+  'legendario',
+  'mítico',
+];
+
+function sampleRarityTier(remaining: RunUpgradeDef[]): RunUpgradeRarity {
+  const availableTiers = RARITY_ROLL_ORDER.filter((tier) =>
+    remaining.some((u) => u.rarity === tier)
+  );
+  if (availableTiers.length === 0) return 'común';
+
+  let totalProb = 0;
+  for (const tier of availableTiers) {
+    totalProb += RUN_UPGRADE_RARITY_PROBABILITIES[tier];
+  }
+
+  let r = Math.random() * Math.max(0.0001, totalProb);
+  for (const tier of availableTiers) {
+    r -= RUN_UPGRADE_RARITY_PROBABILITIES[tier];
+    if (r <= 0) return tier;
+  }
+  return availableTiers[availableTiers.length - 1];
+}
+
 export function rollRunUpgradeChoices(
   playerState: PlayerRunUpgradeStats,
   count = 3
@@ -1106,42 +1251,42 @@ export function rollRunUpgradeChoices(
   });
 
   const sourcePool = eligible.length >= count ? eligible : RUN_UPGRADES_CATALOG;
-  const rarityWeight: Record<RunUpgradeRarity, number> = {
-    común: 1.0,
-    raro: 0.8,
-    épico: 0.52,
-    legendario: 0.26,
-  };
-
   const remaining = [...sourcePool];
   const picked: RunUpgradeDef[] = [];
   const usedCategories = new Set<RunUpgradeCategory>();
 
   while (picked.length < count && remaining.length > 0) {
+    // 1. Sample exact rarity tier (40% Común, 30% Raro, 15% Épico, 10% Legendario, 5% Mítico)
+    const targetRarity = sampleRarityTier(remaining);
+    const tierCandidates = remaining.filter((u) => u.rarity === targetRarity);
+    const pool = tierCandidates.length > 0 ? tierCandidates : remaining;
+
     let totalWeight = 0;
-    const weights = remaining.map((u) => {
+    const weights = pool.map((u) => {
       const catBonus = usedCategories.has(u.category) ? 0.55 : 1.25;
-      // Gently favor upgrades that complete an active synergy
       const synBonus =
         getSynergiesUnlockedBy(playerState.upgradeCounts, u.id).length > 0 ? 1.45 : 1.0;
-      const w = rarityWeight[u.rarity] * catBonus * synBonus;
+      const w = catBonus * synBonus;
       totalWeight += w;
       return w;
     });
 
     let r = Math.random() * Math.max(0.0001, totalWeight);
-    let chosenIdx = 0;
-    for (let i = 0; i < remaining.length; i += 1) {
+    let chosenCandidate = pool[0];
+    for (let i = 0; i < pool.length; i += 1) {
       r -= weights[i];
       if (r <= 0) {
-        chosenIdx = i;
+        chosenCandidate = pool[i];
         break;
       }
     }
 
-    const [chosen] = remaining.splice(chosenIdx, 1);
-    picked.push(chosen);
-    usedCategories.add(chosen.category);
+    const idxInRemaining = remaining.findIndex((u) => u.id === chosenCandidate.id);
+    if (idxInRemaining >= 0) {
+      remaining.splice(idxInRemaining, 1);
+    }
+    picked.push(chosenCandidate);
+    usedCategories.add(chosenCandidate.category);
   }
 
   return picked;

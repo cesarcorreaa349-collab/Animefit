@@ -138,6 +138,7 @@ export interface ArenaFrameSyncPayload {
     inWater?: boolean;
     inQuicksand?: boolean;
     burning?: boolean;
+    isSlidingIce?: boolean;
   };
   pet: {
     x: number;
@@ -361,7 +362,7 @@ function buildFlagstoneFloorTexture(theme: ArenaBiomeTheme): THREE.CanvasTexture
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3.2, 5.0);
+  tex.repeat.set(2.4, 3.65);
   return tex;
 }
 
@@ -417,7 +418,7 @@ function buildFloorBumpTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3.2, 5.0);
+  tex.repeat.set(2.4, 3.65);
   return tex;
 }
 
@@ -755,6 +756,8 @@ export class ArenaScene3DController {
   private fillLight: THREE.DirectionalLight;
   private momentFlashLight: THREE.PointLight;
   private playerAuraLight: THREE.PointLight;
+  private basePlayerAuraColor = '#F59E0B';
+  private basePlayerAuraIntensity = 0.72;
   private portalVortexMesh: THREE.Mesh | null = null;
   private portalLight: THREE.PointLight | null = null;
   private portalBannerRing: THREE.Mesh | null = null;
@@ -822,11 +825,45 @@ export class ArenaScene3DController {
     {
       group: THREE.Group;
       maxHp: number;
+      lastHpPct: number;
+      hitShakeTimer: number;
+      destroyedHandled: boolean;
+      baseX: number;
+      baseZ: number;
       pillarMeshes: THREE.Mesh[];
       stoneMats: THREE.MeshStandardMaterial[];
       accentMat?: THREE.MeshStandardMaterial;
     }
   >();
+  private iceTrailCursor = 0;
+  private iceTrailPool: Array<{
+    group: THREE.Group;
+    plateMat: THREE.MeshBasicMaterial;
+    sparkMat: THREE.MeshBasicMaterial;
+    life: number;
+    maxLife: number;
+  }> = [];
+  private rockShatterCursor = 0;
+  private rockShatterPool: Array<{
+    group: THREE.Group;
+    chunks: Array<{
+      mesh: THREE.Mesh;
+      vx: number;
+      vy: number;
+      vz: number;
+      rx: number;
+      ry: number;
+    }>;
+    dustRing: THREE.Mesh;
+    dustMat: THREE.MeshBasicMaterial;
+    chunkMat: THREE.MeshStandardMaterial;
+    life: number;
+    maxLife: number;
+  }> = [];
+  private playerBurnGroup: THREE.Group | null = null;
+  private playerBurnFlames: THREE.Mesh[] = [];
+  private playerBurnFlameMat: THREE.MeshBasicMaterial | null = null;
+  private playerBurnCoreMat: THREE.MeshBasicMaterial | null = null;
   private justDodgeRingMesh: THREE.Mesh | null = null;
   private justDodgeRingMat: THREE.MeshBasicMaterial | null = null;
 
@@ -1613,6 +1650,120 @@ export class ArenaScene3DController {
     this.ultimateGroundRingMat = uGroundRingMat;
     this.ultimateTorus = uTorus;
     this.ultimateTorusMat = uTorusMat;
+
+    // Pooled 3D Ice Skid Frost Crystal Trails (when sliding on Ice plates)
+    const icePlateShape = createOrganicBlobShape(0.32, 0.22, 2.3, 8);
+    const icePlateGeo = new THREE.ShapeGeometry(icePlateShape);
+    icePlateGeo.rotateX(-Math.PI / 2);
+    const iceSparkGeo = new THREE.OctahedronGeometry(0.085, 0);
+    for (let i = 0; i < 16; i += 1) {
+      const group = new THREE.Group();
+      const plateMat = new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const sparkMat = new THREE.MeshBasicMaterial({
+        color: '#7DD3FC',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const plate = new THREE.Mesh(icePlateGeo, plateMat);
+      plate.position.y = 0.085;
+      const sparkA = new THREE.Mesh(iceSparkGeo, sparkMat);
+      sparkA.position.set(-0.18, 0.16, 0.08);
+      const sparkB = new THREE.Mesh(iceSparkGeo, sparkMat);
+      sparkB.position.set(0.18, 0.2, -0.08);
+      group.add(plate, sparkA, sparkB);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.iceTrailPool.push({ group, plateMat, sparkMat, life: 0, maxLife: 0.72 });
+    }
+
+    // Pooled 3D Explosive Rock Shatter Shards + Dust Shockwave
+    const shardGeo = createOrganicBoulderGeo(0.24, 0.2, 0.19, 4.7, 1);
+    const dustRingGeo = new THREE.RingGeometry(0.45, 0.95, 24);
+    for (let i = 0; i < 4; i += 1) {
+      const group = new THREE.Group();
+      const chunkMat = new THREE.MeshStandardMaterial({
+        color: '#64748B',
+        roughness: 0.76,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 1,
+      });
+      const dustMat = new THREE.MeshBasicMaterial({
+        color: '#CBD5E1',
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const dustRing = new THREE.Mesh(dustRingGeo, dustMat);
+      dustRing.rotation.x = -Math.PI / 2;
+      dustRing.position.y = 0.09;
+      group.add(dustRing);
+
+      const chunks: Array<{
+        mesh: THREE.Mesh;
+        vx: number;
+        vy: number;
+        vz: number;
+        rx: number;
+        ry: number;
+      }> = [];
+      for (let k = 0; k < 10; k += 1) {
+        const mesh = new THREE.Mesh(shardGeo, chunkMat);
+        mesh.castShadow = true;
+        group.add(mesh);
+        chunks.push({ mesh, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0 });
+      }
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.rockShatterPool.push({
+        group,
+        chunks,
+        dustRing,
+        dustMat,
+        chunkMat,
+        life: 0,
+        maxLife: 0.85,
+      });
+    }
+
+    // 3D Character Flame Aura for Lava Contact (flickering flame tongues & rising sparks)
+    const burnGrp = new THREE.Group();
+    burnGrp.visible = false;
+    const burnFlameMat = new THREE.MeshBasicMaterial({
+      color: '#F97316',
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const burnCoreMat = new THREE.MeshBasicMaterial({
+      color: '#FDE047',
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const flameGeo = new THREE.ConeGeometry(0.16, 0.65, 6);
+    for (let f = 0; f < 6; f += 1) {
+      const m = new THREE.Mesh(flameGeo, f % 2 === 0 ? burnFlameMat : burnCoreMat);
+      burnGrp.add(m);
+      this.playerBurnFlames.push(m);
+    }
+    this.vfxGroup.add(burnGrp);
+    this.playerBurnGroup = burnGrp;
+    this.playerBurnFlameMat = burnFlameMat;
+    this.playerBurnCoreMat = burnCoreMat;
   }
 
   public resize(): void {
@@ -1628,11 +1779,11 @@ export class ArenaScene3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Higher overhead Archero perspective showing full arena width, obstacles, meteor telegraphs & compact fighters
+    // Tighter overhead Archero perspective so ~2.5x2.5 tile sculpted obstacles dominate cleanly
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = 9.6;
-    const neededHalfH = 13.4;
+    const neededHalfW = 9.05;
+    const neededHalfH = 12.7;
     const distW = neededHalfW / (tanHalfY * Math.max(0.4, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
@@ -1682,6 +1833,15 @@ export class ArenaScene3DController {
       this.terrainContactPool[i].life = 0;
       this.terrainContactPool[i].group.visible = false;
     }
+    for (let i = 0; i < this.iceTrailPool.length; i += 1) {
+      this.iceTrailPool[i].life = 0;
+      this.iceTrailPool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.rockShatterPool.length; i += 1) {
+      this.rockShatterPool[i].life = 0;
+      this.rockShatterPool[i].group.visible = false;
+    }
+    if (this.playerBurnGroup) this.playerBurnGroup.visible = false;
     this.reticleMesh.visible = false;
     if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
     if (this.transformGroup) this.transformGroup.visible = false;
@@ -2811,15 +2971,15 @@ export class ArenaScene3DController {
       const seed = idx * 3.17 + Math.round(cx * 7 + cz * 11);
 
       if (obs.kind === 'stone') {
-        // SCULPTED 3D RUINED TEMPLE PILLAR & BOULDER CLUSTER (solid collision + projectile cover; destructible in Torre)
+        // SCULPTED LARGE CRAGGY GRANITE BOULDER CLUSTER (fractured base + flanking boulders + glowing fissure veins + rubble)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
         const shadow = new THREE.Mesh(
-          new THREE.PlaneGeometry(ww * 1.12, wh * 1.12),
+          new THREE.PlaneGeometry(ww * 1.18, wh * 1.18),
           new THREE.MeshBasicMaterial({
             map: getSoftShadowTexture(),
             transparent: true,
-            opacity: 0.34,
+            opacity: 0.42,
             depthWrite: false,
           })
         );
@@ -2828,32 +2988,32 @@ export class ArenaScene3DController {
         g.add(shadow);
 
         const baseMat = new THREE.MeshStandardMaterial({
-          color: obs.destructible ? '#475569' : '#334155',
-          roughness: 0.78,
+          color: '#334155',
+          roughness: 0.84,
           metalness: 0.1,
-          envMapIntensity: 0.28,
+          envMapIntensity: 0.24,
         });
         const stoneMat = new THREE.MeshStandardMaterial({
-          color: obs.destructible ? '#78889E' : '#64748B',
-          roughness: 0.62,
+          color: '#64748B',
+          roughness: 0.68,
           metalness: 0.12,
-          envMapIntensity: 0.34,
+          envMapIntensity: 0.3,
         });
         const highlightMat = new THREE.MeshStandardMaterial({
-          color: obs.destructible ? '#F59E0B' : '#38BDF8',
-          roughness: 0.24,
-          metalness: 0.42,
-          emissive: obs.destructible ? '#D97706' : '#0284C7',
-          emissiveIntensity: 0.48,
-          envMapIntensity: 0.55,
+          color: '#F59E0B',
+          roughness: 0.28,
+          metalness: 0.35,
+          emissive: '#D97706',
+          emissiveIntensity: 0.42,
+          envMapIntensity: 0.5,
         });
 
         const baseShape = createOrganicBlobShape(ww * 0.5, wh * 0.5, seed, 14);
         const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
-          depth: 0.28,
+          depth: 0.34,
           bevelEnabled: true,
-          bevelThickness: 0.09,
-          bevelSize: 0.08,
+          bevelThickness: 0.1,
+          bevelSize: 0.09,
           bevelSegments: 2,
         });
         baseGeo.rotateX(-Math.PI / 2);
@@ -2863,91 +3023,120 @@ export class ArenaScene3DController {
         ledge.receiveShadow = true;
         g.add(ledge);
 
-        const mainPillar = new THREE.Mesh(
-          createTurnedPillarGeo(Math.max(0.32, ww * 0.22), 1.62),
+        const mainBoulder = new THREE.Mesh(
+          createOrganicBoulderGeo(ww * 0.38, 1.48, wh * 0.36, seed + 1.1, 2),
           stoneMat
         );
-        mainPillar.position.set(-ww * 0.06, 0.24, -wh * 0.04);
-        mainPillar.castShadow = true;
-        mainPillar.receiveShadow = true;
-        g.add(mainPillar);
+        mainBoulder.position.set(-ww * 0.05, 0.92, -wh * 0.04);
+        mainBoulder.castShadow = true;
+        mainBoulder.receiveShadow = true;
+        g.add(mainBoulder);
 
-        const sideRock = new THREE.Mesh(
-          createOrganicBoulderGeo(ww * 0.34, 0.78, wh * 0.34, seed + 2.8, 2),
+        const sideBoulderA = new THREE.Mesh(
+          createOrganicBoulderGeo(ww * 0.27, 0.98, wh * 0.28, seed + 2.8, 2),
           stoneMat
         );
-        sideRock.position.set(ww * 0.18, 0.52, wh * 0.16);
-        sideRock.castShadow = true;
-        sideRock.receiveShadow = true;
-        g.add(sideRock);
+        sideBoulderA.position.set(ww * 0.23, 0.62, wh * 0.18);
+        sideBoulderA.castShadow = true;
+        sideBoulderA.receiveShadow = true;
+        g.add(sideBoulderA);
 
-        const accentCrystal = new THREE.Mesh(
-          new THREE.OctahedronGeometry(Math.max(0.24, ww * 0.16), 0),
+        const sideBoulderB = new THREE.Mesh(
+          createOrganicBoulderGeo(ww * 0.24, 0.84, wh * 0.24, seed + 4.4, 2),
+          baseMat
+        );
+        sideBoulderB.position.set(-ww * 0.24, 0.52, wh * 0.16);
+        sideBoulderB.castShadow = true;
+        sideBoulderB.receiveShadow = true;
+        g.add(sideBoulderB);
+
+        const fissureCore = new THREE.Mesh(
+          new THREE.OctahedronGeometry(Math.max(0.24, ww * 0.14), 0),
           highlightMat
         );
-        accentCrystal.scale.set(0.9, 1.55, 0.9);
-        accentCrystal.position.set(-ww * 0.06, 1.98, -wh * 0.04);
-        accentCrystal.rotation.set(0.12, seed, -0.1);
-        accentCrystal.castShadow = true;
-        g.add(accentCrystal);
+        fissureCore.scale.set(1.15, 1.45, 0.9);
+        fissureCore.position.set(-ww * 0.04, 1.72, -wh * 0.03);
+        fissureCore.rotation.set(0.22, seed, -0.18);
+        g.add(fissureCore);
 
-        if (obs.destructible) {
-          this.obstacleNodeMap.set(obs.id, {
-            group: g,
-            maxHp: obs.maxHp || 100,
-            pillarMeshes: [mainPillar, sideRock, accentCrystal],
-            stoneMats: [baseMat, stoneMat],
-            accentMat: highlightMat,
-          });
+        // Surrounding base rubble chips
+        for (let r = 0; r < 5; r += 1) {
+          const ang = seed + r * 1.26;
+          const pebble = new THREE.Mesh(
+            createOrganicBoulderGeo(0.22, 0.16, 0.19, seed + r * 2.1, 1),
+            baseMat
+          );
+          pebble.position.set(Math.cos(ang) * ww * 0.44, 0.12, Math.sin(ang) * wh * 0.44);
+          pebble.castShadow = true;
+          g.add(pebble);
         }
+
+        this.obstacleNodeMap.set(obs.id, {
+          group: g,
+          maxHp: obs.maxHp || 100,
+          lastHpPct: 1,
+          hitShakeTimer: 0,
+          destroyedHandled: false,
+          baseX: cx,
+          baseZ: cz,
+          pillarMeshes: [mainBoulder, sideBoulderA, sideBoulderB, fissureCore],
+          stoneMats: [baseMat, stoneMat],
+          accentMat: highlightMat,
+        });
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'water') {
-        // WALKABLE SHALLOW CRYSTAL POOL (sculpted mossy stone rim + reflective aqua water + animated ripple rings)
+        // LARGE SCULPTED TURQUOISE POOL (wet mossy stones, semi-submerged pebbles, translucent water, foam & ripples)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
         const rimStoneMat = new THREE.MeshStandardMaterial({
-          color: '#475569',
+          color: '#334155',
+          roughness: 0.48,
+          metalness: 0.16,
+          envMapIntensity: 0.4,
+        });
+        const mossStoneMat = new THREE.MeshStandardMaterial({
+          color: '#166534',
           roughness: 0.72,
-          metalness: 0.12,
-          envMapIntensity: 0.26,
+          metalness: 0.06,
+          envMapIntensity: 0.25,
         });
         const waterBedMat = new THREE.MeshStandardMaterial({
-          color: '#0369A1',
-          roughness: 0.24,
+          color: '#075985',
+          roughness: 0.22,
           metalness: 0.22,
           emissive: '#0284C7',
-          emissiveIntensity: 0.24,
+          emissiveIntensity: 0.26,
         });
         const waterSurfaceMat = new THREE.MeshStandardMaterial({
-          color: '#38BDF8',
-          roughness: 0.08,
-          metalness: 0.36,
+          color: '#22D3EE',
+          roughness: 0.06,
+          metalness: 0.38,
           transparent: true,
           opacity: 0.78,
           emissive: '#0EA5E9',
-          emissiveIntensity: 0.32,
-          envMapIntensity: 0.85,
+          emissiveIntensity: 0.34,
+          envMapIntensity: 0.92,
         });
         const rippleMat = new THREE.MeshBasicMaterial({
-          color: '#BAE6FD',
+          color: '#E0F2FE',
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.68,
           side: THREE.DoubleSide,
           depthWrite: false,
         });
 
-        const outerShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed, 16);
+        const outerShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed, 18);
         const holePath = new THREE.Path();
-        const innerPts = createOrganicBlobShape(ww * 0.42, wh * 0.42, seed + 0.5, 16).getPoints(16);
+        const innerPts = createOrganicBlobShape(ww * 0.43, wh * 0.43, seed + 0.5, 18).getPoints(18);
         holePath.setFromPoints(innerPts);
         outerShape.holes.push(holePath);
 
         const rimGeo = new THREE.ExtrudeGeometry(outerShape, {
-          depth: 0.14,
+          depth: 0.18,
           bevelEnabled: true,
-          bevelThickness: 0.04,
-          bevelSize: 0.05,
+          bevelThickness: 0.05,
+          bevelSize: 0.06,
           bevelSegments: 2,
         });
         rimGeo.rotateX(-Math.PI / 2);
@@ -2956,7 +3145,7 @@ export class ArenaScene3DController {
         rimMesh.receiveShadow = true;
         g.add(rimMesh);
 
-        const waterShape = createOrganicBlobShape(ww * 0.44, wh * 0.44, seed + 0.4, 16);
+        const waterShape = createOrganicBlobShape(ww * 0.45, wh * 0.45, seed + 0.4, 18);
         const waterGeo = new THREE.ShapeGeometry(waterShape);
         waterGeo.rotateX(-Math.PI / 2);
         const bedMesh = new THREE.Mesh(waterGeo, waterBedMat);
@@ -2964,40 +3153,40 @@ export class ArenaScene3DController {
         g.add(bedMesh);
 
         const surfaceMesh = new THREE.Mesh(waterGeo, waterSurfaceMat);
-        surfaceMesh.position.y = 0.055;
+        surfaceMesh.position.y = 0.075;
         surfaceMesh.receiveShadow = true;
         g.add(surfaceMesh);
 
         const minWaterDim = Math.min(ww, wh);
         const shoreFoam = new THREE.Mesh(
-          new THREE.RingGeometry(minWaterDim * 0.34, minWaterDim * 0.41, 24),
+          new THREE.RingGeometry(minWaterDim * 0.36, minWaterDim * 0.43, 28),
           new THREE.MeshBasicMaterial({
-            color: '#E0F2FE',
+            color: '#F0F9FF',
             transparent: true,
-            opacity: 0.42,
+            opacity: 0.46,
             side: THREE.DoubleSide,
             depthWrite: false,
           })
         );
         shoreFoam.rotation.x = -Math.PI / 2;
-        shoreFoam.position.y = 0.064;
+        shoreFoam.position.y = 0.082;
         g.add(shoreFoam);
 
         const rippleA = new THREE.Mesh(
-          new THREE.RingGeometry(minWaterDim * 0.14, minWaterDim * 0.22, 24),
+          new THREE.RingGeometry(minWaterDim * 0.14, minWaterDim * 0.21, 26),
           rippleMat
         );
         rippleA.rotation.x = -Math.PI / 2;
-        rippleA.position.y = 0.072;
+        rippleA.position.y = 0.09;
         g.add(rippleA);
         this.waterMeshes.push(rippleA);
 
         const rippleB = new THREE.Mesh(
-          new THREE.RingGeometry(minWaterDim * 0.09, minWaterDim * 0.15, 22),
+          new THREE.RingGeometry(minWaterDim * 0.08, minWaterDim * 0.14, 24),
           rippleMat.clone()
         );
         rippleB.rotation.x = -Math.PI / 2;
-        rippleB.position.y = 0.078;
+        rippleB.position.y = 0.095;
         g.add(rippleB);
         this.waterMeshes.push(rippleB);
 
@@ -3006,32 +3195,48 @@ export class ArenaScene3DController {
           transparent: true,
           opacity: 0.72,
         });
-        for (let r = 0; r < 3; r += 1) {
-          const ang = seed + r * 2.1;
+        for (let r = 0; r < 6; r += 1) {
+          const ang = seed + r * 1.05;
+          const isSubmerged = r % 2 === 1;
           const pebble = new THREE.Mesh(
-            createOrganicBoulderGeo(0.18, 0.14, 0.16, seed + r, 1),
-            rimStoneMat
+            createOrganicBoulderGeo(
+              isSubmerged ? 0.26 : 0.3,
+              isSubmerged ? 0.12 : 0.22,
+              isSubmerged ? 0.22 : 0.28,
+              seed + r * 1.7,
+              1
+            ),
+            r % 3 === 0 ? mossStoneMat : rimStoneMat
           );
-          pebble.position.set(Math.cos(ang) * ww * 0.46, 0.14, Math.sin(ang) * wh * 0.46);
-          pebble.castShadow = true;
+          const distFactor = isSubmerged ? 0.27 : 0.46;
+          pebble.position.set(
+            Math.cos(ang) * ww * distFactor,
+            isSubmerged ? 0.07 : 0.16,
+            Math.sin(ang) * wh * distFactor
+          );
+          pebble.castShadow = !isSubmerged;
           g.add(pebble);
 
-          if (r < 2) {
-            const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), foamDotMat);
-            drop.position.set(Math.cos(ang + 1.1) * ww * 0.18, 0.14, Math.sin(ang + 1.1) * wh * 0.18);
+          if (r < 3) {
+            const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), foamDotMat);
+            drop.position.set(
+              Math.cos(ang + 0.8) * ww * 0.18,
+              0.18,
+              Math.sin(ang + 0.8) * wh * 0.18
+            );
             g.add(drop);
           }
         }
 
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'quicksand') {
-        // WALKABLE SWIRLING QUICKSAND BASIN (sandstone dune rim + sunken ochre pit + rotating vortex rings)
+        // LARGE SWIRLING QUICKSAND FUNNEL (ochre sand dunes + stepped spiral vortex + half-buried debris)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
         const duneRimMat = new THREE.MeshStandardMaterial({
           color: '#92400E',
-          roughness: 0.88,
+          roughness: 0.9,
           metalness: 0.04,
           envMapIntensity: 0.18,
         });
@@ -3040,27 +3245,32 @@ export class ArenaScene3DController {
           roughness: 0.92,
           metalness: 0.02,
           emissive: '#78350F',
-          emissiveIntensity: 0.22,
+          emissiveIntensity: 0.24,
+        });
+        const debrisMat = new THREE.MeshStandardMaterial({
+          color: '#B45309',
+          roughness: 0.82,
+          metalness: 0.08,
         });
         const vortexMat = new THREE.MeshBasicMaterial({
           color: '#FDE68A',
           transparent: true,
-          opacity: 0.56,
+          opacity: 0.62,
           side: THREE.DoubleSide,
           depthWrite: false,
         });
 
-        const outerShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed + 1.2, 16);
+        const outerShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed + 1.2, 18);
         const holePath = new THREE.Path();
         holePath.setFromPoints(
-          createOrganicBlobShape(ww * 0.41, wh * 0.41, seed + 1.4, 16).getPoints(16)
+          createOrganicBlobShape(ww * 0.42, wh * 0.42, seed + 1.4, 18).getPoints(18)
         );
         outerShape.holes.push(holePath);
         const duneGeo = new THREE.ExtrudeGeometry(outerShape, {
-          depth: 0.11,
+          depth: 0.15,
           bevelEnabled: true,
-          bevelThickness: 0.04,
-          bevelSize: 0.05,
+          bevelThickness: 0.05,
+          bevelSize: 0.06,
           bevelSegments: 2,
         });
         duneGeo.rotateX(-Math.PI / 2);
@@ -3069,57 +3279,81 @@ export class ArenaScene3DController {
         rimMesh.receiveShadow = true;
         g.add(rimMesh);
 
-        const pitShape = createOrganicBlobShape(ww * 0.43, wh * 0.43, seed + 1.3, 16);
+        const pitShape = createOrganicBlobShape(ww * 0.44, wh * 0.44, seed + 1.3, 18);
         const pitGeo = new THREE.ShapeGeometry(pitShape);
         pitGeo.rotateX(-Math.PI / 2);
         const pitMesh = new THREE.Mesh(pitGeo, sandPitMat);
-        pitMesh.position.y = 0.035;
+        pitMesh.position.y = 0.036;
         pitMesh.receiveShadow = true;
         g.add(pitMesh);
 
         const minDim = Math.min(ww, wh);
+        const funnelOuterShadow = new THREE.Mesh(
+          new THREE.CircleGeometry(minDim * 0.24, 24),
+          new THREE.MeshBasicMaterial({
+            color: '#78350F',
+            transparent: true,
+            opacity: 0.55,
+          })
+        );
+        funnelOuterShadow.rotation.x = -Math.PI / 2;
+        funnelOuterShadow.position.y = 0.042;
+        g.add(funnelOuterShadow);
+
         const funnelCenter = new THREE.Mesh(
-          new THREE.CircleGeometry(minDim * 0.14, 20),
+          new THREE.CircleGeometry(minDim * 0.14, 22),
           new THREE.MeshBasicMaterial({
             color: '#451A03',
             transparent: true,
-            opacity: 0.72,
+            opacity: 0.85,
           })
         );
         funnelCenter.rotation.x = -Math.PI / 2;
-        funnelCenter.position.y = 0.044;
+        funnelCenter.position.y = 0.048;
         g.add(funnelCenter);
 
         const swirlOuter = new THREE.Mesh(
-          new THREE.RingGeometry(minDim * 0.25, minDim * 0.35, 24, 1, 0, Math.PI * 1.45),
+          new THREE.RingGeometry(minDim * 0.27, minDim * 0.37, 26, 1, 0, Math.PI * 1.5),
           vortexMat
         );
         swirlOuter.rotation.x = -Math.PI / 2;
-        swirlOuter.position.y = 0.058;
+        swirlOuter.position.y = 0.062;
         g.add(swirlOuter);
-        this.quicksandMeshes.push({ mesh: swirlOuter, speed: 1.95 });
+        this.quicksandMeshes.push({ mesh: swirlOuter, speed: 2.1 });
 
         const swirlInner = new THREE.Mesh(
-          new THREE.RingGeometry(minDim * 0.13, minDim * 0.21, 20, 1, 0.9, Math.PI * 1.35),
+          new THREE.RingGeometry(minDim * 0.15, minDim * 0.23, 22, 1, 0.9, Math.PI * 1.4),
           vortexMat
         );
         swirlInner.rotation.x = -Math.PI / 2;
-        swirlInner.position.y = 0.064;
+        swirlInner.position.y = 0.068;
         g.add(swirlInner);
-        this.quicksandMeshes.push({ mesh: swirlInner, speed: -2.85 });
+        this.quicksandMeshes.push({ mesh: swirlInner, speed: -3.0 });
 
         const swirlDeep = new THREE.Mesh(
-          new THREE.RingGeometry(minDim * 0.05, minDim * 0.1, 16, 1, 1.8, Math.PI * 1.25),
+          new THREE.RingGeometry(minDim * 0.06, minDim * 0.12, 18, 1, 1.8, Math.PI * 1.3),
           vortexMat
         );
         swirlDeep.rotation.x = -Math.PI / 2;
-        swirlDeep.position.y = 0.069;
+        swirlDeep.position.y = 0.074;
         g.add(swirlDeep);
-        this.quicksandMeshes.push({ mesh: swirlDeep, speed: 3.7 });
+        this.quicksandMeshes.push({ mesh: swirlDeep, speed: 4.1 });
+
+        // Half-buried tilted ruins & sandstone clumps along rim
+        for (let d = 0; d < 4; d += 1) {
+          const ang = seed + d * 1.57 + 0.3;
+          const chunk = new THREE.Mesh(
+            createOrganicBoulderGeo(0.28, 0.18, 0.22, seed + d * 3, 1),
+            debrisMat
+          );
+          chunk.position.set(Math.cos(ang) * ww * 0.39, 0.08, Math.sin(ang) * wh * 0.39);
+          chunk.rotation.set(0.32, ang, -0.24);
+          g.add(chunk);
+        }
 
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'wind') {
-        // WALKABLE DIRECTIONAL WIND TUNNEL PAD (aerodynamic carved frame + scrolling air ribbons)
+        // WALKABLE DIRECTIONAL WIND TUNNEL PAD
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
@@ -3187,50 +3421,89 @@ export class ArenaScene3DController {
 
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'ice') {
-        // WALKABLE SLEEK CRYSTAL FROST SLAB (low crystalline plate + corner frost spires)
+        // LARGE FRACTURED GLACIAL ICE PLATE (multi-layer frosted slab + translucent sharp crystal spires + snow rim)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
+        const snowRimMat = new THREE.MeshStandardMaterial({
+          color: '#F1F5F9',
+          roughness: 0.55,
+          metalness: 0.08,
+          envMapIntensity: 0.45,
+        });
         const icePlateMat = new THREE.MeshStandardMaterial({
-          color: '#BAE6FD',
-          roughness: 0.1,
-          metalness: 0.25,
-          emissive: '#38BDF8',
-          emissiveIntensity: 0.28,
+          color: '#7DD3FC',
+          roughness: 0.08,
+          metalness: 0.28,
+          emissive: '#0284C7',
+          emissiveIntensity: 0.24,
           transparent: true,
-          opacity: 0.86,
-          envMapIntensity: 0.9,
+          opacity: 0.88,
+          envMapIntensity: 0.95,
+        });
+        const iceVeinMat = new THREE.MeshBasicMaterial({
+          color: '#F0F9FF',
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false,
         });
         const frostShardMat = new THREE.MeshStandardMaterial({
-          color: '#E0F2FE',
-          roughness: 0.12,
-          metalness: 0.35,
-          emissive: '#7DD3FC',
-          emissiveIntensity: 0.52,
+          color: '#BAE6FD',
+          roughness: 0.09,
+          metalness: 0.36,
+          emissive: '#38BDF8',
+          emissiveIntensity: 0.48,
+          transparent: true,
+          opacity: 0.9,
+          envMapIntensity: 0.95,
         });
 
+        const baseSnow = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.98, 0.07, wh * 0.98, 0.34, 0.03),
+          snowRimMat
+        );
+        baseSnow.position.y = 0.035;
+        baseSnow.receiveShadow = true;
+        g.add(baseSnow);
+
         const slab = new THREE.Mesh(
-          createBeveledSlabGeo(ww * 0.94, 0.09, wh * 0.94, 0.24, 0.03),
+          createBeveledSlabGeo(ww * 0.88, 0.1, wh * 0.88, 0.28, 0.03),
           icePlateMat
         );
-        slab.position.y = 0.045;
+        slab.position.y = 0.068;
         slab.receiveShadow = true;
         g.add(slab);
 
-        for (let c = 0; c < 4; c += 1) {
-          const sx = (c % 2 === 0 ? -1 : 1) * ww * 0.38;
-          const sz = (c < 2 ? -1 : 1) * wh * 0.38;
-          const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), frostShardMat);
-          shard.scale.set(0.7, 1.45, 0.7);
-          shard.position.set(sx, 0.2, sz);
-          shard.rotation.y = seed + c;
+        // Fractured frost rings / specular highlights
+        const frostRing = new THREE.Mesh(
+          new THREE.RingGeometry(Math.min(ww, wh) * 0.22, Math.min(ww, wh) * 0.34, 6),
+          iceVeinMat
+        );
+        frostRing.rotation.x = -Math.PI / 2;
+        frostRing.rotation.z = seed;
+        frostRing.position.y = 0.122;
+        g.add(frostRing);
+
+        // 7 sharp translucent crystal spires along perimeter corners
+        for (let c = 0; c < 7; c += 1) {
+          const ang = seed + (c / 7) * Math.PI * 2;
+          const radScale = c % 2 === 0 ? 0.41 : 0.35;
+          const sx = Math.cos(ang) * ww * radScale;
+          const sz = Math.sin(ang) * wh * radScale;
+          const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), frostShardMat);
+          const hScl = 1.25 + (c % 3) * 0.42;
+          shard.scale.set(0.66, hScl, 0.66);
+          shard.position.set(sx, 0.22 + (c % 3) * 0.06, sz);
+          shard.rotation.set(Math.sin(ang) * 0.24, ang, -Math.cos(ang) * 0.24);
+          shard.castShadow = true;
           g.add(shard);
           this.iceMeshes.push(shard);
         }
 
         this.obstaclesGroup.add(g);
       } else if (obs.kind === 'shock') {
-        // WALKABLE PERIODIC ELECTRIC COIL PAD (metallic plate + copper ring + pulsing capacitor)
+        // WALKABLE PERIODIC ELECTRIC COIL PAD
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
@@ -3282,82 +3555,101 @@ export class ArenaScene3DController {
         this.shockPadNodes.set(obs.id, { coreMat, ringMat: arcRingMat, ring: arcRing });
         this.obstaclesGroup.add(g);
       } else {
-        // IMPASSABLE VOLCANIC LAVA CRATER (solid basalt caldera rim + glowing magma lake + floating ember orbs; projectiles fly over)
+        // LARGE VOLCANIC LAVA CRATER (stepped charred basalt rim + fractured crust plates + glowing magma lake + embers)
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
 
         const basaltMat = new THREE.MeshStandardMaterial({
-          color: '#292524',
-          roughness: 0.84,
+          color: '#1C1917',
+          roughness: 0.86,
           metalness: 0.14,
-          envMapIntensity: 0.22,
+          envMapIntensity: 0.2,
+        });
+        const crackGlowMat = new THREE.MeshStandardMaterial({
+          color: '#EF4444',
+          roughness: 0.3,
+          emissive: '#DC2626',
+          emissiveIntensity: 0.95,
         });
         const magmaMat = new THREE.MeshStandardMaterial({
           color: '#FB923C',
-          roughness: 0.26,
+          roughness: 0.24,
           metalness: 0.15,
           emissive: '#EA580C',
-          emissiveIntensity: 1.05,
+          emissiveIntensity: 1.12,
         });
 
-        const outerShape = createOrganicBlobShape(ww * 0.52, wh * 0.52, seed, 14);
+        const outerShape = createOrganicBlobShape(ww * 0.54, wh * 0.54, seed, 16);
         const holePath = new THREE.Path();
         holePath.setFromPoints(
-          createOrganicBlobShape(ww * 0.36, wh * 0.36, seed + 0.5, 14).getPoints(14)
+          createOrganicBlobShape(ww * 0.41, wh * 0.41, seed + 0.5, 16).getPoints(16)
         );
         outerShape.holes.push(holePath);
         const calderaGeo = new THREE.ExtrudeGeometry(outerShape, {
-          depth: 0.34,
+          depth: 0.18,
           bevelEnabled: true,
-          bevelThickness: 0.09,
-          bevelSize: 0.07,
+          bevelThickness: 0.06,
+          bevelSize: 0.06,
           bevelSegments: 2,
         });
         calderaGeo.rotateX(-Math.PI / 2);
         const calderaRim = new THREE.Mesh(calderaGeo, basaltMat);
-        calderaRim.position.y = 0.02;
+        calderaRim.position.y = 0.015;
         calderaRim.castShadow = true;
         calderaRim.receiveShadow = true;
         g.add(calderaRim);
 
-        const magmaShape = createOrganicBlobShape(ww * 0.38, wh * 0.38, seed + 0.4, 14);
+        const magmaShape = createOrganicBlobShape(ww * 0.43, wh * 0.43, seed + 0.4, 16);
         const magmaGeo = new THREE.ShapeGeometry(magmaShape);
         magmaGeo.rotateX(-Math.PI / 2);
         const magmaPool = new THREE.Mesh(magmaGeo, magmaMat);
-        magmaPool.position.y = 0.14;
+        magmaPool.position.y = 0.075;
         g.add(magmaPool);
 
-        const coreShape = createOrganicBlobShape(ww * 0.21, wh * 0.21, seed + 0.9, 12);
+        const coreShape = createOrganicBlobShape(ww * 0.24, wh * 0.24, seed + 0.9, 14);
         const coreGeo = new THREE.ShapeGeometry(coreShape);
         coreGeo.rotateX(-Math.PI / 2);
         const magmaCoreMat = new THREE.MeshStandardMaterial({
           color: '#FEF08A',
-          roughness: 0.2,
+          roughness: 0.18,
           emissive: '#FACC15',
-          emissiveIntensity: 1.25,
+          emissiveIntensity: 1.35,
         });
         const corePool = new THREE.Mesh(coreGeo, magmaCoreMat);
-        corePool.position.y = 0.155;
+        corePool.position.y = 0.09;
         g.add(corePool);
 
-        for (let k = 0; k < 4; k += 1) {
-          const ang = seed + k * 1.57;
+        // Fractured charred basalt islands floating across the lava surface
+        for (let k = 0; k < 5; k += 1) {
+          const ang = seed + k * 1.25;
+          const isCrust = k % 2 === 0;
           const rock = new THREE.Mesh(
-            createOrganicBoulderGeo(0.24, 0.22, 0.24, seed + k, 1),
-            basaltMat
+            createOrganicBoulderGeo(
+              isCrust ? 0.36 : 0.28,
+              isCrust ? 0.1 : 0.22,
+              isCrust ? 0.28 : 0.26,
+              seed + k * 1.9,
+              1
+            ),
+            isCrust ? basaltMat : crackGlowMat
           );
-          rock.position.set(Math.cos(ang) * ww * 0.44, 0.28, Math.sin(ang) * wh * 0.44);
-          rock.castShadow = true;
+          const distF = isCrust ? 0.26 : 0.45;
+          rock.position.set(
+            Math.cos(ang) * ww * distF,
+            isCrust ? 0.085 : 0.18,
+            Math.sin(ang) * wh * distF
+          );
+          rock.castShadow = !isCrust;
           g.add(rock);
         }
 
         const emberOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), magmaMat);
-        emberOrb.position.set(0, 0.62, 0);
+        emberOrb.position.set(0, 0.56, 0);
         g.add(emberOrb);
         this.lavaMeshes.push(emberOrb);
 
-        const emberOrbB = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), magmaCoreMat);
-        emberOrbB.position.set(ww * 0.16, 0.48, -wh * 0.12);
+        const emberOrbB = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), magmaCoreMat);
+        emberOrbB.position.set(ww * 0.18, 0.44, -wh * 0.14);
         g.add(emberOrbB);
         this.lavaMeshes.push(emberOrbB);
 
@@ -3386,8 +3678,14 @@ export class ArenaScene3DController {
     this.playerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
     this.playerRig.proceduralGroup.rotation.y = this.lastPlayerYaw;
     this.entitiesGroup.add(this.playerRig.root);
-    this.playerAuraLight.color.set(playerMeta.profile.auraColor || '#38BDF8');
-    this.playerAuraLight.intensity = playerMeta.stageIndex > 0 ? 0.92 : 0.52;
+    this.basePlayerAuraColor =
+      playerMeta.charId === 'goku' && playerMeta.stageIndex === 0
+        ? playerMeta.profile.trimColor || playerMeta.profile.auraColor || '#F59E0B'
+        : playerMeta.profile.auraColor || '#38BDF8';
+    this.basePlayerAuraIntensity =
+      playerMeta.stageIndex > 0 ? 0.96 : playerMeta.charId === 'goku' ? 0.72 : 0.56;
+    this.playerAuraLight.color.set(this.basePlayerAuraColor);
+    this.playerAuraLight.intensity = this.basePlayerAuraIntensity;
 
     if (this.petRig) {
       this.entitiesGroup.remove(this.petRig.root);
@@ -3613,16 +3911,18 @@ export class ArenaScene3DController {
       inWater?: boolean;
       inQuicksand?: boolean;
       burning?: boolean;
+      isSlidingIce?: boolean;
     }
   ): void {
     const wy = opts.worldY || 0;
     rig.root.position.set(opts.worldX, wy, opts.worldZ);
-    rig.shadowDisc.position.y = -wy + 0.018;
+    rig.shadowDisc.position.y = Math.max(-wy + 0.018, 0.018 - wy);
 
-    // Rotate 3D figurine cleanly toward movement / target
-    // In Three.js XZ plane: facingAngle=0 (+X), facingAngle=-PI/2 (-Z north)
-    // Character front faces +Z in local space, so yaw = Math.PI / 2 - facingAngle
+    // Rotate 3D figurine cleanly toward movement / target + subtle ice carve lean
+    const iceLeanZ = opts.isSlidingIce && opts.isMoving ? Math.sin(opts.animTime * 9.5) * 0.12 : 0;
+    const sinkLeanZ = opts.inQuicksand && wy < -0.15 ? Math.sin(opts.animTime * 11) * 0.09 : 0;
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - opts.facingAngle;
+    rig.proceduralGroup.rotation.z = iceLeanZ + sinkLeanZ;
 
     if (opts.isFrozen) {
       rig.bodyPivot.position.y = 0;
@@ -3749,6 +4049,7 @@ export class ArenaScene3DController {
       rig.leftLeg.rotation.set(swing, 0, -0.05);
       rig.rightLeg.rotation.set(-swing, 0, 0.05);
       rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.1) + strideTwist;
+      rig.torsoGroup.rotation.x = 0.04;
       rig.headGroup.rotation.x = -0.17;
       rig.headGroup.rotation.y = (atkArc > 0 ? -atkTorsoYaw * 0.72 : -0.08) - strideTwist * 0.7;
       rig.leftArm.rotation.set(
@@ -3766,10 +4067,12 @@ export class ArenaScene3DController {
         0.24 + (isBlade && atkArc > 0 ? 0.35 * atkArc : 0) + hitArmFlinch * 0.4
       );
     } else {
+      const idleBreath = Math.sin(opts.animTime * 3.8 + opts.worldX);
       rig.leftLeg.rotation.set(-0.18, 0, -0.07);
       rig.rightLeg.rotation.set(0.22, 0, 0.07);
-      rig.torsoGroup.rotation.y = atkArc > 0 ? atkTorsoYaw : 0.18;
-      rig.headGroup.rotation.x = -0.17;
+      rig.torsoGroup.rotation.y = (atkArc > 0 ? atkTorsoYaw : 0.18) + idleBreath * 0.025;
+      rig.torsoGroup.rotation.x = idleBreath * 0.028 + (atkArc > 0 ? 0.08 * atkArc : 0);
+      rig.headGroup.rotation.x = -0.17 - idleBreath * 0.02;
       rig.headGroup.rotation.y = atkArc > 0 ? -atkTorsoYaw * 0.75 : -0.15;
       rig.leftArm.rotation.set(
         -0.56 + idleGuard - (isBlade ? atkArc * 0.55 : atkArc * 0.25) - hitArmFlinch,
@@ -3912,6 +4215,12 @@ export class ArenaScene3DController {
           mat.emissive.copy(activeFlashColor);
           mat.emissiveIntensity = opts.isPlayer ? 0.92 : 0.78 + hitRatio * 0.18;
         }
+      } else if (opts.burning && !isFace) {
+        mat.emissive.set('#F97316');
+        mat.emissiveIntensity = 0.38 + Math.sin(opts.animTime * 22) * 0.16;
+      } else if (opts.inWater && !isFace) {
+        mat.emissive.set('#0EA5E9');
+        mat.emissiveIntensity = 0.14;
       } else if (invulnPulse) {
         mat.emissive.set('#38BDF8');
         mat.emissiveIntensity = isFace ? 0.1 : 0.42;
@@ -4005,26 +4314,72 @@ export class ArenaScene3DController {
       }
     }
 
-    // Update destructible Torre stone pillars visual damage & collapse
+    // Update destructible boulders visual damage, hit shake & explosive shatter shards
     if (payload.obstaclesState && this.obstacleNodeMap.size > 0) {
       for (const st of payload.obstaclesState) {
         const node = this.obstacleNodeMap.get(st.id);
         if (!node) continue;
         if (st.destroyed) {
           node.group.visible = false;
+          if (!node.destroyedHandled && this.rockShatterPool.length > 0) {
+            node.destroyedHandled = true;
+            const slot = this.rockShatterPool[this.rockShatterCursor];
+            this.rockShatterCursor = (this.rockShatterCursor + 1) % this.rockShatterPool.length;
+            slot.life = slot.maxLife;
+            slot.group.visible = true;
+            slot.group.position.set(node.baseX, 0, node.baseZ);
+            slot.dustRing.scale.set(0.6, 0.6, 1);
+            for (let k = 0; k < slot.chunks.length; k += 1) {
+              const ch = slot.chunks[k];
+              const ang = (k / slot.chunks.length) * Math.PI * 2 + Math.random() * 0.45;
+              const spd = 2.8 + Math.random() * 3.4;
+              ch.vx = Math.cos(ang) * spd;
+              ch.vz = Math.sin(ang) * spd;
+              ch.vy = 3.2 + Math.random() * 3.2;
+              ch.rx = (Math.random() - 0.5) * 14;
+              ch.ry = (Math.random() - 0.5) * 14;
+              ch.mesh.position.set(Math.cos(ang) * 0.3, 0.55 + Math.random() * 0.4, Math.sin(ang) * 0.3);
+              ch.mesh.scale.setScalar(0.65 + (k % 3) * 0.35);
+            }
+          }
         } else {
           node.group.visible = true;
           const dmgRatio = Math.max(0, Math.min(1, st.hpPct));
-          const crackScale = 0.78 + dmgRatio * 0.22;
+          if (dmgRatio < node.lastHpPct - 0.005) {
+            node.hitShakeTimer = 0.22;
+          }
+          node.lastHpPct = dmgRatio;
+          if (node.hitShakeTimer > 0) {
+            node.hitShakeTimer = Math.max(0, node.hitShakeTimer - dt);
+            const shakeMag = (node.hitShakeTimer / 0.22) * 0.14;
+            node.group.position.set(
+              node.baseX + Math.sin(payload.animTime * 80) * shakeMag,
+              0,
+              node.baseZ + Math.cos(payload.animTime * 72) * shakeMag
+            );
+          } else {
+            node.group.position.set(node.baseX, 0, node.baseZ);
+          }
+
+          const crackScale = 0.8 + dmgRatio * 0.2;
           for (const pm of node.pillarMeshes) {
             pm.scale.y = crackScale;
           }
           for (const sm of node.stoneMats) {
-            sm.emissive.set(dmgRatio < 0.45 ? '#DC2626' : dmgRatio < 0.75 ? '#D97706' : '#000000');
-            sm.emissiveIntensity = dmgRatio < 0.45 ? 0.32 : dmgRatio < 0.75 ? 0.14 : 0;
+            sm.emissive.set(
+              node.hitShakeTimer > 0
+                ? '#F97316'
+                : dmgRatio < 0.45
+                ? '#DC2626'
+                : dmgRatio < 0.78
+                ? '#D97706'
+                : '#000000'
+            );
+            sm.emissiveIntensity =
+              node.hitShakeTimer > 0 ? 0.45 : dmgRatio < 0.45 ? 0.38 : dmgRatio < 0.78 ? 0.16 : 0;
           }
           if (node.accentMat) {
-            node.accentMat.emissiveIntensity = 0.2 + dmgRatio * 0.45;
+            node.accentMat.emissiveIntensity = 0.24 + (1 - dmgRatio) * 0.75;
           }
         }
       }
@@ -4164,6 +4519,14 @@ export class ArenaScene3DController {
             : '#FDE047');
         slot.ringMat.color.set(ringCol);
         slot.dropMat.color.set(tc.kind === 'lava' ? '#FDE047' : ringCol);
+        if (tc.kind === 'ice' && this.iceTrailPool.length > 0) {
+          const iceSlot = this.iceTrailPool[this.iceTrailCursor];
+          this.iceTrailCursor = (this.iceTrailCursor + 1) % this.iceTrailPool.length;
+          iceSlot.life = iceSlot.maxLife;
+          iceSlot.group.visible = true;
+          iceSlot.group.position.set(this.toWorldX(tc.x), 0, this.toWorldZ(tc.y));
+          iceSlot.group.rotation.y = payload.animTime * 2.1 + this.iceTrailCursor;
+        }
       }
     }
 
@@ -4182,6 +4545,34 @@ export class ArenaScene3DController {
     if (isTransforming) {
       this.playerAuraLight.color.set(transformColor);
       this.playerAuraLight.intensity = 2.6 + Math.sin(transformProg * Math.PI) * 2.4;
+    } else if (payload.player.burning) {
+      this.playerAuraLight.color.set('#F97316');
+      this.playerAuraLight.intensity = 1.75 + Math.sin(payload.animTime * 20) * 0.45;
+    } else if (!((payload.ultimateFlashTimer || 0) > 0)) {
+      this.playerAuraLight.color.set(this.basePlayerAuraColor);
+      this.playerAuraLight.intensity = this.basePlayerAuraIntensity;
+    }
+    if (this.playerBurnGroup && this.playerBurnFlameMat && this.playerBurnCoreMat) {
+      if (payload.player.burning) {
+        this.playerBurnGroup.visible = true;
+        this.playerBurnGroup.position.set(pWX, Math.max(0, playerClimbY), pWZ);
+        this.playerBurnFlameMat.opacity = 0.72 + Math.sin(payload.animTime * 24) * 0.2;
+        this.playerBurnCoreMat.opacity = 0.8 + Math.cos(payload.animTime * 28) * 0.15;
+        for (let f = 0; f < this.playerBurnFlames.length; f += 1) {
+          const flm = this.playerBurnFlames[f];
+          const ang = payload.animTime * 5.2 + (f / this.playerBurnFlames.length) * Math.PI * 2;
+          const rise = ((payload.animTime * 2.4 + f * 0.22) % 1);
+          flm.position.set(
+            Math.cos(ang) * (0.42 + rise * 0.14),
+            0.22 + rise * 0.95,
+            Math.sin(ang) * (0.42 + rise * 0.14)
+          );
+          const s = 1.15 - rise * 0.65;
+          flm.scale.set(s, s * (1.05 + Math.sin(payload.animTime * 18 + f) * 0.25), s);
+        }
+      } else {
+        this.playerBurnGroup.visible = false;
+      }
     }
     if (this.playerRig) {
       this.animateRig(this.playerRig, {
@@ -4204,12 +4595,14 @@ export class ArenaScene3DController {
         inWater: Boolean(payload.player.inWater),
         inQuicksand: Boolean(payload.player.inQuicksand),
         burning: Boolean(payload.player.burning),
+        isSlidingIce: Boolean(payload.player.isSlidingIce),
       });
 
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 1.98 + playerClimbY, pWZ);
+        const tallOffset = Math.max(0, (this.playerRig.baseScale - 0.96) * 0.42);
+        const scr = this.projectToScreen(pWX, 2.34 + tallOffset + playerClimbY, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -4518,7 +4911,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 2.95 : e.isEnemyPet ? 2.02 : e.isElite ? 2.34 : 2.08;
+        const headY = e.isBoss ? 3.12 : e.isEnemyPet ? 2.12 : e.isElite ? 2.48 : 2.24;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
@@ -4849,6 +5242,53 @@ export class ArenaScene3DController {
         }
       } else {
         tc.group.visible = false;
+      }
+    }
+
+    // 7d. Pooled 3D Ice Frost Skid Trails
+    for (let i = 0; i < this.iceTrailPool.length; i += 1) {
+      const slot = this.iceTrailPool[i];
+      if (slot.life > 0) {
+        slot.life = Math.max(0, slot.life - dt);
+        const ratio = slot.life / Math.max(0.1, slot.maxLife);
+        slot.group.visible = slot.life > 0.01;
+        slot.plateMat.opacity = ratio * 0.72;
+        slot.sparkMat.opacity = ratio * 0.88;
+        const s = 0.9 + (1 - ratio) * 0.35;
+        slot.group.scale.set(s, ratio * 0.9 + 0.1, s);
+      } else {
+        slot.group.visible = false;
+      }
+    }
+
+    // 7e. Pooled 3D Explosive Rock Shatter Shards
+    for (let i = 0; i < this.rockShatterPool.length; i += 1) {
+      const slot = this.rockShatterPool[i];
+      if (slot.life > 0) {
+        slot.life = Math.max(0, slot.life - dt);
+        const prog = 1 - slot.life / Math.max(0.1, slot.maxLife);
+        slot.group.visible = slot.life > 0.01;
+        slot.chunkMat.opacity = Math.max(0, 1 - Math.pow(prog, 1.5));
+        slot.dustMat.opacity = Math.max(0, (1 - prog) * 0.68);
+        const ringS = 0.8 + prog * 3.4;
+        slot.dustRing.scale.set(ringS, ringS, 1);
+        for (let k = 0; k < slot.chunks.length; k += 1) {
+          const ch = slot.chunks[k];
+          ch.vy -= 14.5 * dt;
+          ch.mesh.position.x += ch.vx * dt;
+          ch.mesh.position.y += ch.vy * dt;
+          ch.mesh.position.z += ch.vz * dt;
+          if (ch.mesh.position.y < 0.12) {
+            ch.mesh.position.y = 0.12;
+            ch.vy = Math.abs(ch.vy) * 0.36;
+            ch.vx *= 0.72;
+            ch.vz *= 0.72;
+          }
+          ch.mesh.rotation.x += ch.rx * dt;
+          ch.mesh.rotation.y += ch.ry * dt;
+        }
+      } else {
+        slot.group.visible = false;
       }
     }
 

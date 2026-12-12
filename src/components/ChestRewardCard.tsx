@@ -55,7 +55,7 @@ export function ChestRewardCard({ chest, compact = false }: ChestRewardCardProps
               </span>
             )}
             {(chest.xpEarned ?? 0) > 0 && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-400/45 text-xs font-black text-sky-300">
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E62129]/15 border border-[#E62129]/45 text-xs font-black text-[#FCA5A5]">
                 ⚡+{chest.xpEarned} XP
               </span>
             )}

@@ -62,7 +62,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     description: 'Entrenamiento comprimido Capsule Corp. Otorga +135 XP inmediatos a tu guerrero.',
     effectKind: 'xp',
     effectValue: 135,
-    accentColor: '#38BDF8',
+    accentColor: '#FACC15',
   },
   {
     id: 'xp_philosopher_drop',
@@ -162,7 +162,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     effectKind: 'evasion_agility',
     effectValue: 1,
     perBattleLimit: 1,
-    accentColor: '#38BDF8',
+    accentColor: '#E62129',
   },
   {
     id: 'tac_six_eyes_focus',
@@ -177,7 +177,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     effectValue: 0.15,
     turns: 3,
     perBattleLimit: 1,
-    accentColor: '#38BDF8',
+    accentColor: '#FACC15',
   },
   {
     id: 'tac_pochita_core',
@@ -305,7 +305,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     icon: '♾️',
     description: 'Título honorífico de Satoru Gojo visible en tu perfil y duelos.',
     effectKind: 'cosmetic',
-    accentColor: '#38BDF8',
+    accentColor: '#E62129',
     cosmeticLabel: 'El Hechicero Más Fuerte',
   },
   {
@@ -318,7 +318,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     icon: '🪽',
     description: 'Insignia del Cuerpo de Exploración junto a tu nombre de atleta.',
     effectKind: 'cosmetic',
-    accentColor: '#38BDF8',
+    accentColor: '#FACC15',
     cosmeticLabel: '🪽 Alas de la Libertad',
   },
   {
@@ -468,7 +468,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     icon: '🌑',
     description: 'Emote de presión espiritual con destello acústico en PvP (solo ambientación).',
     effectKind: 'cosmetic',
-    accentColor: '#38BDF8',
+    accentColor: '#E62129',
     emoteSoundKey: 'bankai',
     emotePhrase: '¡Libera todo tu Reiatsu: Bankai!',
   },
@@ -496,7 +496,7 @@ const SHOP_ITEMS_UNSCALED: ShopItemDef[] = [
     icon: '🌠',
     description: 'Efecto visual estelar al ganar un duelo PvP (sin aumento de daño).',
     effectKind: 'cosmetic',
-    accentColor: '#38BDF8',
+    accentColor: '#FACC15',
     cosmeticLabel: 'Destello Meteoro de Pegaso',
   },
   {
@@ -789,7 +789,7 @@ export function buildUserPvpCosmeticLoadout(
           id: finisherDef.id,
           icon: finisherDef.icon,
           title: finisherDef.cosmeticLabel || finisherDef.name,
-          color: finisherDef.accentColor || '#38BDF8',
+          color: finisherDef.accentColor || '#E62129',
         }
       : null,
     ownedEmotes,

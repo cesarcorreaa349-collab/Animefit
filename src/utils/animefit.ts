@@ -74,6 +74,7 @@ export {
   playConsumeItemSound,
   playPvpEffectSound,
   playPvpEmoteSound,
+  playPvpMeteorImpactSound,
   playRoomTowerSound,
   playShopCoinSound,
   playTechniqueCombatSound,
@@ -3245,11 +3246,13 @@ export function buyShopCharacterTransaction(
 ): ShopTransactionResult {
   const balanceBefore = Math.max(0, Math.floor(Number(user.coins || 0)));
   const rotation = getDailyShopRotation(dateKey);
-  const charDef = rotation.characters.find((c) => c.id === charId);
+  const charDef =
+    rotation.characters.find((c) => c.id === charId) ||
+    CHARACTERS.find((c) => c.id === charId);
   if (!charDef) {
     return {
       ok: false,
-      error: 'Este personaje no está en la rotación de tienda de hoy.',
+      error: 'Guerrero no encontrado en el catálogo.',
       balanceBefore,
       balanceAfter: balanceBefore,
       deltaCoins: 0,

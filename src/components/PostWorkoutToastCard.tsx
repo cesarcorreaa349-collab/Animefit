@@ -164,7 +164,7 @@ export function PostWorkoutToastCard({
         {/* Quick Exercise Comparison vs Previous Session */}
         {comparisons.length > 0 && (
           <div className="rounded-xl border border-[#1B2230] bg-[#06080C] px-2.5 py-2 space-y-1">
-            <div className="text-[10px] font-black uppercase tracking-wider text-[#38BDF8] flex items-center gap-1">
+            <div className="text-[10px] font-black uppercase tracking-wider text-[#FCA5A5] flex items-center gap-1">
               <TrendingUp className="w-3 h-3" />
               <span>Comparación rápida</span>
             </div>

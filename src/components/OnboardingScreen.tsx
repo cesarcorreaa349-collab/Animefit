@@ -100,7 +100,7 @@ export function OnboardingScreen({
     <div className="min-h-screen relative pb-12">
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(14,165,233,0.04),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_40%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.06),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_40%)]"
       />
 
       <header className="sticky top-0 z-30 bg-[#030406]/92 backdrop-blur-md border-b border-[#1B1E26]">
@@ -108,7 +108,7 @@ export function OnboardingScreen({
           <div className="text-lg font-black tracking-tight whitespace-nowrap font-[family-name:var(--font-display)]">
             ⚡ ANIME<span className="text-[#FACC15]">FIT</span>
           </div>
-          <span className="text-xs font-bold text-[#38BDF8] truncate">
+          <span className="text-xs font-bold text-[#FCA5A5] truncate">
             Perfil de {username}
           </span>
         </div>
@@ -145,8 +145,8 @@ export function OnboardingScreen({
                 onClick={() => setSex('masculino')}
                 className={`min-h-[54px] rounded-xl border px-4 py-3 text-left transition-all flex items-center justify-between ${
                   sex === 'masculino'
-                    ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#F1F5F9]'
-                    : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:border-[#38BDF8]/50'
+                    ? 'bg-[#E62129]/15 border-[#E62129] text-[#F1F5F9]'
+                    : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:border-[#E62129]/50'
                 }`}
               >
                 <div>
@@ -158,7 +158,7 @@ export function OnboardingScreen({
                   </div>
                 </div>
                 {sex === 'masculino' && (
-                  <Check className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                  <Check className="w-4 h-4 text-[#E62129] shrink-0" />
                 )}
               </button>
 
@@ -200,7 +200,7 @@ export function OnboardingScreen({
                 value={age}
                 onChange={(e) => setAge(e.target.value)}
                 placeholder="Ej: 22"
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
 
@@ -217,7 +217,7 @@ export function OnboardingScreen({
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
                 placeholder="Ej: 72.5"
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
 
@@ -233,7 +233,7 @@ export function OnboardingScreen({
                 value={heightCm}
                 onChange={(e) => setHeightCm(e.target.value)}
                 placeholder="Ej: 175"
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
           </div>
@@ -253,7 +253,7 @@ export function OnboardingScreen({
                 value={expVal}
                 onChange={(e) => setExpVal(e.target.value)}
                 placeholder="Ej: 6 (o 0 si empiezas hoy)"
-                className="col-span-6 sm:col-span-7 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="col-span-6 sm:col-span-7 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
               <div className="col-span-6 sm:col-span-5 grid grid-cols-2 gap-1.5 p-1 bg-[#07080B] border border-[#1B1E26] rounded-xl">
                 <button
@@ -261,7 +261,7 @@ export function OnboardingScreen({
                   onClick={() => setExpUnit('meses')}
                   className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
                     expUnit === 'meses'
-                      ? 'bg-[#1E40AF] text-[#F1F5F9]'
+                      ? 'bg-[#E62129] text-white'
                       : 'text-[#8A92A2] hover:text-[#F1F5F9]'
                   }`}
                 >
@@ -272,7 +272,7 @@ export function OnboardingScreen({
                   onClick={() => setExpUnit('años')}
                   className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
                     expUnit === 'años'
-                      ? 'bg-[#1E40AF] text-[#F1F5F9]'
+                      ? 'bg-[#E62129] text-white'
                       : 'text-[#8A92A2] hover:text-[#F1F5F9]'
                   }`}
                 >
@@ -288,7 +288,7 @@ export function OnboardingScreen({
               <label className="text-xs font-bold text-[#F1F5F9]">
                 ¿Cómo te gustaría entrenar?
               </label>
-              <span className="text-[11px] text-[#38BDF8] font-semibold">
+              <span className="text-[11px] text-[#FCA5A5] font-semibold">
                 Elige 1 o varias ({styles.length})
               </span>
             </div>
@@ -303,7 +303,7 @@ export function OnboardingScreen({
                     className={`min-h-[54px] px-3 py-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
                       selected
                         ? 'bg-[#FACC15]/12 border-[#FACC15] text-[#F1F5F9]'
-                        : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:border-[#38BDF8]/50'
+                        : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:border-[#E62129]/50'
                     }`}
                   >
                     <span className="text-base leading-none mt-0.5" aria-hidden="true">
@@ -341,7 +341,7 @@ export function OnboardingScreen({
             )}
             <button
               type="submit"
-              className="min-h-[48px] flex-1 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black text-sm inline-flex items-center justify-center gap-2 shadow-[0_0_18px_rgba(29,78,216,0.28)]"
+              className="min-h-[48px] flex-1 rounded-xl af-crimson-btn text-white font-black text-sm inline-flex items-center justify-center gap-2"
             >
               <UserCheck className="w-4 h-4" />
               {isEditing

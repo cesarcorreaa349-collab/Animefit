@@ -54,7 +54,7 @@ export const PET_TACTICAL_ROLE_META: Record<
     label: 'Hostigamiento',
     shortLabel: 'Ráfaga ágil',
     enemyRole: 'harasser',
-    color: '#38BDF8',
+    color: '#FB7185',
     hint: 'Movilidad veloz y ráfagas continuas a media distancia.',
   },
   apoyo: {

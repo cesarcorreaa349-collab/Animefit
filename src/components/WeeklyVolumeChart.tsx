@@ -63,7 +63,7 @@ function WeeklyVolumeTooltip({ active, payload }: CustomTooltipProps) {
   return (
     <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2 shadow-xl text-xs">
       <div className="font-bold text-[#F1F5F9]">{pt.rangeLabel}</div>
-      <div className="text-[#38BDF8] font-black tabular-nums mt-0.5">
+      <div className="text-[#FCA5A5] font-black tabular-nums mt-0.5">
         {pt.volume.toLocaleString('es-ES')} kg acumulados
       </div>
       <div className="text-[#8A92A2] tabular-nums mt-0.5">
@@ -188,7 +188,7 @@ export function WeeklyVolumeChart({ history }: WeeklyVolumeChartProps) {
     <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#38BDF8] shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#E62129] shrink-0">
             <TrendingUp className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -205,7 +205,7 @@ export function WeeklyVolumeChart({ history }: WeeklyVolumeChartProps) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums shrink-0">
             <div>
               <span className="text-[#8A92A2]">Esta semana: </span>
-              <strong className="text-[#38BDF8]">
+              <strong className="text-[#FCA5A5]">
                 {currentWeekVolume.toLocaleString('es-ES')} kg
               </strong>
             </div>
@@ -270,18 +270,18 @@ export function WeeklyVolumeChart({ history }: WeeklyVolumeChartProps) {
               />
               <Tooltip
                 content={<WeeklyVolumeTooltip />}
-                cursor={{ stroke: '#38BDF8', strokeOpacity: 0.35, strokeWidth: 1 }}
+                cursor={{ stroke: '#E62129', strokeOpacity: 0.35, strokeWidth: 1 }}
               />
               <Line
                 type="monotone"
                 dataKey="volume"
                 name="Volumen (kg)"
-                stroke="#38BDF8"
+                stroke="#E62129"
                 strokeWidth={2.5}
                 dot={{
                   r: 4,
                   fill: '#0A0B0F',
-                  stroke: '#38BDF8',
+                  stroke: '#E62129',
                   strokeWidth: 2,
                 }}
                 activeDot={{

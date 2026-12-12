@@ -224,7 +224,7 @@ export function RoutineBuilderOverlay({
           type="button"
           onClick={handleSaveClick}
           aria-label="Guardar rutina"
-          className="min-h-[40px] min-w-[40px] px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black flex items-center justify-center gap-1 shrink-0 shadow-[0_0_14px_rgba(29,78,216,0.26)]"
+          className="af-crimson-btn min-h-[40px] min-w-[40px] px-3 rounded-xl text-[#F1F5F9] font-black flex items-center justify-center gap-1 shrink-0"
         >
           <Check className="w-5 h-5 stroke-[2.5]" />
         </button>
@@ -238,7 +238,7 @@ export function RoutineBuilderOverlay({
             value={draft.name}
             onChange={(e) => onChangeDraft({ ...draft, name: e.target.value })}
             placeholder="Nombre de tu rutina (ej: Día de Empuje)"
-            className="w-full min-h-[46px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-4 text-sm font-bold text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
+            className="w-full min-h-[46px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-4 text-sm font-bold text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#E62129]"
           />
           {(user.routineFolders || []).length > 0 && (
             <select
@@ -248,7 +248,7 @@ export function RoutineBuilderOverlay({
                 const nextFolderId = e.target.value || undefined;
                 onChangeDraft({ ...draft, folderId: nextFolderId });
               }}
-              className="w-full min-h-[42px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-3.5 text-xs font-bold text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+              className="w-full min-h-[42px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-3.5 text-xs font-bold text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
             >
               <option value="">📁 Sin carpeta (Lista principal)</option>
               {(user.routineFolders || []).map((f) => (
@@ -284,7 +284,7 @@ export function RoutineBuilderOverlay({
           const entries = Array.from(muscleCounts.entries());
           return (
             <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] px-3 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
-              <span className="font-black text-[#38BDF8] uppercase tracking-wider">
+              <span className="font-black text-[#FCA5A5] uppercase tracking-wider">
                 Series ({totalPlannedSets}):
               </span>
               {entries.map(([muscle, cnt]) => (
@@ -303,17 +303,17 @@ export function RoutineBuilderOverlay({
         {/* Active Exercise Detail & Per-Set Table (No center anatomical image!) */}
         {!activeItem || !activeEx ? (
           <div className="rounded-2xl border border-dashed border-[#1B1E26] bg-[#0A0B0F]/60 p-8 text-center flex flex-col items-center gap-3">
-            <Dumbbell className="w-9 h-9 text-[#38BDF8]" />
+            <Dumbbell className="w-9 h-9 text-[#E62129]" />
             <div className="text-base font-extrabold text-[#F1F5F9]">
               Arma tu rutina sin límites
             </div>
             <p className="text-xs text-[#8A92A2] max-w-sm">
-              Toca el botón <strong className="text-[#38BDF8]">+ Añadir</strong> de arriba para elegir tus ejercicios (incluye máquina Smith, pesas libres, calistenia y más). Tú eliges el peso y repeticiones de cada serie.
+              Toca el botón <strong className="text-[#FCA5A5]">+ Añadir</strong> de arriba para elegir tus ejercicios (incluye máquina Smith, pesas libres, calistenia y más). Tú eliges el peso y repeticiones de cada serie.
             </p>
             <button
               type="button"
               onClick={onOpenAddExercise}
-              className="mt-1 min-h-[44px] px-5 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] text-xs font-black"
+              className="af-crimson-btn mt-1 min-h-[44px] px-5 rounded-xl text-[#F1F5F9] text-xs font-black"
             >
               + Añadir Primer Ejercicio
             </button>
@@ -326,7 +326,7 @@ export function RoutineBuilderOverlay({
                 {activeEx.name}
               </h3>
               <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[#8A92A2]">
-                <span className="text-[#38BDF8] font-bold">
+                <span className="text-[#FCA5A5] font-bold">
                   {activeEx.muscle}
                 </span>
                 <span>·</span>
@@ -351,7 +351,7 @@ export function RoutineBuilderOverlay({
                   type="button"
                   onClick={() => onOpenTutorial(activeEx.id)}
                   aria-label={`Ver animación de cómo se hace ${activeEx.name}`}
-                  className="min-h-[38px] px-3.5 rounded-xl bg-[#38BDF8]/12 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-xs font-extrabold text-[#38BDF8] inline-flex items-center gap-1.5"
+                  className="min-h-[38px] px-3.5 rounded-xl bg-[#E62129]/12 border border-[#E62129]/45 hover:border-[#E62129] text-xs font-extrabold text-[#FCA5A5] inline-flex items-center gap-1.5"
                 >
                   <PlayCircle className="w-4 h-4" />
                   Cómo se hace
@@ -360,9 +360,9 @@ export function RoutineBuilderOverlay({
               <button
                 type="button"
                 onClick={() => onOpenReplaceExercise(safeIdx)}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5"
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-[#38BDF8]" />
+                <RefreshCw className="w-3.5 h-3.5 text-[#FCA5A5]" />
                 Reemplazar
               </button>
               <button
@@ -370,7 +370,7 @@ export function RoutineBuilderOverlay({
                 onClick={() => setNotesOpen((v) => !v)}
                 className={`min-h-[38px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 ${
                   notesOpen || activeItem.notes
-                    ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
+                    ? 'bg-[#E62129]/15 border-[#E62129]/55 text-[#FCA5A5]'
                     : 'bg-[#101218] border-[#1B1E26] text-[#F1F5F9]'
                 }`}
               >
@@ -410,7 +410,7 @@ export function RoutineBuilderOverlay({
                     }
                     className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-bold transition-colors ${
                       isSel
-                        ? 'bg-[#38BDF8]/15 border-[#38BDF8]/60 text-[#38BDF8]'
+                        ? 'bg-[#E62129]/15 border-[#E62129]/60 text-[#FCA5A5]'
                         : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
                     }`}
                   >
@@ -428,7 +428,7 @@ export function RoutineBuilderOverlay({
                     updateActiveItem((it) => ({ ...it, notes: e.target.value }))
                   }
                   placeholder="Nota opcional (ej: pausa 1s abajo, altura del banco 4...)"
-                  className="w-full min-h-[40px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#38BDF8]"
+                  className="w-full min-h-[40px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#E62129]"
                 />
                 {user.exerciseNotes?.[activeEx.id] &&
                   user.exerciseNotes[activeEx.id] !== (activeItem.notes || '') && (
@@ -483,7 +483,7 @@ export function RoutineBuilderOverlay({
                       key={sIdx}
                       className="grid grid-cols-[40px_1fr_84px_84px_38px] gap-2 items-center"
                     >
-                      <div className="text-center text-sm font-black text-[#38BDF8] tabular-nums">
+                      <div className="text-center text-sm font-black text-[#FCA5A5] tabular-nums">
                         {sIdx + 1}
                       </div>
                       <div className="text-center text-xs font-semibold text-[#8A92A2] truncate tabular-nums">
@@ -509,7 +509,7 @@ export function RoutineBuilderOverlay({
                         onChange={(e) =>
                           handleSetChange(sIdx, 'reps', e.target.value)
                         }
-                        className="min-h-[42px] w-full bg-[#07080B] border border-[#1B1E26] rounded-xl px-2 text-center text-sm font-bold text-[#F1F5F9] placeholder:text-[#475569] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                        className="min-h-[42px] w-full bg-[#07080B] border border-[#1B1E26] rounded-xl px-2 text-center text-sm font-bold text-[#F1F5F9] placeholder:text-[#475569] tabular-nums focus:outline-none focus:border-[#E62129]"
                       />
                       <button
                         type="button"
@@ -528,9 +528,9 @@ export function RoutineBuilderOverlay({
               <button
                 type="button"
                 onClick={handleAddSet}
-                className="mt-3.5 min-h-[44px] w-full rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-extrabold text-[#F1F5F9] inline-flex items-center justify-center gap-1.5"
+                className="mt-3.5 min-h-[44px] w-full rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-extrabold text-[#F1F5F9] inline-flex items-center justify-center gap-1.5"
               >
-                <Plus className="w-4 h-4 text-[#38BDF8]" />
+                <Plus className="w-4 h-4 text-[#FCA5A5]" />
                 Añadir serie
               </button>
             </div>
@@ -545,7 +545,7 @@ export function RoutineBuilderOverlay({
             onChange={(e) =>
               onChangeDraft({ ...draft, published: e.target.checked })
             }
-            className="w-4 h-4 accent-[#38BDF8]"
+            className="w-4 h-4 accent-[#E62129]"
           />
           Publicar en la Comunidad para que otros guerreros puedan copiarla
         </label>

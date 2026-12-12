@@ -28,6 +28,7 @@ import {
   getEffectiveAccessoryStats,
   getOwnedAccessoryIds,
   getUserAccessoryDailyPurchasesCount,
+  scoreSingleAccessory,
   SECONDARY_CURRENCY_COLOR,
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
@@ -102,9 +103,9 @@ function getRarityMeta(rarity: ShopItemRarity): {
     case 'raro':
       return {
         label: 'Raro',
-        textClass: 'text-sky-300',
-        badgeBgClass: 'bg-sky-500/15 border-sky-400/45',
-        borderHex: '#38BDF8',
+        textClass: 'text-emerald-300',
+        badgeBgClass: 'bg-emerald-500/15 border-emerald-400/45',
+        borderHex: '#34D399',
       };
     default:
       return {
@@ -622,14 +623,9 @@ export function AccessoryShopPanel({
             onClick={() => setViewMode('daily')}
             className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
               viewMode === 'daily'
-                ? 'text-slate-950 border-teal-300'
-                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white'
+                ? 'bg-[#E62129] text-white border-[#FF4D54] shadow-[0_0_12px_rgba(230,33,41,0.3)]'
+                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white hover:border-[#E62129]/45'
             }`}
-            style={
-              viewMode === 'daily'
-                ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
-                : undefined
-            }
           >
             Rotación Diaria ({ACCESSORY_DAILY_SHOP_SIZE})
           </button>
@@ -638,14 +634,9 @@ export function AccessoryShopPanel({
             onClick={() => setViewMode('owned')}
             className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
               viewMode === 'owned'
-                ? 'text-slate-950 border-teal-300'
-                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white'
+                ? 'bg-[#E62129] text-white border-[#FF4D54] shadow-[0_0_12px_rgba(230,33,41,0.3)]'
+                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white hover:border-[#E62129]/45'
             }`}
-            style={
-              viewMode === 'owned'
-                ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
-                : undefined
-            }
           >
             Mis Accesorios ({ownedIds.length})
           </button>
@@ -654,14 +645,9 @@ export function AccessoryShopPanel({
             onClick={() => setViewMode('catalog')}
             className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
               viewMode === 'catalog'
-                ? 'text-slate-950 border-teal-300'
-                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white'
+                ? 'bg-[#E62129] text-white border-[#FF4D54] shadow-[0_0_12px_rgba(230,33,41,0.3)]'
+                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white hover:border-[#E62129]/45'
             }`}
-            style={
-              viewMode === 'catalog'
-                ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
-                : undefined
-            }
           >
             Catálogo Completo ({ANIME_ACCESSORIES.length})
           </button>
@@ -764,6 +750,14 @@ export function AccessoryShopPanel({
               const rarity = getRarityMeta(item.rarity);
               const canAfford = secondaryBalance >= item.price;
               const reinforceCost = getAccessoryReinforceCost(item.price);
+              const eqSlotItem = getAccessoryById(
+                equippedMap[getAccessorySlotKey(item.slot)]
+              );
+              const isSlotUpgrade =
+                !owned &&
+                (!eqSlotItem ||
+                  scoreSingleAccessory(item, user) >
+                    scoreSingleAccessory(eqSlotItem, user));
               const blockedReason = owned
                 ? null
                 : !canAfford
@@ -812,9 +806,14 @@ export function AccessoryShopPanel({
                             ★ Nv.{mastery}
                           </span>
                         )}
+                        {isSlotUpgrade && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/45 text-[9.5px] font-black text-emerald-300">
+                            ⬆ Mejora tu equipo
+                          </span>
+                        )}
                       </div>
                       {item.setName && (
-                        <div className="text-[10px] font-bold text-sky-300 mt-0.5">
+                        <div className="text-[10px] font-bold text-amber-300 mt-0.5">
                           Set: {item.setName}
                         </div>
                       )}
@@ -1051,6 +1050,14 @@ export function AccessoryShopPanel({
                   const rarity = getRarityMeta(item.rarity);
                   const canAfford = secondaryBalance >= item.price;
                   const reinforceCost = getAccessoryReinforceCost(item.price);
+                  const eqSlotItem = getAccessoryById(
+                    equippedMap[getAccessorySlotKey(item.slot)]
+                  );
+                  const isSlotUpgrade =
+                    !owned &&
+                    (!eqSlotItem ||
+                      scoreSingleAccessory(item, user) >
+                        scoreSingleAccessory(eqSlotItem, user));
 
                   return (
                     <div
@@ -1092,9 +1099,14 @@ export function AccessoryShopPanel({
                                 ★ Nv.{mastery}
                               </span>
                             )}
+                            {isSlotUpgrade && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/45 text-[9.5px] font-black text-emerald-300">
+                                ⬆ Mejora slot
+                              </span>
+                            )}
                           </div>
                           {item.setName && (
-                            <div className="text-[10px] font-bold text-sky-300">
+                            <div className="text-[10px] font-bold text-amber-300">
                               Set: {item.setName}
                             </div>
                           )}

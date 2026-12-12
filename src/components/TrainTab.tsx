@@ -690,8 +690,8 @@ export function TrainTab({
   > = {
     'Sup. A': {
       label: '🔗 Sup. A',
-      border: 'border-l-4 border-l-[#38BDF8]',
-      badge: 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]',
+      border: 'border-l-4 border-l-[#E62129]',
+      badge: 'bg-[#E62129]/15 border-[#E62129]/50 text-[#FCA5A5]',
     },
     'Sup. B': {
       label: '🔗 Sup. B',
@@ -769,7 +769,7 @@ export function TrainTab({
       >
         <div
           ref={restHeaderRef}
-          className="bg-gradient-to-r from-[#0A0B0F] to-[#0E1016] border border-[#38BDF8]/45 rounded-2xl p-3.5 shadow-xl flex flex-wrap items-center justify-between gap-3"
+          className="bg-gradient-to-r from-[#0A0B0F] to-[#120A0D] border border-[#E62129]/45 rounded-2xl p-3.5 shadow-xl flex flex-wrap items-center justify-between gap-3"
         >
           <div>
             <div className="text-[11px] font-bold text-[#8A92A2] tabular-nums">
@@ -785,7 +785,7 @@ export function TrainTab({
               Descanso:{' '}
               <span
                 className={`font-black ${
-                  isRestActive ? 'text-[#38BDF8]' : 'text-[#8A92A2]'
+                  isRestActive ? 'text-[#FCA5A5]' : 'text-[#8A92A2]'
                 }`}
               >
                 {restRemaining}
@@ -809,7 +809,7 @@ export function TrainTab({
                       restEndAt: Date.now() + btn.sec * 1000,
                     }));
                   }}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] hover:border-[#38BDF8]"
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] hover:border-[#E62129]"
                 >
                   {btn.label}
                 </button>
@@ -829,7 +829,7 @@ export function TrainTab({
                 onClick={toggleRestSound}
                 className={`min-h-[34px] min-w-[34px] px-2 rounded-lg border inline-flex items-center justify-center transition-colors ${
                   restSoundEnabled
-                    ? 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                    ? 'bg-[#E62129]/15 border-[#E62129]/45 text-[#FCA5A5]'
                     : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2]'
                 }`}
               >
@@ -900,7 +900,7 @@ export function TrainTab({
               }
               className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 min-w-fit transition-colors ${
                 cleanWorkoutMode
-                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#38BDF8]'
+                  ? 'bg-[#E62129]/15 border-[#E62129]/55 text-[#FCA5A5]'
                   : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
@@ -942,7 +942,7 @@ export function TrainTab({
                 setFinishSecondsInput(String(elapsedSec % 60));
                 setFinishModalOpen(true);
               }}
-              className="min-h-[38px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black whitespace-nowrap shrink-0 min-w-fit shadow-[0_0_14px_rgba(29,78,216,0.26)]"
+              className="af-crimson-btn min-h-[38px] px-3.5 rounded-xl text-[#F1F5F9] text-xs font-black whitespace-nowrap shrink-0 min-w-fit"
             >
               🏁 Terminar
             </button>
@@ -960,7 +960,7 @@ export function TrainTab({
                   boxShadow: `0 0 8px ${sleepReadiness.color}`,
                 }}
               />
-              <Moon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0 mt-0.5 sm:mt-0" />
+              <Moon className="w-3.5 h-3.5 text-[#FACC15] shrink-0 mt-0.5 sm:mt-0" />
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-extrabold text-[#F1F5F9] leading-snug">
                   {sleepReadiness.hoursLogged > 0
@@ -998,7 +998,7 @@ export function TrainTab({
                   const res = buildSleepHoursUpdate(user, next);
                   onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
                 }}
-                className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-[11px] font-black inline-flex items-center justify-center gap-0.5 tabular-nums shrink-0"
+                className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[#CBD5E1] text-[11px] font-black inline-flex items-center justify-center gap-0.5 tabular-nums shrink-0"
               >
                 <Minus className="w-3 h-3" />
                 <span>0.5h</span>
@@ -1021,8 +1021,8 @@ export function TrainTab({
                     }}
                     className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0 transition-colors ${
                       isSelected
-                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
-                        : 'bg-[#07080B] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/60'
+                        ? 'bg-[#E62129]/18 border-[#E62129] text-[#FCA5A5]'
+                        : 'bg-[#07080B] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]/60'
                     }`}
                   >
                     {presetH}h
@@ -1041,7 +1041,7 @@ export function TrainTab({
                   const res = buildSleepHoursUpdate(user, next);
                   onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
                 }}
-                className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#CBD5E1] text-[11px] font-black inline-flex items-center justify-center gap-0.5 tabular-nums shrink-0"
+                className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[#CBD5E1] text-[11px] font-black inline-flex items-center justify-center gap-0.5 tabular-nums shrink-0"
               >
                 <Plus className="w-3 h-3" />
                 <span>0.5h</span>
@@ -1059,7 +1059,7 @@ export function TrainTab({
               </span>
               <span className="font-bold text-[#8A92A2] tabular-nums">
                 {doneSets}/{totalSets} series ·{' '}
-                <strong className="text-[#38BDF8]">
+                <strong className="text-[#FCA5A5]">
                   {sessionMuscleStats.totalDoneVolumeKg.toLocaleString('es-ES')} kg
                 </strong>
               </span>
@@ -1077,7 +1077,7 @@ export function TrainTab({
                     }`}
                   >
                     <span className="font-extrabold">{ms.muscle}</span>
-                    <span className="text-[#38BDF8]">
+                    <span className="text-[#FCA5A5]">
                       {ms.doneSets}/{ms.totalSets}s
                     </span>
                     {ms.doneVolumeKg > 0 && (
@@ -1129,7 +1129,7 @@ export function TrainTab({
             <button
               type="button"
               onClick={() => openSelector('active')}
-              className="min-h-[46px] px-5 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] text-sm font-bold"
+              className="af-crimson-btn min-h-[46px] px-5 rounded-xl text-[#F1F5F9] text-sm font-bold"
             >
               + Añadir Ejercicio
             </button>
@@ -1390,10 +1390,10 @@ export function TrainTab({
                       ? 'bg-[#08130D] border-[#22C55E] shadow-[0_0_20px_rgba(34,197,94,0.16)]'
                       : groupStyle
                       ? `bg-[#0A0B0F] ${groupStyle.border} ${
-                          activeSelectedIdx === exIdx ? 'ring-1 ring-[#38BDF8]/40' : ''
+                          activeSelectedIdx === exIdx ? 'ring-1 ring-[#E62129]/45' : ''
                         }`
                       : activeSelectedIdx === exIdx
-                      ? 'bg-[#0A0B0F] border-[#38BDF8]/50'
+                      ? 'bg-[#0A0B0F] border-[#E62129]/55'
                       : 'bg-[#0A0B0F] border-[#1B1E26]'
                   }`}
                 >
@@ -1424,7 +1424,7 @@ export function TrainTab({
                         )}
                       </div>
                       <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
-                        <span className="text-[#38BDF8] font-semibold">
+                        <span className="text-[#FCA5A5] font-semibold">
                           {ex.muscle}
                         </span>
                         {!cleanWorkoutMode && ` · ${ex.type}`}
@@ -1442,7 +1442,7 @@ export function TrainTab({
                           </span>
                         )}
                         {!cleanWorkoutMode && !ex.isCardio && bestOneRm > 0 && (
-                          <span className="text-[#38BDF8] font-bold">
+                          <span className="text-[#FCA5A5] font-bold">
                             {' '}
                             · 🏅 1RM {bestOneRm} kg
                           </span>
@@ -1454,10 +1454,10 @@ export function TrainTab({
                             liveEffectiveStatus.kind === 'beat_ctrl'
                               ? 'bg-[#22C55E]/12 border-[#22C55E]/40 text-[#4ADE80]'
                               : liveEffectiveStatus.kind === 'match_ctrl'
-                              ? 'bg-[#0EA5E9]/12 border-[#38BDF8]/40 text-[#7DD3FC]'
+                              ? 'bg-[#E62129]/14 border-[#E62129]/45 text-[#FCA5A5]'
                               : liveEffectiveStatus.kind === 'near_ctrl' ||
                                 liveEffectiveStatus.kind === 'live_near'
-                              ? 'bg-[#0EA5E9]/8 border-[#38BDF8]/30 text-[#93C5FD]'
+                              ? 'bg-[#FACC15]/10 border-[#FACC15]/35 text-[#FDE68A]'
                               : 'bg-[#F59E0B]/10 border-[#F59E0B]/35 text-[#FCD34D]'
                           }`}
                         >
@@ -1525,7 +1525,7 @@ export function TrainTab({
                         aria-label={`Ver animación de cómo se hace ${ex.name}`}
                         title="Ver animación de cómo se hace el ejercicio"
                         onClick={() => setTutorialExId(ex.id)}
-                        className="min-h-[38px] px-2.5 flex items-center justify-center gap-1 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/40 text-[#38BDF8] hover:border-[#38BDF8] text-[11px] font-extrabold"
+                        className="min-h-[38px] px-2.5 flex items-center justify-center gap-1 rounded-lg bg-[#E62129]/12 border border-[#E62129]/45 text-[#FCA5A5] hover:border-[#E62129] text-[11px] font-extrabold"
                       >
                         <PlayCircle className="w-4 h-4 shrink-0" />
                         <span className="hidden sm:inline">Técnica</span>
@@ -1612,8 +1612,8 @@ export function TrainTab({
 
                   {cleanWorkoutMode ? (
                     prevHist && (
-                      <div className="mt-2 px-3 py-1.5 rounded-xl bg-[#07080B] border border-[#38BDF8]/30 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="text-[#38BDF8] font-bold">
+                      <div className="mt-2 px-3 py-1.5 rounded-xl bg-[#07080B] border border-[#E62129]/35 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
+                        <span className="text-[#FCA5A5] font-bold">
                           📈 Última vez:{' '}
                           {prevBestMetric > 0
                             ? `${prevBestMetric} ${metricUnit}`
@@ -1627,8 +1627,8 @@ export function TrainTab({
                       </div>
                     )
                   ) : prevHist ? (
-                    <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#38BDF8]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-[#38BDF8] font-bold tabular-nums">
+                    <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#E62129]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-[#FCA5A5] font-bold tabular-nums">
                         📈 Última vez:{' '}
                         {prevBestMetric > 0
                           ? `Máx ${prevBestMetric} ${metricUnit}`
@@ -1645,7 +1645,7 @@ export function TrainTab({
                       <span className="text-[#8A92A2] font-semibold">
                         🏅 1.ª sesión: guardaremos tu marca base de PR y 1RM
                       </span>
-                      <span className="text-[#38BDF8] font-bold">
+                      <span className="text-[#FCA5A5] font-bold">
                         Sin bono extra hoy
                       </span>
                     </div>
@@ -1687,7 +1687,7 @@ export function TrainTab({
                               key={`${sess.date}_${rIdx}`}
                               className={`px-2.5 py-1 rounded-lg border leading-snug whitespace-normal sm:whitespace-nowrap break-words max-w-full ${
                                 rIdx === 0
-                                  ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/40 text-[#E0F2FE] font-bold'
+                                  ? 'bg-[#E62129]/12 border-[#E62129]/45 text-[#FEE2E2] font-bold'
                                   : 'bg-[#0A0B0F] border-[#1B1E26] text-[#94A3B8] font-semibold'
                               }`}
                             >
@@ -1756,7 +1756,7 @@ export function TrainTab({
                                 }). Puedes editarla libremente.`
                               );
                             }}
-                            className="min-h-[26px] px-2.5 rounded-lg bg-[#101218] border border-[#38BDF8]/40 text-[11px] font-extrabold text-[#38BDF8] hover:border-[#38BDF8] whitespace-nowrap"
+                            className="min-h-[26px] px-2.5 rounded-lg bg-[#101218] border border-[#E62129]/45 text-[11px] font-extrabold text-[#FCA5A5] hover:border-[#E62129] whitespace-nowrap"
                           >
                             Aplicar {overloadSuggestion.suggestedWeight}{' '}
                             {ex.isCardio ? 'min' : 'kg'}
@@ -1924,7 +1924,7 @@ export function TrainTab({
                         : bilboState.rmKg;
 
                     return (
-                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#38BDF8]/35 overflow-hidden">
+                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#E62129]/40 overflow-hidden">
                         <button
                           type="button"
                           aria-expanded={isBilboOpen}
@@ -1939,7 +1939,7 @@ export function TrainTab({
                         >
                           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                             <span className="text-xs">⚡</span>
-                            <span className="text-[11px] font-black uppercase tracking-wide text-[#38BDF8]">
+                            <span className="text-[11px] font-black uppercase tracking-wide text-[#FCA5A5]">
                               Método Bilbo
                             </span>
                             <span className="text-[10.5px] font-extrabold text-[#F1F5F9] tabular-nums">
@@ -1951,7 +1951,7 @@ export function TrainTab({
                               className={`text-[9.5px] font-black px-1.5 py-0.5 rounded border tabular-nums ${
                                 bilboState.cycleCompleted
                                   ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
-                                  : 'bg-[#38BDF8]/12 border-[#38BDF8]/35 text-[#7DD3FC]'
+                                  : 'bg-[#E62129]/12 border-[#E62129]/40 text-[#FCA5A5]'
                               }`}
                             >
                               {bilboState.cycleCompleted
@@ -1959,7 +1959,7 @@ export function TrainTab({
                                 : `Ciclo ${bilboState.cycleNumber} · S.${sessionNum}`}
                             </span>
                             <ChevronRight
-                              className={`w-3.5 h-3.5 text-[#38BDF8] transition-transform duration-200 ${
+                              className={`w-3.5 h-3.5 text-[#FCA5A5] transition-transform duration-200 ${
                                 isBilboOpen ? 'rotate-90' : ''
                               }`}
                             />
@@ -1973,7 +1973,7 @@ export function TrainTab({
                           >
                             <div className="text-[10.5px] text-slate-300 leading-snug">
                               1 serie explosiva al máximo (objetivo &gt;15 reps). Sube{' '}
-                              <strong className="text-sky-300">+{bilboState.incrementKg} kg</strong>{' '}
+                              <strong className="text-amber-300">+{bilboState.incrementKg} kg</strong>{' '}
                               cada sesión hasta hacer ≤15 reps.
                             </div>
 
@@ -1994,7 +1994,7 @@ export function TrainTab({
                                         }
                                         className={`px-1.5 py-0.5 rounded text-[9.5px] font-black border ${
                                           bilboState.roundingStepKg === step
-                                            ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#7DD3FC]'
+                                            ? 'bg-[#E62129]/20 border-[#E62129] text-[#FCA5A5]'
                                             : 'bg-[#07080B] border-[#1B1E26] text-slate-400'
                                         }`}
                                       >
@@ -2035,7 +2035,7 @@ export function TrainTab({
                                         `⚡ Bilbo: 50% de ${next.rmKg} kg = ${next.currentWeightKg} kg`
                                       );
                                     }}
-                                    className="min-h-[32px] px-2.5 rounded-lg bg-[#101218] border border-[#38BDF8]/45 text-[11px] font-black text-[#38BDF8] hover:border-[#38BDF8]"
+                                    className="min-h-[32px] px-2.5 rounded-lg bg-[#101218] border border-[#E62129]/45 text-[11px] font-black text-[#FCA5A5] hover:border-[#E62129]"
                                   >
                                     Fijar RM
                                   </button>
@@ -2106,7 +2106,7 @@ export function TrainTab({
                                       }}
                                       className={`px-1.5 py-0.5 rounded text-[10px] font-black border tabular-nums ${
                                         bilboState.incrementKg === inc
-                                          ? 'bg-[#38BDF8] text-[#030406] border-[#38BDF8]'
+                                          ? 'bg-[#E62129] text-[#F1F5F9] border-[#E62129]'
                                           : 'bg-[#07080B] border-[#1B1E26] text-slate-300'
                                       }`}
                                     >
@@ -2177,7 +2177,7 @@ export function TrainTab({
                                       );
                                     }
                                   }}
-                                  className="min-h-[34px] px-3 rounded-lg bg-[#38BDF8] disabled:opacity-50 text-[#030406] text-[11px] font-black whitespace-nowrap"
+                                  className="af-crimson-btn min-h-[34px] px-3 rounded-lg disabled:opacity-50 text-[#F1F5F9] text-[11px] font-black whitespace-nowrap"
                                 >
                                   Registrar serie
                                 </button>
@@ -2465,7 +2465,7 @@ export function TrainTab({
                           }`}
                         >
                           <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center">
-                          <div className="text-center font-extrabold text-xs text-[#38BDF8] tabular-nums leading-tight">
+                          <div className="text-center font-extrabold text-xs text-[#FCA5A5] tabular-nums leading-tight">
                             <span>{sIdx + 1}</span>
                             {s.done && s.isPR && (
                               <span
@@ -2515,7 +2515,7 @@ export function TrainTab({
                                 return { ...prevW, exercises: nextEx };
                               });
                             }}
-                            className="min-h-[40px] w-full bg-[#07080B] border border-[#1B1E26] rounded-lg px-1 text-center text-sm font-bold text-[#F1F5F9] placeholder:text-[#475569] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                            className="min-h-[40px] w-full bg-[#07080B] border border-[#1B1E26] rounded-lg px-1 text-center text-sm font-bold text-[#F1F5F9] placeholder:text-[#475569] tabular-nums focus:outline-none focus:border-[#E62129]"
                           />
                           <input
                             type="number"
@@ -2547,7 +2547,7 @@ export function TrainTab({
                                 return { ...prevW, exercises: nextEx };
                               });
                             }}
-                            className="min-h-[40px] w-full bg-[#07080B] border border-[#1B1E26] rounded-lg px-1 text-center text-sm font-bold text-[#F1F5F9] placeholder:text-[#475569] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                            className="min-h-[40px] w-full bg-[#07080B] border border-[#1B1E26] rounded-lg px-1 text-center text-sm font-bold text-[#F1F5F9] placeholder:text-[#475569] tabular-nums focus:outline-none focus:border-[#E62129]"
                           />
                           <button
                             type="button"
@@ -2880,8 +2880,8 @@ export function TrainTab({
                                       }}
                                       className={`min-h-[24px] px-1.5 rounded-md border text-[10px] font-black tabular-nums transition-colors ${
                                         delta > 0
-                                          ? 'bg-[#0EA5E9]/10 border-[#38BDF8]/35 text-[#7DD3FC] hover:border-[#38BDF8]'
-                                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/40'
+                                          ? 'bg-[#E62129]/12 border-[#E62129]/40 text-[#FCA5A5] hover:border-[#E62129]'
+                                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]/45'
                                       }`}
                                     >
                                       {delta > 0 ? `+${delta}` : delta}
@@ -2941,9 +2941,9 @@ export function TrainTab({
                                         ? rirVal === 1 &&
                                           sleepReadiness.avoidRirOne
                                           ? 'bg-[#EF4444]/25 border-[#EF4444] text-[#FCA5A5]'
-                                          : 'bg-[#38BDF8] border-[#38BDF8] text-[#030406]'
+                                          : 'bg-[#E62129] border-[#E62129] text-[#F1F5F9]'
                                         : isSleepSuggested
-                                        ? 'bg-[#101218] border-[#38BDF8]/40 text-[#E2E8F0] hover:border-[#38BDF8]'
+                                        ? 'bg-[#101218] border-[#FACC15]/45 text-[#E2E8F0] hover:border-[#FACC15]'
                                         : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
                                     }`}
                                   >
@@ -2991,7 +2991,7 @@ export function TrainTab({
                                       }));
                                     }}
                                     title="Copiar peso y reps de la serie anterior"
-                                    className="min-h-[24px] px-2 rounded-md bg-[#0EA5E9]/15 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[10px] font-extrabold text-[#38BDF8] inline-flex items-center gap-1 whitespace-nowrap"
+                                    className="min-h-[24px] px-2 rounded-md bg-[#E62129]/15 border border-[#E62129]/45 hover:border-[#E62129] text-[10px] font-extrabold text-[#FCA5A5] inline-flex items-center gap-1 whitespace-nowrap"
                                   >
                                     <Copy className="w-3 h-3 shrink-0" />
                                     <span>Repetir serie anterior</span>
@@ -3007,7 +3007,7 @@ export function TrainTab({
                               }
                               if (s.rir !== undefined && s.rir !== '') {
                                 return (
-                                  <span className="text-[10px] font-bold text-[#38BDF8] tabular-nums">
+                                  <span className="text-[10px] font-bold text-[#FCA5A5] tabular-nums">
                                     RIR {s.rir}
                                   </span>
                                 );
@@ -3093,7 +3093,7 @@ export function TrainTab({
                                     : `Récord 1RM: ${bestOneRm} kg`}
                                 </span>
                               ) : (
-                                <span className="text-[#38BDF8] font-semibold">
+                                <span className="text-[#FCA5A5] font-semibold">
                                   1RM base
                                 </span>
                               )}
@@ -3128,7 +3128,7 @@ export function TrainTab({
                           return { ...prevW, exercises: nextEx };
                         })
                       }
-                      className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] hover:border-[#38BDF8] whitespace-nowrap"
+                      className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] hover:border-[#E62129] whitespace-nowrap"
                     >
                       + Añadir Serie
                     </button>
@@ -3157,7 +3157,7 @@ export function TrainTab({
                           })
                         }
                         title={`Agregar una nueva serie con ${lastFilledSet.weight || 0}×${lastFilledSet.reps || 0}`}
-                        className="min-h-[38px] px-3 rounded-lg bg-[#0EA5E9]/15 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-xs font-extrabold text-[#38BDF8] inline-flex items-center gap-1.5 whitespace-nowrap"
+                        className="min-h-[38px] px-3 rounded-lg bg-[#E62129]/15 border border-[#E62129]/45 hover:border-[#E62129] text-xs font-extrabold text-[#FCA5A5] inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <Copy className="w-3.5 h-3.5 shrink-0" />
                         <span>Repetir serie anterior</span>
@@ -3221,7 +3221,7 @@ export function TrainTab({
         <button
           type="button"
           onClick={() => openSelector('active')}
-          className="min-h-[48px] w-full rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] text-sm font-bold shadow-[0_0_16px_rgba(56,189,248,0.28)]"
+          className="af-crimson-btn min-h-[48px] w-full rounded-xl text-[#F1F5F9] text-sm font-bold"
         >
           + Añadir Ejercicio al Entrenamiento
         </button>
@@ -3410,7 +3410,7 @@ export function TrainTab({
                 <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3.5 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-[#F1F5F9] inline-flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      <Clock className="w-3.5 h-3.5 text-[#FCA5A5]" />
                       Tiempo total de la rutina
                     </span>
                     <span className="text-xs font-black text-[#FACC15] tabular-nums">
@@ -3430,7 +3430,7 @@ export function TrainTab({
                         inputMode="numeric"
                         value={finishMinutesInput}
                         onChange={(e) => setFinishMinutesInput(e.target.value)}
-                        className="w-full min-h-[42px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-3 text-center text-sm font-black text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                        className="w-full min-h-[42px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-3 text-center text-sm font-black text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
                       />
                     </div>
                     <div>
@@ -3444,7 +3444,7 @@ export function TrainTab({
                         inputMode="numeric"
                         value={finishSecondsInput}
                         onChange={(e) => setFinishSecondsInput(e.target.value)}
-                        className="w-full min-h-[42px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-3 text-center text-sm font-black text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                        className="w-full min-h-[42px] bg-[#0A0B0F] border border-[#1B1E26] rounded-xl px-3 text-center text-sm font-black text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
                       />
                     </div>
                   </div>
@@ -3464,7 +3464,7 @@ export function TrainTab({
                           );
                           setFinishSecondsInput(String(totalSec % 60));
                         }}
-                        className="flex-1 min-h-[32px] rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#CBD5E1] tabular-nums"
+                        className="flex-1 min-h-[32px] rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#CBD5E1] tabular-nums"
                       >
                         {deltaMin > 0 ? `+${deltaMin}m` : `${deltaMin}m`}
                       </button>
@@ -3506,7 +3506,7 @@ export function TrainTab({
                         <button
                           type="button"
                           onClick={handleAutofillPending}
-                          className="min-h-[40px] w-full px-3 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/55 hover:border-[#38BDF8] text-xs font-black text-[#38BDF8]"
+                          className="min-h-[40px] w-full px-3 rounded-xl bg-[#E62129]/15 border border-[#E62129]/55 hover:border-[#E62129] text-xs font-black text-[#FCA5A5]"
                         >
                           ⚡ Autocompletar {fillableSetsCount} con sesión previa
                         </button>
@@ -3538,7 +3538,7 @@ export function TrainTab({
                         setSummaryInfo(res);
                       }
                     }}
-                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black shadow-[0_0_14px_rgba(29,78,216,0.26)]"
+                    className="af-crimson-btn flex-1 min-h-[44px] px-4 rounded-xl text-[#F1F5F9] text-xs font-black"
                   >
                     🏁 Confirmar y Finalizar
                   </button>
@@ -3583,7 +3583,7 @@ export function TrainTab({
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-[72px] md:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] sm:w-[calc(100%-1.5rem)] max-w-lg rounded-2xl bg-[#0A0B0F]/95 backdrop-blur-md border border-[#38BDF8]/60 shadow-[0_8px_28px_rgba(0,0,0,0.72)] overflow-hidden"
+            className="fixed bottom-[72px] md:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] sm:w-[calc(100%-1.5rem)] max-w-lg rounded-2xl bg-[#0A0B0F]/95 backdrop-blur-md border border-[#E62129]/60 shadow-[0_8px_28px_rgba(0,0,0,0.72)] overflow-hidden"
           >
             <div className="px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
               <button
@@ -3597,14 +3597,14 @@ export function TrainTab({
                 aria-label="Ir al temporizador principal"
                 className="min-w-0 flex items-center gap-1.5 sm:gap-2 text-left py-0.5 pr-1 rounded-lg hover:bg-[#101218]/60 transition-colors shrink"
               >
-                <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/40 flex items-center justify-center shrink-0">
-                  <Timer className="w-3.5 h-3.5 text-[#38BDF8] animate-pulse" />
+                <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#E62129]/15 border border-[#E62129]/45 flex items-center justify-center shrink-0">
+                  <Timer className="w-3.5 h-3.5 text-[#FCA5A5] animate-pulse" />
                 </span>
                 <div className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5 leading-none">
                   <span className="text-[9px] sm:text-[11px] font-bold uppercase tracking-wider text-[#8A92A2] whitespace-nowrap">
                     Descanso
                   </span>
-                  <span className="text-sm sm:text-base font-black text-[#38BDF8] tabular-nums font-[family-name:var(--font-mono)] whitespace-nowrap">
+                  <span className="text-sm sm:text-base font-black text-[#FCA5A5] tabular-nums font-[family-name:var(--font-mono)] whitespace-nowrap">
                     {restRemaining}
                   </span>
                 </div>
@@ -3615,7 +3615,7 @@ export function TrainTab({
                   type="button"
                   onClick={() => extendRestSeconds(15)}
                   aria-label="Sumar 15 segundos al descanso"
-                  className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#38BDF8]/35 text-[11px] font-black text-[#F1F5F9] hover:border-[#38BDF8] active:scale-95 transition-all tabular-nums whitespace-nowrap"
+                  className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#E62129]/40 text-[11px] font-black text-[#F1F5F9] hover:border-[#E62129] active:scale-95 transition-all tabular-nums whitespace-nowrap"
                 >
                   +15
                 </button>
@@ -3623,7 +3623,7 @@ export function TrainTab({
                   type="button"
                   onClick={() => extendRestSeconds(30)}
                   aria-label="Sumar 30 segundos al descanso"
-                  className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#38BDF8]/35 text-[11px] font-black text-[#F1F5F9] hover:border-[#38BDF8] active:scale-95 transition-all tabular-nums whitespace-nowrap"
+                  className="min-h-[32px] px-2 rounded-lg bg-[#101218] border border-[#E62129]/40 text-[11px] font-black text-[#F1F5F9] hover:border-[#E62129] active:scale-95 transition-all tabular-nums whitespace-nowrap"
                 >
                   +30
                 </button>
@@ -3638,7 +3638,7 @@ export function TrainTab({
                   aria-label="Subir al temporizador principal"
                   className="min-h-[32px] px-1.5 sm:px-2 rounded-lg bg-[#101218]/80 border border-[#1B1E26] inline-flex items-center gap-0.5 text-[10px] font-bold text-[#94A3B8] hover:text-[#F1F5F9] shrink-0 whitespace-nowrap"
                 >
-                  <ArrowUp className="w-3 h-3 text-[#38BDF8] shrink-0" />
+                  <ArrowUp className="w-3 h-3 text-[#FCA5A5] shrink-0" />
                   <span>Subir</span>
                 </button>
                 <button
@@ -3651,7 +3651,7 @@ export function TrainTab({
                   onClick={toggleRestSound}
                   className={`min-h-[32px] min-w-[32px] px-1.5 rounded-lg border inline-flex items-center justify-center transition-colors ${
                     restSoundEnabled
-                      ? 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                      ? 'bg-[#E62129]/15 border-[#E62129]/45 text-[#FCA5A5]'
                       : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2]'
                   }`}
                 >
@@ -3678,7 +3678,7 @@ export function TrainTab({
             </div>
             <div className="h-[2px] w-full bg-[#101218]">
               <div
-                className="h-full bg-gradient-to-r from-[#38BDF8] to-[#FACC15] transition-all duration-300"
+                className="h-full bg-gradient-to-r from-[#E62129] to-[#FACC15] transition-all duration-300"
                 style={{ width: `${restPct}%` }}
               />
             </div>
@@ -3713,12 +3713,12 @@ export function TrainTab({
               value={exSearch}
               onChange={(e) => setExSearch(e.target.value)}
               placeholder="Buscar: smith, press, prensa, polea, dominadas..."
-              className="flex-1 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+              className="flex-1 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
             />
             <button
               type="button"
               onClick={() => setCustomExOpen(true)}
-              className="min-h-[44px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-bold whitespace-nowrap shrink-0"
+              className="af-crimson-btn min-h-[44px] px-3.5 rounded-xl text-[#F1F5F9] text-xs font-bold whitespace-nowrap shrink-0"
             >
               + Crear
             </button>
@@ -3733,7 +3733,7 @@ export function TrainTab({
                   onClick={() => setExFilterType(t)}
                   className={`min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors ${
                     exFilterType === t
-                      ? 'bg-[#38BDF8]/18 text-[#38BDF8] border-[#38BDF8]'
+                      ? 'bg-[#E62129]/18 text-[#FCA5A5] border-[#E62129]'
                       : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26]'
                   }`}
                 >
@@ -3782,7 +3782,7 @@ export function TrainTab({
                         {ex.name}
                       </div>
                       <div className="text-xs text-[#8A92A2] mt-0.5">
-                        <span className="text-[#38BDF8] font-semibold">
+                        <span className="text-[#FCA5A5] font-semibold">
                           {ex.muscle}
                         </span>{' '}
                         · {modeShort} · {ex.subTag}
@@ -3794,7 +3794,7 @@ export function TrainTab({
                         aria-label={`Ver animación de cómo se hace ${ex.name}`}
                         title="Ver animación de cómo se hace el ejercicio"
                         onClick={() => setTutorialExId(ex.id)}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/40 text-[#38BDF8] hover:border-[#38BDF8]"
+                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#E62129]/12 border border-[#E62129]/45 text-[#FCA5A5] hover:border-[#E62129]"
                       >
                         <PlayCircle className="w-4 h-4" />
                       </button>
@@ -3803,7 +3803,7 @@ export function TrainTab({
                           type="button"
                           aria-label={`Seleccionar ${ex.name}`}
                           onClick={() => handlePickExercise(ex)}
-                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black"
+                          className="af-crimson-btn min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#F1F5F9] font-black"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -3831,7 +3831,7 @@ export function TrainTab({
                 value={custName}
                 onChange={(e) => setCustName(e.target.value)}
                 placeholder="Ej: Prensa unilateral Matrix"
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
               />
             </div>
 
@@ -3889,7 +3889,7 @@ export function TrainTab({
                 type="checkbox"
                 checked={custCardio}
                 onChange={(e) => setCustCardio(e.target.checked)}
-                className="w-4 h-4 accent-[#38BDF8]"
+                className="w-4 h-4 accent-[#E62129]"
               />
               Es ejercicio de Cardio (Minutos / Distancia)
             </label>
@@ -3903,14 +3903,14 @@ export function TrainTab({
                 value={custCues}
                 onChange={(e) => setCustCues(e.target.value)}
                 placeholder="Ej: Ajustar asiento en nivel 4, pausa abajo..."
-                className="w-full bg-[#07080B] border border-[#1B1E26] rounded-xl p-3 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                className="w-full bg-[#07080B] border border-[#1B1E26] rounded-xl p-3 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
               />
             </div>
 
             <button
               type="button"
               onClick={handleSaveCustom}
-              className="min-h-[46px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-bold"
+              className="af-crimson-btn min-h-[46px] w-full rounded-xl text-[#F1F5F9] text-sm font-bold"
             >
               Guardar Ejercicio
             </button>
@@ -3930,7 +3930,7 @@ export function TrainTab({
                 exercise={tutorialEx}
               />
               <div className="text-xs text-[#8A92A2] tabular-nums">
-                <span className="text-[#38BDF8] font-bold">
+                <span className="text-[#FCA5A5] font-bold">
                   {tutorialEx.muscle}
                 </span>{' '}
                 · {tutorialEx.type} · {tutorialEx.subTag}
@@ -3951,7 +3951,7 @@ export function TrainTab({
                 </p>
               </div>
               <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl p-3.5">
-                <div className="text-xs font-bold text-[#38BDF8]">
+                <div className="text-xs font-bold text-[#FCA5A5]">
                   💨 Respiración y Control
                 </div>
                 <p className="text-xs text-[#8A92A2] mt-1.5 leading-relaxed">
@@ -3990,9 +3990,9 @@ export function TrainTab({
             );
             return (
               <div className="space-y-3">
-                <div className="rounded-xl border border-[#38BDF8]/35 bg-[#07090F] p-3 flex items-center justify-between gap-2 tabular-nums">
+                <div className="rounded-xl border border-[#E62129]/40 bg-[#11080B] p-3 flex items-center justify-between gap-2 tabular-nums">
                   <div>
-                    <div className="text-[10px] font-black uppercase text-[#38BDF8]">
+                    <div className="text-[10px] font-black uppercase text-[#FCA5A5]">
                       Ciclo {bilboState.cycleNumber} · Siguiente serie
                     </div>
                     <div className="text-xl font-black text-white mt-0.5">
@@ -4103,7 +4103,7 @@ export function TrainTab({
                         setBilboError(res.error);
                       }
                     }}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#10141F] border border-[#38BDF8]/45 text-xs font-black text-[#38BDF8]"
+                    className="min-h-[38px] px-3 rounded-xl bg-[#180B0E] border border-[#E62129]/45 text-xs font-black text-[#FCA5A5]"
                   >
                     ↻ Nuevo Ciclo (50% RM)
                   </button>
@@ -4207,7 +4207,7 @@ export function TrainTab({
                 }));
                 setFinishModalOpen(true);
               }}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-[#38BDF8]/50 text-[#38BDF8] text-xs font-extrabold"
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-[#E62129]/50 text-[#FCA5A5] text-xs font-extrabold"
             >
               🏁 Revisar y terminar
             </button>
@@ -4297,9 +4297,9 @@ export function TrainTab({
 
         {/* Atajo Método Bilbo + Tus 1RM/PRs Destacados */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
-          <div className="lg:col-span-5 rounded-xl border border-[#38BDF8]/35 bg-[#070A11] px-3 py-2.5 flex items-center justify-between gap-2">
+          <div className="lg:col-span-5 rounded-xl border border-[#E62129]/40 bg-[#11080B] px-3 py-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[10px] font-black uppercase tracking-wider text-[#38BDF8]">
+              <div className="text-[10px] font-black uppercase tracking-wider text-[#FCA5A5]">
                 ⚡ Atajo Método Bilbo (Banca)
               </div>
               <div className="text-xs font-black text-white tabular-nums mt-0.5 truncate">
@@ -4314,7 +4314,7 @@ export function TrainTab({
                 setBilboError(null);
                 setBilboQuickModalOpen(true);
               }}
-              className="min-h-[34px] px-3 rounded-lg bg-[#111927] border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[11px] font-black text-[#7DD3FC] whitespace-nowrap shrink-0"
+              className="min-h-[34px] px-3 rounded-lg bg-[#180B0E] border border-[#E62129]/50 hover:border-[#E62129] text-[11px] font-black text-[#FCA5A5] whitespace-nowrap shrink-0"
             >
               Ajustar RM
             </button>
@@ -4401,7 +4401,7 @@ export function TrainTab({
               setAiFolderId(activeFolder ? activeFolder.id : '');
               setAiOpen(true);
             }}
-            className="min-h-[42px] px-3 rounded-xl bg-[#0EA5E9]/15 border border-[#38BDF8]/45 hover:border-[#38BDF8] text-[#38BDF8] text-xs sm:text-sm font-extrabold text-center whitespace-nowrap"
+            className="min-h-[42px] px-3 rounded-xl bg-[#E62129]/15 border border-[#E62129]/50 hover:border-[#E62129] text-[#FCA5A5] text-xs sm:text-sm font-extrabold text-center whitespace-nowrap"
           >
             ⚡ Rutina Automática
           </button>
@@ -4415,10 +4415,10 @@ export function TrainTab({
           <button
             type="button"
             onClick={() => openSelector('catalog')}
-            className="min-h-[42px] px-3.5 rounded-xl bg-[#07090F] border border-[#1B2230] hover:border-[#38BDF8] text-xs font-bold text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-between gap-2 whitespace-nowrap"
+            className="min-h-[42px] px-3.5 rounded-xl bg-[#07090F] border border-[#1B2230] hover:border-[#E62129] text-xs font-bold text-[#94A3B8] hover:text-[#F1F5F9] flex items-center justify-between gap-2 whitespace-nowrap"
           >
             <span className="truncate">📚 Catálogo ({allExercises.length})</span>
-            <ChevronRight className="w-4 h-4 shrink-0 text-[#38BDF8]" />
+            <ChevronRight className="w-4 h-4 shrink-0 text-[#FCA5A5]" />
           </button>
         </div>
       </section>
@@ -4452,13 +4452,13 @@ export function TrainTab({
                 <button
                   type="button"
                   onClick={() => setActiveFolderId(null)}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 shrink-0"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Carpetas
                 </button>
                 <div className="min-w-0 flex items-center gap-2">
-                  <FolderOpen className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                  <FolderOpen className="w-4 h-4 text-[#E62129] shrink-0" />
                   <h3 className="text-base font-extrabold text-[#F1F5F9] truncate">
                     {activeFolder.name}
                   </h3>
@@ -4472,15 +4472,15 @@ export function TrainTab({
                 <button
                   type="button"
                   onClick={() => openEditFolderModal(activeFolder)}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <Pencil className="w-3.5 h-3.5 text-[#FCA5A5]" />
                   Editar / Rutinas
                 </button>
                 <button
                   type="button"
                   onClick={() => openBuilder(undefined, activeFolder.id)}
-                  className="min-h-[38px] px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-crimson-btn min-h-[38px] px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Nueva rutina
@@ -4509,7 +4509,7 @@ export function TrainTab({
             <button
               type="button"
               onClick={openCreateFolderModal}
-              className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="af-crimson-btn min-h-[40px] px-3.5 rounded-xl text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <FolderPlus className="w-4 h-4" />
               Nueva carpeta
@@ -4528,14 +4528,14 @@ export function TrainTab({
               return (
                 <div
                   key={folder.id}
-                  className="bg-[#0A0B0F] border border-[#1B1E26] hover:border-[#38BDF8]/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors"
+                  className="bg-[#0A0B0F] border border-[#1B1E26] hover:border-[#E62129]/60 rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors"
                 >
                   <button
                     type="button"
                     onClick={() => setActiveFolderId(folder.id)}
                     className="flex-1 min-w-0 text-left flex items-center gap-3"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#38BDF8] shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#E62129] shrink-0">
                       <Folder className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -4543,7 +4543,7 @@ export function TrainTab({
                         <span className="text-sm font-extrabold text-[#F1F5F9] truncate">
                           {folder.name}
                         </span>
-                        <span className="text-xs font-bold text-[#38BDF8] tabular-nums shrink-0">
+                        <span className="text-xs font-bold text-[#FCA5A5] tabular-nums shrink-0">
                           {inside.length} {inside.length === 1 ? 'rutina' : 'rutinas'}
                         </span>
                       </div>
@@ -4583,14 +4583,14 @@ export function TrainTab({
                 <button
                   type="button"
                   onClick={() => openEditFolderModal(activeFolder)}
-                  className="min-h-[40px] px-4 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9]"
+                  className="min-h-[40px] px-4 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9]"
                 >
                   Agregar rutinas existentes
                 </button>
                 <button
                   type="button"
                   onClick={() => openBuilder(undefined, activeFolder.id)}
-                  className="min-h-[40px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-xs font-extrabold text-[#F1F5F9]"
+                  className="af-crimson-btn min-h-[40px] px-4 rounded-xl text-xs font-extrabold text-[#F1F5F9]"
                 >
                   + Crear nueva rutina aquí
                 </button>
@@ -4646,7 +4646,7 @@ export function TrainTab({
                           {r.name}
                         </h4>
                         <div className="text-xs text-[#8A92A2] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span className="text-[#38BDF8] font-semibold">
+                          <span className="text-[#FCA5A5] font-semibold">
                             {r.exercises.length}{' '}
                             {r.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}
                             {totalRoutineSets > 0 ? ` · ${totalRoutineSets} series` : ''}
@@ -4670,7 +4670,7 @@ export function TrainTab({
                       <button
                         type="button"
                         onClick={() => onStartRoutineWorkout(r.id)}
-                        className="min-h-[40px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-sm"
+                        className="af-crimson-btn min-h-[40px] px-4 rounded-xl text-[#F1F5F9] text-xs font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         Entrenar
@@ -4682,7 +4682,7 @@ export function TrainTab({
                         <span className="font-bold text-[#64748B]">Series:</span>
                         {muscleSetsList.map(([muscle, count]) => (
                           <span key={muscle} className="font-semibold text-[#CBD5E1]">
-                            {muscle} <strong className="text-[#38BDF8]">{count}</strong>
+                            {muscle} <strong className="text-[#FCA5A5]">{count}</strong>
                           </span>
                         ))}
                       </div>
@@ -4698,7 +4698,7 @@ export function TrainTab({
                             <span className="truncate max-w-[160px] font-semibold">
                               {item.name}
                             </span>
-                            <span className="text-[#38BDF8] font-bold tabular-nums shrink-0">
+                            <span className="text-[#FCA5A5] font-bold tabular-nums shrink-0">
                               {item.detail}
                             </span>
                           </span>
@@ -4712,7 +4712,7 @@ export function TrainTab({
                                 [r.id]: !prev[r.id],
                               }))
                             }
-                            className="px-2 py-1 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#38BDF8] tabular-nums"
+                            className="px-2 py-1 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#FCA5A5] tabular-nums"
                           >
                             {isExpanded ? 'Ver menos' : `+${hiddenCount} más`}
                           </button>
@@ -4725,7 +4725,7 @@ export function TrainTab({
                     <button
                       type="button"
                       onClick={() => openBuilder(r)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
                     >
                       <Pencil className="w-3 h-3" />
                       Editar
@@ -4733,9 +4733,9 @@ export function TrainTab({
                     <button
                       type="button"
                       onClick={() => setMoveRoutineId(r.id)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
                     >
-                      <FolderInput className="w-3 h-3 text-[#38BDF8]" />
+                      <FolderInput className="w-3 h-3 text-[#FCA5A5]" />
                       Carpeta
                     </button>
                     <button
@@ -4754,8 +4754,8 @@ export function TrainTab({
                       onClick={() => onTogglePublishRoutine(r.id)}
                       className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold border ${
                         r.published
-                          ? 'bg-[#0EA5E9]/18 border-[#38BDF8]/60 text-[#38BDF8]'
-                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]'
+                          ? 'bg-[#E62129]/18 border-[#E62129]/60 text-[#FCA5A5]'
+                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]'
                       }`}
                     >
                       {r.published ? '🌐 Pública' : 'Publicar'}
@@ -4909,7 +4909,7 @@ export function TrainTab({
               type="checkbox"
               checked={aiPublish}
               onChange={(e) => setAiPublish(e.target.checked)}
-              className="w-4 h-4 accent-[#38BDF8]"
+              className="w-4 h-4 accent-[#E62129]"
             />
             Publicar rutinas generadas en la comunidad
           </label>
@@ -4928,7 +4928,7 @@ export function TrainTab({
               onAddGeneratedRoutines(generated, aiFolderId || undefined);
               setAiOpen(false);
             }}
-            className="min-h-[46px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-bold"
+            className="af-crimson-btn min-h-[46px] w-full rounded-xl text-[#F1F5F9] text-sm font-bold"
           >
             ⚡ Generar Mis Rutinas
           </button>
@@ -4951,7 +4951,7 @@ export function TrainTab({
               value={folderNameInput}
               onChange={(e) => setFolderNameInput(e.target.value)}
               placeholder="Ej: Push / Pull / Legs, Volumen, Casa..."
-              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm font-bold text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm font-bold text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
             />
           </div>
 
@@ -4970,7 +4970,7 @@ export function TrainTab({
                         : routines.map((r) => r.id)
                     )
                   }
-                  className="text-[11px] font-bold text-[#38BDF8]"
+                  className="text-[11px] font-bold text-[#FCA5A5]"
                 >
                   {folderRoutineIds.length === routines.length
                     ? 'Quitar todas'
@@ -4998,7 +4998,7 @@ export function TrainTab({
                       onClick={() => toggleFolderRoutineSelection(r.id)}
                       className={`min-h-[42px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
                         checked
-                          ? 'bg-[#1E40AF]/25 border-[#38BDF8]/60 text-[#F1F5F9]'
+                          ? 'bg-[#180B0E] border-[#E62129]/60 text-[#F1F5F9]'
                           : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
                       }`}
                     >
@@ -5014,7 +5014,7 @@ export function TrainTab({
                       <span
                         className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
                           checked
-                            ? 'bg-[#1D4ED8] border-[#38BDF8] text-[#F1F5F9]'
+                            ? 'bg-[#E62129] border-[#E62129] text-[#F1F5F9]'
                             : 'bg-[#101218] border-[#1B1E26]'
                         }`}
                       >
@@ -5030,7 +5030,7 @@ export function TrainTab({
           <button
             type="button"
             onClick={handleSaveFolderModal}
-            className="min-h-[44px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
+            className="af-crimson-btn min-h-[44px] w-full rounded-xl text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
           >
             <Check className="w-4 h-4" />
             {editingFolderId ? 'Guardar cambios' : 'Crear carpeta'}
@@ -5062,13 +5062,13 @@ export function TrainTab({
                 }}
                 className={`min-h-[42px] px-3.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between ${
                   !targetRoutine.folderId || !folderIdsSet.has(targetRoutine.folderId)
-                    ? 'bg-[#1E40AF]/25 border-[#38BDF8]/60 text-[#F1F5F9]'
+                    ? 'bg-[#180B0E] border-[#E62129]/60 text-[#F1F5F9]'
                     : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
                 }`}
               >
                 <span>Sin carpeta (Lista principal)</span>
                 {(!targetRoutine.folderId || !folderIdsSet.has(targetRoutine.folderId)) && (
-                  <Check className="w-4 h-4 text-[#38BDF8]" />
+                  <Check className="w-4 h-4 text-[#FCA5A5]" />
                 )}
               </button>
 
@@ -5085,15 +5085,15 @@ export function TrainTab({
                     }}
                     className={`min-h-[42px] px-3.5 rounded-xl border text-left text-xs font-bold flex items-center justify-between ${
                       isCurrent
-                        ? 'bg-[#1E40AF]/25 border-[#38BDF8]/60 text-[#F1F5F9]'
-                        : 'bg-[#07080B] border-[#1B1E26] text-[#F1F5F9] hover:border-[#38BDF8]'
+                        ? 'bg-[#180B0E] border-[#E62129]/60 text-[#F1F5F9]'
+                        : 'bg-[#07080B] border-[#1B1E26] text-[#F1F5F9] hover:border-[#E62129]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-2 truncate">
-                      <Folder className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                      <Folder className="w-4 h-4 text-[#FCA5A5] shrink-0" />
                       <span className="truncate">{f.name}</span>
                     </span>
-                    {isCurrent && <Check className="w-4 h-4 text-[#38BDF8] shrink-0" />}
+                    {isCurrent && <Check className="w-4 h-4 text-[#FCA5A5] shrink-0" />}
                   </button>
                 );
               })}
@@ -5108,7 +5108,7 @@ export function TrainTab({
                   setFolderRoutineIds([rid]);
                   setFolderModalOpen(true);
                 }}
-                className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 mt-1"
+                className="af-crimson-btn min-h-[42px] px-3.5 rounded-xl text-[#F1F5F9] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 mt-1"
               >
                 <FolderPlus className="w-4 h-4" />
                 Crear nueva carpeta con esta rutina

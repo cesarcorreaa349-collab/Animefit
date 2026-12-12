@@ -141,8 +141,8 @@ const DEFAULT_ENERGY_PROFILE: CharacterEnergyProfile = {
   barLabel: 'Energía',
   chargeLabel: 'Cargar Energía',
   clashLabel: 'Choque de Energía',
-  color: '#38BDF8',
-  barGradientFrom: '#38BDF8',
+  color: '#FCA5A5',
+  barGradientFrom: '#E62129',
   barGradientTo: '#FACC15',
 };
 
@@ -159,7 +159,7 @@ export function getAnimeEnergyProfile(
         chargeLabel: 'Cargar Ki',
         clashLabel: 'Choque de Ki',
         color: '#FACC15',
-        barGradientFrom: '#38BDF8',
+        barGradientFrom: '#E62129',
         barGradientTo: '#FACC15',
       };
     case 'Naruto':

@@ -461,7 +461,7 @@ export function WellnessTrackerSection({
       : todayLog.sleepHours >= state.sleepGoal
       ? { label: 'Descanso óptimo', color: 'text-[#22C55E]' }
       : todayLog.sleepHours >= 6.5
-      ? { label: 'Recuperación media', color: 'text-[#38BDF8]' }
+      ? { label: 'Recuperación media', color: 'text-[#FACC15]' }
       : { label: 'Falta descanso', color: 'text-[#F59E0B]' };
 
   const last7Days = useMemo(() => {
@@ -506,8 +506,8 @@ export function WellnessTrackerSection({
             onClick={() => setReminderModalOpen(true)}
             className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap ${
               reminderEnabled
-                ? 'bg-[#1E40AF]/30 border-[#38BDF8]/60 text-[#F1F5F9]'
-                : 'bg-[#101218] border-[#1B1E26] hover:border-[#38BDF8] text-[#8A92A2] hover:text-[#F1F5F9]'
+                ? 'bg-[#180B0E] border-[#E62129]/60 text-[#F1F5F9]'
+                : 'bg-[#101218] border-[#1B1E26] hover:border-[#E62129] text-[#8A92A2] hover:text-[#F1F5F9]'
             }`}
           >
             {reminderEnabled ? (
@@ -520,9 +520,9 @@ export function WellnessTrackerSection({
           <button
             type="button"
             onClick={() => setHistoryModalOpen(true)}
-            className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
           >
-            <BarChart3 className="w-3.5 h-3.5 text-[#38BDF8]" />
+            <BarChart3 className="w-3.5 h-3.5 text-[#FCA5A5]" />
             Últimos 7 días
           </button>
         </div>
@@ -533,7 +533,7 @@ export function WellnessTrackerSection({
         <article className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#38BDF8] shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#E62129] shrink-0">
                 <Footprints className="w-4 h-4" />
               </div>
               <h4 className="text-sm font-extrabold text-[#F1F5F9] truncate">
@@ -545,7 +545,7 @@ export function WellnessTrackerSection({
                 pedometerStatus === 'active'
                   ? 'text-[#22C55E] border-[#22C55E]/35'
                   : pedometerStatus === 'needs_permission'
-                  ? 'text-[#38BDF8] border-[#38BDF8]/35'
+                  ? 'text-[#FCA5A5] border-[#E62129]/40'
                   : pedometerStatus === 'denied' ||
                     pedometerStatus === 'iframe_blocked'
                   ? 'text-[#F59E0B] border-[#F59E0B]/35'
@@ -597,7 +597,7 @@ export function WellnessTrackerSection({
                   cy="36"
                   r={radius}
                   fill="none"
-                  stroke={stepsDone ? '#22C55E' : '#38BDF8'}
+                  stroke={stepsDone ? '#22C55E' : '#E62129'}
                   strokeWidth="6"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
@@ -638,16 +638,16 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                  className="af-crimson-btn min-h-[38px] flex-1 px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
                 >
                   Activar sensor
                 </button>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FCA5A5]" />
                   Meta
                 </button>
               </div>
@@ -662,7 +662,7 @@ export function WellnessTrackerSection({
                   href={typeof window !== 'undefined' ? window.location.href : '/'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#101218] border border-[#38BDF8]/40 text-[#38BDF8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#101218] border border-[#E62129]/45 text-[#FCA5A5] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Abrir en pestaña
@@ -670,9 +670,9 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FCA5A5]" />
                   Meta
                 </button>
               </div>
@@ -686,16 +686,16 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                  className="af-crimson-btn min-h-[38px] flex-1 px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
                 >
                   Reintentar permiso
                 </button>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8]" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FCA5A5]" />
                   Meta
                 </button>
               </div>
@@ -707,7 +707,7 @@ export function WellnessTrackerSection({
                   {pedometerStatus === 'active' ? (
                     <Activity className="w-4 h-4 text-[#22C55E] shrink-0" />
                   ) : (
-                    <Footprints className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                    <Footprints className="w-4 h-4 text-[#FCA5A5] shrink-0" />
                   )}
                   <span className="text-[11px] font-semibold text-[#94A3B8] truncate">
                     {pedometerStatus === 'active'
@@ -726,7 +726,7 @@ export function WellnessTrackerSection({
                       onClick={() => setManualStepsOpen((v) => !v)}
                       className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
                         manualStepsOpen
-                          ? 'bg-[#38BDF8]/15 border-[#38BDF8] text-[#38BDF8]'
+                          ? 'bg-[#E62129]/15 border-[#E62129] text-[#FCA5A5]'
                           : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1]'
                       }`}
                     >
@@ -736,7 +736,7 @@ export function WellnessTrackerSection({
                   <button
                     type="button"
                     onClick={openStepGoalModal}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                    className="af-crimson-btn min-h-[28px] px-2.5 rounded-lg text-[#F1F5F9] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
                   >
                     <SlidersHorizontal className="w-3 h-3" />
                     Meta
@@ -752,11 +752,11 @@ export function WellnessTrackerSection({
                       onClick={onToggleKeepAlive}
                       className={`min-h-[34px] flex-1 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
                         keepAliveEnabled
-                          ? 'bg-[#1E40AF]/40 border-[#38BDF8]/60 text-[#F1F5F9]'
-                          : 'bg-[#101218] border-[#1B1E26] hover:border-[#38BDF8] text-[#8A92A2] hover:text-[#F1F5F9]'
+                          ? 'bg-[#180B0E] border-[#E62129]/65 text-[#F1F5F9]'
+                          : 'bg-[#101218] border-[#1B1E26] hover:border-[#E62129] text-[#8A92A2] hover:text-[#F1F5F9]'
                       }`}
                     >
-                      <Smartphone className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                      <Smartphone className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />
                       {keepAliveEnabled
                         ? 'Modo caminata: Encendido'
                         : 'Mantener activo'}
@@ -766,11 +766,11 @@ export function WellnessTrackerSection({
                     type="button"
                     onClick={() => setPedometerInfoOpen(true)}
                     aria-label="Información sobre conteo en segundo plano"
-                    className={`min-h-[34px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[11px] font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    className={`min-h-[34px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                       wakeLockSupported ? 'shrink-0' : 'flex-1'
                     }`}
                   >
-                    <Info className="w-3.5 h-3.5 text-[#38BDF8]" />
+                    <Info className="w-3.5 h-3.5 text-[#FCA5A5]" />
                     ¿Al cerrar?
                   </button>
                 </div>
@@ -799,7 +799,7 @@ export function WellnessTrackerSection({
                     key={qty}
                     type="button"
                     onClick={() => addManualSteps(qty)}
-                    className="min-h-[34px] rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-extrabold text-[#38BDF8] tabular-nums"
+                    className="min-h-[34px] rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-extrabold text-[#FCA5A5] tabular-nums"
                   >
                     +{qty.toLocaleString('es-ES')}
                   </button>
@@ -816,12 +816,12 @@ export function WellnessTrackerSection({
                   value={manualStepsInput}
                   onChange={(e) => setManualStepsInput(e.target.value)}
                   placeholder="Ej: 1500"
-                  className="flex-1 min-w-0 min-h-[34px] rounded-lg bg-[#0A0B0F] border border-[#1B1E26] px-2.5 text-xs font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                  className="flex-1 min-w-0 min-h-[34px] rounded-lg bg-[#0A0B0F] border border-[#1B1E26] px-2.5 text-xs font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
                 />
                 <button
                   type="button"
                   onClick={() => addManualSteps(Number(manualStepsInput) || 0)}
-                  className="min-h-[34px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                  className="af-crimson-btn min-h-[34px] px-3 rounded-lg text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Sumar
@@ -835,7 +835,7 @@ export function WellnessTrackerSection({
         <article className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#38BDF8] shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#FACC15] shrink-0">
                 <Moon className="w-4 h-4" />
               </div>
               <h4 className="text-sm font-extrabold text-[#F1F5F9] truncate">
@@ -867,7 +867,7 @@ export function WellnessTrackerSection({
                     todayLog.sleepHours >= state.sleepGoal
                       ? '#22C55E'
                       : todayLog.sleepHours >= 6.5
-                      ? '#3B82F6'
+                      ? '#FACC15'
                       : todayLog.sleepHours > 0
                       ? '#F59E0B'
                       : '#1B1E26'
@@ -953,8 +953,8 @@ export function WellnessTrackerSection({
                     onClick={() => commitTodayUpdate({ sleepHours: presetH })}
                     className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-extrabold tabular-nums whitespace-nowrap transition-colors ${
                       isSelected
-                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
-                        : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/60'
+                        ? 'bg-[#E62129]/18 border-[#E62129] text-[#FCA5A5]'
+                        : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]/60'
                     }`}
                   >
                     {presetH}h
@@ -969,7 +969,7 @@ export function WellnessTrackerSection({
               type="button"
               onClick={() => adjustSleepHours(-0.5)}
               aria-label="Restar media hora de sueño"
-              className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center justify-center gap-0.5 tabular-nums"
+              className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center justify-center gap-0.5 tabular-nums"
             >
               <Minus className="w-3.5 h-3.5" />
               0.5h
@@ -978,7 +978,7 @@ export function WellnessTrackerSection({
               type="button"
               onClick={() => adjustSleepHours(0.5)}
               aria-label="Sumar media hora de sueño"
-              className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#F1F5F9] inline-flex items-center justify-center gap-0.5 tabular-nums"
+              className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center justify-center gap-0.5 tabular-nums"
             >
               <Plus className="w-3.5 h-3.5" />
               0.5h
@@ -986,7 +986,7 @@ export function WellnessTrackerSection({
             <button
               type="button"
               onClick={openSleepModal}
-              className="min-h-[40px] flex-1 px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+              className="af-crimson-btn min-h-[40px] flex-1 px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
             >
               Registrar sueño
             </button>
@@ -1017,7 +1017,7 @@ export function WellnessTrackerSection({
               inputMode="numeric"
               value={stepGoalInput}
               onChange={(e) => setStepGoalInput(e.target.value)}
-              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
             />
             <div className="flex flex-wrap gap-1.5 mt-2">
               {[5000, 8000, 10000, 12000].map((preset) => (
@@ -1027,7 +1027,7 @@ export function WellnessTrackerSection({
                   onClick={() => setStepGoalInput(String(preset))}
                   className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold tabular-nums ${
                     Number(stepGoalInput) === preset
-                      ? 'bg-[#1E40AF] border-[#3B82F6]/60 text-[#F1F5F9]'
+                      ? 'bg-[#E62129] border-[#E62129] text-[#F1F5F9]'
                       : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2]'
                   }`}
                 >
@@ -1039,7 +1039,7 @@ export function WellnessTrackerSection({
           <button
             type="button"
             onClick={saveStepGoalModal}
-            className="min-h-[44px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
+            className="af-crimson-btn min-h-[44px] w-full rounded-xl text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
           >
             <Check className="w-4 h-4" />
             Guardar meta diaria
@@ -1064,7 +1064,7 @@ export function WellnessTrackerSection({
                 type="time"
                 value={bedTimeInput}
                 onChange={(e) => handleTimeChange(e.target.value, wakeTimeInput)}
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
             <div>
@@ -1075,7 +1075,7 @@ export function WellnessTrackerSection({
                 type="time"
                 value={wakeTimeInput}
                 onChange={(e) => handleTimeChange(bedTimeInput, e.target.value)}
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
           </div>
@@ -1093,7 +1093,7 @@ export function WellnessTrackerSection({
                 inputMode="decimal"
                 value={sleepHoursInput}
                 onChange={(e) => setSleepHoursInput(e.target.value)}
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
             <div>
@@ -1108,7 +1108,7 @@ export function WellnessTrackerSection({
                 inputMode="decimal"
                 value={sleepGoalInput}
                 onChange={(e) => setSleepGoalInput(e.target.value)}
-                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#38BDF8]"
+                className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
             </div>
           </div>
@@ -1125,7 +1125,7 @@ export function WellnessTrackerSection({
                   onClick={() => setSleepQualityInput(q.id)}
                   className={`min-h-[40px] rounded-xl border text-xs font-bold transition-colors ${
                     sleepQualityInput === q.id
-                      ? 'bg-[#1E40AF] border-[#3B82F6]/60 text-[#F1F5F9]'
+                      ? 'bg-[#E62129] border-[#E62129] text-[#F1F5F9]'
                       : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
                   }`}
                 >
@@ -1164,7 +1164,7 @@ export function WellnessTrackerSection({
           <button
             type="button"
             onClick={saveSleepModal}
-            className="min-h-[44px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
+            className="af-crimson-btn min-h-[44px] w-full rounded-xl text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
           >
             <Check className="w-4 h-4" />
             Guardar registro de sueño
@@ -1203,13 +1203,13 @@ export function WellnessTrackerSection({
                 <div className="grid grid-cols-2 gap-2">
                   <div className="h-1.5 rounded-full bg-[#101218] overflow-hidden">
                     <div
-                      className="h-full bg-[#38BDF8] rounded-full"
+                      className="h-full bg-[#E62129] rounded-full"
                       style={{ width: `${sPct}%` }}
                     />
                   </div>
                   <div className="h-1.5 rounded-full bg-[#101218] overflow-hidden">
                     <div
-                      className="h-full bg-[#3B82F6] rounded-full"
+                      className="h-full bg-[#FACC15] rounded-full"
                       style={{ width: `${slPct}%` }}
                     />
                   </div>
@@ -1238,12 +1238,12 @@ export function WellnessTrackerSection({
             <strong className="text-[#F1F5F9] block mb-1">
               Limitación del navegador al cerrar la app
             </strong>
-            Por seguridad del sistema en Android e iOS, ningún navegador ni app web (PWA) puede leer el acelerómetro cuando cerrás la app por completo. Para seguir contando en una caminata, activá <strong className="text-[#38BDF8]">Mantener activo al caminar</strong> y dejá la app abierta sin cerrarla.
+            Por seguridad del sistema en Android e iOS, ningún navegador ni app web (PWA) puede leer el acelerómetro cuando cerrás la app por completo. Para seguir contando en una caminata, activá <strong className="text-[#FCA5A5]">Mantener activo al caminar</strong> y dejá la app abierta sin cerrarla.
           </div>
           <button
             type="button"
             onClick={() => setPedometerInfoOpen(false)}
-            className="min-h-[42px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-extrabold"
+            className="af-crimson-btn min-h-[42px] w-full rounded-xl text-[#F1F5F9] text-sm font-extrabold"
           >
             Entendido
           </button>

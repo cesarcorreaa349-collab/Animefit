@@ -22,13 +22,10 @@ import {
 } from './components/LevelUpCelebration';
 import { Modal } from './components/Modal';
 import { OnboardingScreen } from './components/OnboardingScreen';
-import {
-  type PetPackOpenResult,
-  type PetPackOption,
-} from './components/PetPackOpenerSection';
+import { type PetPackOpenResult } from './components/PetPackOpenerSection';
 import type { PetPackId } from './data/petsCatalog';
 import { PvpTab } from './components/PvpTab';
-import { ShopTab } from './components/ShopTab';
+import { ShopTab, type ShopSubTab } from './components/ShopTab';
 import { StoryTab } from './components/StoryTab';
 import {
   RoomClearRewardResult,
@@ -182,6 +179,7 @@ interface ToastItem {
 export default function App() {
   const [db, setDb] = useState<AppDB>(() => loadDB());
   const [mainTab, setMainTab] = useState<MainTab>('entrenar');
+  const [shopSubTab, setShopSubTab] = useState<ShopSubTab>('sobres');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [assignedCharId, setAssignedCharId] = useState<string | null>(null);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
@@ -3006,6 +3004,80 @@ export default function App() {
     [currentUser, pushToast, updateDb]
   );
 
+  const openShopAt = useCallback((section: ShopSubTab = 'sobres') => {
+    setShopSubTab(section);
+    setMainTab('tienda');
+  }, []);
+
+  const handleExchangeCurrency = useCallback(
+    (direction: 'coins_to_berries' | 'berries_to_coins', packs: 1 | 5) => {
+      if (!currentUser) return;
+      const latest = latestDbRef.current.users[currentUser.username] || currentUser;
+      const mult = packs === 5 ? 5 : 1;
+      const curCoins = Math.max(0, Math.floor(Number(latest.coins || 0)));
+      const curBerries = Math.max(0, Math.floor(Number(latest.secondaryCoins || 0)));
+
+      if (direction === 'coins_to_berries') {
+        const costCoins = 100 * mult;
+        const gainBerries = 75 * mult;
+        if (curCoins < costCoins) {
+          pushToast(`Necesitas ${costCoins} monedas para este canje.`);
+          return;
+        }
+        playShopCoinSound('buy');
+        updateDb((prev) => {
+          const u = prev.users[currentUser.username];
+          if (!u) return prev;
+          const uCoins = Math.max(0, Math.floor(Number(u.coins || 0)));
+          if (uCoins < costCoins) return prev;
+          return {
+            ...prev,
+            users: {
+              ...prev.users,
+              [currentUser.username]: {
+                ...u,
+                coins: uCoins - costCoins,
+                secondaryCoins: Math.max(0, Math.floor(Number(u.secondaryCoins || 0))) + gainBerries,
+              },
+            },
+          };
+        }, true);
+        pushToast(
+          `🔄 Canje completado: -${costCoins} 🪙 → +${gainBerries} ${SECONDARY_CURRENCY_ICON} ${SECONDARY_CURRENCY_NAME}.`
+        );
+      } else {
+        const costBerries = 100 * mult;
+        const gainCoins = 115 * mult;
+        if (curBerries < costBerries) {
+          pushToast(`Necesitas ${costBerries} ${SECONDARY_CURRENCY_NAME} para este canje.`);
+          return;
+        }
+        playShopCoinSound('buy');
+        updateDb((prev) => {
+          const u = prev.users[currentUser.username];
+          if (!u) return prev;
+          const uBerries = Math.max(0, Math.floor(Number(u.secondaryCoins || 0)));
+          if (uBerries < costBerries) return prev;
+          return {
+            ...prev,
+            users: {
+              ...prev.users,
+              [currentUser.username]: {
+                ...u,
+                secondaryCoins: uBerries - costBerries,
+                coins: Math.max(0, Math.floor(Number(u.coins || 0))) + gainCoins,
+              },
+            },
+          };
+        }, true);
+        pushToast(
+          `🔄 Canje completado: -${costBerries} ${SECONDARY_CURRENCY_ICON} → +${gainCoins} 🪙 monedas.`
+        );
+      }
+    },
+    [currentUser, pushToast, updateDb]
+  );
+
   const handleSwitchCharacter = useCallback(
     (charId: string) => {
       if (!currentUser) return;
@@ -3288,7 +3360,7 @@ export default function App() {
               {t.text}
             </div>
             {t.subtitle && (
-              <div className="text-[11px] font-semibold text-[#38BDF8] mt-0.5 tabular-nums">
+              <div className="text-[11px] font-semibold text-[#FACC15] mt-0.5 tabular-nums">
                 {t.subtitle}
               </div>
             )}
@@ -3341,7 +3413,7 @@ export default function App() {
     <div className="min-h-screen relative pb-24 md:pb-10">
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(14,165,233,0.03),transparent_36%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.03),transparent_36%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.035),transparent_36%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.03),transparent_36%)]"
       />
       {toastLayer}
       <LevelUpCelebration event={levelUpEvent} />
@@ -3402,10 +3474,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setMainTab('tienda')}
+              onClick={() => openShopAt(shopSubTab)}
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1 ${
                 mainTab === 'tienda'
-                  ? 'text-[#FACC15] border-[#FACC15]'
+                  ? 'text-white border-[#E62129]'
                   : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
@@ -3511,7 +3583,7 @@ export default function App() {
               onClick={() => setConfirmLogoutOpen(true)}
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
-              className="min-h-[32px] min-w-[30px] sm:min-h-[36px] px-1.5 sm:px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] hover:border-[#38BDF8] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[32px] min-w-[30px] sm:min-h-[36px] px-1.5 sm:px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] hover:border-[#E62129] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Cerrar sesión</span>
@@ -3547,7 +3619,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setMainTab('entrenar')}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-[11px] font-bold whitespace-nowrap"
+                    className="af-crimson-btn min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap"
                   >
                     Entrenar
                   </button>
@@ -3675,13 +3747,15 @@ export default function App() {
             onRequestRematch={pvp.requestRematch}
             onClearMatch={pvp.clearMatch}
             onToast={pushToast}
-            onOpenShop={() => setMainTab('tienda')}
+            onOpenShop={(section) => openShopAt(section || 'sobres')}
           />
         )}
 
         {mainTab === 'tienda' && (
           <ShopTab
             user={currentUser}
+            initialSubTab={shopSubTab}
+            onSubTabChange={setShopSubTab}
             onBuyItem={handleBuyShopItem}
             onBuyCharacter={handleBuyShopCharacter}
             onSellItem={handleSellInventoryItem}
@@ -3692,6 +3766,10 @@ export default function App() {
             onEquipAccessory={handleEquipAccessory}
             onEquipBestAccessories={handleEquipBestAccessories}
             onOpenAccessorySupplyBox={handleOpenAccessorySupplyBox}
+            onOpenPetPack={handleOpenPetPack}
+            onEquipPet={handleEquipPet}
+            onToggleFavoritePet={handleToggleFavoritePet}
+            onExchangeCurrency={handleExchangeCurrency}
             onAcknowledgeNewContent={handleAcknowledgeNewContent}
           />
         )}
@@ -3714,13 +3792,13 @@ export default function App() {
             onDeleteAccount={handleDeleteAccount}
             onChangePassword={handleChangePassword}
             onEditProfile={() => setEditingProfileOpen(true)}
-            onOpenShop={() => setMainTab('tienda')}
+            onOpenShop={(section) => openShopAt(section || 'sobres')}
+            onOpenTrain={() => setMainTab('entrenar')}
             onEquipAccessory={handleEquipAccessory}
             onEquipBestAccessories={handleEquipBestAccessories}
             onEquipStreakCosmetic={handleEquipStreakCosmetic}
             onEquipPet={handleEquipPet}
             onToggleFavoritePet={handleToggleFavoritePet}
-            onOpenPetPack={handleOpenPetPack}
             onRestoreBackup={(payload: AnimeFitUserBackupPayload) => {
               updateDb((prev) => {
                 const existing = prev.users[currentUser.username];
@@ -3758,18 +3836,18 @@ export default function App() {
         )}
       </main>
 
-      {/* Mobile Bottom 4-Tab Navigation */}
+      {/* Mobile Bottom 5-Tab Navigation */}
       <nav
         aria-label="Navegación principal"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#04060A]/96 backdrop-blur-md border-t border-[#1B2130]"
       >
-        <div className="grid grid-cols-4 h-16">
+        <div className="grid grid-cols-5 h-16">
           <button
             type="button"
             onClick={() => setMainTab('entrenar')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'entrenar'
-                ? 'text-white border-[#E62129] bg-[#E62129]/10'
+                ? 'text-white border-[#E62129] bg-[#E62129]/12'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
@@ -3783,9 +3861,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMainTab('historia')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'historia'
-                ? 'text-white border-[#E62129] bg-[#E62129]/10'
+                ? 'text-white border-[#E62129] bg-[#E62129]/12'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
@@ -3799,9 +3877,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMainTab('pvp')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'pvp' || mainTab === 'ranking'
-                ? 'text-white border-[#E62129] bg-[#E62129]/10'
+                ? 'text-white border-[#E62129] bg-[#E62129]/12'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
@@ -3812,20 +3890,36 @@ export default function App() {
             />
             <span>PvP</span>
             {pvp.incomingInvites.length > 0 && (
-              <span className="absolute top-2 right-5 w-2 h-2 rounded-full bg-[#22C55E]" />
+              <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-[#22C55E]" />
             )}
             {(currentUser.friendNotifications || []).some((n) => !n.read) && (
-              <span className="absolute top-1.5 right-3 px-1 rounded bg-[#E62129] text-[9px] font-black text-white tabular-nums leading-tight">
+              <span className="absolute top-1.5 right-2 px-1 rounded bg-[#E62129] text-[9px] font-black text-white tabular-nums leading-tight">
                 {(currentUser.friendNotifications || []).filter((n) => !n.read).length}
               </span>
             )}
           </button>
           <button
             type="button"
+            onClick={() => openShopAt(shopSubTab)}
+            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
+              mainTab === 'tienda'
+                ? 'text-white border-[#E62129] bg-[#E62129]/12'
+                : 'text-[#8A92A2] border-transparent'
+            }`}
+          >
+            <Store
+              className={`w-5 h-5 ${
+                mainTab === 'tienda' ? 'text-[#E62129]' : ''
+              }`}
+            />
+            <span>Tienda</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setMainTab('personaje')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-extrabold border-t-2 transition-colors ${
+            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
               mainTab === 'personaje'
-                ? 'text-white border-[#E62129] bg-[#E62129]/10'
+                ? 'text-white border-[#E62129] bg-[#E62129]/12'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
@@ -3850,7 +3944,7 @@ export default function App() {
           return (
             <div className="flex flex-col gap-4 text-center">
               <div
-                className="rounded-2xl border p-6 bg-[radial-gradient(circle_at_50%_20%,rgba(14,165,233,0.06),#07080B_75%)]"
+                className="rounded-2xl border p-6 bg-[radial-gradient(circle_at_50%_20%,rgba(230,33,41,0.08),#07080B_75%)]"
                 style={{ borderColor: `${assigned.auraColor}66` }}
               >
                 <div
@@ -3895,7 +3989,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAssignedCharId(null)}
-                  className="min-h-[44px] rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-bold"
+                  className="af-crimson-btn min-h-[44px] rounded-xl text-white text-xs font-bold"
                 >
                   ¡A Entrenar!
                 </button>

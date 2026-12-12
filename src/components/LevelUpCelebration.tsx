@@ -72,7 +72,7 @@ export function LevelUpCelebration({ event }: LevelUpCelebrationProps) {
     const themeColor = phaseTheme?.auraColor || event.auraColor || '#FACC15';
     const palette = [
       '#FACC15',
-      '#38BDF8',
+      '#E62129',
       themeColor,
       '#22C55E',
       '#F1F5F9',
@@ -188,7 +188,7 @@ export function LevelUpCelebration({ event }: LevelUpCelebrationProps) {
       <div
         className="absolute inset-0 levelup-flash"
         style={{
-          background: `radial-gradient(circle at 50% 42%, ${themeColor}77, ${themeColor}26 42%, rgba(56, 189, 248, 0.14) 68%, transparent 85%)`,
+          background: `radial-gradient(circle at 50% 42%, ${themeColor}77, ${themeColor}26 42%, rgba(230, 33, 41, 0.16) 68%, transparent 85%)`,
         }}
       />
 
@@ -280,7 +280,7 @@ export function LevelUpCelebration({ event }: LevelUpCelebrationProps) {
             className="levelup-banner px-5 py-2.5 rounded-2xl bg-[#07080B]/95 border text-center shadow-2xl"
             style={{ borderColor: '#FACC15' }}
           >
-            <div className="text-[11px] font-extrabold tracking-wide text-[#38BDF8]">
+            <div className="text-[11px] font-extrabold tracking-wide text-[#FCA5A5]">
               🔥 ¡PODER INCREMENTADO!
             </div>
             <div className="text-lg font-black text-[#FACC15] tabular-nums font-[family-name:var(--font-display)]">

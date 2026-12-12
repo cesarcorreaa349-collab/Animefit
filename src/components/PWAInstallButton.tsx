@@ -64,8 +64,8 @@ export function PWAInstallButton({
           title="Instalar AnimeFit (actualización automática)"
           className={
             compact
-              ? 'min-h-[36px] px-2.5 sm:px-3 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/40 text-xs font-bold text-[#38BDF8] hover:bg-[#38BDF8]/20 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors'
-              : 'min-h-[40px] px-3.5 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/45 text-xs sm:text-sm font-bold text-[#38BDF8] hover:bg-[#38BDF8]/25 inline-flex items-center gap-2 whitespace-nowrap transition-colors'
+              ? 'min-h-[36px] px-2.5 sm:px-3 rounded-lg bg-[#E62129]/12 border border-[#E62129]/45 text-xs font-bold text-[#FCA5A5] hover:bg-[#E62129]/20 inline-flex items-center gap-1.5 whitespace-nowrap transition-colors'
+              : 'min-h-[40px] px-3.5 rounded-xl bg-[#E62129]/15 border border-[#E62129]/45 text-xs sm:text-sm font-bold text-[#FCA5A5] hover:bg-[#E62129]/25 inline-flex items-center gap-2 whitespace-nowrap transition-colors'
           }
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
@@ -126,7 +126,7 @@ export function PWAInstallButton({
                 <button
                   type="button"
                   onClick={() => void handleCopyUrl()}
-                  className="min-h-[36px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0"
+                  className="af-crimson-btn min-h-[36px] px-3 rounded-lg text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0"
                 >
                   {copied ? (
                     <>
@@ -145,7 +145,7 @@ export function PWAInstallButton({
           </div>
 
           <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3.5 space-y-1.5">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#38BDF8]">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FCA5A5]">
               <Globe className="w-3.5 h-3.5 shrink-0" />
               2. ¿Por qué PWABuilder dio &quot;Missing Name&quot;?
             </div>
@@ -159,7 +159,7 @@ export function PWAInstallButton({
                 </>
               ) : null}
               Para generar el <strong className="text-[#FACC15]">.APK</strong> en{' '}
-              <strong className="text-[#38BDF8]">pwabuilder.com</strong>,
+              <strong className="text-[#FCA5A5]">pwabuilder.com</strong>,
               despliega la app con el botón{' '}
               <strong className="text-[#F1F5F9]">Deploy (Cloud Run)</strong> de
               AI Studio (que crea una URL directa sin verificación previa) o en

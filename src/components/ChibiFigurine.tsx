@@ -53,7 +53,7 @@ export function ChibiHudBadge({
       ? '#6EE7B7'
       : enemyPetRole === 'flanker'
       ? '#FDBA74'
-      : '#7DD3FC'
+      : '#FCA5A5'
     : isEliteMob
     ? '#FDE047'
     : isShooter
@@ -85,7 +85,7 @@ export function ChibiHudBadge({
       ? '1px solid rgba(52,211,153,0.8)'
       : enemyPetRole === 'flanker'
       ? '1px solid rgba(251,146,60,0.82)'
-      : '1px solid rgba(56,189,248,0.8)'
+      : '1px solid rgba(230,33,41,0.82)'
     : isEliteMob
     ? '1px solid rgba(250,204,21,0.88)'
     : isShooter
@@ -103,7 +103,7 @@ export function ChibiHudBadge({
       ? 'linear-gradient(90deg, #059669, #34D399)'
       : enemyPetRole === 'flanker'
       ? 'linear-gradient(90deg, #EA580C, #FB923C)'
-      : 'linear-gradient(90deg, #0284C7, #38BDF8)'
+      : 'linear-gradient(90deg, #B91C1C, #E62129)'
     : isEliteMob
     ? 'linear-gradient(90deg, #E11D48, #F59E0B, #FACC15)'
     : isShooter

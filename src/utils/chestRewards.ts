@@ -67,7 +67,7 @@ function getStandardChestTierInfo(distanceScore: number): {
   if (distanceScore >= 5) {
     return {
       tierLabel: 'Cofre Estándar · Rango Plata',
-      accentColor: '#38BDF8',
+      accentColor: '#E2E8F0',
       bandNudge: 0.1,
     };
   }
@@ -504,7 +504,7 @@ export function rollRoomMilestoneChest(
     }
   }
 
-  const tierAccents = ['#2DD4BF', '#38BDF8', '#A855F7', '#FACC15'];
+  const tierAccents = ['#2DD4BF', '#F43F5E', '#A855F7', '#FACC15'];
 
   return {
     chestId: `tower_milestone_${wave}_${Date.now()}_${Math.floor(rng() * 10000)}`,

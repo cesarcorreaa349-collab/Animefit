@@ -133,7 +133,7 @@ export function PetPackOpenerSection({
           <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-[#1B2230] text-xs font-black text-[#CBD5E1]">
             {ownedIds.length}/{MINI_PETS_CATALOG.length} mascotas
           </span>
-          <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-cyan-400/40 text-xs font-black text-cyan-300">
+          <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-[#E62129]/45 text-xs font-black text-rose-200">
             ✨ {shards.toLocaleString('es-ES')} frag.
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-[#FACC15]/40 text-xs font-black text-[#FACC15] inline-flex items-center gap-1">
@@ -282,7 +282,7 @@ export function PetPackOpenerSection({
                           onClick={() =>
                             setExpandedPackId(isExpanded ? null : pack.id)
                           }
-                          className="inline-flex items-center gap-0.5 text-sky-300 hover:text-sky-200"
+                          className="inline-flex items-center gap-0.5 text-amber-300 hover:text-amber-200"
                         >
                           <Eye className="w-3 h-3" />
                           <span>{isExpanded ? 'Ocultar' : 'Ver pool'}</span>
@@ -488,7 +488,7 @@ export function PetPackOpenerSection({
                   onClick={() => setOwnershipFilter(f.id)}
                   className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-extrabold transition ${
                     ownershipFilter === f.id
-                      ? 'bg-[#121928] border-[#38BDF8] text-[#38BDF8]'
+                      ? 'bg-[#E62129] border-[#E62129] text-white'
                       : 'bg-[#080B12] border-[#1B2230] text-[#94A3B8] hover:text-white'
                   }`}
                 >

@@ -4,7 +4,9 @@ import type {
   NewContentIndicators,
   UserProfile,
 } from '../types/animefit';
+import type { PetPackId } from '../data/petsCatalog';
 import type { AccessoryTransactionResult } from '../utils/animefit';
+import type { PetPackOpenResult } from './PetPackOpenerSection';
 import {
   RoomTowerMode,
   type RunAwardedChestResult,
@@ -40,6 +42,8 @@ interface TowerAscentModeProps {
   onOpenAccessorySupplyBox?: () => AccessoryTransactionResult | null | void;
   onBuyPet?: (petId: string, currency: 'coins' | 'secondary') => void;
   onEquipPet?: (petId: string | null) => void;
+  onToggleFavoritePet?: (petId: string) => void;
+  onOpenPetPack?: (packId: PetPackId) => PetPackOpenResult | null | void;
   onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
   onAwardRunMissionReward?: (reward: RunMissionRewardPayload) => void;
   onConsumeSalasWorkoutBoost?: () => boolean;
@@ -59,6 +63,8 @@ export function TowerAscentMode({
   onOpenAccessorySupplyBox,
   onBuyPet,
   onEquipPet,
+  onToggleFavoritePet,
+  onOpenPetPack,
   onDiscoverRoomCodex,
   onAwardRunMissionReward,
   onConsumeSalasWorkoutBoost,
@@ -79,6 +85,8 @@ export function TowerAscentMode({
       onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
       onBuyPet={onBuyPet}
       onEquipPet={onEquipPet}
+      onToggleFavoritePet={onToggleFavoritePet}
+      onOpenPetPack={onOpenPetPack}
       onDiscoverRoomCodex={onDiscoverRoomCodex}
       onAwardRunMissionReward={onAwardRunMissionReward}
       onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}

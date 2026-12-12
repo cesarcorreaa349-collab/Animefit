@@ -59,6 +59,8 @@ import {
 } from '../utils/animefit';
 import { CharacterAvatar } from './CharacterAvatar';
 import { ChestRewardCard } from './ChestRewardCard';
+import type { PetPackId } from '../data/petsCatalog';
+import type { PetPackOpenResult } from './PetPackOpenerSection';
 import {
   RoomClearRewardResult,
   RoomTowerMode,
@@ -124,6 +126,8 @@ interface StoryTabProps {
   onOpenAccessorySupplyBox?: () => AccessoryTransactionResult | null | void;
   onBuyPet?: (petId: string, currency: 'coins' | 'secondary') => void;
   onEquipPet?: (petId: string | null) => void;
+  onToggleFavoritePet?: (petId: string) => void;
+  onOpenPetPack?: (packId: PetPackId) => PetPackOpenResult | null | void;
   onConsumeItem?: (itemId: string) => boolean;
   onOpenBodega?: () => void;
   onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
@@ -159,6 +163,8 @@ export function StoryTab({
   onOpenAccessorySupplyBox,
   onBuyPet,
   onEquipPet,
+  onToggleFavoritePet,
+  onOpenPetPack,
   onConsumeItem,
   onOpenBodega,
   onDiscoverRoomCodex,
@@ -1097,7 +1103,7 @@ export function StoryTab({
       const turns = item.turns || 3;
       setPierceBuffTurns(turns);
       playConsumeItemSound('buff');
-      triggerCombatAnim('player', 'combat-anim-charge', '#38BDF8');
+      triggerCombatAnim('player', 'combat-anim-charge', '#E62129');
       setBattleLog((prev) => [`${item.icon} ${item.name}: Tus ataques atraviesan guardia por ${turns} turnos.`, ...prev.slice(0, 5)]);
     } else if (item.effectKind === 'emergency_energy') {
       const boost = Math.round(val || 65);
@@ -1157,7 +1163,7 @@ export function StoryTab({
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#38BDF8]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#FCA5A5]">
               Cap. {activeChapter.number} / {STORY_CHAPTERS.length} · {activeChapter.saga}
             </div>
             <h2 className="text-xl font-black text-[#F1F5F9]">
@@ -1170,10 +1176,10 @@ export function StoryTab({
               onClick={toggleSound}
               aria-label={soundEnabled ? 'Silenciar combate' : 'Activar sonido'}
               title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
-              className="min-h-[40px] w-[40px] rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] flex items-center justify-center text-[#8A92A2] hover:text-[#F1F5F9]"
+              className="min-h-[40px] w-[40px] rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] flex items-center justify-center text-[#8A92A2] hover:text-[#F1F5F9]"
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#38BDF8]" />
+                <Volume2 className="w-4 h-4 text-[#FCA5A5]" />
               ) : (
                 <VolumeX className="w-4 h-4" />
               )}
@@ -1189,7 +1195,7 @@ export function StoryTab({
         </div>
 
         <section
-          className="relative overflow-hidden rounded-2xl border p-4 sm:p-5 bg-[radial-gradient(circle_at_50%_15%,rgba(14,165,233,0.05),#07080B_78%)]"
+          className="relative overflow-hidden rounded-2xl border p-4 sm:p-5 bg-[radial-gradient(circle_at_50%_15%,rgba(230,33,41,0.08),#07080B_78%)]"
           style={{ borderColor: `${boss.auraColor}55` }}
         >
           {arenaFlashColor && (
@@ -1297,7 +1303,7 @@ export function StoryTab({
                     </div>
                   )}
                   {bossGuarding && !bossCharging && (
-                    <div className="mt-1 text-[11px] font-bold text-[#38BDF8]">
+                    <div className="mt-1 text-[11px] font-bold text-amber-300">
                       🛡️ Jefe en Guardia
                     </div>
                   )}
@@ -1333,7 +1339,7 @@ export function StoryTab({
                     <p className="text-sm text-[#F1F5F9] mt-1 leading-relaxed">
                       “{interpolate(pendingReply.replyText)}”
                     </p>
-                    <div className="mt-2.5 text-xs font-bold text-[#38BDF8]">
+                    <div className="mt-2.5 text-xs font-bold text-amber-300">
                       ✨ Ventaja obtenida: {pendingReply.buffLabel}
                     </div>
                   </div>
@@ -1341,7 +1347,7 @@ export function StoryTab({
                 <button
                   type="button"
                   onClick={handleAdvanceDialogue}
-                  className="min-h-[48px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black text-sm inline-flex items-center justify-center gap-2"
+                  className="min-h-[48px] w-full rounded-xl af-crimson-btn text-white font-black text-sm inline-flex items-center justify-center gap-2"
                 >
                   <Swords className="w-4 h-4" />
                   ¡Iniciar Combate!
@@ -1352,7 +1358,7 @@ export function StoryTab({
                 <div className="flex items-start gap-3">
                   <CharacterAvatar charId={node.speakerCharId} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-extrabold text-[#38BDF8]">
+                    <div className="text-xs font-extrabold text-[#FCA5A5]">
                       {node.speaker}
                     </div>
                     <p className="text-sm text-[#F1F5F9] mt-1 leading-relaxed">
@@ -1384,7 +1390,7 @@ export function StoryTab({
                   <button
                     type="button"
                     onClick={handleAdvanceDialogue}
-                    className="min-h-[46px] w-full rounded-xl bg-[#101218] border border-[#38BDF8]/50 text-[#F1F5F9] font-bold text-sm inline-flex items-center justify-center gap-2 hover:border-[#FACC15]"
+                    className="min-h-[46px] w-full rounded-xl bg-[#180B0E] border border-[#E62129]/60 text-[#F1F5F9] font-bold text-sm inline-flex items-center justify-center gap-2 hover:border-[#FACC15]"
                   >
                     Continuar
                     <ChevronRight className="w-4 h-4" />
@@ -1411,7 +1417,7 @@ export function StoryTab({
                 </div>
                 <div className="h-5 rounded-full bg-[#101218] border border-[#1B1E26] overflow-hidden relative">
                   <div
-                    className="h-full bg-gradient-to-r from-[#38BDF8] via-[#FACC15] to-[#22C55E] transition-all duration-75"
+                    className="h-full bg-gradient-to-r from-[#E62129] via-[#FACC15] to-[#22C55E] transition-all duration-75"
                     style={{ width: `${Math.round(clashPower)}%` }}
                   />
                   <div
@@ -1422,7 +1428,7 @@ export function StoryTab({
                 <button
                   type="button"
                   onClick={handleTapClash}
-                  className="min-h-[60px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black text-base active:scale-95 transition-transform shadow-[0_0_20px_rgba(29,78,216,0.35)]"
+                  className="min-h-[60px] w-full rounded-xl af-crimson-btn text-white font-black text-base active:scale-95 transition-transform shadow-[0_0_20px_rgba(230,33,41,0.35)]"
                 >
                   ⚡ ¡{warriorEnergy.chargeLabel.toUpperCase()}! ({Math.round(clashPower)}%)
                 </button>
@@ -1433,13 +1439,13 @@ export function StoryTab({
                   type="button"
                   disabled={turnBusy}
                   onClick={handleStrike}
-                  className="min-w-0 min-h-[58px] px-3 py-2 rounded-xl bg-[#101218] border border-[#38BDF8]/50 text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
+                  className="min-w-0 min-h-[58px] px-3 py-2 rounded-xl bg-[#180B0E] border border-[#E62129]/60 text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
                 >
                   <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black max-w-full">
-                    <Swords className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                    <Swords className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />
                     <span className="truncate">{warriorMoveset.physical.name}</span>
                   </span>
-                  <span className="text-[10px] font-semibold text-[#38BDF8] truncate max-w-full">
+                  <span className="text-[10px] font-semibold text-[#FCA5A5] truncate max-w-full">
                     Físico · +30% {warriorEnergy.shortName}
                   </span>
                 </button>
@@ -1506,7 +1512,7 @@ export function StoryTab({
                   onClick={handleUltimate}
                   className={`min-w-0 min-h-[58px] px-3 py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 active:scale-[0.98] transition-transform ${
                     aura >= 100 && !turnBusy
-                      ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-[0_0_16px_rgba(29,78,216,0.28)]'
+                      ? 'af-crimson-btn text-white shadow-[0_0_16px_rgba(230,33,41,0.35)]'
                       : 'bg-[#07080B] border border-[#1B1E26] text-[#8A92A2] opacity-45 cursor-not-allowed'
                   }`}
                 >
@@ -1564,7 +1570,7 @@ export function StoryTab({
                   </div>
                 )}
                 {(atkBuffTurns > 0 || pierceBuffTurns > 0 || evadeNextHit || shieldNextHit) && (
-                  <div className="flex flex-wrap gap-3 text-[11px] text-sky-300 font-semibold">
+                  <div className="flex flex-wrap gap-3 text-[11px] text-amber-300 font-semibold">
                     {atkBuffTurns > 0 && <span>⚔️ +30% ATK/Crít ({atkBuffTurns}t)</span>}
                     {pierceBuffTurns > 0 && <span>🎯 Perforación ({pierceBuffTurns}t)</span>}
                     {evadeNextHit && <span>💨 Evasión lista</span>}
@@ -1688,7 +1694,7 @@ export function StoryTab({
             )}
 
             <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3.5 text-left space-y-2.5">
-              <div className="text-xs font-extrabold text-[#38BDF8] flex items-center gap-1.5">
+              <div className="text-xs font-extrabold text-[#FCA5A5] flex items-center gap-1.5">
                 <Dumbbell className="w-3.5 h-3.5 shrink-0" />
                 Misión Gym ·{' '}
                 {activeRoutine
@@ -1738,7 +1744,7 @@ export function StoryTab({
                 onClick={() =>
                   onStartMissionWorkout(activeChapter, activeRoutine?.id)
                 }
-                className="min-h-[44px] w-full rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] font-black text-xs inline-flex items-center justify-center gap-2"
+                className="min-h-[44px] w-full rounded-xl af-crimson-btn text-white font-black text-xs inline-flex items-center justify-center gap-2"
               >
                 <Dumbbell className="w-4 h-4" />
                 {activeRoutine
@@ -1759,7 +1765,7 @@ export function StoryTab({
               <button
                 type="button"
                 onClick={exitChapter}
-                className="min-h-[44px] rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black"
+                className="min-h-[44px] rounded-xl bg-[#180B0E] border border-[#E62129]/60 text-white text-xs font-black"
               >
                 Volver al Mapa
               </button>
@@ -1793,12 +1799,12 @@ export function StoryTab({
           }}
           className={`min-h-[48px] px-1.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-black flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-all text-center leading-tight ${
             combatSubMode === 'story'
-              ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-sm border border-[#60A5FA]/45'
+              ? 'bg-gradient-to-br from-[#E62129] to-[#991B1B] text-white shadow-[0_0_14px_rgba(230,33,41,0.3)] border border-[#FB7185]/55'
               : 'text-[#8A92A2] hover:text-[#F1F5F9] hover:bg-[#10141E]'
           }`}
         >
           <span className="inline-flex items-center gap-1 whitespace-nowrap">
-            <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#93C5FD]" />
+            <Sparkles className="w-3.5 h-3.5 shrink-0 text-[#FDE047]" />
             <span>Historia</span>
           </span>
           <span className="text-[9px] sm:text-[11px] font-bold opacity-85 tabular-nums">
@@ -1877,6 +1883,8 @@ export function StoryTab({
           onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
           onBuyPet={onBuyPet}
           onEquipPet={onEquipPet}
+          onToggleFavoritePet={onToggleFavoritePet}
+          onOpenPetPack={onOpenPetPack}
           onDiscoverRoomCodex={onDiscoverRoomCodex}
           onAwardRunMissionReward={onAwardRunMissionReward}
           onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
@@ -1901,6 +1909,8 @@ export function StoryTab({
           onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
           onBuyPet={onBuyPet}
           onEquipPet={onEquipPet}
+          onToggleFavoritePet={onToggleFavoritePet}
+          onOpenPetPack={onOpenPetPack}
           onDiscoverRoomCodex={onDiscoverRoomCodex}
           onAwardRunMissionReward={onAwardRunMissionReward}
           onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
@@ -1909,7 +1919,7 @@ export function StoryTab({
         <>
           {/* Hero Warrior Combat Status + Daily Limit Card */}
           <section
-            className="rounded-2xl border p-5 bg-[radial-gradient(circle_at_15%_15%,rgba(14,165,233,0.06),#0A0B0F_72%)]"
+            className="rounded-2xl border p-5 bg-[radial-gradient(circle_at_15%_15%,rgba(230,33,41,0.09),#0A0B0F_72%)]"
             style={{ borderColor: `${warrior.auraColor}55` }}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1951,7 +1961,7 @@ export function StoryTab({
 
         <div className="mt-4 h-2.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-[#38BDF8] to-[#FACC15] transition-all duration-300"
+            className="h-full bg-gradient-to-r from-[#E62129] to-[#FACC15] transition-all duration-300"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -1997,7 +2007,7 @@ export function StoryTab({
             </span>
             <span>
               🎯 Estrategia:{' '}
-              <strong className="text-[#38BDF8]">
+              <strong className="text-[#FCA5A5]">
                 {story.alignment.strategy}
               </strong>
             </span>
@@ -2012,7 +2022,7 @@ export function StoryTab({
                 aria-label="Tu rutina asignada al Modo Historia"
                 value={activeRoutine.id}
                 onChange={(e) => onSetStoryRoutine(e.target.value)}
-                className="min-h-[34px] max-w-[220px] bg-[#07080B] border border-[#1B1E26] rounded-lg px-2.5 text-xs font-bold text-[#38BDF8]"
+                className="min-h-[34px] max-w-[220px] bg-[#07080B] border border-[#1B1E26] rounded-lg px-2.5 text-xs font-bold text-[#FACC15]"
               >
                 {validRoutines.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -2021,7 +2031,7 @@ export function StoryTab({
                 ))}
               </select>
             ) : (
-              <span className="font-bold text-[#38BDF8] truncate max-w-[200px]">
+              <span className="font-bold text-[#FACC15] truncate max-w-[200px]">
                 {activeRoutine ? activeRoutine.name : 'Misión base'}
               </span>
             )}
@@ -2045,7 +2055,7 @@ export function StoryTab({
               onClick={() => setSelectedSaga(sagaNum)}
               className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
                 active
-                  ? 'bg-[#1E40AF] text-[#F1F5F9] border-[#3B82F6]/60'
+                  ? 'bg-[#E62129] text-white border-[#FB7185]/60'
                   : 'bg-[#0A0B0F] text-[#8A92A2] border-[#1B1E26] hover:text-[#F1F5F9]'
               }`}
             >
@@ -2086,7 +2096,7 @@ export function StoryTab({
                 <div className="flex items-center gap-3.5 min-w-0">
                   <CharacterAvatar charId={boss.id} size="md" />
                   <div className="min-w-0">
-                    <div className="text-[11px] font-bold text-[#38BDF8] truncate">
+                    <div className="text-[11px] font-bold text-[#FCA5A5] truncate">
                       Cap. {ch.number} / 100 · {ch.saga}
                     </div>
                     <h3 className="text-base font-black text-[#F1F5F9] truncate">
@@ -2175,7 +2185,7 @@ export function StoryTab({
                         ? `Entrenar tu rutina: ${activeRoutine.name}`
                         : ch.missionName
                     }
-                    className="min-h-[44px] px-4 rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#38BDF8] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    className="min-h-[44px] px-4 rounded-xl bg-[#180B0E] border border-[#E62129]/45 hover:border-[#E62129] text-xs font-bold text-[#FCA5A5] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                   >
                     <Dumbbell className="w-4 h-4" />
                     Misión Gym

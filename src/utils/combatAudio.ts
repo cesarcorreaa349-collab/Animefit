@@ -1287,4 +1287,30 @@ export function playRoomTowerSound(
   }
 }
 
+export function playPvpMeteorImpactSound(
+  variant: 'normal' | 'critical' = 'normal'
+): boolean {
+  if (!combatSoundEnabled) return false;
+  if (shouldThrottleSlot(`pvp_meteor:${variant}`, 260)) return false;
+  const ctx = getPvpAudioContextSafe();
+  if (!ctx) return false;
+  if (ctx.state === 'suspended') {
+    void ctx.resume().catch(() => {});
+  }
+  try {
+    if (variant === 'critical') {
+      playFilteredNoise(ctx, ctx.currentTime, 0.28, 'lowpass', 140, 760, 1.2, 0.11);
+      playSimpleSynthTone(ctx, 150, 42, 0.26, 'sawtooth', 0.13, 0);
+      playSimpleSynthTone(ctx, 440, 160, 0.18, 'triangle', 0.08, 0.02);
+    } else {
+      playFilteredNoise(ctx, ctx.currentTime, 0.18, 'lowpass', 180, 640, 1.1, 0.08);
+      playSimpleSynthTone(ctx, 175, 58, 0.19, 'triangle', 0.095, 0);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+
 

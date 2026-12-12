@@ -253,7 +253,7 @@ export function RankingTab({
           onClick={() => setSubTab('publicas')}
           className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap tabular-nums ${
             subTab === 'publicas'
-              ? 'bg-[#38BDF8]/16 text-[#38BDF8] border-[#38BDF8]'
+              ? 'bg-[#E62129]/16 text-[#FCA5A5] border-[#E62129]'
               : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
           }`}
         >
@@ -440,7 +440,7 @@ export function RankingTab({
 
                   <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                     <div className="text-right tabular-nums">
-                      <div className="text-xs sm:text-sm font-black text-[#38BDF8]">
+                      <div className="text-xs sm:text-sm font-black text-[#FACC15]">
                         Nv.{lv.level}
                       </div>
                       <div className="text-[10px] sm:text-xs text-[#8A92A2]">
@@ -454,7 +454,7 @@ export function RankingTab({
                         className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
                           isFriend
                             ? 'bg-[#101218] border border-[#1B1E26] text-[#F1F5F9]'
-                            : 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406]'
+                            : 'af-crimson-btn text-white'
                         }`}
                       >
                         {isFriend ? '✓ Amigo' : '+ Amigo'}
@@ -470,7 +470,7 @@ export function RankingTab({
 
       {subTab === 'publicas' && (
         <div className="flex flex-col gap-4">
-          <div className="bg-[#0A0B0F] border border-[#38BDF8]/40 rounded-2xl p-4 sm:p-5">
+          <div className="bg-[#0A0B0F] border border-[#E62129]/40 rounded-2xl p-4 sm:p-5">
             <h2 className="text-base font-extrabold text-[#F1F5F9]">
               Rutinas Publicadas por la Comunidad ({publicRoutines.length})
             </h2>
@@ -529,7 +529,7 @@ export function RankingTab({
                         <button
                           type="button"
                           onClick={() => onCloneRoutine(user.username, routine.id)}
-                          className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-bold whitespace-nowrap shrink-0"
+                          className="min-h-[40px] px-3.5 rounded-xl af-crimson-btn text-white text-xs font-bold whitespace-nowrap shrink-0"
                         >
                           📥 Copiar
                         </button>
@@ -564,11 +564,11 @@ export function RankingTab({
                 value={friendInput}
                 onChange={(e) => setFriendInput(e.target.value)}
                 placeholder="Usuario a agregar (ej: vegeta_gym)"
-                className="flex-1 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+                className="flex-1 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
               />
               <button
                 type="submit"
-                className="min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406] text-xs font-bold whitespace-nowrap shrink-0"
+                className="min-h-[44px] px-4 rounded-xl af-crimson-btn text-white text-xs font-bold whitespace-nowrap shrink-0"
               >
                 Agregar
               </button>
@@ -613,7 +613,7 @@ export function RankingTab({
                           <button
                             type="button"
                             onClick={() => onChallengeFriend(fu.username)}
-                            className="min-h-[38px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black whitespace-nowrap"
+                            className="min-h-[38px] px-3 rounded-lg bg-[#E62129] hover:bg-[#f02d35] text-white text-xs font-black whitespace-nowrap"
                           >
                             ⚔️ PvP
                           </button>
@@ -646,7 +646,7 @@ export function RankingTab({
                         key={u.username}
                         type="button"
                         onClick={() => onToggleFriend(u.username)}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] hover:border-[#38BDF8]"
+                        className="min-h-[36px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] hover:border-[#E62129]"
                       >
                         + {u.username}
                       </button>
@@ -668,7 +668,7 @@ export function RankingTab({
                   setGroupDesc('');
                   setCreateGroupOpen(true);
                 }}
-                className="min-h-[40px] px-3 rounded-lg bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-bold whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-3 rounded-lg af-crimson-btn text-white text-xs font-bold whitespace-nowrap shrink-0"
               >
                 + Crear Grupo
               </button>
@@ -688,7 +688,7 @@ export function RankingTab({
                       </div>
                       <p className="text-xs text-[#8A92A2] mt-0.5">{g.desc}</p>
                       <div className="text-xs mt-1.5 tabular-nums">
-                        <span className="text-[#38BDF8] font-semibold">
+                        <span className="text-[#FACC15] font-semibold">
                           {g.members.length} miembros
                         </span>
                         {isMember && (
@@ -705,7 +705,7 @@ export function RankingTab({
                       className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 ${
                         isMember
                           ? 'bg-[#101218] border border-[#1B1E26] text-[#F1F5F9]'
-                          : 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406]'
+                          : 'af-crimson-btn text-white'
                       }`}
                     >
                       {isMember ? 'Salir' : 'Unirme'}
@@ -740,7 +740,7 @@ export function RankingTab({
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
               placeholder="Ej: División Saiyajin Argentina"
-              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
             />
           </div>
           <div>
@@ -751,12 +751,12 @@ export function RankingTab({
               value={groupDesc}
               onChange={(e) => setGroupDesc(e.target.value)}
               placeholder="Ej: Entrenar 4 días por semana y romper PRs"
-              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#38BDF8]"
+              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
             />
           </div>
           <button
             type="submit"
-            className="min-h-[46px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-bold"
+            className="min-h-[46px] w-full rounded-xl af-crimson-btn text-white text-sm font-bold"
           >
             Crear Grupo
           </button>

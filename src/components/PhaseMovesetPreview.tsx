@@ -22,7 +22,7 @@ export function PhaseMovesetPreview({
       name: moveset.physical.name,
       effect: moveset.physical.effect,
       icon: Swords,
-      accent: '#38BDF8',
+      accent: '#FCA5A5',
     },
     {
       key: 'special',

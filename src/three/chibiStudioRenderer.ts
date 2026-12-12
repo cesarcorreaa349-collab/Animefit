@@ -182,10 +182,10 @@ function renderChibiImmediate(
     studioCamera.updateProjectionMatrix();
     studioCamera.position.set(
       0.14,
-      headWorldPos.y + (isTallHair ? 0.07 : 0.01),
-      isTallHair ? 2.74 : 2.24
+      headWorldPos.y + (isTallHair ? 0.08 : 0.01),
+      isTallHair ? 2.78 : 2.24
     );
-    studioCamera.lookAt(0, headWorldPos.y + (isTallHair ? 0.04 : -0.02), 0);
+    studioCamera.lookAt(0, headWorldPos.y + (isTallHair ? 0.05 : -0.02), 0);
   } else {
     const scaleFactor = rig.baseScale / 1.04;
     studioCamera.fov = 35;
@@ -303,7 +303,7 @@ export function getChibiSnapshotKey(
   auraColor: string,
   preset: ChibiSnapshotPreset
 ): string {
-  return `chibi17:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
+  return `chibi18:${charId}:${stageIndex}:${stageName}:${auraColor}:${preset}`;
 }
 
 export function useChibi3DSnapshot(
@@ -355,7 +355,7 @@ export function usePet3DSnapshot(
   enabled: boolean,
   pet: MiniPetDef | null | undefined
 ): string | null {
-  const key = pet ? `pet2:${pet.id}:${pet.accentColor}:${pet.secondaryColor}` : '';
+  const key = pet ? `pet3:${pet.id}:${pet.accentColor}:${pet.secondaryColor}` : '';
   const [url, setUrl] = useState<string | null>(() =>
     enabled && key ? SNAPSHOT_CACHE.get(key) ?? null : null
   );

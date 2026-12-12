@@ -188,7 +188,7 @@ function WeeklySundaySummaryBody({ summary }: WeeklySundaySummaryBodyProps) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
         <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8A92A2]">
-            <Dumbbell className="w-3.5 h-3.5 text-[#38BDF8]" />
+            <Dumbbell className="w-3.5 h-3.5 text-[#FCA5A5]" />
             Entrenamientos
           </div>
           <div className="text-lg font-black text-[#F1F5F9] mt-0.5">
@@ -201,7 +201,7 @@ function WeeklySundaySummaryBody({ summary }: WeeklySundaySummaryBodyProps) {
             <Trophy className="w-3.5 h-3.5 text-[#FACC15]" />
             Volumen total
           </div>
-          <div className="text-lg font-black text-[#38BDF8] mt-0.5">
+          <div className="text-lg font-black text-[#FCA5A5] mt-0.5">
             {summary.totalVolume.toLocaleString('es-ES')} kg
           </div>
           {summary.volumeDelta !== null && (
@@ -218,7 +218,7 @@ function WeeklySundaySummaryBody({ summary }: WeeklySundaySummaryBodyProps) {
 
         <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8A92A2]">
-            <Layers className="w-3.5 h-3.5 text-[#38BDF8]" />
+            <Layers className="w-3.5 h-3.5 text-[#FCA5A5]" />
             Series / Tiempo
           </div>
           <div className="text-lg font-black text-[#F1F5F9] mt-0.5">
@@ -241,7 +241,7 @@ function WeeklySundaySummaryBody({ summary }: WeeklySundaySummaryBodyProps) {
             +{summary.totalXp} XP
           </div>
           <div className="text-[11px] text-[#8A92A2] inline-flex items-center gap-1">
-            <Footprints className="w-3 h-3 text-[#38BDF8]" />
+            <Footprints className="w-3 h-3 text-[#FCA5A5]" />
             {summary.totalSteps.toLocaleString('es-ES')} pasos
           </div>
         </div>
@@ -259,7 +259,7 @@ function WeeklySundaySummaryBody({ summary }: WeeklySundaySummaryBodyProps) {
               )}
               <span>
                 {m.muscle}{' '}
-                <strong className="text-[#38BDF8]">({m.sets} series)</strong>
+                <strong className="text-[#FCA5A5]">({m.sets} series)</strong>
               </span>
             </span>
           ))}
@@ -289,7 +289,7 @@ function WeeklySundaySummaryBody({ summary }: WeeklySundaySummaryBodyProps) {
                   {formatDuration(s.durationMs)}
                 </div>
               </div>
-              <span className="text-xs font-black text-[#38BDF8] whitespace-nowrap shrink-0 tabular-nums">
+              <span className="text-xs font-black text-[#FCA5A5] whitespace-nowrap shrink-0 tabular-nums">
                 +{s.xp} XP
               </span>
             </div>
@@ -342,7 +342,7 @@ export function WeeklySundaySummaryCard({ user }: WeeklySundaySummaryCardProps) 
             onClick={() => setSelectedOffset(0)}
             className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
               selectedOffset === 0
-                ? 'bg-[#1E40AF] text-[#F1F5F9]'
+                ? 'bg-[#E62129] text-[#F1F5F9]'
                 : 'text-[#8A92A2] hover:text-[#F1F5F9]'
             }`}
           >
@@ -353,7 +353,7 @@ export function WeeklySundaySummaryCard({ user }: WeeklySundaySummaryCardProps) 
             onClick={() => setSelectedOffset(-1)}
             className={`min-h-[34px] px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
               selectedOffset === -1
-                ? 'bg-[#1E40AF] text-[#F1F5F9]'
+                ? 'bg-[#E62129] text-[#F1F5F9]'
                 : 'text-[#8A92A2] hover:text-[#F1F5F9]'
             }`}
           >
@@ -396,7 +396,7 @@ export function WeeklySundaySummaryModal({
       <button
         type="button"
         onClick={onClose}
-        className="min-h-[44px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
+        className="af-crimson-btn min-h-[44px] w-full rounded-xl text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
       >
         <Check className="w-4 h-4" />
         Cerrar resumen semanal

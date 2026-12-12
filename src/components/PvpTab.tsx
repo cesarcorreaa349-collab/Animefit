@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -7,6 +7,8 @@ import {
   Flame,
   History,
   KeyRound,
+  Mic,
+  MicOff,
   PackageOpen,
   RotateCcw,
   Share2,
@@ -22,10 +24,13 @@ import {
   WifiOff,
   Zap,
 } from 'lucide-react';
+import { getEquippedAccessoriesList } from '../data/accessoriesCatalog';
 import {
   computeTrainingPvpBonus,
   getCharacterPhaseMoveset,
 } from '../data/movesets';
+import { getEquippedPet, PET_TACTICAL_ROLE_META } from '../data/petsCatalog';
+import { getChibiVisualProfile } from '../data/roomVisualCatalog';
 import {
   DAILY_PVP_XP_CAP,
   getShopItemById,
@@ -34,11 +39,22 @@ import {
   getUserPvpDailyXpEarned,
   toShopLocalDateKey,
 } from '../data/shopCatalog';
-import { pickRotatingVictoryQuote } from '../data/victoryQuotes';
+import {
+  getVictoryCatalogForCharacter,
+  pickRotatingVictoryQuote,
+} from '../data/victoryQuotes';
 import { OnlinePvpUser } from '../hooks/usePvpSocket';
+import {
+  PVP_ARENA_THEME_IDS,
+  PVP_ARENA_THEMES,
+  PvpClash3DController,
+  type PvpArenaThemeId,
+  type PvpFighterVisualSpec,
+} from '../three/pvpClash3D';
 import {
   CommunityGroup,
   PvpEmoteEvent,
+  PvpFighterState,
   PvpInvite,
   PvpLocalHistoryEntry,
   PvpMatchState,
@@ -50,10 +66,12 @@ import {
   getCombatSoundEnabled,
   getLevelInfo,
   playPvpEmoteSound,
+  playPvpMeteorImpactSound,
   playTechniqueCombatSound,
   setCombatSoundEnabled,
   speakVictoryVoice,
   stopAllCombatAudio,
+  stopCombatVoice,
   subscribeCombatSound,
   unlockPvpAudio,
 } from '../utils/animefit';
@@ -90,6 +108,131 @@ interface PvpTournamentBracketState {
   semiFinals: [PvpBracketSlot, PvpBracketSlot, PvpBracketSlot, PvpBracketSlot];
   semiWinners: [string | null, string | null];
   champion: string | null;
+}
+
+type PvpVisualMode = 'clash3d' | 'spirits';
+type PvpArenaPreference = 'auto' | PvpArenaThemeId;
+
+const PVP_MODE_STORAGE_KEY = 'animefit_pvp_mode_v1';
+const PVP_ARENA_STORAGE_KEY = 'animefit_pvp_arena_v1';
+const PVP_VOICES_MUTED_KEY = 'animefit_pvp_voices_muted_v1';
+
+const FALLBACK_QUICK_EMOTES: Array<{
+  id: string;
+  label: string;
+  icon: string;
+  phrase: string;
+  soundKey: string;
+}> = [
+  {
+    id: 'local_emote_power',
+    label: '¡Con todo!',
+    icon: '🔥',
+    phrase: '¡Prepárate, voy con todo mi Ki!',
+    soundKey: 'plus_ultra',
+  },
+  {
+    id: 'local_emote_guard',
+    label: '¡Buena guardia!',
+    icon: '🛡️',
+    phrase: '¡Buena defensa! Veamos si aguantas la siguiente.',
+    soundKey: 'dattebayo',
+  },
+  {
+    id: 'local_emote_clash',
+    label: '¡Choque épico!',
+    icon: '⚡',
+    phrase: '¡Este duelo está encendiendo la arena!',
+    soundKey: 'oraora',
+  },
+  {
+    id: 'local_emote_respect',
+    label: '¡Respeto!',
+    icon: '🤝',
+    phrase: '¡Gran intercambio de golpes!',
+    soundKey: 'bankai',
+  },
+];
+
+function loadSavedPvpMode(): PvpVisualMode {
+  if (typeof window === 'undefined') return 'clash3d';
+  try {
+    return window.localStorage.getItem(PVP_MODE_STORAGE_KEY) === 'spirits'
+      ? 'spirits'
+      : 'clash3d';
+  } catch {
+    return 'clash3d';
+  }
+}
+
+function loadSavedPvpArena(): PvpArenaPreference {
+  if (typeof window === 'undefined') return 'auto';
+  try {
+    const raw = window.localStorage.getItem(PVP_ARENA_STORAGE_KEY) || 'auto';
+    if (raw === 'auto' || PVP_ARENA_THEME_IDS.includes(raw as PvpArenaThemeId)) {
+      return raw as PvpArenaPreference;
+    }
+    return 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function loadSavedVoicesMuted(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(PVP_VOICES_MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function resolveMatchArenaId(
+  pref: PvpArenaPreference,
+  matchId: string | null
+): PvpArenaThemeId {
+  if (pref !== 'auto') return pref;
+  if (!matchId) return 'martial_arena';
+  let hash = 0;
+  for (let i = 0; i < matchId.length; i += 1) {
+    hash = (hash * 31 + matchId.charCodeAt(i)) >>> 0;
+  }
+  return PVP_ARENA_THEME_IDS[hash % PVP_ARENA_THEME_IDS.length];
+}
+
+function resolveFighterBattleStage(
+  fighter: PvpFighterState,
+  round: number,
+  hadUltimate: boolean
+): {
+  stageIndex: number;
+  stageName: string;
+  auraColor: string;
+} {
+  const base = getCharacterStage(fighter.charId, fighter.level);
+  const stages = base.char.stages;
+  const maxIdx = Math.max(0, stages.length - 1);
+  const hpPct = (fighter.hp / Math.max(1, fighter.maxHp)) * 100;
+  const auraPct = Number(fighter.aura || 0);
+
+  let stepUp = 0;
+  if (auraPct >= 65 || round >= 3 || hpPct <= 60) stepUp = 1;
+  if (hadUltimate || hpPct <= 35 || round >= 6) stepUp = 2;
+
+  const idx = Math.min(maxIdx, base.stageIndex + stepUp);
+  const stageDef = stages[idx] || stages[base.stageIndex];
+  const stageName = stageDef ? stageDef.phase : fighter.stageName;
+  const profile = getChibiVisualProfile(
+    fighter.charId,
+    stageName,
+    fighter.level,
+    fighter.auraColor || base.char.auraColor
+  );
+  return {
+    stageIndex: idx,
+    stageName,
+    auraColor: profile.auraColor || fighter.auraColor || base.char.auraColor,
+  };
 }
 
 function getTournamentStorageKey(username: string): string {
@@ -155,7 +298,7 @@ interface PvpTabProps {
   onRequestRematch?: (matchId: string) => void;
   onClearMatch: () => void;
   onToast: (msg: string) => void;
-  onOpenShop?: () => void;
+  onOpenShop?: (section?: 'sobres' | 'personajes' | 'equipamiento' | 'ofertas') => void;
 }
 
 export function PvpTab({
@@ -180,6 +323,7 @@ export function PvpTab({
   onCreateGroup,
   onMarkFriendNotificationsRead,
   onEquipPet,
+  onToggleFavoritePet,
   onOpenPetPack,
   onSendChallenge,
   onAcceptInvite,
@@ -221,6 +365,29 @@ export function PvpTab({
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     getCombatSoundEnabled()
   );
+  const [voicesMuted, setVoicesMuted] = useState<boolean>(() =>
+    loadSavedVoicesMuted()
+  );
+  const [pvpMode, setPvpMode] = useState<PvpVisualMode>(() => loadSavedPvpMode());
+  const [arenaPref, setArenaPref] = useState<PvpArenaPreference>(() =>
+    loadSavedPvpArena()
+  );
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [evolutionBanner, setEvolutionBanner] = useState<{
+    id: string;
+    username: string;
+    stageName: string;
+    color: string;
+  } | null>(null);
+  const [ultTriggeredBy, setUltTriggeredBy] = useState<Record<string, boolean>>({});
+  const clash3dMountRef = useRef<HTMLDivElement | null>(null);
+  const clash3dCtrlRef = useRef<PvpClash3DController | null>(null);
+  const animatedEventIdsRef = useRef<Set<string>>(new Set());
+  const prevStageIdxRef = useRef<{ me: number; rival: number; matchId: string | null }>({
+    me: 0,
+    rival: 0,
+    matchId: null,
+  });
 
   useEffect(() => subscribeCombatSound(setSoundEnabled), []);
 
@@ -255,6 +422,65 @@ export function PvpTab({
   const toggleSound = () => {
     setCombatSoundEnabled(!soundEnabled);
   };
+
+  const toggleVoicesMuted = () => {
+    setVoicesMuted((prev) => {
+      const next = !prev;
+      if (next) stopCombatVoice();
+      try {
+        window.localStorage.setItem(PVP_VOICES_MUTED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const changePvpMode = (nextMode: PvpVisualMode) => {
+    setPvpMode(nextMode);
+    try {
+      window.localStorage.setItem(PVP_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const changeArenaPref = (nextArena: PvpArenaPreference) => {
+    setArenaPref(nextArena);
+    try {
+      window.localStorage.setItem(PVP_ARENA_STORAGE_KEY, nextArena);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const triggerLocalQuickEmote = useCallback(
+    (em: { id: string; label: string; icon: string; phrase: string; soundKey: string }) => {
+      if (soundEnabled) unlockPvpAudio();
+      playPvpEmoteSound(em.soundKey);
+      const localEv: PvpEmoteEvent = {
+        id: `local_${em.id}_${Date.now()}`,
+        sender: currentUser.username,
+        emoteId: em.id,
+        label: em.label,
+        icon: em.icon,
+        phrase: em.phrase,
+        soundKey: em.soundKey,
+        ts: Date.now(),
+      };
+      setVisibleEmote(localEv);
+      window.setTimeout(() => {
+        setVisibleEmote((curr) => (curr?.id === localEv.id ? null : curr));
+      }, 2800);
+    },
+    [currentUser.username, soundEnabled]
+  );
+
+  const equippedPet = useMemo(() => getEquippedPet(currentUser), [currentUser]);
+  const equippedAccessories = useMemo(
+    () => getEquippedAccessoriesList(currentUser.equippedAccessories),
+    [currentUser.equippedAccessories]
+  );
 
   const lv = getLevelInfo(currentUser.xp || 0);
   const st = getActiveCharacterStage(currentUser);
@@ -299,7 +525,10 @@ export function PvpTab({
 
   useEffect(() => {
     playedPvpEventIdsRef.current.clear();
+    animatedEventIdsRef.current.clear();
     lastClashEndsAtRef.current = null;
+    setUltTriggeredBy({});
+    setEvolutionBanner(null);
     if (!activeMatchId) {
       stopAllCombatAudio();
     }
@@ -308,6 +537,15 @@ export function PvpTab({
   useEffect(() => {
     if (!lastEventId || !lastEvObj || !activeMatch) return;
     setFlashEventId(lastEventId);
+
+    if (
+      lastEvObj.actor &&
+      (lastEvObj.action === 'ultimate' || lastEvObj.action === 'clash_win')
+    ) {
+      setUltTriggeredBy((prev) =>
+        prev[lastEvObj.actor] ? prev : { ...prev, [lastEvObj.actor]: true }
+      );
+    }
 
     if (!playedPvpEventIdsRef.current.has(lastEventId)) {
       playedPvpEventIdsRef.current.add(lastEventId);
@@ -472,12 +710,14 @@ export function PvpTab({
         delayMs: 240,
         eventKey: `pvp_win:${activeMatchId}`,
       });
-      speakVictoryVoice(picked.quote, {
-        ...picked.voice,
-        gender: winnerStage.char.gender,
-        delayMs: 650,
-        eventKey: `pvp_voice:${activeMatchId}`,
-      });
+      if (!voicesMuted) {
+        speakVictoryVoice(picked.quote, {
+          ...picked.voice,
+          gender: winnerStage.char.gender,
+          delayMs: 650,
+          eventKey: `pvp_voice:${activeMatchId}`,
+        });
+      }
     } else {
       setVictoryQuote(null);
       playTechniqueCombatSound({
@@ -494,6 +734,253 @@ export function PvpTab({
     activeMeCharId,
     activeMeLevel,
     currentUser.username,
+    voicesMuted,
+  ]);
+
+  // Choque Dimensional 3D lifecycle + live battle sync + evolutions
+  const isClash3DActive = Boolean(
+    activeMatch && pvpMode === 'clash3d' && !webglUnavailable
+  );
+  const resolvedArenaId = resolveMatchArenaId(arenaPref, activeMatchId);
+
+  const buildClashSyncPayload = useCallback(
+    (match: PvpMatchState) => {
+      const meF = match.players[currentUser.username];
+      const rName =
+        match.playerOrder.find((n) => n !== currentUser.username) ||
+        match.playerOrder[1];
+      const rivalF = match.players[rName];
+      if (!meF || !rivalF) return null;
+
+      const meStage = resolveFighterBattleStage(
+        meF,
+        match.round,
+        Boolean(ultTriggeredBy[meF.username])
+      );
+      const rivalStage = resolveFighterBattleStage(
+        rivalF,
+        match.round,
+        Boolean(ultTriggeredBy[rivalF.username])
+      );
+
+      const meProfile = getChibiVisualProfile(
+        meF.charId,
+        meStage.stageName,
+        meF.level,
+        meStage.auraColor
+      );
+      const rivalProfile = getChibiVisualProfile(
+        rivalF.charId,
+        rivalStage.stageName,
+        rivalF.level,
+        rivalStage.auraColor
+      );
+
+      const meSpec: PvpFighterVisualSpec = {
+        username: meF.username,
+        charId: meF.charId,
+        stageIndex: meStage.stageIndex,
+        stageName: meStage.stageName,
+        profile: meProfile,
+        auraColor: meStage.auraColor,
+        equippedAccessories,
+        hpPct: Math.max(0, Math.round((meF.hp / Math.max(1, meF.maxHp)) * 100)),
+        auraPct: meF.aura,
+        guarding: meF.guarding,
+      };
+      const rivalSpec: PvpFighterVisualSpec = {
+        username: rivalF.username,
+        charId: rivalF.charId,
+        stageIndex: rivalStage.stageIndex,
+        stageName: rivalStage.stageName,
+        profile: rivalProfile,
+        auraColor: rivalStage.auraColor,
+        hpPct: Math.max(
+          0,
+          Math.round((rivalF.hp / Math.max(1, rivalF.maxHp)) * 100)
+        ),
+        auraPct: rivalF.aura,
+        guarding: rivalF.guarding,
+      };
+
+      const turnMsLeft = match.turnEndsAt
+        ? Math.max(0, match.turnEndsAt - Date.now())
+        : match.turnDurationMs || 22000;
+      const myTaps = match.clash?.taps[currentUser.username] || 0;
+      const rivalTaps = match.clash?.taps[rName] || 0;
+      const tot = myTaps + rivalTaps;
+      const balance = tot > 0 ? myTaps / tot : 0.5;
+      const turnSide: 'me' | 'rival' | null =
+        match.status === 'active' && !match.clash
+          ? match.turn === currentUser.username
+            ? 'me'
+            : 'rival'
+          : null;
+
+      return {
+        me: meSpec,
+        rival: rivalSpec,
+        equippedPet,
+        turnSide,
+        turnUrgent: Math.ceil(turnMsLeft / 1000) <= 6,
+        clashActive: Boolean(match.clash),
+        clashBalance: Math.max(0.08, Math.min(0.92, balance)),
+        clashColor: meStage.auraColor || '#FACC15',
+        matchStatus: match.status,
+        winnerSide:
+          match.status === 'finished' && match.winner
+            ? match.winner === currentUser.username
+              ? ('me' as const)
+              : ('rival' as const)
+            : null,
+        round: match.round,
+      };
+    },
+    [currentUser.username, equippedAccessories, equippedPet, ultTriggeredBy]
+  );
+
+  // Mount & dispose 3D arena per match when Choque Dimensional 3D is active
+  useEffect(() => {
+    if (!isClash3DActive || !activeMatch || !clash3dMountRef.current) {
+      if (clash3dCtrlRef.current) {
+        clash3dCtrlRef.current.dispose();
+        clash3dCtrlRef.current = null;
+      }
+      return;
+    }
+
+    const initialPayload = buildClashSyncPayload(activeMatch);
+    if (!initialPayload) return;
+
+    prevStageIdxRef.current = {
+      me: initialPayload.me.stageIndex,
+      rival: initialPayload.rival.stageIndex,
+      matchId: activeMatch.id,
+    };
+
+    try {
+      const ctrl = new PvpClash3DController({
+        mountEl: clash3dMountRef.current,
+        arenaId: resolvedArenaId,
+        initialState: initialPayload,
+        onMeteorImpact: (variant) => {
+          playPvpMeteorImpactSound(variant);
+        },
+        onWebGlFallback: () => {
+          setWebglUnavailable(true);
+        },
+      });
+      clash3dCtrlRef.current = ctrl;
+    } catch {
+      setWebglUnavailable(true);
+    }
+
+    return () => {
+      if (clash3dCtrlRef.current) {
+        clash3dCtrlRef.current.dispose();
+        clash3dCtrlRef.current = null;
+      }
+    };
+    // Mount once per match/mode toggle; dynamic state updates flow through syncStateSnapshot & setArenaTheme
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeMatchId, isClash3DActive]);
+
+  useEffect(() => {
+    const ctrl = clash3dCtrlRef.current;
+    if (!ctrl || !isClash3DActive) return;
+    ctrl.setArenaTheme(resolvedArenaId);
+  }, [resolvedArenaId, isClash3DActive]);
+
+  useEffect(() => {
+    const ctrl = clash3dCtrlRef.current;
+    if (!ctrl || !activeMatch || !isClash3DActive) return;
+    const nextState = buildClashSyncPayload(activeMatch);
+    if (!nextState) return;
+    ctrl.syncStateSnapshot(nextState);
+
+    if (prevStageIdxRef.current.matchId === activeMatch.id) {
+      if (nextState.me.stageIndex > prevStageIdxRef.current.me) {
+        prevStageIdxRef.current.me = nextState.me.stageIndex;
+        ctrl.triggerEvolution('me', nextState.me, nextState.me.auraColor);
+        playTechniqueCombatSound({
+          slot: 'charge',
+          attacker: {
+            charId: nextState.me.charId,
+            stageName: nextState.me.stageName,
+          },
+          eventKey: `pvp_evo_me_${activeMatch.id}_${nextState.me.stageIndex}`,
+        });
+        if (!voicesMuted) {
+          const charDef = getCharacterStage(nextState.me.charId, 1).char;
+          const cat = getVictoryCatalogForCharacter(
+            charDef.id,
+            charDef.anime,
+            charDef.gender
+          );
+          speakVictoryVoice(`¡${nextState.me.stageName}!`, {
+            ...cat.voice,
+            gender: charDef.gender,
+            eventKey: `pvp_evo_voice_me_${activeMatch.id}_${nextState.me.stageIndex}`,
+          });
+        }
+        setEvolutionBanner({
+          id: `me_${nextState.me.stageIndex}`,
+          username: nextState.me.username,
+          stageName: nextState.me.stageName,
+          color: nextState.me.auraColor,
+        });
+        window.setTimeout(() => setEvolutionBanner(null), 2600);
+      }
+
+      if (nextState.rival.stageIndex > prevStageIdxRef.current.rival) {
+        prevStageIdxRef.current.rival = nextState.rival.stageIndex;
+        ctrl.triggerEvolution('rival', nextState.rival, nextState.rival.auraColor);
+        playTechniqueCombatSound({
+          slot: 'charge',
+          attacker: {
+            charId: nextState.rival.charId,
+            stageName: nextState.rival.stageName,
+          },
+          eventKey: `pvp_evo_rival_${activeMatch.id}_${nextState.rival.stageIndex}`,
+        });
+        setEvolutionBanner({
+          id: `rival_${nextState.rival.stageIndex}`,
+          username: nextState.rival.username,
+          stageName: nextState.rival.stageName,
+          color: nextState.rival.auraColor,
+        });
+        window.setTimeout(() => setEvolutionBanner(null), 2600);
+      }
+    }
+
+    const ev = activeMatch.lastEvent;
+    if (ev && ev.id && !animatedEventIdsRef.current.has(ev.id)) {
+      animatedEventIdsRef.current.add(ev.id);
+      const actorSide: 'me' | 'rival' =
+        ev.actor === currentUser.username ? 'me' : 'rival';
+      const targetSide: 'me' | 'rival' = actorSide === 'me' ? 'rival' : 'me';
+      ctrl.triggerAction({
+        eventId: ev.id,
+        actorSide,
+        targetSide,
+        kind: ev.action,
+        accentColor:
+          ev.auraColor ||
+          (actorSide === 'me'
+            ? nextState.me.auraColor
+            : nextState.rival.auraColor),
+        crit: ev.crit,
+        blocked: ev.blocked,
+        damage: ev.damage,
+      });
+    }
+  }, [
+    activeMatch,
+    buildClashSyncPayload,
+    currentUser.username,
+    isClash3DActive,
+    nowMs,
+    voicesMuted,
   ]);
 
   const handleCopyRoomCode = async () => {
@@ -533,6 +1020,14 @@ export function PvpTab({
       onToast(`Comparte este código: ${roomCode}`);
     }
   };
+
+  const unreadFriendCount = useMemo(
+    () =>
+      (currentUser.friendNotifications || []).filter(
+        (n) => !n.read && n.fromUsername !== currentUser.username
+      ).length,
+    [currentUser.friendNotifications, currentUser.username]
+  );
 
   if (activeMatch) {
     const me = activeMatch.players[currentUser.username];
@@ -625,32 +1120,121 @@ export function PvpTab({
     const iRequestedRematch = rematchList.includes(currentUser.username);
     const rivalRequestedRematch = rematchList.includes(rivalName);
 
+    const meBattleStage = me
+      ? resolveFighterBattleStage(
+          me,
+          activeMatch.round,
+          Boolean(ultTriggeredBy[me.username])
+        )
+      : null;
+    const rivalBattleStage = rival
+      ? resolveFighterBattleStage(
+          rival,
+          activeMatch.round,
+          Boolean(ultTriggeredBy[rival.username])
+        )
+      : null;
+    const activeArenaMeta = PVP_ARENA_THEMES[resolvedArenaId];
+    const petRoleMeta = equippedPet
+      ? PET_TACTICAL_ROLE_META[
+          equippedPet.tacticalRole ||
+            (equippedPet.role === 'ataque'
+              ? 'hostigamiento'
+              : equippedPet.role === 'apoyo'
+              ? 'apoyo'
+              : 'control')
+        ]
+      : null;
+
     return (
-      <div className="flex flex-col gap-4">
-        {/* Top Match Header + Rival Live Status */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3">
+        {/* Top Match Header + Mode / Arena / Audio / Rival Status */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#38BDF8]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#E62129]">
               {isPublicMatch ? 'Arena Pública' : 'Duelo Privado / Amistoso (Sin farmeo)'} · Ronda {activeMatch.round}
+              {isClash3DActive ? ` · ${activeArenaMeta.icon} ${activeArenaMeta.shortName}` : ''}
             </div>
-            <h2 className="text-xl font-black text-[#F1F5F9] truncate">
+            <h2 className="text-lg sm:text-xl font-black text-[#F1F5F9] truncate">
               {currentUser.username} vs {rivalName}
             </h2>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {/* Mode Switcher: Choque Dimensional 3D vs Duelo de Espíritus */}
+            <div className="inline-flex rounded-xl bg-[#07090F] border border-[#1E2534] p-0.5">
+              <button
+                type="button"
+                onClick={() => changePvpMode('clash3d')}
+                disabled={webglUnavailable}
+                className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-black transition-colors whitespace-nowrap ${
+                  isClash3DActive
+                    ? 'bg-[#E62129] text-white'
+                    : 'text-[#94A3B8] hover:text-white'
+                } disabled:opacity-40`}
+              >
+                ⚔️ 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => changePvpMode('spirits')}
+                className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-black transition-colors whitespace-nowrap ${
+                  !isClash3DActive
+                    ? 'bg-[#E62129] text-white'
+                    : 'text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                🃏 Clásico
+              </button>
+            </div>
+
+            {isClash3DActive && (
+              <select
+                aria-label="Seleccionar escenario 3D"
+                value={arenaPref}
+                onChange={(e) => changeArenaPref(e.target.value as PvpArenaPreference)}
+                className="min-h-[36px] px-2 rounded-xl bg-[#101218] border border-[#1E2534] text-[11px] font-bold text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+              >
+                <option value="auto">🎲 Arena Auto</option>
+                {PVP_ARENA_THEME_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {PVP_ARENA_THEMES[id].icon} {PVP_ARENA_THEMES[id].shortName}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <button
               type="button"
               onClick={toggleSound}
-              aria-label={soundEnabled ? 'Silenciar combate' : 'Activar sonido'}
-              title={soundEnabled ? 'Sonido activado' : 'Sonido silenciado'}
-              className="min-h-[38px] w-[38px] rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] flex items-center justify-center text-[#8A92A2] hover:text-[#F1F5F9]"
+              aria-label={soundEnabled ? 'Silenciar efectos' : 'Activar efectos'}
+              title={soundEnabled ? 'Efectos activados' : 'Efectos silenciados'}
+              className="min-h-[36px] w-[36px] rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] flex items-center justify-center text-[#8A92A2] hover:text-[#F1F5F9]"
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#38BDF8]" />
+                <Volume2 className="w-4 h-4 text-[#FCA5A5]" />
               ) : (
                 <VolumeX className="w-4 h-4" />
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleVoicesMuted}
+              aria-label={voicesMuted ? 'Activar voces' : 'Silenciar voces'}
+              title={voicesMuted ? 'Voces silenciadas' : 'Voces activadas'}
+              className={`min-h-[36px] px-2 rounded-xl border flex items-center justify-center gap-1 text-[11px] font-bold ${
+                voicesMuted
+                  ? 'bg-[#101218] border-[#1B1E26] text-[#64748B]'
+                  : 'bg-[#101218] border-[#FACC15]/40 text-[#FACC15]'
+              }`}
+            >
+              {voicesMuted ? (
+                <MicOff className="w-3.5 h-3.5" />
+              ) : (
+                <Mic className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">Voz</span>
             </button>
 
             {activeMatch.status === 'active' && (
@@ -723,9 +1307,260 @@ export function PvpTab({
           </div>
         )}
 
-        {/* Fighters Arena Card */}
+        {/* Fighters Arena Stage: Choque Dimensional 3D or Classic Duelo de Espíritus */}
+        {isClash3DActive && me && rival ? (
+          <section
+            className="relative overflow-hidden rounded-2xl border bg-[#06080E] flex flex-col"
+            style={{
+              borderColor: showElementFlash
+                ? `${flashAccent}CC`
+                : 'rgba(230, 33, 41, 0.5)',
+            }}
+          >
+            {/* Compact Top Fighter Status Bar + Tactical Rival Chips (strictly outside 3D feet/turn ring) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 px-3 py-2.5 bg-[#080B13] border-b border-[#1A2131]">
+              {/* Me Status */}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <CharacterAvatar
+                  charId={me.charId}
+                  stageName={meBattleStage?.stageName || me.stageName}
+                  level={me.level}
+                  frameId={currentUser.equippedCosmetics?.frameId}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-black">
+                    <span className="text-[#FACC15] truncate">
+                      {me.cosmetics?.emblemIcon ? `${me.cosmetics.emblemIcon} ` : ''}
+                      {me.username}
+                    </span>
+                    <span className="text-[#CBD5E1] tabular-nums shrink-0">
+                      {me.hp}/{me.maxHp}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#030407] border border-[#1E2534] overflow-hidden mt-0.5">
+                    <div
+                      className="h-full bg-[#22C55E] transition-all duration-300"
+                      style={{ width: `${myPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1 mt-1">
+                    <span
+                      className="text-[10px] font-extrabold truncate"
+                      style={{ color: meBattleStage?.auraColor || myEnergy.color }}
+                    >
+                      {meBattleStage?.stageName || me.stageName}
+                    </span>
+                    <span className="text-[10px] font-black tabular-nums text-[#FACC15] shrink-0">
+                      {myEnergy.shortName} {me.aura}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#030407] overflow-hidden mt-0.5">
+                    <div
+                      className="h-full transition-all duration-300"
+                      style={{
+                        width: `${me.aura}%`,
+                        background: `linear-gradient(90deg, ${myEnergy.barGradientFrom}, ${myEnergy.barGradientTo})`,
+                      }}
+                    />
+                  </div>
+                  {(me.guarding || equippedPet) && (
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      {me.guarding && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#0E1E17] border border-[#22C55E]/50 text-[9.5px] font-black text-[#4ADE80]">
+                          🛡️ Guardia
+                        </span>
+                      )}
+                      {equippedPet && petRoleMeta && (
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-[#0C1220] border text-[9.5px] font-extrabold truncate max-w-[175px]"
+                          style={{
+                            borderColor: `${petRoleMeta.color}55`,
+                            color: petRoleMeta.color,
+                          }}
+                        >
+                          🐾 {equippedPet.name} · {petRoleMeta.shortLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Rival Status + Tactical State Chips */}
+              <div className="flex items-center gap-2.5 min-w-0 sm:border-l sm:border-[#1A2131] sm:pl-2.5">
+                <CharacterAvatar
+                  charId={rival.charId}
+                  stageName={rivalBattleStage?.stageName || rival.stageName}
+                  level={rival.level}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-black">
+                    <span className="text-[#F1F5F9] truncate flex items-center gap-1">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          rivalConnected ? 'bg-[#22C55E]' : 'bg-[#FACC15]'
+                        }`}
+                      />
+                      {rival.cosmetics?.emblemIcon ? `${rival.cosmetics.emblemIcon} ` : ''}
+                      {rival.username}
+                    </span>
+                    <span className="text-[#FCA5A5] tabular-nums shrink-0">
+                      {rival.hp}/{rival.maxHp}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#030407] border border-[#1E2534] overflow-hidden mt-0.5">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#E62129] to-[#F97316] transition-all duration-300"
+                      style={{ width: `${rivalPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1 mt-1">
+                    <span
+                      className="text-[10px] font-extrabold truncate"
+                      style={{
+                        color: rivalBattleStage?.auraColor || rivalEnergy.color,
+                      }}
+                    >
+                      {rivalBattleStage?.stageName || rival.stageName}
+                    </span>
+                    <span className="text-[10px] font-black tabular-nums text-amber-300 shrink-0">
+                      {rivalEnergy.shortName} {rival.aura}%
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#030407] overflow-hidden mt-0.5">
+                    <div
+                      className="h-full transition-all duration-300"
+                      style={{
+                        width: `${rival.aura}%`,
+                        background: `linear-gradient(90deg, ${rivalEnergy.barGradientFrom}, ${rivalEnergy.barGradientTo})`,
+                      }}
+                    />
+                  </div>
+
+                  {/* Tactical Rival State Chips */}
+                  <div className="flex flex-wrap items-center gap-1 mt-1">
+                    <span
+                      className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black ${
+                        rival.guarding
+                          ? 'bg-[#0E1E17] border-[#22C55E]/55 text-[#4ADE80]'
+                          : 'bg-[#121622] border-[#263046] text-[#94A3B8]'
+                      }`}
+                    >
+                      {rival.guarding ? '🛡️ Guardia Activa' : '🎯 Sin Guardia'}
+                    </span>
+                    {rivalPct <= 30 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#2A0B0F] border border-[#E62129]/65 text-[9.5px] font-black text-[#FCA5A5]">
+                        💥 HP Crítico
+                      </span>
+                    )}
+                    {rival.aura >= 100 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#271B07] border border-[#FACC15]/65 text-[9.5px] font-black text-[#FACC15]">
+                        ⚡ Definitiva 100%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 3D WebGL Arena Mount (zero backdrop-filter over canvas) */}
+            <div className="relative w-full h-[255px] sm:h-[325px] bg-[#04060C]">
+              <div ref={clash3dMountRef} className="w-full h-full" />
+
+              {/* Top-center floating callouts (strictly clear of fighters' feet & turn ring) */}
+              <div className="pointer-events-none absolute inset-x-3 top-2.5 flex flex-col items-center gap-1.5 z-10">
+                {evolutionBanner && (
+                  <div
+                    className="px-3 py-1 rounded-lg bg-[#05070E]/92 border text-center shadow-lg"
+                    style={{ borderColor: evolutionBanner.color }}
+                  >
+                    <span
+                      className="text-[10px] font-black uppercase tracking-wider"
+                      style={{ color: evolutionBanner.color }}
+                    >
+                      ⚡ ¡Evolución en Combate! {evolutionBanner.username} → {evolutionBanner.stageName}
+                    </span>
+                  </div>
+                )}
+
+                {visibleEmote && (
+                  <div className="px-3 py-1 rounded-lg bg-[#05070E]/92 border border-amber-400/60 text-[11px] font-black text-amber-300">
+                    {visibleEmote.icon} {visibleEmote.sender}: “{visibleEmote.phrase}”
+                  </div>
+                )}
+
+                {showElementFlash && lastEv?.skillName && (
+                  <div
+                    className="px-3 py-1 rounded-lg bg-[#05070E]/92 border text-center"
+                    style={{ borderColor: flashAccent }}
+                  >
+                    <span
+                      className="text-[10px] font-black uppercase tracking-wider mr-1.5"
+                      style={{ color: flashAccent }}
+                    >
+                      {lastEv.action === 'ultimate' || lastEv.action === 'clash_win'
+                        ? '🔥 Definitiva'
+                        : lastEv.action === 'special'
+                        ? '✨ Especial'
+                        : '⚡ Crítico'}
+                    </span>
+                    <span className="text-xs font-black text-white">
+                      {lastEv.skillName}
+                      {typeof lastEv.damage === 'number' && lastEv.damage > 0
+                        ? ` (-${lastEv.damage})`
+                        : ''}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Compact Arena Badge bottom-left & Turn Indicator bottom-right */}
+              <div className="pointer-events-none absolute bottom-2 inset-x-2.5 flex items-center justify-between gap-2 text-[10px] font-black">
+                <span className="px-2 py-0.5 rounded bg-[#060912]/90 border border-[#1E2538] text-slate-300">
+                  {activeArenaMeta.icon} {activeArenaMeta.name}
+                </span>
+                {activeMatch.status === 'active' && (
+                  <span
+                    className={`px-2 py-0.5 rounded border ${
+                      turnSecLeft <= 6
+                        ? 'bg-[#2A0A0E]/95 border-[#E62129] text-[#FCA5A5]'
+                        : isMyTurn
+                        ? 'bg-[#1D1605]/92 border-[#FACC15]/70 text-[#FACC15]'
+                        : 'bg-[#121017]/92 border-[#2A2F3D] text-[#CBD5E1]'
+                    }`}
+                  >
+                    {activeMatch.clash
+                      ? '⚡ ¡CHOQUE DE PODER!'
+                      : isMyTurn
+                      ? `Tu Turno · ${turnSecLeft}s`
+                      : `Turno ${activeMatch.turn} · ${turnSecLeft}s`}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {lastEv && (
+              <div
+                className={`px-3 py-1.5 text-[11px] font-black text-center border-t border-[#1A2131] ${
+                  lastEv.crit || lastEv.action === 'clash_win'
+                    ? 'bg-[#191305] text-[#FACC15]'
+                    : lastEv.action === 'guard'
+                    ? 'bg-[#091911] text-[#4ADE80]'
+                    : lastEv.action === 'timeout' || lastEv.action === 'disconnect'
+                    ? 'bg-[#1F090C] text-[#FCA5A5]'
+                    : 'bg-[#140A0D] text-[#FCA5A5]'
+                }`}
+              >
+                {lastEv.label}
+              </div>
+            )}
+          </section>
+        ) : (
+        /* Classic Duelo de Espíritus Card View */
         <section
-          className="relative overflow-hidden rounded-2xl border border-[#38BDF8]/40 p-4 sm:p-5 flex flex-col gap-3 transition-colors duration-200"
+          className="relative overflow-hidden rounded-2xl border border-[#E62129]/45 p-4 sm:p-5 flex flex-col gap-3 transition-colors duration-200"
           style={{
             background: `linear-gradient(120deg, ${myEnergy.color}14 0%, #07080B 48%, ${rivalEnergy.color}14 100%)`,
             borderColor: showElementFlash
@@ -783,7 +1618,7 @@ export function PvpTab({
                     <div className="text-sm font-black tracking-widest text-[#FACC15] font-[family-name:var(--font-display)]">
                       VS
                     </div>
-                    <div className="text-[10px] font-bold text-[#38BDF8] whitespace-nowrap">
+                    <div className="text-[10px] font-bold text-[#FCA5A5] whitespace-nowrap">
                       En curso
                     </div>
                   </div>
@@ -879,7 +1714,7 @@ export function PvpTab({
                   ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#22C55E]'
                   : lastEv.action === 'timeout' || lastEv.action === 'disconnect'
                   ? 'bg-[#EF4444]/15 border-[#EF4444]/45 text-[#FCA5A5]'
-                  : 'bg-[#38BDF8]/12 border-[#38BDF8]/45 text-[#38BDF8]'
+                  : 'bg-[#E62129]/12 border-[#E62129]/45 text-[#FCA5A5]'
               } ${isFlashing ? 'scale-[1.02]' : ''}`}
               style={
                 lastEv.action === 'special'
@@ -1013,7 +1848,7 @@ export function PvpTab({
                   </span>
                 </div>
                 {rival.cosmetics?.titleName && (
-                  <div className="text-[10px] font-bold text-sky-300/90 truncate max-w-full">
+                  <div className="text-[10px] font-bold text-[#FCA5A5] truncate max-w-full">
                     {rival.cosmetics.titleName}
                   </div>
                 )}
@@ -1055,7 +1890,7 @@ export function PvpTab({
                     />
                   </div>
                   {rival.guarding && (
-                    <div className="mt-1.5 text-[11px] font-bold text-[#38BDF8]">
+                    <div className="mt-1.5 text-[11px] font-bold text-[#4ADE80]">
                       🛡️ En Guardia
                     </div>
                   )}
@@ -1064,6 +1899,7 @@ export function PvpTab({
             )}
           </div>
         </section>
+        )}
 
         {/* Battle Controls or Result */}
         {activeMatch.status === 'active' ? (
@@ -1105,7 +1941,7 @@ export function PvpTab({
                     });
                     onSendClashTap(activeMatch.id);
                   }}
-                  className="min-h-[62px] w-full rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] font-black text-base active:scale-95 transition-transform shadow-[0_0_20px_rgba(29,78,216,0.35)]"
+                  className="min-h-[62px] w-full rounded-xl af-crimson-btn text-white font-black text-base active:scale-95 transition-transform"
                 >
                   ⚡ ¡{myEnergy.chargeLabel.toUpperCase()}! ({myTaps} toques)
                 </button>
@@ -1132,7 +1968,7 @@ export function PvpTab({
                           ? 'text-[#EF4444]'
                           : isMyTurn
                           ? 'text-[#FACC15]'
-                          : 'text-[#38BDF8]'
+                          : 'text-[#CBD5E1]'
                       }`}
                     >
                       <Clock className="w-3.5 h-3.5" />
@@ -1146,14 +1982,14 @@ export function PvpTab({
                           ? 'bg-[#EF4444]'
                           : isMyTurn
                           ? 'bg-[#FACC15]'
-                          : 'bg-[#38BDF8]'
+                          : 'bg-[#94A3B8]'
                       }`}
                       style={{ width: `${turnPct}%` }}
                     />
                   </div>
                 </div>
 
-                {/* Agile Mobile Action Buttons (Phase-matched 4-move kit) */}
+                {/* Agile Mobile Action Buttons (Phase-matched 4-move kit with preview hints) */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
@@ -1162,14 +1998,14 @@ export function PvpTab({
                       if (soundEnabled) unlockPvpAudio();
                       onSendAction(activeMatch.id, 'strike');
                     }}
-                    className="min-h-[58px] px-3 py-2 rounded-xl bg-[#101218] border border-[#38BDF8]/50 text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
+                    className="min-h-[62px] px-3 py-2 rounded-xl bg-[#101218] border border-[#E62129]/55 hover:border-[#E62129] text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
                   >
                     <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black max-w-full">
-                      <Swords className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                      <Swords className="w-3.5 h-3.5 text-[#E62129] shrink-0" />
                       <span className="truncate">{myMoveset.physical.name}</span>
                     </span>
-                    <span className="text-[10px] font-semibold text-[#38BDF8]">
-                      Físico · +30% {myEnergy.shortName}
+                    <span className="text-[10px] font-bold text-[#FCA5A5] truncate max-w-full">
+                      Golpe directo · +30% {myEnergy.shortName}
                     </span>
                   </button>
 
@@ -1180,11 +2016,11 @@ export function PvpTab({
                       if (soundEnabled) unlockPvpAudio();
                       onSendAction(activeMatch.id, 'special');
                     }}
-                    className="min-h-[58px] px-3 py-2 rounded-xl bg-[#101218] border text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
+                    className="min-h-[62px] px-3 py-2 rounded-xl bg-[#101218] border text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
                     style={{
                       borderColor:
                         isMyTurn && connected && (me?.aura || 0) >= 40
-                          ? `${myMoveset.accentColor}99`
+                          ? `${myMoveset.accentColor}B0`
                           : '#1B1E26',
                     }}
                   >
@@ -1196,12 +2032,12 @@ export function PvpTab({
                       <span className="truncate">{myMoveset.special.name}</span>
                     </span>
                     <span
-                      className="text-[10px] font-semibold"
+                      className="text-[10px] font-bold truncate max-w-full"
                       style={{ color: myEnergy.color }}
                     >
                       {(me?.aura || 0) >= 40
-                        ? `Especial · -40% ${myEnergy.shortName}`
-                        : `Especial (40% ${myEnergy.shortName})`}
+                        ? `Técnica potente · -40% ${myEnergy.shortName}`
+                        : `Requiere 40% ${myEnergy.shortName}`}
                     </span>
                   </button>
 
@@ -1212,14 +2048,14 @@ export function PvpTab({
                       if (soundEnabled) unlockPvpAudio();
                       onSendAction(activeMatch.id, 'guard');
                     }}
-                    className="min-h-[58px] px-3 py-2 rounded-xl bg-[#101218] border border-[#22C55E]/50 text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
+                    className="min-h-[62px] px-3 py-2 rounded-xl bg-[#101218] border border-[#22C55E]/50 hover:border-[#22C55E] text-[#F1F5F9] flex flex-col items-center justify-center gap-0.5 disabled:opacity-45 active:scale-[0.98] transition-transform"
                   >
                     <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black max-w-full">
                       <Shield className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
                       <span className="truncate">{myMoveset.guard.name}</span>
                     </span>
-                    <span className="text-[10px] font-semibold text-[#22C55E] truncate max-w-full">
-                      {myEnergy.chargeLabel} · +8% HP · +20%
+                    <span className="text-[10px] font-bold text-[#22C55E] truncate max-w-full">
+                      Bloqueo +8% HP · +20% {myEnergy.shortName}
                     </span>
                   </button>
 
@@ -1230,19 +2066,19 @@ export function PvpTab({
                       if (soundEnabled) unlockPvpAudio();
                       onSendAction(activeMatch.id, 'ultimate');
                     }}
-                    className={`min-h-[58px] px-3 py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 active:scale-[0.98] transition-transform ${
+                    className={`min-h-[62px] px-3 py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 active:scale-[0.98] transition-transform ${
                       isMyTurn && connected && (me?.aura || 0) >= 100
-                        ? 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] shadow-[0_0_16px_rgba(29,78,216,0.28)]'
-                        : 'bg-[#07080B] border border-[#1B1E26] text-[#8A92A2] opacity-50'
+                        ? 'bg-gradient-to-br from-[#E62129] to-[#991B1B] border border-[#FF4D54] text-white shadow-[0_0_16px_rgba(230,33,41,0.38)]'
+                        : 'bg-[#07080B] border border-[#1B1E26] text-[#8A92A2] opacity-55'
                     }`}
                   >
                     <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-black max-w-full">
                       <Flame className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{myMoveset.ultimate.name}</span>
                     </span>
-                    <span className="text-[10px] font-semibold opacity-90 truncate max-w-full">
+                    <span className="text-[10px] font-bold opacity-95 truncate max-w-full">
                       {(me?.aura || 0) >= 100
-                        ? `Definitiva · ${myEnergy.clashLabel}`
+                        ? `Choque / Remate · ${myEnergy.clashLabel}`
                         : `Definitiva (${me?.aura || 0}% ${myEnergy.shortName})`}
                     </span>
                   </button>
@@ -1250,28 +2086,39 @@ export function PvpTab({
               </>
             )}
 
-            {ownedEmotes.length > 0 && onSendEmote && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#1B1E26]">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
-                  Emotes:
-                </span>
-                {ownedEmotes.map((em) => (
+            {/* Quick Emotes Strip (4-5 always available: owned online emotes + tactical quick reactions) */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[#1B1E26]">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-0.5">
+                Emotes:
+              </span>
+              {ownedEmotes.slice(0, 5).map((em) => (
+                <button
+                  key={em.id}
+                  type="button"
+                  disabled={!connected || !onSendEmote}
+                  onClick={() => {
+                    if (soundEnabled) unlockPvpAudio();
+                    onSendEmote?.(activeMatch.id, em.id);
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-amber-400/35 bg-[#0A0D16] hover:border-amber-400 text-[11px] font-bold text-amber-200 inline-flex items-center gap-1 disabled:opacity-45"
+                >
+                  <span>{em.icon}</span>
+                  <span>{em.name.replace(/^Emote PvP:\s*/i, '')}</span>
+                </button>
+              ))}
+              {ownedEmotes.length < 4 &&
+                FALLBACK_QUICK_EMOTES.slice(0, 4 - ownedEmotes.length).map((em) => (
                   <button
                     key={em.id}
                     type="button"
-                    disabled={!connected}
-                    onClick={() => {
-                      if (soundEnabled) unlockPvpAudio();
-                      onSendEmote(activeMatch.id, em.id);
-                    }}
-                    className="px-2.5 py-1 rounded-lg border border-[#1B1E26] bg-[#07080B] hover:border-amber-400 text-[11px] font-bold text-slate-200 inline-flex items-center gap-1 disabled:opacity-45"
+                    onClick={() => triggerLocalQuickEmote(em)}
+                    className="px-2.5 py-1 rounded-lg border border-[#1E2534] bg-[#07090F] hover:border-[#E62129] text-[11px] font-bold text-slate-200 inline-flex items-center gap-1"
                   >
                     <span>{em.icon}</span>
-                    <span>{em.name.replace(/^Emote PvP:\s*/i, '')}</span>
+                    <span>{em.label}</span>
                   </button>
                 ))}
-              </div>
-            )}
+            </div>
 
             <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3 flex flex-col gap-1.5">
               {activeMatch.log.map((entry, idx) => (
@@ -1344,7 +2191,7 @@ export function PvpTab({
                 <div className="text-[10px] font-bold uppercase text-[#8A92A2]">
                   Tu daño
                 </div>
-                <div className="text-base font-black text-[#38BDF8] tabular-nums mt-0.5">
+                <div className="text-base font-black text-[#4ADE80] tabular-nums mt-0.5">
                   {myTotalDamage} HP
                 </div>
               </div>
@@ -1401,7 +2248,7 @@ export function PvpTab({
                 className={`min-h-[46px] px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-60 ${
                   rivalRequestedRematch && !iRequestedRematch
                     ? 'bg-gradient-to-br from-[#FACC15] to-[#D97706] text-[#030406] shadow-[0_0_16px_rgba(250,204,21,0.3)]'
-                    : 'bg-gradient-to-br from-[#0EA5E9] to-[#0369A1] text-[#030406]'
+                    : 'bg-[#180B0E] border border-[#E62129]/65 text-white hover:border-[#E62129]'
                 }`}
               >
                 <RotateCcw className="w-4 h-4" />
@@ -1417,7 +2264,7 @@ export function PvpTab({
                   stopAllCombatAudio();
                   onClearMatch();
                 }}
-                className="min-h-[46px] px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black"
+                className="min-h-[46px] px-3 rounded-xl af-crimson-btn text-white text-xs font-black"
               >
                 Volver al Lobby
               </button>
@@ -1432,13 +2279,6 @@ export function PvpTab({
   const friendsList = currentUser.friends || [];
   const otherOnlineUsers = onlineUsers.filter(
     (u) => u.username !== currentUser.username && !friendsList.includes(u.username)
-  );
-  const unreadFriendCount = useMemo(
-    () =>
-      (currentUser.friendNotifications || []).filter(
-        (n) => !n.read && n.fromUsername !== currentUser.username
-      ).length,
-    [currentUser.friendNotifications, currentUser.username]
   );
 
   const saveTournamentState = (next: PvpTournamentBracketState | null) => {
@@ -1580,7 +2420,7 @@ export function PvpTab({
             {onOpenShop && (
               <button
                 type="button"
-                onClick={onOpenShop}
+                onClick={() => onOpenShop('equipamiento')}
                 className="min-h-[38px] px-3 rounded-xl bg-amber-500/12 border border-amber-500/40 hover:bg-amber-500/20 text-xs font-black text-amber-300 tabular-nums whitespace-nowrap"
               >
                 🪙 {Math.max(0, Math.floor(Number(currentUser.coins || 0)))} · Tienda
@@ -1613,6 +2453,101 @@ export function PvpTab({
               )}
             </div>
           </div>
+        </div>
+
+        {/* Mode Switcher (Choque Dimensional 3D vs Duelo de Espíritus) + 4-Arena Selector + Audio Controls */}
+        <div className="rounded-xl bg-[#07090F] border border-[#1C2232] p-2.5 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl bg-[#0B0F1A] border border-[#1E2638] p-0.5">
+              <button
+                type="button"
+                onClick={() => changePvpMode('clash3d')}
+                disabled={webglUnavailable}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-black transition-colors whitespace-nowrap ${
+                  pvpMode === 'clash3d' && !webglUnavailable
+                    ? 'bg-[#E62129] text-white shadow-[0_0_12px_rgba(230,33,41,0.3)]'
+                    : 'text-[#94A3B8] hover:text-white'
+                } disabled:opacity-40`}
+              >
+                ⚔️ Choque Dimensional 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => changePvpMode('spirits')}
+                className={`min-h-[34px] px-3 rounded-lg text-xs font-black transition-colors whitespace-nowrap ${
+                  pvpMode === 'spirits' || webglUnavailable
+                    ? 'bg-[#E62129] text-white'
+                    : 'text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                🃏 Duelo de Espíritus
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
+                  soundEnabled
+                    ? 'bg-[#180B0E] border-[#E62129]/55 text-[#FCA5A5]'
+                    : 'bg-[#0B0D14] border-[#1B1E26] text-[#64748B]'
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>SFX</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleVoicesMuted}
+                className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
+                  voicesMuted
+                    ? 'bg-[#0B0D14] border-[#1B1E26] text-[#64748B]'
+                    : 'bg-[#171206] border-[#FACC15]/45 text-[#FACC15]'
+                }`}
+              >
+                {voicesMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                <span>{voicesMuted ? 'Voces Off' : 'Voces On'}</span>
+              </button>
+            </div>
+          </div>
+
+          {pvpMode === 'clash3d' && !webglUnavailable && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#151B28]">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                Escenario 3D:
+              </span>
+              <button
+                type="button"
+                onClick={() => changeArenaPref('auto')}
+                className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                  arenaPref === 'auto'
+                    ? 'bg-[#E62129]/20 border-[#E62129] text-white'
+                    : 'bg-[#0B0E17] border-[#1B2232] text-slate-300 hover:border-[#E62129]/50'
+                }`}
+              >
+                🎲 Aleatorio
+              </button>
+              {PVP_ARENA_THEME_IDS.map((id) => {
+                const a = PVP_ARENA_THEMES[id];
+                const active = arenaPref === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => changeArenaPref(id)}
+                    className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-bold transition-colors ${
+                      active
+                        ? 'bg-[#E62129]/20 border-[#E62129] text-white'
+                        : 'bg-[#0B0E17] border-[#1B2232] text-slate-300 hover:border-[#E62129]/50'
+                    }`}
+                  >
+                    {a.icon} {a.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <PhaseMovesetPreview moveset={lobbyMoveset} compact />
@@ -1796,7 +2731,7 @@ export function PvpTab({
                       className={`min-h-[42px] rounded-lg border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                         copiedCode
                           ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#22C55E]'
-                          : 'bg-[#101218] border-[#1B1E26] text-[#F1F5F9] hover:border-[#38BDF8]'
+                          : 'bg-[#101218] border-[#1B1E26] text-[#F1F5F9] hover:border-[#E62129]'
                       }`}
                     >
                       {copiedCode ? (
@@ -1806,7 +2741,7 @@ export function PvpTab({
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 text-[#38BDF8]" />
+                          <Copy className="w-3.5 h-3.5 text-[#FCA5A5]" />
                           Copiar
                         </>
                       )}
@@ -2319,7 +3254,22 @@ export function PvpTab({
       )}
 
       {subTab === 'sobres' && (
-        <section className="bg-[#090C14] border border-[#E62129]/35 rounded-2xl p-4 sm:p-5">
+        <section className="bg-[#090C14] border border-[#E62129]/35 rounded-2xl p-4 sm:p-5 space-y-3.5">
+          {onOpenShop && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#140A0D] border border-[#E62129]/45 px-3.5 py-2.5">
+              <div className="text-xs text-[#E2E8F0]">
+                <strong className="text-[#FCA5A5]">Tienda Unificada:</strong>{' '}
+                Comprá sobres, personajes y equipamiento desde un solo lugar.
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenShop('sobres')}
+                className="min-h-[36px] px-3.5 rounded-lg af-crimson-btn text-white text-xs font-black whitespace-nowrap"
+              >
+                Ir a Tienda · Sobres →
+              </button>
+            </div>
+          )}
           <PetPackOpenerSection
             user={currentUser}
             onEquipPet={onEquipPet}

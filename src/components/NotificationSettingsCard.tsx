@@ -50,7 +50,7 @@ export function NotificationSettingsCard({
   const statusMeta = !supported
     ? {
         label: 'Aviso en app',
-        colorClass: 'text-[#38BDF8] border-[#38BDF8]/40 bg-[#38BDF8]/10',
+        colorClass: 'text-[#FCA5A5] border-[#E62129]/45 bg-[#E62129]/12',
       }
     : permission === 'granted'
     ? {
@@ -97,7 +97,7 @@ export function NotificationSettingsCard({
           ) : permission === 'denied' ? (
             <ShieldAlert className="w-4 h-4 text-[#FCA5A5] shrink-0" />
           ) : (
-            <Bell className="w-4 h-4 text-[#38BDF8] shrink-0" />
+            <Bell className="w-4 h-4 text-[#FCA5A5] shrink-0" />
           )}
           <span>
             Recordatorio 24h:{' '}
@@ -116,7 +116,7 @@ export function NotificationSettingsCard({
         {hoursSinceActivity !== null && (
           <span className="text-[11px] text-[#8A92A2] tabular-nums">
             Última actividad:{' '}
-            <strong className="text-[#38BDF8]">
+            <strong className="text-[#FACC15]">
               {hoursSinceActivity === 0
                 ? 'hace < 1 h'
                 : `hace ${hoursSinceActivity} h`}
@@ -128,7 +128,7 @@ export function NotificationSettingsCard({
       {/* In-app fallback info when browser/WebView push is unavailable */}
       {!supported && (
         <div className="rounded-xl bg-[#101218] border border-[#1B1E26] p-3 text-xs text-[#8A92A2] leading-relaxed flex items-start gap-2.5">
-          <Bell className="w-4 h-4 text-[#38BDF8] shrink-0 mt-0.5" />
+          <Bell className="w-4 h-4 text-[#FCA5A5] shrink-0 mt-0.5" />
           <div className="space-y-1">
             <strong className="text-[#F1F5F9] block">
               Recordatorio automático dentro de la app activo
@@ -140,7 +140,7 @@ export function NotificationSettingsCard({
               </p>
             ) : (
               <p>
-                AnimeFit mostrará un <strong className="text-[#38BDF8]">aviso visible dentro de la app</strong> si pasan 24 horas sin registrar actividad.
+                AnimeFit mostrará un <strong className="text-[#FCA5A5]">aviso visible dentro de la app</strong> si pasan 24 horas sin registrar actividad.
               </p>
             )}
           </div>
@@ -184,7 +184,7 @@ export function NotificationSettingsCard({
             <button
               type="button"
               onClick={onRefreshPermission}
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#38BDF8] inline-flex items-center gap-1.5"
+              className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#FCA5A5] inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               Ya las habilité, comprobar estado
@@ -199,7 +199,7 @@ export function NotificationSettingsCard({
           <button
             type="button"
             onClick={() => void onRequestPermission()}
-            className="min-h-[42px] flex-1 px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-[0_0_14px_rgba(29,78,216,0.28)]"
+            className="min-h-[42px] flex-1 px-4 rounded-xl af-crimson-btn text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
             <Bell className="w-4 h-4" />
             Activar notificaciones
@@ -213,8 +213,8 @@ export function NotificationSettingsCard({
               onClick={onToggleReminder}
               className={`min-h-[42px] flex-1 px-3.5 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                 enabled
-                  ? 'bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-[#F1F5F9]'
-                  : 'bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9]'
+                  ? 'bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[#F1F5F9]'
+                  : 'af-crimson-btn text-white'
               }`}
             >
               {enabled ? (
@@ -232,7 +232,7 @@ export function NotificationSettingsCard({
             <button
               type="button"
               onClick={onTestReminder}
-              className="min-h-[42px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#38BDF8] whitespace-nowrap"
+              className="min-h-[42px] px-3.5 rounded-xl bg-[#180B0E] border border-[#E62129]/45 hover:border-[#E62129] text-xs font-bold text-[#FCA5A5] whitespace-nowrap"
             >
               Probar aviso
             </button>
@@ -248,7 +248,7 @@ export function NotificationSettingsCard({
             <button
               type="button"
               onClick={onTestReminder}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-bold text-[#38BDF8] whitespace-nowrap"
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#180B0E] border border-[#E62129]/45 hover:border-[#E62129] text-xs font-bold text-[#FCA5A5] whitespace-nowrap"
             >
               Probar aviso en app
             </button>

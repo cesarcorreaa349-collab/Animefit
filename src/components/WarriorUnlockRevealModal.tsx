@@ -121,7 +121,7 @@ export function WarriorUnlockRevealCard({
         {/* Unlocked Skills / Bonuses */}
         <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4 text-left">
           <div className="rounded-xl bg-[#0B0F17] border border-[#1B1E26] p-2.5">
-            <div className="text-[10px] font-black uppercase tracking-wider text-[#38BDF8]">
+            <div className="text-[10px] font-black uppercase tracking-wider text-[#FCA5A5]">
               Técnica Especial
             </div>
             <div className="text-xs font-black text-[#F1F5F9] mt-0.5">
@@ -158,7 +158,7 @@ export function WarriorUnlockRevealCard({
           <button
             type="button"
             onClick={onContinue}
-            className="flex-1 min-h-[44px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+            className="af-crimson-btn flex-1 min-h-[44px] px-4 rounded-xl text-[#F1F5F9] text-xs font-black inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
           >
             {continueLabel}
           </button>

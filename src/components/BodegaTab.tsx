@@ -62,7 +62,7 @@ interface ChestStackGroup {
 
 const RARITY_COLOR_MAP: Record<string, string> = {
   común: '#94A3B8',
-  raro: '#38BDF8',
+  raro: '#34D399',
   épico: '#A855F7',
   legendario: '#FACC15',
   mítico: '#FB7185',
@@ -73,7 +73,7 @@ function resolveRelicShapeForSummary(
   res: OpenBodegaChestResult | null
 ): { shape: BodegaRelicShape; accent: string; secondary: string } {
   if (!res) {
-    return { shape: 'crystal', accent: '#FACC15', secondary: '#38BDF8' };
+    return { shape: 'crystal', accent: '#FACC15', secondary: '#E62129' };
   }
   const allEntries: ChestRewardEntry[] = [
     ...(res.summary.exclusivePrize ? [res.summary.exclusivePrize] : []),
@@ -82,7 +82,7 @@ function resolveRelicShapeForSummary(
   const accEntry = allEntries.find((e) => e.kind === 'accessory');
   if (accEntry) {
     const acc = getAccessoryById(accEntry.id);
-    const col = RARITY_COLOR_MAP[acc?.rarity || 'raro'] || '#38BDF8';
+    const col = RARITY_COLOR_MAP[acc?.rarity || 'raro'] || '#34D399';
     if (acc?.slot === 'weapon') return { shape: 'blade', accent: col, secondary: '#FACC15' };
     if (acc?.slot === 'halo' || acc?.slot === 'amulet') {
       return { shape: 'halo', accent: col, secondary: '#F8FAFC' };
@@ -104,7 +104,7 @@ function resolveRelicShapeForSummary(
         ? 'halo'
         : 'crown',
     accent: rarityCol,
-    secondary: '#38BDF8',
+    secondary: '#E62129',
   };
 }
 
@@ -145,7 +145,7 @@ function getRewardEntryDetails(entry: ChestRewardEntry): {
     return {
       typeLabel: `Accesorio · ${slotName}`,
       rarityLabel: (acc?.rarity || entry.rarity || 'raro').toUpperCase(),
-      rarityColor: RARITY_COLOR_MAP[acc?.rarity || entry.rarity || 'raro'] || '#38BDF8',
+      rarityColor: RARITY_COLOR_MAP[acc?.rarity || entry.rarity || 'raro'] || '#34D399',
       statsDesc: entry.isDuplicateCompensation
         ? `${entry.compensationText || '★ +1 Maestría'} (${chips.join(' · ')})`
         : chips.join(' · ') || acc?.description || 'Equipable en Salas',
@@ -334,7 +334,7 @@ export function BodegaTab({
               <div className="text-[10px] font-bold uppercase text-[#8A92A2]">
                 Abiertos
               </div>
-              <div className="text-lg font-black text-[#38BDF8] tabular-nums">
+              <div className="text-lg font-black text-[#FCA5A5] tabular-nums">
                 {Math.max(0, Number(user.bodegaOpenedCount || 0))}
               </div>
             </div>
@@ -371,7 +371,7 @@ export function BodegaTab({
             <button
               type="button"
               onClick={() => onNavigateTab('entrenar')}
-              className="min-h-[40px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-xs font-black text-[#F1F5F9]"
+              className="min-h-[40px] px-4 rounded-xl af-crimson-btn text-xs font-black text-white"
             >
               Ir a Entrenar
             </button>
@@ -617,7 +617,7 @@ export function BodegaTab({
                         </span>
                       )}
                       {(openResult.summary.xpEarned || 0) > 0 && (
-                        <span className="px-3 py-1 rounded-lg bg-[#07080B] border border-sky-400/50 text-xs font-black text-sky-300 tabular-nums">
+                        <span className="px-3 py-1 rounded-lg bg-[#07080B] border border-[#E62129]/50 text-xs font-black text-[#FCA5A5] tabular-nums">
                           ⚡ +{openResult.summary.xpEarned} XP
                         </span>
                       )}
@@ -666,7 +666,7 @@ export function BodegaTab({
                                       NUEVO
                                     </span>
                                   ) : (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[9px] font-black text-[#38BDF8]">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#E62129]/15 border border-[#E62129]/45 text-[9px] font-black text-[#FCA5A5]">
                                       {entry.kind === 'accessory' ? '★ MAESTRÍA' : 'REPETIDO'}
                                     </span>
                                   )}
@@ -730,7 +730,7 @@ export function BodegaTab({
                           closeOpeningModal();
                           onNavigateTab(hadAccOrChar ? 'personaje' : 'tienda');
                         }}
-                        className="min-h-[42px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8] text-xs font-black text-[#38BDF8] inline-flex items-center justify-center gap-1.5"
+                        className="min-h-[42px] px-3 rounded-xl bg-[#180B0E] border border-[#E62129]/45 hover:border-[#E62129] text-xs font-black text-[#FCA5A5] inline-flex items-center justify-center gap-1.5"
                       >
                         {openResult.unlockedAccessoryIds.length > 0 ||
                         openResult.unlockedWarriorId ? (
@@ -760,7 +760,7 @@ export function BodegaTab({
                       <button
                         type="button"
                         onClick={closeOpeningModal}
-                        className={`min-h-[42px] px-3 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-black inline-flex items-center justify-center gap-1.5 ${
+                        className={`min-h-[42px] px-3 rounded-xl af-crimson-btn text-white text-xs font-black inline-flex items-center justify-center gap-1.5 ${
                           chests.length === 0 ? 'sm:col-span-2' : ''
                         }`}
                       >

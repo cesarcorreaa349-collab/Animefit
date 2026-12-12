@@ -58,7 +58,7 @@ const STEPS: TutorialStep[] = [
     description:
       'Enfrenta capítulos y jefes anime (1 capítulo nuevo por día) vinculando tu rutina real de entrenamiento para cargar tu energía.',
     tip: 'Completa un capítulo diario para derrotar al jefe y sumar recompensas de XP.',
-    accentHex: '#38BDF8',
+    accentHex: '#E62129',
     icon: BookOpen,
   },
   {
@@ -91,7 +91,7 @@ const STEPS: TutorialStep[] = [
     description:
       'Compite en la tabla global de Ki, agrega amigos, únete a grupos y copia rutinas públicas de otros atletas en un toque.',
     tip: 'Publica tus mejores rutinas al guardarlas para compartirlas con la comunidad.',
-    accentHex: '#38BDF8',
+    accentHex: '#E62129',
     icon: Trophy,
   },
 ];
@@ -223,7 +223,7 @@ export function WelcomeTutorialModal({
               <button
                 type="button"
                 onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
-                className="min-h-[42px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#38BDF8]"
+                className="min-h-[42px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1 whitespace-nowrap hover:border-[#E62129]"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Atrás
@@ -236,7 +236,7 @@ export function WelcomeTutorialModal({
                 onClick={() =>
                   setStepIndex((prev) => Math.min(STEPS.length - 1, prev + 1))
                 }
-                className="min-h-[42px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                className="af-crimson-btn min-h-[42px] px-4 rounded-xl text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
               >
                 Siguiente
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -245,7 +245,7 @@ export function WelcomeTutorialModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-4 rounded-xl bg-gradient-to-br from-[#1D4ED8] to-[#1E3A8A] text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                className="af-crimson-btn min-h-[42px] px-4 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
               >
                 ¡Empezar!
               </button>

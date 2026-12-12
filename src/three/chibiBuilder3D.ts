@@ -2628,8 +2628,11 @@ function buildFaceFeatures3D(
   const isFullBoarMask = profile.headgear === 'boar_mask';
   const isTobiMask = profile.headgear === 'tobi_mask';
 
+  const isGokuChar = cid === 'goku';
   const eyeX =
-    eyeShape === 'fierce'
+    isGokuChar
+      ? 0.146
+      : eyeShape === 'fierce'
       ? 0.146
       : eyeShape === 'cool'
       ? 0.148
@@ -2637,9 +2640,19 @@ function buildFaceFeatures3D(
       ? 0.154
       : 0.15;
   const eyeY =
-    eyeShape === 'wide' ? -0.014 : eyeShape === 'deadpan' ? -0.01 : eyeShape === 'fierce' ? -0.024 : -0.02;
+    isGokuChar
+      ? -0.02
+      : eyeShape === 'wide'
+      ? -0.014
+      : eyeShape === 'deadpan'
+      ? -0.01
+      : eyeShape === 'fierce'
+      ? -0.024
+      : -0.02;
   const ew =
-    eyeShape === 'wide'
+    isGokuChar
+      ? 0.129
+      : eyeShape === 'wide'
       ? 0.124
       : eyeShape === 'fierce'
       ? 0.124
@@ -2649,7 +2662,11 @@ function buildFaceFeatures3D(
       ? 0.092
       : 0.122;
   const eh =
-    eyeShape === 'wide'
+    isGokuChar && eyeShape === 'heroic'
+      ? 0.11
+      : isGokuChar
+      ? 0.098
+      : eyeShape === 'wide'
       ? 0.118
       : eyeShape === 'fierce'
       ? 0.092
@@ -2675,9 +2692,9 @@ function buildFaceFeatures3D(
   const irisHsl = { h: 0, s: 0, l: 0 };
   irisBaseColor.getHSL(irisHsl);
   const isVeryDarkIris = irisHsl.l < 0.22;
-  const irisFillHex = isVeryDarkIris ? (cid === 'goku' ? '#0D111A' : '#0F172A') : vividEyeHex;
+  const irisFillHex = isVeryDarkIris ? (cid === 'goku' ? '#070A12' : '#0F172A') : vividEyeHex;
   const irisRingHex = isVeryDarkIris ? '#020617' : shiftHex(vividEyeHex, -66);
-  const irisLowerHex = isVeryDarkIris ? (cid === 'goku' ? '#1E2534' : '#334155') : shiftHex(vividEyeHex, 64);
+  const irisLowerHex = isVeryDarkIris ? (cid === 'goku' ? '#24324D' : '#334155') : shiftHex(vividEyeHex, 64);
 
   const defaultScleraHex =
     mark === 'majin_eyes' || mark === 'cyborg_eyes'
@@ -2891,14 +2908,14 @@ function buildFaceFeatures3D(
         const isGokuEye = cid === 'goku';
         const ix =
           isGokuEye
-            ? cx - side * 0.005
+            ? cx - side * 0.006
             : cx - side * (eyeShape === 'fierce' ? 0.012 : 0.008);
         const iy = eyeShape === 'fierce' ? cy - 0.001 : eyeShape === 'cool' ? cy - 0.001 : cy;
         const irx =
           eyeShape === 'deadpan'
             ? 0.027
             : isGokuEye
-            ? 0.05
+            ? 0.053
             : eyeShape === 'fierce'
             ? 0.046
             : eyeShape === 'cool'
@@ -2912,7 +2929,7 @@ function buildFaceFeatures3D(
           eyeShape === 'deadpan'
             ? 0.028
             : isGokuEye
-            ? 0.06
+            ? 0.064
             : eyeShape === 'fierce'
             ? 0.052
             : eyeShape === 'cool'
@@ -3113,12 +3130,12 @@ function buildFaceFeatures3D(
           if (mark !== 'blind_tears' && mark !== 'byakugan') {
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix - 0.012, iy + iry * 0.28, 0.0115, 0.012, 0, 0.016, 0.002, 12, eyeClamp, eyeClampTag),
+              createConformalDiscGeo(headGeo, ix - 0.012, iy + iry * 0.28, 0.013, 0.0135, 0, 0.016, 0.002, 12, eyeClamp, eyeClampTag),
               catchlightMat
             );
             addFaceLayer(
               headGroup,
-              createConformalDiscGeo(headGeo, ix + 0.012, iy - iry * 0.28, 0.0065, 0.0065, 0, 0.016, 0.0018, 10, eyeClamp, eyeClampTag),
+              createConformalDiscGeo(headGeo, ix + 0.013, iy - iry * 0.28, 0.0072, 0.0072, 0, 0.016, 0.0018, 10, eyeClamp, eyeClampTag),
               catchlightMat
             );
           }
@@ -3127,29 +3144,30 @@ function buildFaceFeatures3D(
         // Upper eyelash ribbon (crisp anime upper lid + angled outer DBZ/shonen corner return)
         const lashPts = [...topRidgePts];
         const outerPt = side < 0 ? lashPts[lashPts.length - 1] : lashPts[0];
+        const hasSharpCornerReturn = eyeShape === 'fierce' || eyeShape === 'cool' || isGokuChar;
         if (side > 0) {
           lashPts.unshift([outerPt[0] + 0.017, outerPt[1] + 0.008]);
-          if (eyeShape === 'fierce' || eyeShape === 'cool') {
+          if (hasSharpCornerReturn) {
             const outerCornerDrop: Array<[number, number]> = [
               [cx + ew * 0.96, cy + eh * 0.44],
               [cx + ew * 0.9, cy - eh * 0.42],
             ];
             addFaceLayer(
               headGroup,
-              createConformalRibbonGeo(headGeo, outerCornerDrop, [0.0072, 0.005], 0.015, 0.004),
+              createConformalRibbonGeo(headGeo, outerCornerDrop, [0.0074, 0.0052], 0.015, 0.004),
               inkMat
             );
           }
         } else {
           lashPts.push([outerPt[0] - 0.017, outerPt[1] + 0.008]);
-          if (eyeShape === 'fierce' || eyeShape === 'cool') {
+          if (hasSharpCornerReturn) {
             const outerCornerDrop: Array<[number, number]> = [
               [cx - ew * 0.96, cy + eh * 0.44],
               [cx - ew * 0.9, cy - eh * 0.42],
             ];
             addFaceLayer(
               headGroup,
-              createConformalRibbonGeo(headGeo, outerCornerDrop, [0.0072, 0.005], 0.015, 0.004),
+              createConformalRibbonGeo(headGeo, outerCornerDrop, [0.0074, 0.0052], 0.015, 0.004),
               inkMat
             );
           }
@@ -3157,7 +3175,7 @@ function buildFaceFeatures3D(
         const lashWidths = lashPts.map((_, idx) => {
           const mid = (lashPts.length - 1) * 0.5;
           const dist = Math.abs(idx - mid) / Math.max(1, mid);
-          return (eyeShape === 'fierce' || eyeShape === 'cool' ? 0.017 : 0.0138) * (1 - dist * 0.34);
+          return (hasSharpCornerReturn ? 0.0175 : 0.0142) * (1 - dist * 0.34);
         });
         addFaceLayer(
           headGroup,
@@ -3245,20 +3263,21 @@ function buildFaceFeatures3D(
               browMat
             );
           } else {
-            const innerBrowX = side * (eyeShape === 'fierce' ? 0.028 : 0.045);
-            const outerBrowX = side * (eyeShape === 'fierce' ? 0.258 : 0.24);
+            const determinedBrow = eyeShape === 'fierce' || isGokuChar;
+            const innerBrowX = side * (determinedBrow ? 0.026 : 0.045);
+            const outerBrowX = side * (determinedBrow ? 0.258 : 0.24);
             const innerBrowY =
-              eyeShape === 'fierce'
-                ? cy + eh * 0.44
+              determinedBrow
+                ? cy + eh * (isGokuChar && eyeShape === 'heroic' ? 0.54 : 0.44)
                 : eyeShape === 'cool' || eyeShape === 'demon'
                 ? cy + eh * 0.72
                 : cy + eh + 0.024;
             const midBrowX = side * 0.142;
             const midBrowY =
-              eyeShape === 'fierce' ? cy + eh * 0.94 : cy + eh + 0.038;
+              determinedBrow ? cy + eh * 0.96 : cy + eh + 0.038;
             const outerBrowY =
-              eyeShape === 'fierce' || eyeShape === 'demon'
-                ? cy + eh * 1.32
+              determinedBrow || eyeShape === 'demon'
+                ? cy + eh * 1.3
                 : eyeShape === 'deadpan'
                 ? cy + eh + 0.02
                 : cy + eh + 0.036;
@@ -3266,9 +3285,11 @@ function buildFaceFeatures3D(
             const browBaseHalf =
               mark === 'bushy_brows' || mark === 'rengoku_brows'
                 ? 0.024
+                : isGokuChar
+                ? 0.02
                 : eyeShape === 'fierce' || eyeShape === 'demon'
                 ? 0.0185
-                : 0.014;
+                : 0.0145;
 
             const browPts: Array<[number, number]> =
               side < 0
@@ -3313,8 +3334,8 @@ function buildFaceFeatures3D(
             );
             bFillMesh.position.set(-browCenter.px, -browCenter.py, -browCenter.pz);
 
-            // Crisp twin glabella brow-furrow crease lines on fierce & demon anime fighters
-            if (eyeShape === 'fierce' || eyeShape === 'demon') {
+            // Crisp twin glabella brow-furrow crease lines on fierce, demon & Goku anime fighters
+            if (eyeShape === 'fierce' || eyeShape === 'demon' || isGokuChar) {
               addFaceLayer(
                 headGroup,
                 createConformalRibbonGeo(
@@ -3485,6 +3506,34 @@ function buildFaceFeatures3D(
           mouthDefaultGroup,
           createConformalDiscGeo(headGeo, 0, my - 0.014, 0.042, 0.013, 0, 0.013, 0.002, 12),
           tongueMat
+        );
+      } else if (isGokuChar && (stageIndex <= 1 || profile.combatExpression === 'cheerful')) {
+        // Confident heroic Goku battle-grin (defined smirk curving playfully upward with crisp smile glint)
+        addFaceLayer(
+          mouthDefaultGroup,
+          createConformalRibbonGeo(
+            headGeo,
+            [
+              [-0.068, my + 0.006],
+              [-0.018, my - 0.008],
+              [0.034, my - 0.002],
+              [0.076, my + 0.016],
+            ],
+            [0.0052, 0.0082, 0.0076, 0.0046],
+            0.0132,
+            0.0042
+          ),
+          inkMat
+        );
+        addFaceLayer(
+          mouthDefaultGroup,
+          createConformalDiscGeo(headGeo, 0.006, my + 0.002, 0.044, 0.012, 0.1, 0.0124, 0.0024, 14),
+          teethMat
+        );
+        addFaceLayer(
+          mouthDefaultGroup,
+          createConformalRibbonGeo(headGeo, [[-0.018, my - 0.032], [0.02, my - 0.032]], 0.004, 0.0092, 0.0026),
+          noseShadowMat
         );
       } else if (eyeShape === 'fierce' || eyeShape === 'demon') {
         // Crisp expressive shonen anime battle-ready set smirk + under-lip shadow dash
@@ -3963,7 +4012,13 @@ function buildTorsoGarmentDetails3D(
 
   if (oStyle === 'gi_orange' || oStyle === 'gi_purple') {
     const underShirtColor =
-      cid === 'buu' ? '#0F172A' : oStyle === 'gi_orange' ? '#1D4ED8' : '#0F172A';
+      cid === 'buu'
+        ? '#0F172A'
+        : cid === 'goku'
+        ? '#122A6B'
+        : oStyle === 'gi_orange'
+        ? '#1D4ED8'
+        : '#0F172A';
     const underShirtMat = makeMat(underShirtColor, { surface: 'cloth' });
     const whiteMat = makeMat('#F8FAFC', { surface: 'cloth', emissive: '#FFFFFF', emissiveIntensity: 0.1 });
     const darkInkMat = makeMat('#0F172A', { surface: 'cloth' });
@@ -3988,6 +4043,52 @@ function buildTorsoGarmentDetails3D(
         underShirtMat
       );
       addOverlay(createConformalTorsoPatchGeo(torsoGeo, 0, 0.235, 0.055 * bx, 0.065, 0, 0.013, 0.01, 14), skinMat);
+
+      // Sculpted 3D gi fabric fold creases across chest V-wrap & waist gather
+      const foldHex = shiftHex(profile.primaryColor || '#FF6A00', -46);
+      const giFoldMat = makeMat(foldHex, { surface: 'cloth', emissive: foldHex, emissiveIntensity: 0.02 });
+      addOverlay(
+        createConformalTorsoStripGeo(
+          torsoGeo,
+          [
+            [-0.165 * bx, 0.22],
+            [-0.09 * bx, 0.08],
+            [-0.03 * bx, -0.04],
+          ],
+          0.0095,
+          0.007,
+          0.007
+        ),
+        giFoldMat
+      );
+      addOverlay(
+        createConformalTorsoStripGeo(
+          torsoGeo,
+          [
+            [0.165 * bx, 0.22],
+            [0.09 * bx, 0.08],
+            [0.03 * bx, -0.04],
+          ],
+          0.0095,
+          0.007,
+          0.007
+        ),
+        giFoldMat
+      );
+      addOverlay(
+        createConformalTorsoStripGeo(
+          torsoGeo,
+          [
+            [-0.12 * bx, -0.02],
+            [0, -0.045],
+            [0.12 * bx, -0.02],
+          ],
+          0.008,
+          0.0065,
+          0.006
+        ),
+        giFoldMat
+      );
     }
 
     const lapelMat = cid === 'buu' ? secondaryMat : primaryMat;
@@ -4016,6 +4117,9 @@ function buildTorsoGarmentDetails3D(
       const goldMat = makeMat('#FACC15', { surface: 'metal', roughness: 0.2, metalness: 0.85 });
       addPart(torsoGroup, GEO.beltBuckle, goldMat, [0, -0.09, frontZ + 0.016], [1.05, 0.96, 1.0], undefined, false, 0);
       addPart(torsoGroup, GEO.diamondGem, darkInkMat, [0, -0.09, frontZ + 0.032], [0.036, 0.036, 0.014], undefined, false, 0);
+    } else if (cid === 'goku') {
+      // Lateral hip obi knot with clean waist wrap for Goku
+      addPart(torsoGroup, GEO.obiKnot, secondaryMat, [0.145, -0.092, frontZ * 0.86], [0.96, 0.96, 0.96], [0, 0.56, 0.06], false, 0);
     } else {
       addPart(torsoGroup, GEO.obiKnot, secondaryMat, [-0.01, -0.09, frontZ + 0.014], [0.95, 0.95, 0.95], undefined, false, 0);
     }
@@ -4559,7 +4663,7 @@ let activeOutlineMaterial: THREE.MeshBasicMaterial | null = null;
 function makeMat(
   colorHex: string | number,
   opts?: {
-    surface?: 'skin' | 'hair' | 'cloth' | 'metal' | 'vfx';
+    surface?: 'skin' | 'hair' | 'hair_gloss' | 'cloth' | 'metal' | 'vfx';
     roughness?: number;
     metalness?: number;
     clearcoat?: number;
@@ -4604,6 +4708,7 @@ function makeMat(
     !opts?.transparent &&
     surface !== 'metal' &&
     surface !== 'vfx' &&
+    surface !== 'hair_gloss' &&
     (surface === 'skin' ||
       surface === 'hair' ||
       surface === 'cloth' ||
@@ -4624,14 +4729,14 @@ function makeMat(
     });
   }
 
-  if ((opts?.clearcoat ?? 0) > 0) {
+  if (surface === 'hair_gloss' || (opts?.clearcoat ?? 0) > 0) {
     return new THREE.MeshPhysicalMaterial({
       color: colorHex,
-      roughness: rough,
-      metalness: metal,
-      clearcoat: opts?.clearcoat ?? 0.45,
-      clearcoatRoughness: opts?.clearcoatRoughness ?? 0.24,
-      envMapIntensity: envInt,
+      roughness: surface === 'hair_gloss' ? opts?.roughness ?? 0.3 : rough,
+      metalness: surface === 'hair_gloss' ? opts?.metalness ?? 0.1 : metal,
+      clearcoat: opts?.clearcoat ?? (surface === 'hair_gloss' ? 0.68 : 0.45),
+      clearcoatRoughness: opts?.clearcoatRoughness ?? (surface === 'hair_gloss' ? 0.22 : 0.24),
+      envMapIntensity: surface === 'hair_gloss' ? opts?.envMapIntensity ?? 0.62 : envInt,
       emissive: emissiveCol,
       emissiveIntensity: emissiveInt,
       transparent: opts?.transparent ?? false,
@@ -4726,34 +4831,34 @@ function buildHair3D(
   const isDarkHair = baseHsl.l < 0.16;
 
   const vividHair = isCharcoalHair
-    ? baseHsl.l >= 0.12
-      ? '#262A34'
-      : '#131720'
+    ? baseHsl.l >= 0.14
+      ? '#121620'
+      : '#090C13'
     : boostAnimeHex(profile.hairColor, { minSat: 0.92, minLight: 0.34, maxLight: 0.72 });
   const vividSecHair = profile.hairSecondaryColor
     ? isCharcoalHair
-      ? '#1E222B'
+      ? '#111726'
       : boostAnimeHex(profile.hairSecondaryColor, { minSat: 0.92, minLight: 0.34, maxLight: 0.72 })
     : isCharcoalHair
-    ? '#1B202A'
+    ? '#0F1522'
     : vividHair;
 
   const glowBoost = isCharcoalHair
-    ? 0.028
+    ? 0.045
     : stageIndex > 0
     ? 0.08 + Math.min(0.06, stageIndex * 0.015)
     : 0.04;
   const hairMat = makeMat(vividHair, {
-    surface: 'hair',
-    emissive: isCharcoalHair ? '#131720' : vividHair,
+    surface: isCharcoalHair ? 'hair_gloss' : 'hair',
+    emissive: isCharcoalHair ? '#121C30' : vividHair,
     emissiveIntensity: glowBoost,
   });
   const secHairMat =
     profile.hairSecondaryColor || isDarkHair || isCharcoalHair
-      ? makeMat(isCharcoalHair && !profile.hairSecondaryColor ? '#1E222B' : vividSecHair, {
-          surface: 'hair',
-          emissive: isCharcoalHair && !profile.hairSecondaryColor ? '#151922' : vividSecHair,
-          emissiveIntensity: isCharcoalHair ? 0.032 : Math.max(0.08, glowBoost),
+      ? makeMat(isCharcoalHair && !profile.hairSecondaryColor ? '#101624' : vividSecHair, {
+          surface: isCharcoalHair ? 'hair_gloss' : 'hair',
+          emissive: isCharcoalHair && !profile.hairSecondaryColor ? '#142038' : vividSecHair,
+          emissiveIntensity: isCharcoalHair ? 0.05 : Math.max(0.08, glowBoost),
         })
       : hairMat;
 
@@ -4891,22 +4996,22 @@ function buildHair3D(
       addPart(hairGroup, GEO.lockBackLayer, hairMat, [0, 0.12, -0.27], [1.14, 0.78, 0.98], [-0.32, 0, 0], true, 0);
     }
   } else if (style === 'spiky_saiyan') {
-    // Classic Anime Goku turnaround silhouette:
-    // Full rounded cranium + sweeping top crest + 3 signature right Saiyan wings + 2 bold left wings + nape spikes + 3 curved bangs above brows
-    addCrownBridge(0.0);
-    addPart(hairGroup, GEO.bowlCrown, hairMat, [0, 0.032, -0.045], [1.06, 0.98, 1.07], [-0.14, 0, 0], true, 0);
+    // Classic Anime Goku silhouette:
+    // Full cranium + towering top crest + 3 iconic right Saiyan wings + 2 bold left wings + nape spikes + sculpted bangs framing brow & temples
+    addCrownBridge(0.01);
+    addPart(hairGroup, GEO.bowlCrown, hairMat, [0, 0.034, -0.045], [1.03, 0.96, 1.04], [-0.14, 0, 0], true, 0);
 
     // Sweeping upper-left crest spike
-    addPart(hairGroup, GEO.lockGokuCrest, hairMat, [-0.04, 0.255, -0.04], [1.14, 1.16, 1.06], [-0.08, 0.06, 0.09], true, 0);
+    addPart(hairGroup, GEO.lockGokuCrest, hairMat, [-0.04, 0.262, -0.04], [1.18, 1.2, 1.08], [-0.08, 0.06, 0.08], true, 0);
 
     // Viewer's-left broad wing spikes (upper-left & cheek-level left)
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.18, 0.165, -0.04], [-1.24, 1.16, 1.04], [-0.06, 0.08, -0.22], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [-0.19, 0.025, -0.07], [-1.08, 1.02, 0.98], [-0.06, 0.14, 0.22], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [-0.18, 0.168, -0.04], [-1.28, 1.18, 1.06], [-0.06, 0.08, -0.24], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [-0.19, 0.025, -0.07], [-1.12, 1.04, 1.0], [-0.06, 0.14, 0.22], true, 0);
 
     // Viewer's-right classic 3 Saiyan wing spikes (upper-right, mid-right long, lower-right downward)
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.13, 0.225, -0.03], [1.16, 1.14, 1.04], [-0.1, -0.05, 0.28], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.2, 0.122, -0.05], [1.28, 1.18, 1.06], [-0.06, -0.08, 0.04], true, 0);
-    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [0.19, 0.005, -0.08], [1.1, 1.02, 0.98], [-0.06, -0.12, -0.26], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.13, 0.23, -0.03], [1.2, 1.18, 1.06], [-0.1, -0.05, 0.3], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, hairMat, [0.2, 0.124, -0.05], [1.32, 1.2, 1.08], [-0.06, -0.08, 0.04], true, 0);
+    addPart(hairGroup, GEO.lockGokuWing, secHairMat, [0.19, 0.005, -0.08], [1.14, 1.04, 1.0], [-0.06, -0.12, -0.26], true, 0);
 
     // Cohesive rounded occipital back hair mass + 4 lower-nape upward-curled tail spikes
     addPart(hairGroup, GEO.lockHairCrownFill, hairMat, [0, 0.06, -0.2], [1.28, 0.96, 1.1], [-0.72, 0, 0], true, 0);
@@ -4915,12 +5020,14 @@ function buildHair3D(
     addPart(hairGroup, GEO.lockGokuNapeSpike, secHairMat, [0.07, -0.07, -0.27], [0.94, 0.96, 0.98], [0.08, -0.06, -0.08], true, 0);
     addPart(hairGroup, GEO.lockGokuNapeSpike, secHairMat, [0.21, -0.03, -0.24], [1.06, 1.04, 1.02], [0.06, -0.18, -0.14], true, 0);
 
-    // 3 sculpted forehead locks cleanly parted above eyebrows + sleek cheek sideburns
-    addPart(hairGroup, GEO.lockBangForehead, hairMat, [-0.145, 0.252, 0.23], [0.98, 0.92, 0.98], [0.04, 0.16, 0.18], true, 0);
-    addPart(hairGroup, GEO.lockSsj2CenterBang, hairMat, [-0.006, 0.256, 0.244], [0.96, 0.9, 0.98], [0.05, -0.03, -0.04], true, 0);
-    addPart(hairGroup, GEO.lockBangForehead, hairMat, [0.14, 0.252, 0.23], [-0.96, 0.92, 0.98], [0.04, -0.15, -0.17], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.354, 0.042, 0.085], [-0.92, 0.86, 0.94], [0.04, 0, 0.08], true, 0);
-    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.354, 0.042, 0.085], [0.92, 0.86, 0.94], [0.04, 0, -0.08], true, 0);
+    // Sculpted forehead bangs framing upper brow & temples cleanly without covering expressive eyes
+    addPart(hairGroup, GEO.lockBangForehead, hairMat, [-0.15, 0.252, 0.232], [1.0, 0.94, 1.0], [0.05, 0.17, 0.18], true, 0);
+    addPart(hairGroup, GEO.lockSsj2CenterBang, hairMat, [-0.012, 0.258, 0.246], [0.98, 0.92, 1.0], [0.06, -0.03, -0.05], true, 0);
+    addPart(hairGroup, GEO.lockBangForehead, hairMat, [0.145, 0.252, 0.232], [-0.98, 0.94, 1.0], [0.05, -0.16, -0.17], true, 0);
+    addPart(hairGroup, GEO.lockSsj2TempleBang, secHairMat, [-0.248, 0.218, 0.18], [0.84, 0.78, 0.9], [0.04, 0.26, 0.22], true, 0);
+    addPart(hairGroup, GEO.lockSsj2TempleBang, secHairMat, [0.248, 0.218, 0.18], [-0.84, 0.78, 0.9], [0.04, -0.26, -0.22], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [-0.354, 0.042, 0.085], [-0.94, 0.88, 0.94], [0.04, 0, 0.08], true, 0);
+    addPart(hairGroup, GEO.lockSideCurl, hairMat, [0.354, 0.042, 0.085], [0.94, 0.88, 0.94], [0.04, 0, -0.08], true, 0);
   } else if (style === 'ssj2_spiky') {
     // Super Saiyan 2 / SSB / UI Dominado: unified thick sculpted golden crown + crisp vertical/swept Saiyan blades + signature center forehead lock clear of eyes
     addCrownBridge(0.02);
@@ -5920,13 +6027,13 @@ export function buildChibiRig3D(opts: {
   const shadowMat = new THREE.MeshBasicMaterial({
     map: getSoftShadowTexture(),
     transparent: true,
-    opacity: isBoss ? 0.48 : isPlayer ? 0.36 : isElite ? 0.44 : 0.4,
+    opacity: isBoss ? 0.58 : isPlayer ? 0.52 : isElite ? 0.52 : 0.46,
     depthWrite: false,
   });
   const shadowDisc = new THREE.Mesh(GEO.plane, shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.018;
-  shadowDisc.scale.setScalar(isBoss ? 1.54 : isPlayer ? 0.88 : isElite ? 1.1 : 0.96);
+  shadowDisc.scale.setScalar(isBoss ? 1.56 : isPlayer ? 0.98 : isElite ? 1.14 : 0.98);
   root.add(shadowDisc);
 
   // 2. High-contrast ground role beacon framing feet (unmistakable player vs common enemy vs elite vs boss distinction)
@@ -5941,7 +6048,9 @@ export function buildChibiRig3D(opts: {
     maxLight: 0.68,
   });
   const roleRingColor = isPlayer
-    ? auraColorHex
+    ? profile.charId === 'goku' && stageIndex === 0
+      ? '#FB923C'
+      : auraColorHex
     : isBoss
     ? '#EF4444'
     : isElite
@@ -5955,7 +6064,7 @@ export function buildChibiRig3D(opts: {
     map: getAuraRingTexture(),
     color: roleRingColor,
     transparent: true,
-    opacity: isPlayer ? 0.84 : isBoss ? 0.92 : isElite ? 0.9 : 0.86,
+    opacity: isPlayer ? 0.88 : isBoss ? 0.92 : isElite ? 0.9 : 0.86,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -5967,8 +6076,8 @@ export function buildChibiRig3D(opts: {
       ? 2.38
       : isPlayer
       ? stageIndex > 0
-        ? 1.54
-        : 1.38
+        ? 1.58
+        : 1.44
       : isElite
       ? 1.72
       : enemyRole === 'dasher'
@@ -5980,7 +6089,9 @@ export function buildChibiRig3D(opts: {
   // Solid crisp inner role contour ring for player AND every enemy class so every threat separates cleanly from floor tiles
   const heroInnerMat = new THREE.MeshBasicMaterial({
     color: isPlayer
-      ? '#2DD4BF'
+      ? profile.charId === 'goku' && stageIndex === 0
+        ? '#FACC15'
+        : trimColorHex
       : isBoss
       ? '#FACC15'
       : isElite
@@ -5998,8 +6109,8 @@ export function buildChibiRig3D(opts: {
   heroInnerRing.rotation.x = Math.PI / 2;
   heroInnerRing.position.y = 0.044;
   heroInnerRing.scale.set(
-    isBoss ? 1.52 : isPlayer ? 0.96 : isElite ? 1.24 : enemyRole === 'dasher' ? 1.14 : 1.04,
-    isBoss ? 1.52 : isPlayer ? 0.96 : isElite ? 1.24 : enemyRole === 'dasher' ? 1.14 : 1.04,
+    isBoss ? 1.52 : isPlayer ? 0.98 : isElite ? 1.24 : enemyRole === 'dasher' ? 1.14 : 1.04,
+    isBoss ? 1.52 : isPlayer ? 0.98 : isElite ? 1.24 : enemyRole === 'dasher' ? 1.14 : 1.04,
     0.85
   );
   root.add(heroInnerRing);
@@ -6234,9 +6345,17 @@ export function buildChibiRig3D(opts: {
     ? skinMat
     : makeMat(sleeveHex, { surface: 'cloth' });
   const shortSleeveCapMat = makeMat(
-    isShortSleeveGi && cid === 'goku' ? vividSecondary : vividPrimary,
+    isShortSleeveGi && cid === 'goku'
+      ? vividPrimary
+      : isShortSleeveGi
+      ? vividPrimary
+      : vividPrimary,
     { surface: 'cloth' }
   );
+  const gokuSleeveTrimMat =
+    cid === 'goku' && !isBareTorsoArm
+      ? makeMat('#122A6B', { surface: 'cloth' })
+      : null;
   const pantsMat = makeMat(pantsHex, { surface: 'cloth' });
 
   const armBracerMat =
@@ -6244,7 +6363,9 @@ export function buildChibiRig3D(opts: {
       ? makeMat('#F8FAFC', { surface: 'cloth' })
       : cid === 'saitama' || cid === 'allmight' || cid === 'deku'
       ? secondaryMat
-      : isBareTorsoArm && cid !== 'goku'
+      : cid === 'goku'
+      ? makeMat('#1D4ED8', { surface: 'cloth' })
+      : isBareTorsoArm
       ? skinMat
       : secondaryMat;
   const fistMat =
@@ -6256,7 +6377,7 @@ export function buildChibiRig3D(opts: {
 
   const bootOverrideHex =
     cid === 'goku'
-      ? '#272C36'
+      ? '#161B24'
       : oStyle === 'gi_orange' && cid !== 'naruto'
       ? '#1E3A8A'
       : cid === 'saitama'
@@ -6274,8 +6395,8 @@ export function buildChibiRig3D(opts: {
       ? '#0F172A'
       : null;
   const finalBootMat = bootOverrideHex
-    ? makeMat(bootOverrideHex, { surface: 'cloth' })
-    : bootMat;
+    ? makeMat(bootOverrideHex, { surface: 'metal', roughness: 0.42, metalness: 0.12, clearcoat: 0.2 })
+    : makeMat(shiftHex(vividSecondary, -24), { surface: 'metal', roughness: 0.42, metalness: 0.12, clearcoat: 0.18 });
 
   // Balanced ~2.7-3.0 head heroic-chibi proportions matching turnaround sheets (sole stays flush at y=0)
   const isMuscular = build === 'muscular' || Boolean(profile.bulky);
@@ -6304,13 +6425,22 @@ export function buildChibiRig3D(opts: {
   const legWarmerMat = warmerColorHex
     ? makeMat(warmerColorHex, { surface: 'cloth', emissive: warmerColorHex, emissiveIntensity: 0.08 })
     : null;
-  const hasGiBootStripes = cid === 'gohan' && stageIndex === 0;
-  const giBootStripeMat = hasGiBootStripes ? makeMat('#DC2626', { surface: 'cloth' }) : null;
+  const hasGiBootStripes = cid === 'goku' || (cid === 'gohan' && stageIndex === 0);
+  const giBootStripeMat =
+    cid === 'goku'
+      ? makeMat('#FACC15', { surface: 'metal', roughness: 0.25, metalness: 0.45, emissive: '#CA8A04', emissiveIntensity: 0.12 })
+      : hasGiBootStripes
+      ? makeMat('#DC2626', { surface: 'cloth' })
+      : null;
   const giBootCuffMat =
     cid === 'goku'
-      ? makeMat('#353B48', { surface: 'cloth' })
+      ? makeMat('#DC2626', { surface: 'cloth', emissive: '#991B1B', emissiveIntensity: 0.08 })
       : hasGiBootStripes
       ? makeMat('#FACC15', { surface: 'cloth', emissive: '#CA8A04', emissiveIntensity: 0.12 })
+      : null;
+  const gokuBootGoldRimMat =
+    cid === 'goku'
+      ? makeMat('#FACC15', { surface: 'metal', roughness: 0.22, metalness: 0.68 })
       : null;
 
   const legYPos = isTall ? 0.34 : 0.335;
@@ -6323,8 +6453,11 @@ export function buildChibiRig3D(opts: {
   addPart(leftLeg, GEO.boot, finalBootMat, [0, -0.24, 0.045], [legScaleX * 1.0, 0.92, 1.08]);
   addPart(leftLeg, GEO.bootSole, soleMat, [0, -0.292, 0.048], [legScaleX * 1.0, 0.92, 1.1]);
   addPart(leftLeg, GEO.cuffSleeve, giBootCuffMat || trimGlowMat, [0, -0.18, 0.0], [0.105 * legScaleX, 1.0, 0.105 * legScaleX]);
+  if (gokuBootGoldRimMat) {
+    addPart(leftLeg, GEO.cuffSleeve, gokuBootGoldRimMat, [0, -0.16, 0.0], [0.107 * legScaleX, 0.42, 0.107 * legScaleX]);
+  }
   if (giBootStripeMat) {
-    addPart(leftLeg, GEO.lapel, giBootStripeMat, [0, -0.215, 0.12], [0.36, 0.24, 0.45], [-0.15, 0, 0], false, 0);
+    addPart(leftLeg, GEO.lapel, giBootStripeMat, [0, -0.215, 0.122], [0.34, 0.26, 0.45], [-0.15, 0, 0], false, 0);
   }
   proceduralGroup.add(leftLeg);
 
@@ -6337,8 +6470,11 @@ export function buildChibiRig3D(opts: {
   addPart(rightLeg, GEO.boot, finalBootMat, [0, -0.24, 0.045], [legScaleX * 1.0, 0.92, 1.08]);
   addPart(rightLeg, GEO.bootSole, soleMat, [0, -0.292, 0.048], [legScaleX * 1.0, 0.92, 1.1]);
   addPart(rightLeg, GEO.cuffSleeve, giBootCuffMat || trimGlowMat, [0, -0.18, 0.0], [0.105 * legScaleX, 1.0, 0.105 * legScaleX]);
+  if (gokuBootGoldRimMat) {
+    addPart(rightLeg, GEO.cuffSleeve, gokuBootGoldRimMat, [0, -0.16, 0.0], [0.107 * legScaleX, 0.42, 0.107 * legScaleX]);
+  }
   if (giBootStripeMat) {
-    addPart(rightLeg, GEO.lapel, giBootStripeMat, [0, -0.215, 0.12], [0.36, 0.24, 0.45], [-0.15, 0, 0], false, 0);
+    addPart(rightLeg, GEO.lapel, giBootStripeMat, [0, -0.215, 0.122], [0.34, 0.26, 0.45], [-0.15, 0, 0], false, 0);
   }
   proceduralGroup.add(rightLeg);
 
@@ -6421,8 +6557,14 @@ export function buildChibiRig3D(opts: {
     profile.outfitStyle === 'gi_orange' ||
     profile.outfitStyle === 'gi_purple'
   ) {
-    addPart(torsoGroup, GEO.sashTail, secondaryMat, [0.055, -0.175, 0.228], [1.0, 0.95, 1.0], [-0.14, 0, -0.22]);
-    addPart(torsoGroup, GEO.sashTail, secondaryMat, [-0.045, -0.178, 0.228], [-1.0, 0.9, 1.0], [-0.12, 0, 0.24]);
+    if (cid === 'goku') {
+      // Lateral hip belt sash ribbons flowing from Goku's side-tied blue obi
+      addPart(torsoGroup, GEO.sashTail, secondaryMat, [0.18, -0.175, 0.165], [1.02, 0.98, 1.02], [-0.08, 0.56, -0.24]);
+      addPart(torsoGroup, GEO.sashTail, secondaryMat, [0.22, -0.182, 0.095], [-0.95, 0.9, 1.0], [-0.04, 0.68, -0.38]);
+    } else {
+      addPart(torsoGroup, GEO.sashTail, secondaryMat, [0.055, -0.175, 0.228], [1.0, 0.95, 1.0], [-0.14, 0, -0.22]);
+      addPart(torsoGroup, GEO.sashTail, secondaryMat, [-0.045, -0.178, 0.228], [-1.0, 0.9, 1.0], [-0.12, 0, 0.24]);
+    }
   } else if (profile.outfitStyle === 'jujutsu_uniform') {
     addPart(torsoGroup, GEO.collar, secondaryMat, [0, 0.17, -0.01], [0.96, 0.82, 0.96]);
   }
@@ -6562,18 +6704,24 @@ export function buildChibiRig3D(opts: {
   const armWScale = isMuscular ? 1.02 : isSlender ? 0.86 : 0.98;
   const armHScale = isTall ? 0.84 : 0.8;
   const bracerScale = isMuscular ? 1.06 : isSlender ? 0.86 : 0.96;
-  const cuffAccentMat = oStyle === 'gi_orange' ? secondaryMat : trimGlowMat;
+  const cuffAccentMat =
+    cid === 'goku'
+      ? makeMat('#122A6B', { surface: 'cloth' })
+      : oStyle === 'gi_orange'
+      ? secondaryMat
+      : trimGlowMat;
 
   const leftArm = new THREE.Group();
   leftArm.position.set(-shoulderX, shoulderYPos, 0);
   addPart(leftArm, armGeo, sleeveMat, [0, 0, 0], [armWScale, armHScale, armWScale]);
   if (isShortSleeveGi && !isBareTorsoArm) {
     addPart(leftArm, GEO.armSleeveCap, shortSleeveCapMat, [0, 0.018, 0], [armWScale * 0.95, 0.86, armWScale * 0.95]);
+    if (gokuSleeveTrimMat) {
+      addPart(leftArm, GEO.cuffSleeve, gokuSleeveTrimMat, [0, -0.042, 0], [0.118 * armWScale, 0.72, 0.118 * armWScale]);
+    }
   }
   addPart(leftArm, GEO.bracer, armBracerMat, [0, -0.125, 0], [bracerScale, cid === 'rocklee' ? 1.16 : 0.86, bracerScale]);
-  if (cid !== 'goku') {
-    addPart(leftArm, GEO.cuffSleeve, cuffAccentMat, [0, -0.17, 0], [0.088 * armWScale, 1.0, 0.088 * armWScale]);
-  }
+  addPart(leftArm, GEO.cuffSleeve, cuffAccentMat, [0, -0.17, 0], [0.088 * armWScale, 1.0, 0.088 * armWScale]);
   addPart(leftArm, GEO.fist, fistMat, [0, -0.215, 0.01], [armWScale, armWScale, armWScale]);
   proceduralGroup.add(leftArm);
 
@@ -6582,11 +6730,12 @@ export function buildChibiRig3D(opts: {
   addPart(rightArm, armGeo, sleeveMat, [0, 0, 0], [armWScale, armHScale, armWScale]);
   if (isShortSleeveGi && !isBareTorsoArm) {
     addPart(rightArm, GEO.armSleeveCap, shortSleeveCapMat, [0, 0.018, 0], [armWScale * 0.95, 0.86, armWScale * 0.95]);
+    if (gokuSleeveTrimMat) {
+      addPart(rightArm, GEO.cuffSleeve, gokuSleeveTrimMat, [0, -0.042, 0], [0.118 * armWScale, 0.72, 0.118 * armWScale]);
+    }
   }
   addPart(rightArm, GEO.bracer, armBracerMat, [0, -0.125, 0], [bracerScale, cid === 'rocklee' ? 1.16 : 0.86, bracerScale]);
-  if (cid !== 'goku') {
-    addPart(rightArm, GEO.cuffSleeve, cuffAccentMat, [0, -0.17, 0], [0.088 * armWScale, 1.0, 0.088 * armWScale]);
-  }
+  addPart(rightArm, GEO.cuffSleeve, cuffAccentMat, [0, -0.17, 0], [0.088 * armWScale, 1.0, 0.088 * armWScale]);
   addPart(rightArm, GEO.fist, fistMat, [0, -0.215, 0.01], [armWScale, armWScale, armWScale]);
   buildHandItem3D(rightArm, leftArm, profile, stageIndex);
   if (!isPlayer && enemyRole === 'shooter') {
