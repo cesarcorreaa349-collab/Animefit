@@ -355,6 +355,7 @@ export interface ArenaObstacle {
   windDirX?: number;
   windDirY?: number;
   phaseOffset?: number;
+  seedVariant?: number;
   destructible?: boolean;
   hp?: number;
   maxHp?: number;
@@ -3652,11 +3653,14 @@ export function buildWaveObstacles(
   arenaW = 420,
   arenaH = 660,
   hazardBias: 'balanced' | 'water' | 'lava' | 'stone' = 'balanced',
-  isTorre = false
+  isTorre = false,
+  sagaOrder = 1
 ): ArenaObstacle[] {
-  // Large-scale obstacles (~2.5 x 2.5 floor tiles = ~94-102px) with generous walkways (>=42px)
-  // Spawn (210, 578) and north portal/staircase (y < 140) always stay completely clear.
-  const rockHp = Math.round((isTorre ? 105 : 88) + Math.max(0, roomNumber - 1) * 9);
+  // Varied per-room/floor procedural placement across all 5 core environmental elements
+  // (lava, ice, water, quicksand, stone) with guaranteed spawn safety & walkable corridors.
+  const rockHp = Math.round(
+    (isTorre ? 132 : 108) + Math.max(0, roomNumber - 1) * 11 + Math.max(0, sagaOrder - 1) * 18
+  );
   const finalizeObstacles = (list: ArenaObstacle[]): ArenaObstacle[] =>
     list.map((obs) =>
       obs.kind === 'stone'
@@ -3669,195 +3673,173 @@ export function buildWaveObstacles(
         : obs
     );
 
-  // Preferred tactical sector slots (~2.5 x 2.5 tiles each, cleanly separated)
-  const makeSlot = (
+  // Deterministic Mulberry32 PRNG seeded by room/floor, saga, mode, boss flag & bias
+  const biasOffset =
+    hazardBias === 'water'
+      ? 101
+      : hazardBias === 'lava'
+      ? 211
+      : hazardBias === 'stone'
+      ? 307
+      : 401;
+  let state =
+    ((roomNumber * 2654435761) ^
+      (sagaOrder * 1597334677) ^
+      (isTorre ? 0x9e3779b9 : 0x517cc1b7) ^
+      (isBossRoom ? 0x85ebca6b : 0xc2b2ae35) ^
+      biasOffset) >>>
+    0;
+  const rand = (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const spawnX = arenaW * 0.5;
+  const spawnY = arenaH - 82;
+  const minPlayerDist = 122;
+  const minCorridorGap = 44;
+
+  const isPlacementSafe = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    placed: ArenaObstacle[]
+  ): boolean => {
+    // Keep north portal/staircase corridor and south player spawn zone clear
+    if (y < 142 || y + h > arenaH - 160) return false;
+    if (y < 192 && x + w > arenaW * 0.5 - 54 && x < arenaW * 0.5 + 54) return false;
+
+    const nearestX = Math.max(x, Math.min(spawnX, x + w));
+    const nearestY = Math.max(y, Math.min(spawnY, y + h));
+    if (Math.hypot(spawnX - nearestX, spawnY - nearestY) < minPlayerDist) {
+      return false;
+    }
+
+    for (const other of placed) {
+      const noOverlapX =
+        x + w + minCorridorGap <= other.x || other.x + other.w + minCorridorGap <= x;
+      const noOverlapY =
+        y + h + minCorridorGap <= other.y || other.y + other.h + minCorridorGap <= y;
+      if (!noOverlapX && !noOverlapY) return false;
+    }
+    return true;
+  };
+
+  const placeDynamicElement = (
     kind: ArenaObstacleKind,
-    slot: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' | 'center' | 'bottom_center',
-    idx: number
-  ): ArenaObstacle => {
-    const id = `r${roomNumber}_${kind}_${idx}`;
-    const sizeW = kind === 'stone' ? 92 : 100;
-    const sizeH = kind === 'stone' ? 90 : 94;
-    const leftX = 48;
-    const rightX = Math.max(240, arenaW - 48 - sizeW);
-    const topY = 148;
-    const botY = Math.min(arenaH - 152 - sizeH, 416);
-    const centerX = Math.round((arenaW - sizeW) * 0.5);
-    const centerY = Math.round(arenaH * 0.5 - sizeH * 0.5 - 2);
+    idx: number,
+    placed: ArenaObstacle[]
+  ): ArenaObstacle | null => {
+    const baseSize = kind === 'stone' ? 86 : 94;
+    const sizeVariance = Math.round(rand() * 14);
+    const w = baseSize + sizeVariance;
+    const h =
+      kind === 'stone'
+        ? baseSize - 2 + Math.round(rand() * 12)
+        : baseSize - 4 + Math.round(rand() * 14);
+    const minX = 42;
+    const maxX = Math.max(minX + 10, arenaW - 42 - w);
+    const minY = 144;
+    const maxY = Math.max(minY + 10, arenaH - 166 - h);
 
-    const pos =
-      slot === 'top_left'
-        ? { x: leftX, y: topY }
-        : slot === 'top_right'
-        ? { x: rightX, y: topY }
-        : slot === 'bottom_left'
-        ? { x: leftX, y: botY }
-        : slot === 'bottom_right'
-        ? { x: rightX, y: botY }
-        : slot === 'bottom_center'
-        ? { x: centerX, y: Math.min(botY, 396) }
-        : { x: centerX, y: centerY };
+    for (let attempt = 0; attempt < 56; attempt += 1) {
+      const rx = Math.round(minX + rand() * (maxX - minX));
+      const ry = Math.round(minY + rand() * (maxY - minY));
+      if (isPlacementSafe(rx, ry, w, h, placed)) {
+        return {
+          id: `r${roomNumber}_${kind}_${idx}`,
+          kind,
+          x: rx,
+          y: ry,
+          w,
+          h,
+          phaseOffset: Number((rand() * Math.PI * 2).toFixed(2)),
+          seedVariant: Math.round(rand() * 10000),
+        };
+      }
+    }
 
-    return {
-      id,
-      kind,
-      x: pos.x,
-      y: pos.y,
-      w: sizeW,
-      h: sizeH,
-      ...(kind === 'wind'
-        ? { windDirX: idx % 2 === 0 ? 1 : -1, windDirY: 0 }
-        : {}),
-      ...(kind === 'shock' ? { phaseOffset: idx * 1.4 } : {}),
-    };
+    // Deterministic grid scan fallback if random tries were tight
+    for (let gy = minY; gy <= maxY; gy += 28) {
+      for (let gx = minX; gx <= maxX; gx += 28) {
+        if (isPlacementSafe(gx, gy, w, h, placed)) {
+          return {
+            id: `r${roomNumber}_${kind}_${idx}`,
+            kind,
+            x: gx,
+            y: gy,
+            w,
+            h,
+            phaseOffset: Number((rand() * Math.PI * 2).toFixed(2)),
+            seedVariant: Math.round(rand() * 10000),
+          };
+        }
+      }
+    }
+    return null;
   };
 
   if (isRespiteRoom) {
-    return finalizeObstacles([
-      makeSlot('water', 'bottom_left', 1),
-      makeSlot('stone', 'top_right', 2),
-    ]);
+    const respitePool: ArenaObstacleKind[] = ['water', 'ice', 'stone'];
+    const aIdx = Math.floor(rand() * respitePool.length);
+    const bIdx = (aIdx + 1 + Math.floor(rand() * 2)) % respitePool.length;
+    const placed: ArenaObstacle[] = [];
+    for (const [idx, kind] of [respitePool[aIdx], respitePool[bIdx]].entries()) {
+      const obs = placeDynamicElement(kind, idx + 1, placed);
+      if (obs) placed.push(obs);
+    }
+    return finalizeObstacles(placed);
   }
 
-  // Deterministic pseudo-random rotation seeded by room + mode + bias so rooms stay varied
-  // Strictly spawns 2-3 obstacles and NEVER combines lava + quicksand + ice + water together.
-  type ComboSpec = Array<{
-    kind: ArenaObstacleKind;
-    slot: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' | 'center' | 'bottom_center';
-  }>;
+  // Dynamic subset selection across all 5 elements, gently weighted by biome bias
+  const weightedBag: ArenaObstacleKind[] =
+    hazardBias === 'water'
+      ? ['water', 'water', 'ice', 'ice', 'stone', 'quicksand', 'lava']
+      : hazardBias === 'lava'
+      ? ['lava', 'lava', 'quicksand', 'stone', 'stone', 'ice', 'water']
+      : hazardBias === 'stone'
+      ? ['stone', 'stone', 'quicksand', 'lava', 'ice', 'water']
+      : ['lava', 'ice', 'water', 'quicksand', 'stone'];
 
-  const balancedCombos: ComboSpec[] = [
-    [
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'stone', slot: 'center' },
-      { kind: 'quicksand', slot: 'top_right' },
-    ],
-    [
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'lava', slot: 'bottom_right' },
-      { kind: 'stone', slot: 'center' },
-    ],
-    [
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'stone', slot: 'bottom_center' },
-    ],
-    [
-      { kind: 'lava', slot: 'bottom_right' },
-      { kind: 'quicksand', slot: 'top_right' },
-      { kind: 'stone', slot: 'center' },
-    ],
-    [
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'lava', slot: 'bottom_right' },
-    ],
-    [
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'quicksand', slot: 'top_right' },
-      { kind: 'stone', slot: 'bottom_center' },
-    ],
-    [
-      { kind: 'stone', slot: 'center' },
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'lava', slot: 'bottom_right' },
-    ],
-    [
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'stone', slot: 'center' },
-    ],
-  ];
+  const targetCount = isBossRoom
+    ? rand() < 0.45
+      ? 4
+      : 3
+    : isTorre
+    ? rand() < 0.36
+      ? 4
+      : 3
+    : roomNumber <= 2
+    ? 2
+    : rand() < 0.25
+    ? 4
+    : rand() < 0.8
+    ? 3
+    : 2;
 
-  const waterCombos: ComboSpec[] = [
-    [
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'stone', slot: 'center' },
-    ],
-    [
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'stone', slot: 'bottom_center' },
-    ],
-    [
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'quicksand', slot: 'top_right' },
-    ],
-  ];
+  const chosenKinds: ArenaObstacleKind[] = [];
+  const usedKinds = new Set<ArenaObstacleKind>();
+  let guard = 0;
+  while (chosenKinds.length < targetCount && guard < 36) {
+    guard += 1;
+    const pick = weightedBag[Math.floor(rand() * weightedBag.length)];
+    // Prefer distinct environmental elements per room (allow 1 duplicate rock/hazard only if needed on 4-slot)
+    if (!usedKinds.has(pick) || (chosenKinds.length >= 3 && pick === 'stone')) {
+      usedKinds.add(pick);
+      chosenKinds.push(pick);
+    }
+  }
 
-  const lavaCombos: ComboSpec[] = [
-    [
-      { kind: 'lava', slot: 'bottom_right' },
-      { kind: 'quicksand', slot: 'top_right' },
-      { kind: 'stone', slot: 'center' },
-    ],
-    [
-      { kind: 'lava', slot: 'bottom_right' },
-      { kind: 'stone', slot: 'bottom_center' },
-    ],
-    [
-      { kind: 'lava', slot: 'bottom_right' },
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'stone', slot: 'center' },
-    ],
-  ];
+  const placed: ArenaObstacle[] = [];
+  for (let i = 0; i < chosenKinds.length; i += 1) {
+    const obs = placeDynamicElement(chosenKinds[i], i + 1, placed);
+    if (obs) placed.push(obs);
+  }
 
-  const stoneCombos: ComboSpec[] = [
-    [
-      { kind: 'stone', slot: 'center' },
-      { kind: 'quicksand', slot: 'top_right' },
-    ],
-    [
-      { kind: 'stone', slot: 'bottom_center' },
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'lava', slot: 'bottom_right' },
-    ],
-    [
-      { kind: 'stone', slot: 'center' },
-      { kind: 'water', slot: 'bottom_left' },
-    ],
-  ];
-
-  const bossCombos: ComboSpec[] = [
-    [
-      { kind: 'stone', slot: 'center' },
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'lava', slot: 'bottom_right' },
-    ],
-    [
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'quicksand', slot: 'top_right' },
-      { kind: 'stone', slot: 'bottom_center' },
-    ],
-    [
-      { kind: 'lava', slot: 'bottom_right' },
-      { kind: 'ice', slot: 'top_left' },
-      { kind: 'stone', slot: 'center' },
-    ],
-    [
-      { kind: 'water', slot: 'bottom_left' },
-      { kind: 'quicksand', slot: 'top_right' },
-      { kind: 'stone', slot: 'center' },
-    ],
-  ];
-
-  const pool = isBossRoom
-    ? bossCombos
-    : hazardBias === 'water'
-    ? waterCombos
-    : hazardBias === 'lava'
-    ? lavaCombos
-    : hazardBias === 'stone'
-    ? stoneCombos
-    : balancedCombos;
-
-  const seed = Math.abs(
-    (roomNumber * 17 + (isTorre ? 11 : 3) + (isBossRoom ? 7 : 0)) % pool.length
-  );
-  const chosen = pool[seed];
-
-  return finalizeObstacles(
-    chosen.map((entry, idx) => makeSlot(entry.kind, entry.slot, idx + 1))
-  );
+  return finalizeObstacles(placed);
 }
 
 export function computeWaveEnemyStats(
@@ -3875,21 +3857,25 @@ export function computeWaveEnemyStats(
   const room = Math.max(1, Math.floor(roomNumber));
   const t = room - 1;
   const effectiveT = t <= 99 ? t : 99 + (t - 99) * 0.72;
-  const sagaHpMult = 1 + Math.max(0, sagaOrder - 1) * 0.2;
-  const sagaAtkMult = 1 + Math.max(0, sagaOrder - 1) * 0.13;
-  const torreHpMult = isTorre ? 1.32 + Math.min(0.12, effectiveT * 0.0012) : 1;
-  const torreAtkMult = isTorre ? 1.2 + Math.min(0.08, effectiveT * 0.0008) : 1;
+  const sagaHpMult = 1 + Math.max(0, sagaOrder - 1) * 0.24;
+  const sagaAtkMult = 1 + Math.max(0, sagaOrder - 1) * 0.16;
+  const torreHpMult = isTorre ? 1.44 + Math.min(0.18, effectiveT * 0.0018) : 1;
+  const torreAtkMult = isTorre ? 1.28 + Math.min(0.12, effectiveT * 0.0012) : 1;
 
+  // Raised enemy durability so foes never evaporate in 2 basic hits
   const normalHp = Math.round(
-    (96 + effectiveT * 16.2 + Math.pow(effectiveT, 1.35) * 1.92) *
+    (210 + effectiveT * 29 + Math.pow(effectiveT, 1.38) * 2.95) *
       sagaHpMult *
       torreHpMult
   );
-  const normalAtk = Math.round(
-    (12.5 + effectiveT * 1.04 + Math.pow(effectiveT, 1.1) * 0.35) *
-      sagaAtkMult *
-      torreAtkMult
-  );
+  // Meaningful enemy damage with smooth asymptotic curve on very high rooms
+  const rawAtkCurve =
+    18.5 + effectiveT * 1.45 + Math.pow(effectiveT, 1.08) * 0.42;
+  const dampedAtkCurve =
+    rawAtkCurve > 120
+      ? 120 + (rawAtkCurve - 120) / (1 + (rawAtkCurve - 120) / 220)
+      : rawAtkCurve;
+  const normalAtk = Math.round(dampedAtkCurve * sagaAtkMult * torreAtkMult);
 
   // Strict max 5 active enemies per room/floor (Boss encounters integrate pets inside the 5-enemy cap)
   let enemyCount = 1;
@@ -3897,18 +3883,18 @@ export function computeWaveEnemyStats(
     if (isTorre) {
       enemyCount = room <= 2 ? 4 : 5;
     } else {
-      if (room <= 4) enemyCount = 3;
-      else if (room <= 12) enemyCount = 4;
+      if (room <= 3) enemyCount = 3;
+      else if (room <= 10) enemyCount = 4;
       else enemyCount = 5;
     }
   }
 
   const speedScale = Number(
     (
-      (0.98 +
-        Math.min(0.42, effectiveT * 0.0042) +
-        Math.min(0.15, Math.max(0, sagaOrder - 1) * 0.026)) *
-      (isTorre ? 1.08 : 1)
+      (1.0 +
+        Math.min(0.44, effectiveT * 0.0044) +
+        Math.min(0.16, Math.max(0, sagaOrder - 1) * 0.028)) *
+      (isTorre ? 1.1 : 1)
     ).toFixed(3)
   );
 
@@ -3923,15 +3909,15 @@ export function computeWaveEnemyStats(
   }
 
   const cappedRatioT = Math.min(130, effectiveT);
-  const bossHpRatio = Math.min(13.0, 9.2 + (cappedRatioT / 99) * 2.8);
-  const bossAtkRatio = Math.min(2.18, 1.68 + (cappedRatioT / 99) * 0.4);
+  const bossHpRatio = Math.min(14.5, 10.2 + (cappedRatioT / 99) * 3.2);
+  const bossAtkRatio = Math.min(2.28, 1.78 + (cappedRatioT / 99) * 0.4);
   const bossHp = Math.round(normalHp * bossHpRatio);
   const bossAtk = Math.round(normalAtk * bossAtkRatio);
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: Math.min(1.68, Number((speedScale * 1.12).toFixed(3))),
+    speedScale: Math.min(1.72, Number((speedScale * 1.14).toFixed(3))),
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }

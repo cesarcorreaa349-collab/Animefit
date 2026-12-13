@@ -41,6 +41,7 @@ export interface PetPackOpenResult {
   pet?: MiniPetDef;
   isDuplicate?: boolean;
   refundCoins?: number;
+  refundSecondary?: number;
   shardsEarned?: number;
   masteryLevel?: number;
   maxedOut?: boolean;
@@ -76,6 +77,7 @@ export function PetPackOpenerSection({
   const [lastRoll, setLastRoll] = useState<PetPackOpenResult | null>(null);
 
   const coins = Math.max(0, Math.floor(Number(user.coins || 0)));
+  const berries = Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
   const shards = Math.max(0, Math.floor(Number(user.petShards || 0)));
   const ownedIds = useMemo(() => getOwnedPetIds(user), [user]);
   const ownedSet = useMemo(() => new Set(ownedIds), [ownedIds]);
@@ -135,6 +137,9 @@ export function PetPackOpenerSection({
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-[#E62129]/45 text-xs font-black text-rose-200">
             ✨ {shards.toLocaleString('es-ES')} frag.
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-purple-500/40 text-xs font-black text-purple-300 inline-flex items-center gap-1">
+            {SECONDARY_CURRENCY_ICON} {berries.toLocaleString('es-ES')}
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-[#FACC15]/40 text-xs font-black text-[#FACC15] inline-flex items-center gap-1">
             <Coins className="w-3.5 h-3.5" />
@@ -230,13 +235,17 @@ export function PetPackOpenerSection({
               Sobres de Mascotas (Pools y Probabilidades Explícitas)
             </span>
             <span className="text-[10.5px] text-[#94A3B8]">
-              50 mascotas nuevas en Sobres Despertar Chibi, Torre y PvP Élite
+              Las 50 mascotas nuevas están repartidas en los 5 sobres
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {PET_PACK_OPTIONS.map((pack) => {
-              const canAfford = coins >= pack.costCoins;
+              const useBerries =
+                (pack.costSecondary || 0) > 0 && pack.costCoins <= 0;
+              const canAfford = useBerries
+                ? berries >= (pack.costSecondary || 0)
+                : coins >= pack.costCoins;
               const isExpanded = expandedPackId === pack.id;
               const eligiblePets = pack.eligiblePetIds
                 .map((id) => getMiniPetById(id))
@@ -354,7 +363,11 @@ export function PetPackOpenerSection({
                     }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Abrir Sobre · 🪙 {pack.costCoins}</span>
+                    <span>
+                      {useBerries
+                        ? `Abrir Sobre · ${SECONDARY_CURRENCY_ICON} ${pack.costSecondary}`
+                        : `Abrir Sobre · 🪙 ${pack.costCoins}`}
+                    </span>
                   </button>
                 </div>
               );
@@ -383,8 +396,8 @@ export function PetPackOpenerSection({
                     >
                       {lastRoll.isDuplicate
                         ? lastRoll.maxedOut
-                          ? `♻️ Repetida (Nv.5 Máx) · +${lastRoll.shardsEarned || 0} ✨ y +${lastRoll.refundCoins || 0} 🪙`
-                          : `♻️ Repetida · Mejora Nv.${lastRoll.masteryLevel || 2} · +${lastRoll.shardsEarned || 0} ✨ y +${lastRoll.refundCoins || 0} 🪙`
+                          ? `♻️ Repetida (Nv.5 Máx) · +${lastRoll.shardsEarned || 0} ✨ y ${(lastRoll.refundSecondary || 0) > 0 ? `+${lastRoll.refundSecondary} ${SECONDARY_CURRENCY_ICON}` : `+${lastRoll.refundCoins || 0} 🪙`}`
+                          : `♻️ Repetida · Mejora Nv.${lastRoll.masteryLevel || 2} · +${lastRoll.shardsEarned || 0} ✨ y ${(lastRoll.refundSecondary || 0) > 0 ? `+${lastRoll.refundSecondary} ${SECONDARY_CURRENCY_ICON}` : `+${lastRoll.refundCoins || 0} 🪙`}`
                         : '✨ ¡Nueva mascota Chibi 3D desbloqueada!'}
                     </span>
                     {PET_WAVE_2_IDS.has(lastRoll.pet.id) && (

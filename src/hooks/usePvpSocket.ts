@@ -11,6 +11,7 @@ import {
   PvpInvite,
   PvpMatchKind,
   PvpMatchState,
+  PvpRealtimePose,
   UserProfile,
 } from '../types/animefit';
 import {
@@ -87,6 +88,14 @@ export function usePvpSocket({
   const [activeMatch, setActiveMatch] = useState<PvpMatchState | null>(null);
   const activeMatchRef = useRef<PvpMatchState | null>(null);
   activeMatchRef.current = activeMatch;
+  const rivalPoseListenersRef = useRef<Set<(pose: PvpRealtimePose) => void>>(new Set());
+
+  const subscribeRivalPose = useCallback((fn: (pose: PvpRealtimePose) => void) => {
+    rivalPoseListenersRef.current.add(fn);
+    return () => {
+      rivalPoseListenersRef.current.delete(fn);
+    };
+  }, []);
 
   const retryConnect = useCallback(() => {
     setRetryNonce((n) => n + 1);
@@ -281,6 +290,19 @@ export function usePvpSocket({
           if (ev && ev.id) {
             setLastEmote(ev);
           }
+        } else if (type === 'pvp:rt_pose') {
+          const pose = msg.pose as PvpRealtimePose | undefined;
+          const mId = String(msg.matchId || '');
+          if (
+            pose &&
+            pose.username &&
+            activeMatchRef.current &&
+            activeMatchRef.current.id === mId
+          ) {
+            for (const listener of rivalPoseListenersRef.current) {
+              listener(pose);
+            }
+          }
         } else if (type === 'pvp:match_state') {
           const match = msg.match as PvpMatchState;
           setActiveMatch(match);
@@ -463,6 +485,41 @@ export function usePvpSocket({
       matchId: string,
       action: 'strike' | 'special' | 'guard' | 'ultimate'
     ) => send({ type: 'pvp:action', matchId, action }),
+    sendRealtimeMode: (matchId: string, realtime: boolean) => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'pvp:rt_mode', matchId, realtime }));
+        return true;
+      }
+      return false;
+    },
+    sendRealtimePose: (
+      matchId: string,
+      pose: {
+        x: number;
+        z: number;
+        yaw: number;
+        moving: boolean;
+        dashing: boolean;
+        chargingKi: boolean;
+        falling?: boolean;
+        fallY?: number;
+      }
+    ) => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'pvp:rt_pose', matchId, ...pose }));
+        return true;
+      }
+      return false;
+    },
+    sendRealtimeAction: (
+      matchId: string,
+      action: 'strike' | 'special' | 'guard' | 'ultimate' | 'charge_ki' | 'dash'
+    ) => send({ type: 'pvp:rt_action', matchId, action }),
+    sendRealtimeHazard: (
+      matchId: string,
+      hazard: 'meteor_normal' | 'meteor_critical' | 'void_fall'
+    ) => send({ type: 'pvp:rt_hazard', matchId, hazard }),
+    subscribeRivalPose,
     sendClashTap: (matchId: string) =>
       send({ type: 'pvp:clash_tap', matchId }),
     forfeitMatch: (matchId: string) =>

@@ -10,8 +10,8 @@ import type {
 
 export const DAILY_PURCHASE_CAP_ENABLED = false;
 export const DAILY_PVP_XP_CAP = 240;
-export const DAILY_PVP_COIN_CAP = 120;
-export const DAILY_SURVIVAL_COIN_CAP = 40;
+export const DAILY_PVP_COIN_CAP = 75;
+export const DAILY_SURVIVAL_COIN_CAP = 24;
 export const STORY_AUTOREVIVE_LIMIT = 1;
 export const SURVIVAL_AUTOREVIVE_LIMIT = 2;
 export const RESALE_RATE = 0.7;
@@ -533,18 +533,49 @@ export function getResaleValue(purchasePrice: number): number {
   return Math.floor(safe * RESALE_RATE);
 }
 
+export function getCharacterPhaseTierInfo(charOrId: CharacterDef | string): {
+  phaseCount: number;
+  tierLabel: string;
+} {
+  const char =
+    typeof charOrId === 'string'
+      ? CHARACTERS.find((c) => c.id === charOrId) || CHARACTERS[0]
+      : charOrId;
+  const phaseCount = Math.max(1, char.stages.length);
+  if (phaseCount >= 8) return { phaseCount, tierLabel: 'Mítico' };
+  if (phaseCount === 7) return { phaseCount, tierLabel: 'Supremo' };
+  if (phaseCount === 6) return { phaseCount, tierLabel: 'Élite' };
+  if (phaseCount === 5) return { phaseCount, tierLabel: 'Avanzado' };
+  if (phaseCount === 4) return { phaseCount, tierLabel: 'Estándar' };
+  return { phaseCount, tierLabel: 'Base' };
+}
+
 export function getCharacterShopPrice(charOrId: CharacterDef | string): number {
   const char =
     typeof charOrId === 'string'
       ? CHARACTERS.find((c) => c.id === charOrId) || CHARACTERS[0]
       : charOrId;
+  const phases = Math.max(1, char.stages.length);
   const maxReq = char.stages.reduce(
     (max, st) => Math.max(max, Number(st.levelReq || 1)),
     1
   );
-  // Base cost scaled +50% to match updated economy (~1020 - 1770)
-  const basePrice = Math.round((460 + char.stages.length * 55 + maxReq * 2.4) / 5) * 5;
-  return Math.round((basePrice * 1.5) / 5) * 5;
+  const phaseBaseByCount: Record<number, number> = {
+    1: 550,
+    2: 750,
+    3: 950,
+    4: 1450,
+    5: 2350,
+    6: 3450,
+    7: 4850,
+    8: 6400,
+    9: 8200,
+  };
+  const phaseBase =
+    phaseBaseByCount[phases] ??
+    (phases > 9 ? 8200 + (phases - 9) * 1800 : 950);
+  const hierarchyBonus = Math.round((maxReq * 5.5) / 5) * 5;
+  return Math.round((phaseBase + hierarchyBonus) / 5) * 5;
 }
 
 function hashSeedString(input: string): number {

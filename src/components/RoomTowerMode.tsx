@@ -678,7 +678,7 @@ function buildQuickRunMissions(startWave: number): RunQuickMission[] {
     target: 1,
     progress: 0,
     completed: false,
-    coins: 12,
+    coins: 8,
     secondary: 10,
     xp: 25,
   };
@@ -690,7 +690,7 @@ function buildQuickRunMissions(startWave: number): RunQuickMission[] {
     target: 2,
     progress: 0,
     completed: false,
-    coins: 15,
+    coins: 10,
     secondary: 10,
     xp: 30,
   };
@@ -704,7 +704,7 @@ function buildQuickRunMissions(startWave: number): RunQuickMission[] {
         target: 1,
         progress: 0,
         completed: false,
-        coins: 24,
+        coins: 14,
         secondary: 16,
         xp: 45,
       }
@@ -716,7 +716,7 @@ function buildQuickRunMissions(startWave: number): RunQuickMission[] {
         target: 1,
         progress: 0,
         completed: false,
-        coins: 18,
+        coins: 11,
         secondary: 14,
         xp: 35,
       };
@@ -1881,7 +1881,8 @@ export function RoomTowerMode({
         ARENA_W,
         ARENA_H,
         theme.hazardBias || 'balanced',
-        isTorre
+        isTorre,
+        saga.order
       );
       rs.allObstacles = [...rs.obstacles];
 
@@ -2408,10 +2409,10 @@ export function RoomTowerMode({
             roomNum >= 7 &&
             (i === 0 || (roomNum >= 40 && humanCount >= 3 && i === 2));
           const enemyHpFinal = isEliteEnemy
-            ? Math.round(waveStats.hp * 1.32)
+            ? Math.round(waveStats.hp * 1.38)
             : waveStats.hp;
           const enemyAtkFinal = isEliteEnemy
-            ? Math.round(waveStats.atk * 1.14)
+            ? Math.round(waveStats.atk * 1.15)
             : waveStats.atk;
           const entryAngle = Math.atan2(p.y - sy, p.x - sx);
           rs.enemies.push({
@@ -2877,7 +2878,8 @@ export function RoomTowerMode({
           ARENA_W,
           ARENA_H,
           theme.hazardBias || 'balanced',
-          isTorre
+          isTorre,
+          saga.order
         );
         roomStateRef.current.enemies = [];
         roomStateRef.current.obstacles = preObstacles;
@@ -4111,12 +4113,28 @@ export function RoomTowerMode({
       )
         ? 0.05
         : 0;
+      const afterDef = Math.max(
+        3,
+        rawDmg * (1 - Math.min(0.36, p.damageReduction + synDefBonus))
+      );
+      const isEnvHazard = labelOverride === '🔥 LAVA' || labelOverride === '⚡ DESCARGA';
+      const isHeavyTelegraphed =
+        labelOverride === '💥 EXPLOSIÓN' ||
+        labelOverride === '⚡ BARRIDO' ||
+        labelOverride === '☄️ METEORO';
+      const maxCapPct = isEnvHazard ? 0.18 : isHeavyTelegraphed ? 0.35 : 0.24;
+      const safeMaxHp = Math.max(90, p.maxHp);
+      const hardCap = Math.max(16, Math.round(safeMaxHp * maxCapPct));
+      const knee = hardCap * 0.58;
+      const softCapped =
+        afterDef > knee
+          ? knee +
+            (hardCap - knee) *
+              ((afterDef - knee) / (afterDef - knee + (hardCap - knee) * 1.25))
+          : afterDef;
       const dmg = lethalForce
         ? Math.max(1, Math.round(p.hp))
-        : Math.max(
-            3,
-            Math.round(rawDmg * (1 - Math.min(0.36, p.damageReduction + synDefBonus)))
-          );
+        : Math.max(3, Math.round(softCapped));
       p.hp = lethalForce ? 0 : Math.max(0, p.hp - dmg);
       rs.roomTookDamage = true;
       p.invulnTimer = 0.68;
@@ -5850,13 +5868,13 @@ export function RoomTowerMode({
               e.vy = (gy / gd) * spd;
               if (e.actionTimer <= 0 && distToPlayer <= 185) {
                 e.telegraphKind = 'dash_strike';
-                e.telegraphMax = 0.54;
-                e.telegraphTimer = 0.54;
+                e.telegraphMax = 0.58;
+                e.telegraphTimer = 0.58;
                 e.targetX = p.x + p.vx * 0.22;
                 e.targetY = p.y + p.vy * 0.22;
               }
             } else {
-              // 'harasser' enemy pet: agile diagonal strafe-kiting + twin bolts
+              // 'harasser' enemy pet: agile diagonal strafe-kiting + telegraphed bolts
               const desiredDist = 172;
               const radialBias =
                 distToPlayer < desiredDist - 24 ? -0.58 : distToPlayer > desiredDist + 24 ? 0.58 : 0;
@@ -5868,7 +5886,7 @@ export function RoomTowerMode({
                   e.shooterShots =
                     isTorre && rs.room >= 24 ? 3 : isTorre || rs.room >= 12 ? 2 : 1;
                   e.telegraphKind = 'beam_line';
-                  e.telegraphMax = isTorre ? 0.38 : 0.42;
+                  e.telegraphMax = isTorre ? 0.44 : 0.48;
                   e.telegraphTimer = e.telegraphMax;
                   e.targetX = p.x + p.vx * 0.26;
                   e.targetY = p.y + p.vy * 0.26;
@@ -5878,9 +5896,9 @@ export function RoomTowerMode({
               }
             }
           } else if (e.behavior === 'chaser') {
-            // Heavy brawler chaser: steady firm advance + pincer intercept
+            // Heavy brawler chaser: steady firm advance + telegraphed heavy strike / bolt
             const spd =
-              (72 + waveRatio * 42) *
+              (74 + waveRatio * 42) *
               theme.enemySpeedMult *
               waveMod.enemySpeedMult *
               chillMult;
@@ -5892,39 +5910,27 @@ export function RoomTowerMode({
             const flankBias = distToPlayer > 74 ? flankSign * 0.44 : flankSign * 0.14;
             e.vx = (pDirX - pDirY * flankBias) * spd;
             e.vy = (pDirY + pDirX * flankBias) * spd;
-            if (
-              rs.room >= 14 &&
-              e.actionTimer <= 0 &&
-              distToPlayer < 220 &&
-              distToPlayer > 68 &&
-              activeEnemyProjCount < MAX_ENEMY_PROJECTILES_ON_SCREEN
-            ) {
-              e.actionTimer = Math.max(1.68, 2.25 - waveRatio * 0.48);
-              e.attackAnimTimer = 0.14;
-              const spdBolt = Math.min(
-                224,
-                (170 + waveRatio * 46) *
-                  theme.projSpeedMult *
-                  waveMod.projSpeedMult
-              );
-              const ang = Math.atan2(p.y + p.vy * 0.15 - e.y, p.x + p.vx * 0.15 - e.x);
-              rs.projectiles.push({
-                fromPlayer: false,
-                x: e.x,
-                y: e.y,
-                vx: Math.cos(ang) * spdBolt,
-                vy: Math.sin(ang) * spdBolt,
-                radius: 4.8,
-                damage: Math.round(e.atk * 0.78),
-                style: e.signature.style,
-                color: e.signature.primaryColor,
-                coreColor: e.signature.secondaryColor,
-                pierceLeft: 0,
-                bounceLeft: 0,
-                hitEnemyIds: new Set(),
-                life: 2.6,
-              });
-              activeEnemyProjCount += 1;
+            if (e.actionTimer <= 0 && distToPlayer < 225) {
+              if (distToPlayer <= 135 && rs.room >= 5) {
+                e.telegraphKind = 'dash_strike';
+                e.telegraphMax = 0.56;
+                e.telegraphTimer = 0.56;
+                e.targetX = p.x + p.vx * 0.18;
+                e.targetY = p.y + p.vy * 0.18;
+              } else if (
+                rs.room >= 12 &&
+                distToPlayer > 78 &&
+                activeEnemyProjCount < MAX_ENEMY_PROJECTILES_ON_SCREEN
+              ) {
+                e.shooterShots = 1;
+                e.telegraphKind = 'beam_line';
+                e.telegraphMax = 0.52;
+                e.telegraphTimer = 0.52;
+                e.targetX = p.x + p.vx * 0.2;
+                e.targetY = p.y + p.vy * 0.2;
+              } else {
+                e.actionTimer = 0.45;
+              }
             }
           } else if (e.behavior === 'shooter') {
             // Nimble ranged kiter: distinctly faster lateral repositioning than heavy brawlers
@@ -5946,8 +5952,8 @@ export function RoomTowerMode({
                     : 1;
                 e.shooterShots = shots;
                 e.telegraphKind = 'beam_line';
-                e.telegraphMax = 0.4;
-                e.telegraphTimer = 0.4;
+                e.telegraphMax = 0.5;
+                e.telegraphTimer = 0.5;
                 const leadScale = 0.28;
                 e.targetX = p.x + p.vx * leadScale;
                 e.targetY = p.y + p.vy * leadScale;
@@ -5956,8 +5962,8 @@ export function RoomTowerMode({
           } else if (e.behavior === 'dasher') {
             if (e.actionTimer <= 0) {
               e.telegraphKind = 'dash_strike';
-              e.telegraphMax = 0.52;
-              e.telegraphTimer = 0.52;
+              e.telegraphMax = 0.58;
+              e.telegraphTimer = 0.58;
               e.targetX = p.x + p.vx * 0.22;
               e.targetY = p.y + p.vy * 0.22;
             } else {
@@ -6973,7 +6979,9 @@ export function RoomTowerMode({
       effectiveLevel: activeStage.effectiveLevel,
       profile: playerChibiProfile,
       radius: PLAYER_RADIUS,
-      levelLabel: `Lv ${activeStage.effectiveLevel}`,
+      levelLabel: activeStage.stageName
+        ? `Lv.${activeStage.effectiveLevel} ${activeStage.stageName}`
+        : `Lv.${activeStage.effectiveLevel} ${warrior.name}`,
       hpPct: hudState.hp / Math.max(1, hudState.maxHp),
       shieldCharges: hudState.shield,
       equippedAccessories,
@@ -7134,7 +7142,7 @@ export function RoomTowerMode({
               </span>
               <span className="text-[10.5px] text-slate-400">
                 {isTorre
-                  ? 'Reglas por piso/bloque · Bendiciones cada 5 pisos y Cofres cada 10'
+                  ? 'Reglas por piso/bloque · Bendiciones cada 5 pisos y Cofre por récord cada 25'
                   : 'Botín garantizado Épico/Legendario/Mítico cada 25 salas'}
               </span>
             </div>
@@ -8629,7 +8637,7 @@ export function RoomTowerMode({
       )}
 
       {screen === 'PLAYING' && (
-        <div className="pointer-events-none fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-2.5 right-2.5 z-20 max-w-[560px] mx-auto flex items-end justify-between gap-2">
+        <div className="pointer-events-none fixed bottom-[max(10px,env(safe-area-inset-bottom))] landscape:bottom-[max(6px,env(safe-area-inset-bottom))] left-2.5 right-2.5 sm:left-4 sm:right-4 z-20 flex items-end justify-between gap-2">
           {equippedAccessories.length > 0 || equippedPet ? (
             <div className="min-w-0 shrink flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#050811]/92 border border-[#1E2638] text-[11px] shadow-md overflow-hidden">
               {equippedPet && (
@@ -8674,9 +8682,9 @@ export function RoomTowerMode({
 
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="pointer-events-auto shrink-0 flex flex-col items-end gap-1.5 touch-none"
+            className="pointer-events-auto shrink-0 flex flex-col items-end gap-1.5 landscape:gap-1 touch-none"
           >
-            {/* Estado recargable de Esquiva Justa + Sinergia elemental activa */}
+            {/* Compact utility row: elemental combo, Esquiva Justa & Portal CTA */}
             <div className="flex items-center justify-end gap-1.5 flex-wrap">
               {hudState.terrainComboKind && (
                 <span className="px-2 py-0.5 rounded-md border border-teal-400/60 bg-[#061414]/92 text-[10px] font-black text-teal-200 shadow-sm">
@@ -8689,7 +8697,7 @@ export function RoomTowerMode({
               )}
               <div
                 title="Esquiva Justa: haz Dash justo al esquivar un ataque para ganar +18% Definitiva, Contraataque Crítico y reembolso de Dash"
-                className={`relative overflow-hidden px-2 py-1 rounded-lg border text-[10px] font-black inline-flex items-center gap-1.5 shadow-md tabular-nums transition ${
+                className={`relative overflow-hidden px-2 py-1 landscape:py-0.5 rounded-lg border text-[10px] font-black inline-flex items-center gap-1.5 shadow-md tabular-nums transition ${
                   hudState.justDodgeEmpowered
                     ? 'bg-[#071A19]/95 border-[#2DD4BF] text-[#5EEAD4] shadow-[0_0_14px_rgba(45,212,191,0.45)]'
                     : hudState.justDodgeReady
@@ -8717,85 +8725,180 @@ export function RoomTowerMode({
                     : `Esquiva ${hudState.justDodgeCdLeft.toFixed(1)}s`}
                 </span>
               </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
               {hudState.portalOpen && (
                 <button
                   type="button"
                   onClick={handleRoomClearedTransition}
-                  className="min-h-[44px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition whitespace-nowrap"
+                  className="min-h-[34px] landscape:min-h-[30px] px-3 rounded-xl bg-teal-400 text-slate-950 font-black text-[11px] shadow-lg active:scale-95 transition whitespace-nowrap"
                 >
                   {isTorre ? 'Subir Escalinata ▲' : 'Portal ▲'}
                 </button>
               )}
-              {hudState.orbCharges > 0 && (
+            </div>
+
+            {/* Bottom-right Circular Action Trio: Orbe + Definitiva + Dash */}
+            <div className="flex items-start justify-end gap-2.5 sm:gap-3.5 landscape:gap-2">
+              {/* 1. Orbe (N) — Golden/Amber Circle */}
+              <div className="flex flex-col items-center gap-1 w-[56px] sm:w-[64px] landscape:w-[50px]">
                 <button
                   type="button"
                   onClick={triggerEquippedOrb}
+                  disabled={hudState.orbCharges <= 0}
                   title={hudState.orbName || 'Activar Orbe de Sala'}
-                  className="min-h-[44px] px-2.5 sm:px-3 rounded-xl border border-amber-400/70 bg-[#12101C]/92 text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition whitespace-nowrap"
-                >
-                  <span>{hudState.orbIcon || '💠'}</span>
-                  <span>Orbe ({hudState.orbCharges})</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={triggerUltimate}
-                disabled={hudState.ultimateCharge < 100 || hudState.enemiesLeft <= 0}
-                title={`Definitiva [Q / F]: ${hudState.ultimateName} — ${hudState.ultimateEffect}`}
-                className={`relative overflow-hidden min-h-[44px] min-w-[104px] sm:min-w-[116px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
-                  hudState.ultimateCharge >= 100 && hudState.enemiesLeft > 0
-                    ? 'bg-gradient-to-r from-[#8B1118]/95 via-[#B91C1C]/95 to-[#C2410C]/95 border-[#FACC15] text-[#FEF08A] shadow-[0_0_18px_rgba(230,33,41,0.5)] active:scale-95'
-                    : 'bg-[#09090F]/90 border-[#2A1B22] text-slate-300'
-                }`}
-              >
-                {hudState.ultimateCharge < 100 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#E62129]/35 to-[#F59E0B]/30 transition-[width] duration-100"
-                    style={{
-                      width: `${Math.max(0, Math.min(99, hudState.ultimateCharge))}%`,
-                    }}
-                  />
-                )}
-                <Flame
-                  className={`w-3.5 h-3.5 relative z-10 shrink-0 ${
-                    hudState.ultimateCharge >= 100 ? 'text-[#FACC15]' : 'text-[#E62129]'
+                  className={`relative w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] landscape:w-[42px] landscape:h-[42px] rounded-full border-2 flex items-center justify-center transition-transform ${
+                    hudState.orbCharges > 0
+                      ? 'bg-gradient-to-br from-[#FACC15] via-[#F59E0B] to-[#B45309] border-[#FEF08A] text-white shadow-[0_0_18px_rgba(245,158,11,0.58)] active:scale-90'
+                      : 'bg-[#120F0A]/90 border-[#78350F]/65 text-amber-200/40 opacity-55 cursor-default'
                   }`}
-                />
-                <span className="relative z-10 tabular-nums">
-                  {hudState.ultimateCharge >= 100
-                    ? 'Definitiva READY'
-                    : `Definitiva ${hudState.ultimateCharge}%`}
+                >
+                  {hudState.orbCharges > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-1 rounded-full bg-gradient-to-t from-transparent via-white/10 to-white/30"
+                    />
+                  )}
+                  <span className="relative z-10 text-xl sm:text-2xl landscape:text-lg leading-none drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+                    {hudState.orbIcon || '💠'}
+                  </span>
+                </button>
+                <span
+                  className={`text-[9.5px] sm:text-[10px] landscape:text-[8.5px] font-black leading-tight text-center tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                    hudState.orbCharges > 0 ? 'text-[#FDE68A]' : 'text-slate-400'
+                  }`}
+                >
+                  Orbe ({hudState.orbCharges})
                 </span>
-              </button>
-              <button
-                type="button"
-                onClick={triggerDash}
-                disabled={hudState.dashReadyPct < 100}
-                title="Dash 360° en movimiento [Espacio / Shift] — Esquiva Justa recargable"
-                className={`relative overflow-hidden min-h-[44px] min-w-[82px] sm:min-w-[88px] px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
-                  hudState.dashReadyPct >= 100
-                    ? 'bg-[#0A0B0F]/92 border-[#2DD4BF] text-[#2DD4BF] shadow-[0_0_12px_rgba(45,212,191,0.22)] active:scale-95'
-                    : 'bg-[#07080B]/88 border-[#1E293B] text-slate-300'
-                }`}
-              >
-                {hudState.dashReadyPct < 100 && (
-                  <span
+              </div>
+
+              {/* 2. Definitiva — Red/Orange Circle with Radial Charge Ring */}
+              <div className="flex flex-col items-center gap-1 w-[60px] sm:w-[68px] landscape:w-[52px]">
+                <button
+                  type="button"
+                  onClick={triggerUltimate}
+                  disabled={hudState.ultimateCharge < 100 || hudState.enemiesLeft <= 0}
+                  title={`Definitiva [Q / F]: ${hudState.ultimateName} — ${hudState.ultimateEffect}`}
+                  className={`relative w-[50px] h-[50px] sm:w-[58px] sm:h-[58px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center transition-transform ${
+                    hudState.ultimateCharge >= 100 && hudState.enemiesLeft > 0
+                      ? 'bg-gradient-to-br from-[#EF4444] via-[#E62129] to-[#EA580C] border-[#FACC15] text-[#FEF08A] shadow-[0_0_22px_rgba(239,68,68,0.7)] animate-pulse active:scale-90'
+                      : 'bg-[#160A0D]/92 border-[#7F1D1D]/70 text-slate-300'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 48 48"
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-0 bg-[#2DD4BF]/20 transition-[width] duration-75"
-                    style={{ width: `${Math.max(0, Math.min(99, hudState.dashReadyPct))}%` }}
+                    className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                  >
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r="21.5"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.08)"
+                      strokeWidth="2.5"
+                    />
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r="21.5"
+                      fill="none"
+                      stroke={hudState.ultimateCharge >= 100 ? '#FACC15' : '#FB923C'}
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeDasharray={135.09}
+                      strokeDashoffset={
+                        135.09 * (1 - Math.max(0, Math.min(100, hudState.ultimateCharge)) / 100)
+                      }
+                    />
+                  </svg>
+                  <Flame
+                    className={`relative z-10 w-5 h-5 sm:w-6 sm:h-6 landscape:w-4 landscape:h-4 drop-shadow-[0_1px_5px_rgba(0,0,0,0.65)] ${
+                      hudState.ultimateCharge >= 100 ? 'text-[#FEF08A]' : 'text-[#FB923C]'
+                    }`}
                   />
-                )}
-                <Wind className="w-3.5 h-3.5 relative z-10" />
-                <span className="relative z-10 tabular-nums">
-                  {hudState.dashReadyPct >= 100
-                    ? 'Dash READY'
-                    : `${hudState.dashCdLeft.toFixed(1)}s`}
+                </button>
+                <span
+                  className={`text-[9.5px] sm:text-[10px] landscape:text-[8.5px] font-black leading-tight text-center tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                    hudState.ultimateCharge >= 100 ? 'text-[#FDE047]' : 'text-slate-200'
+                  }`}
+                >
+                  {hudState.ultimateCharge >= 100 ? (
+                    <>
+                      Definitiva
+                      <br />
+                      READY
+                    </>
+                  ) : (
+                    <>
+                      Definitiva
+                      <br />
+                      {hudState.ultimateCharge}%
+                    </>
+                  )}
                 </span>
-              </button>
+              </div>
+
+              {/* 3. Dash — Turquoise/Blue Circle with Radial Cooldown Ring */}
+              <div className="flex flex-col items-center gap-1 w-[56px] sm:w-[64px] landscape:w-[50px]">
+                <button
+                  type="button"
+                  onClick={triggerDash}
+                  disabled={hudState.dashReadyPct < 100}
+                  title="Dash 360° en movimiento [Espacio / Shift] — Esquiva Justa recargable"
+                  className={`relative w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] landscape:w-[42px] landscape:h-[42px] rounded-full border-2 flex items-center justify-center transition-transform ${
+                    hudState.dashReadyPct >= 100
+                      ? 'bg-gradient-to-br from-[#2DD4BF] via-[#06B6D4] to-[#0284C7] border-[#A5F3FC] text-white shadow-[0_0_20px_rgba(6,182,212,0.6)] active:scale-90'
+                      : 'bg-[#07131A]/92 border-[#155E75]/75 text-cyan-200/55'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 48 48"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                  >
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r="21.5"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.08)"
+                      strokeWidth="2.5"
+                    />
+                    <circle
+                      cx="24"
+                      cy="24"
+                      r="21.5"
+                      fill="none"
+                      stroke="#67E8F9"
+                      strokeWidth="2.8"
+                      strokeLinecap="round"
+                      strokeDasharray={135.09}
+                      strokeDashoffset={
+                        135.09 * (1 - Math.max(0, Math.min(100, hudState.dashReadyPct)) / 100)
+                      }
+                    />
+                  </svg>
+                  <Wind className="relative z-10 w-5 h-5 sm:w-6 sm:h-6 landscape:w-4 landscape:h-4 drop-shadow-[0_1px_5px_rgba(0,0,0,0.65)]" />
+                </button>
+                <span
+                  className={`text-[9.5px] sm:text-[10px] landscape:text-[8.5px] font-black leading-tight text-center tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                    hudState.dashReadyPct >= 100 ? 'text-[#67E8F9]' : 'text-slate-300'
+                  }`}
+                >
+                  {hudState.dashReadyPct >= 100 ? (
+                    <>
+                      Dash
+                      <br />
+                      READY
+                    </>
+                  ) : (
+                    <>
+                      Dash
+                      <br />
+                      {hudState.dashCdLeft.toFixed(1)}s
+                    </>
+                  )}
+                </span>
+              </div>
             </div>
           </div>
         </div>

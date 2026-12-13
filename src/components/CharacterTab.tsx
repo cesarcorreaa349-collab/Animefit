@@ -40,7 +40,12 @@ import {
 } from '../data/accessoriesCatalog';
 import { getPhaseVisualProfile } from '../data/characterImages';
 import { computeTrainingPvpBonus, getCharacterPhaseMoveset } from '../data/movesets';
-import { getShopItemById, getUnlockedCharacterIds } from '../data/shopCatalog';
+import {
+  getCharacterPhaseTierInfo,
+  getCharacterShopPrice,
+  getShopItemById,
+  getUnlockedCharacterIds,
+} from '../data/shopCatalog';
 import {
   getProfileFrameVisual,
   getStreakProgressStats,
@@ -196,6 +201,8 @@ export function CharacterTab({
   const lv = getLevelInfo(user.xp);
   const st = getActiveCharacterStage(user);
   const ch = st.char;
+  const charPhaseTier = getCharacterPhaseTierInfo(ch);
+  const charShopCost = getCharacterShopPrice(ch);
   const activeMoveset = getCharacterPhaseMoveset(
     user.charId,
     st.effectiveLevel,
@@ -425,7 +432,7 @@ export function CharacterTab({
           <div className="text-base font-extrabold mt-1" style={{ color: ringAccent }}>
             ⚡ {st.stageName}{' '}
             <span className="text-xs font-bold text-[#8A92A2] tabular-nums">
-              (Fase {st.stageIndex + 1}/{ch.stages.length})
+              (Fase {st.stageIndex + 1}/{ch.stages.length} · {charPhaseTier.tierLabel})
             </span>
           </div>
 
@@ -676,12 +683,12 @@ export function CharacterTab({
           </section>
 
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h3 className="text-base font-extrabold text-[#F1F5F9]">
                 Línea Evolutiva de {ch.name}
               </h3>
               <span className="text-xs text-[#8A92A2] tabular-nums">
-                {ch.stages.length} fases
+                {ch.stages.length} fases · {charPhaseTier.tierLabel} · Valor 🪙 {charShopCost.toLocaleString('es-AR')}
               </span>
             </div>
 

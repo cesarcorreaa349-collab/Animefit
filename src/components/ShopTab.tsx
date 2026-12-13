@@ -4,6 +4,7 @@ import { getCharacterEnergyProfile } from '../data/movesets';
 import {
   DAILY_PVP_XP_CAP,
   getCategoryLabel,
+  getCharacterPhaseTierInfo,
   getCharacterShopPrice,
   getDailyShopRotation,
   getResaleValue,
@@ -433,6 +434,7 @@ export function ShopTab({
               const isCurrent = user.charId === char.id;
               const isDailyFeatured = dailyFeaturedCharIds.has(char.id);
               const price = getCharacterShopPrice(char);
+              const tierInfo = getCharacterPhaseTierInfo(char);
               const canAfford = coins >= price;
               const energyProfile = getCharacterEnergyProfile(char.id);
               const charStage = isUnlocked
@@ -469,6 +471,9 @@ export function ShopTab({
                             <span className="text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#07080B] border border-[#1B1E26] text-[#94A3B8]">
                               {char.anime}
                             </span>
+                            <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-[#15120A] border border-amber-400/35 text-amber-300">
+                              {char.stages.length} fases · {tierInfo.tierLabel}
+                            </span>
                             {isDailyFeatured && (
                               <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded bg-[#E62129]/20 border border-[#E62129]/50 text-[#FCA5A5]">
                                 ★ Destacado hoy
@@ -480,13 +485,13 @@ export function ShopTab({
                           </h4>
                           <p className="text-[11px] text-[#94A3B8]">
                             Energía: <strong className="text-[#F1F5F9]">{energyProfile.barLabel}</strong> ·{' '}
-                            {char.stages.length} fases
+                            {char.stages.length} fases ({tierInfo.tierLabel})
                           </p>
                         </div>
                       </div>
 
                       <span className="px-2.5 py-1 rounded-lg bg-[#07080B] border border-[#1B1E26] text-xs font-black text-[#FACC15] shrink-0 tabular-nums">
-                        🪙 {price}
+                        🪙 {price.toLocaleString('es-AR')}
                       </span>
                     </div>
 
@@ -576,8 +581,8 @@ export function ShopTab({
                       }`}
                     >
                       {canAfford
-                        ? `Reclutar guerrero · 🪙 ${price}`
-                        : `Te faltan 🪙 ${price - coins} monedas`}
+                        ? `Reclutar guerrero · 🪙 ${price.toLocaleString('es-AR')}`
+                        : `Te faltan 🪙 ${(price - coins).toLocaleString('es-AR')} monedas`}
                     </button>
                   )}
                 </div>
@@ -974,6 +979,7 @@ export function ShopTab({
                   ? getActiveCharacterStage(user, char.id)
                   : null;
                 const price = getCharacterShopPrice(char);
+                const tierInfo = getCharacterPhaseTierInfo(char);
                 return (
                   <div
                     key={char.id}
@@ -988,11 +994,15 @@ export function ShopTab({
                         className="shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-[#94A3B8]">{char.anime}</div>
+                        <div className="text-[10px] font-bold text-[#94A3B8]">
+                          {char.anime} · {char.stages.length} fases ({tierInfo.tierLabel})
+                        </div>
                         <div className="text-sm font-black text-[#F1F5F9] truncate">
                           {char.icon} {char.name}
                         </div>
-                        <div className="text-[11px] font-bold text-[#FACC15]">🪙 {price}</div>
+                        <div className="text-[11px] font-bold text-[#FACC15] tabular-nums">
+                          🪙 {price.toLocaleString('es-AR')}
+                        </div>
                       </div>
                     </div>
 

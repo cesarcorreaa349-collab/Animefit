@@ -245,6 +245,7 @@ export function StoryTab({
   const [bossGuarding, setBossGuarding] = useState(false);
   const [turnBusy, setTurnBusy] = useState(false);
   const [bossCharging, setBossCharging] = useState(false);
+  const [bossHeavyTelegraph, setBossHeavyTelegraph] = useState(false);
   const [battleLog, setBattleLog] = useState<string[]>([]);
   const [playerAnim, setPlayerAnim] = useState<CombatAnimClass>('');
   const [bossAnim, setBossAnim] = useState<CombatAnimClass>('');
@@ -432,6 +433,7 @@ export function StoryTab({
     setGuarding(false);
     setBossGuarding(false);
     setBossCharging(false);
+    setBossHeavyTelegraph(false);
     setTurnBusy(false);
     setClashActive(false);
     setUsedItemCounts({});
@@ -567,12 +569,32 @@ export function StoryTab({
     }
   };
 
+  const capStoryEnemyDamage = (
+    rawDmg: number,
+    maxHp: number,
+    severity: 'normal' | 'heavy' | 'ultimate'
+  ): number => {
+    const safeMaxHp = Math.max(80, maxHp);
+    const pctCap =
+      severity === 'ultimate' ? 0.48 : severity === 'heavy' ? 0.38 : 0.26;
+    const hardCap = Math.max(18, Math.round(safeMaxHp * pctCap));
+    const knee = hardCap * 0.58;
+    if (rawDmg <= knee) return Math.max(4, Math.round(rawDmg));
+    const excess = rawDmg - knee;
+    const headroom = Math.max(1, hardCap - knee);
+    return Math.max(
+      4,
+      Math.round(knee + headroom * (excess / (excess + headroom * 1.25)))
+    );
+  };
+
   const runBossTurn = (
     ch: StoryChapter,
     currentPlayerHp: number,
     currentBossHp: number,
     isGuarding: boolean,
-    wasCharging: boolean
+    wasCharging: boolean,
+    wasHeavyTelegraph = false
   ) => {
     clearBossTurnTimer();
     bossTurnTimerRef.current = window.setTimeout(() => {
@@ -582,10 +604,11 @@ export function StoryTab({
 
       if (wasCharging) {
         setBossCharging(false);
+        setBossHeavyTelegraph(false);
         setBossGuarding(false);
         setClashKind('defend');
-        clashPowerRef.current = 46;
-        setClashPower(46);
+        clashPowerRef.current = 45;
+        setClashPower(45);
         setClashTimeLeft(3400);
         setClashActive(true);
         triggerCombatAnim('boss', 'combat-anim-charge', bossEnergy.color);
@@ -602,49 +625,76 @@ export function StoryTab({
         return;
       }
 
-      const roll = Math.random();
-      const chargeChance = Math.min(0.4, 0.28 + ch.number * 0.0012);
-      const guardChance = Math.min(0.28, 0.16 + ch.number * 0.0012);
+      if (!wasHeavyTelegraph) {
+        const roll = Math.random();
+        const chargeChance = Math.min(0.36, 0.24 + ch.number * 0.0012);
+        const heavySetupChance =
+          ch.number >= 3 ? Math.min(0.28, 0.14 + ch.number * 0.0016) : 0;
+        const guardChance = Math.min(0.24, 0.14 + ch.number * 0.001);
 
-      if (roll < chargeChance) {
-        setBossCharging(true);
-        setBossGuarding(false);
-        setGuarding(false);
-        setTurnBusy(false);
-        triggerCombatAnim('boss', 'combat-anim-charge', bossEnergy.color);
-        playTechniqueCombatSound({
-          slot: 'charge',
-          skillName: ch.bossSignatureMove,
-          attacker: bossActor,
-          defender: playerActor,
-        });
-        setBattleLog((prev) => [
-          `⚠️ ¡${boss.name} está concentrando ${bossEnergy.name} para ${ch.bossSignatureMove}!`,
-          ...prev.slice(0, 5),
-        ]);
-        return;
-      }
+        if (roll < chargeChance) {
+          setBossCharging(true);
+          setBossHeavyTelegraph(false);
+          setBossGuarding(false);
+          setGuarding(false);
+          setTurnBusy(false);
+          triggerCombatAnim('boss', 'combat-anim-charge', bossEnergy.color);
+          playTechniqueCombatSound({
+            slot: 'charge',
+            skillName: ch.bossSignatureMove,
+            attacker: bossActor,
+            defender: playerActor,
+          });
+          setBattleLog((prev) => [
+            `⚠️ ¡${boss.name} está concentrando ${bossEnergy.name} para ${ch.bossSignatureMove}!`,
+            ...prev.slice(0, 5),
+          ]);
+          return;
+        }
 
-      if (roll < chargeChance + guardChance) {
-        const bossHeal = Math.max(6, Math.round(ch.bossHp * 0.045));
-        setBossHp(Math.min(ch.bossHp, currentBossHp + bossHeal));
-        setBossGuarding(true);
-        setGuarding(false);
-        setTurnBusy(false);
-        triggerCombatAnim('boss', 'combat-anim-guard');
-        playTechniqueCombatSound({
-          slot: 'guard',
-          skillName: bMoveset.guard.name,
-          attacker: bossActor,
-        });
-        setBattleLog((prev) => [
-          `🛡️ ${boss.name} levanta guardia defensiva (+${bossHeal} HP, reduce tu próximo golpe físico).`,
-          ...prev.slice(0, 5),
-        ]);
-        return;
+        if (roll < chargeChance + heavySetupChance) {
+          setBossHeavyTelegraph(true);
+          setBossCharging(false);
+          setBossGuarding(false);
+          setGuarding(false);
+          setTurnBusy(false);
+          triggerCombatAnim('boss', 'combat-anim-charge', '#EF4444');
+          playTechniqueCombatSound({
+            slot: 'charge',
+            skillName: bMoveset.special.name,
+            attacker: bossActor,
+            defender: playerActor,
+          });
+          setBattleLog((prev) => [
+            `💢 ¡${boss.name} prepara ${bMoveset.special.name}! ¡Prepara Guardia o Esquiva en el próximo turno!`,
+            ...prev.slice(0, 5),
+          ]);
+          return;
+        }
+
+        if (roll < chargeChance + heavySetupChance + guardChance) {
+          const bossHeal = Math.max(8, Math.round(ch.bossHp * 0.045));
+          setBossHp(Math.min(ch.bossHp, currentBossHp + bossHeal));
+          setBossGuarding(true);
+          setBossHeavyTelegraph(false);
+          setGuarding(false);
+          setTurnBusy(false);
+          triggerCombatAnim('boss', 'combat-anim-guard');
+          playTechniqueCombatSound({
+            slot: 'guard',
+            skillName: bMoveset.guard.name,
+            attacker: bossActor,
+          });
+          setBattleLog((prev) => [
+            `🛡️ ${boss.name} levanta guardia defensiva (+${bossHeal} HP, reduce tu próximo golpe físico).`,
+            ...prev.slice(0, 5),
+          ]);
+          return;
+        }
       }
 
       setBossGuarding(false);
+      setBossHeavyTelegraph(false);
       if (evadeNextHitRef.current) {
         evadeNextHitRef.current = false;
         setEvadeNextHit(false);
@@ -660,23 +710,24 @@ export function StoryTab({
       }
 
       const honorReduce = selectedBuff === 'honor' ? 0.75 : 1;
-      const guardReduce = isGuarding ? 0.35 : 1;
+      const guardReduce = isGuarding ? 0.34 : 1;
       const shieldReduce = shieldNextHitRef.current ? 0.5 : 1;
       if (shieldNextHitRef.current) {
         shieldNextHitRef.current = false;
         setShieldNextHit(false);
       }
-      const isBossHeavy = ch.number >= 5 && Math.random() < Math.min(0.26, 0.1 + ch.number * 0.002);
-      const dmg = Math.max(
-        4,
-        Math.round(
-          ch.bossAtk *
-            (0.84 + Math.random() * 0.25) *
-            (isBossHeavy ? 1.25 : 1) *
-            honorReduce *
-            guardReduce *
-            shieldReduce
-        )
+      const isBossHeavy = wasHeavyTelegraph;
+      const rawBossHit =
+        ch.bossAtk *
+        (0.88 + Math.random() * 0.22) *
+        (isBossHeavy ? 1.38 : 1) *
+        honorReduce *
+        guardReduce *
+        shieldReduce;
+      const dmg = capStoryEnemyDamage(
+        rawBossHit,
+        playerMaxHp,
+        isBossHeavy ? 'heavy' : 'normal'
       );
       const nextHp = Math.max(0, currentPlayerHp - dmg);
       setPlayerHp(nextHp);
@@ -696,7 +747,7 @@ export function StoryTab({
         isBlocked: isGuarding,
       });
 
-      const counterDmg = isGuarding ? Math.round(playerBaseAtk * 0.42) : 0;
+      const counterDmg = isGuarding ? Math.round(playerBaseAtk * 0.45) : 0;
       let nextBossAfterCounter = currentBossHp;
       if (counterDmg > 0) {
         nextBossAfterCounter = Math.max(0, currentBossHp - counterDmg);
@@ -707,7 +758,7 @@ export function StoryTab({
         isGuarding
           ? `🛡️ Bloqueaste a ${boss.name} (-${dmg} HP) y contraatacaste (-${counterDmg} HP).`
           : isBossHeavy
-          ? `💢 ¡Golpe firme de ${boss.name}! Te infligió -${dmg} HP.`
+          ? `💢 ¡Golpe pesado ${bMoveset.special.name} de ${boss.name}! Te infligió -${dmg} HP.`
           : `💥 ${boss.name} te golpeó por ${dmg} HP.`,
         ...prev.slice(0, 5),
       ]);
@@ -793,7 +844,7 @@ export function StoryTab({
             handleFinishVictory(activeChapter);
             setTurnBusy(false);
           } else {
-            runBossTurn(activeChapter, playerHp, nextBossHp, false, false);
+            runBossTurn(activeChapter, playerHp, nextBossHp, false, false, false);
           }
         } else {
           const honorReduce = selectedBuff === 'honor' ? 0.75 : 1;
@@ -821,18 +872,15 @@ export function StoryTab({
             }
             setTurnBusy(false);
           } else {
+            const rawClashDmg =
+              activeChapter.bossAtk *
+              1.62 *
+              honorReduce *
+              guardReduce *
+              (shieldNextHitRef.current ? 0.5 : 1);
             const dmg = evadeNextHitRef.current
               ? 0
-              : Math.max(
-                  6,
-                  Math.round(
-                    activeChapter.bossAtk *
-                      1.6 *
-                      honorReduce *
-                      guardReduce *
-                      (shieldNextHitRef.current ? 0.5 : 1)
-                  )
-                );
+              : capStoryEnemyDamage(rawClashDmg, playerMaxHp, 'ultimate');
             evadeNextHitRef.current = false;
             shieldNextHitRef.current = false;
             setEvadeNextHit(false);
@@ -946,7 +994,14 @@ export function StoryTab({
       setTurnBusy(false);
       return;
     }
-    runBossTurn(activeChapter, playerHp, nextBossHp, false, bossCharging);
+    runBossTurn(
+      activeChapter,
+      playerHp,
+      nextBossHp,
+      false,
+      bossCharging,
+      bossHeavyTelegraph
+    );
   };
 
   const handleSpecial = () => {
@@ -1005,7 +1060,14 @@ export function StoryTab({
       setTurnBusy(false);
       return;
     }
-    runBossTurn(activeChapter, playerHp, nextBossHp, false, bossCharging);
+    runBossTurn(
+      activeChapter,
+      playerHp,
+      nextBossHp,
+      false,
+      bossCharging,
+      bossHeavyTelegraph
+    );
   };
 
   const handleGuard = () => {
@@ -1028,7 +1090,14 @@ export function StoryTab({
       `🛡️ ${pMoveset.guard.name} · ${warriorEnergy.chargeLabel} (+${heal} HP, +20% ${warriorEnergy.shortName}).`,
       ...prev.slice(0, 5),
     ]);
-    runBossTurn(activeChapter, nextHp, bossHp, true, bossCharging);
+    runBossTurn(
+      activeChapter,
+      nextHp,
+      bossHp,
+      true,
+      bossCharging,
+      bossHeavyTelegraph
+    );
   };
 
   const handleUltimate = () => {
@@ -1302,7 +1371,12 @@ export function StoryTab({
                       ⚠️ Cargando Técnica
                     </div>
                   )}
-                  {bossGuarding && !bossCharging && (
+                  {bossHeavyTelegraph && !bossCharging && (
+                    <div className="mt-1 text-[11px] font-black text-[#EF4444] animate-pulse">
+                      💢 Golpe Pesado Inminente
+                    </div>
+                  )}
+                  {bossGuarding && !bossCharging && !bossHeavyTelegraph && (
                     <div className="mt-1 text-[11px] font-bold text-amber-300">
                       🛡️ Jefe en Guardia
                     </div>

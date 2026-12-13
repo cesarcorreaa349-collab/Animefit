@@ -2697,7 +2697,6 @@ export type PetPackId =
   | 'digimon'
   | 'bakugan'
   | 'pvp_elite'
-  | 'despertar_chibi'
   | 'torre_elite';
 
 export interface PetPackRarityOdds {
@@ -2712,6 +2711,7 @@ export interface PetPackDefinition {
   subtitle: string;
   franchiseFilter: PetFranchise | 'all';
   costCoins: number;
+  costSecondary?: number;
   accentColor: string;
   badgeText: string;
   poolSummary: string;
@@ -2721,147 +2721,136 @@ export interface PetPackDefinition {
   eligiblePetIds: string[];
 }
 
-const WAVE1_POKEMON = MINI_PETS_CATALOG.filter(
-  (p) => (p.wave ?? 1) === 1 && p.franchise === 'Pokémon'
+const ALL_POKEMON_POOL = MINI_PETS_CATALOG.filter(
+  (p) => p.franchise === 'Pokémon'
 );
-const WAVE1_DIGIMON = MINI_PETS_CATALOG.filter(
-  (p) => (p.wave ?? 1) === 1 && p.franchise === 'Digimon'
+const ALL_DIGIMON_POOL = MINI_PETS_CATALOG.filter(
+  (p) => p.franchise === 'Digimon'
 );
-const WAVE1_BAKUGAN = MINI_PETS_CATALOG.filter(
-  (p) => (p.wave ?? 1) === 1 && p.franchise === 'Bakugan'
+const ALL_BAKUGAN_POOL = MINI_PETS_CATALOG.filter(
+  (p) => p.franchise === 'Bakugan'
 );
-const WAVE2_ALL = MINI_PETS_CATALOG.filter((p) => p.wave === 2);
-const PVP_ELITE_POOL = MINI_PETS_CATALOG.filter(
-  (p) =>
-    p.rarity !== 'común' &&
-    ((p.wave ?? 1) === 1 || p.rarity === 'épico' || p.rarity === 'legendario' || p.rarity === 'mítico')
+const PVP_ELITE_POOL = MINI_PETS_CATALOG.filter((p) => p.rarity !== 'común');
+const TORRE_ELITE_POOL = MINI_PETS_CATALOG.filter(
+  (p) => p.rarity === 'épico' || p.rarity === 'legendario' || p.rarity === 'mítico'
 );
-const TORRE_ELITE_POOL = MINI_PETS_CATALOG.filter((p) => p.rarity !== 'común');
 
 export const PET_PACK_DEFINITIONS: PetPackDefinition[] = [
   {
-    id: 'despertar_chibi',
-    title: 'Sobre Despertar Chibi',
-    subtitle: 'Contiene exclusivamente las 50 nuevas mascotas Chibi 3D de Pokémon, Digimon y Bakugan.',
-    franchiseFilter: 'all',
-    costCoins: 190,
-    accentColor: '#E62129',
-    badgeText: '50 Nuevas',
-    poolSummary: 'Pool 100% Mascotas Nuevas (50 Chibi 3D)',
+    id: 'pokemon',
+    title: 'Sobre Pokémon',
+    subtitle:
+      'Incluye las 17 mascotas clásicas y las 17 nuevas Chibi 3D de Pokémon (hostigamiento, apoyo y control).',
+    franchiseFilter: 'Pokémon',
+    costCoins: 320,
+    costSecondary: 0,
+    accentColor: '#FACC15',
+    badgeText: '34 · 50% Nuevas',
+    poolSummary: 'Pokémon completo: 17 clásicas + 17 nuevas Chibi 3D',
     includesNewWave: true,
-    newWaveChancePct: 100,
+    newWaveChancePct: 50,
     rarityOdds: [
-      { rarity: 'mítico', label: 'Mítico', pct: 4 },
+      { rarity: 'mítico', label: 'Mítico', pct: 5 },
       { rarity: 'legendario', label: 'Legendario', pct: 12 },
-      { rarity: 'épico', label: 'Épico', pct: 26 },
-      { rarity: 'raro', label: 'Raro', pct: 34 },
-      { rarity: 'común', label: 'Común', pct: 24 },
+      { rarity: 'épico', label: 'Épico', pct: 25 },
+      { rarity: 'raro', label: 'Raro', pct: 32 },
+      { rarity: 'común', label: 'Común', pct: 26 },
     ],
-    eligiblePetIds: WAVE2_ALL.map((p) => p.id),
+    eligiblePetIds: ALL_POKEMON_POOL.map((p) => p.id),
   },
   {
-    id: 'torre_elite',
-    title: 'Sobre Guardianes de Torre',
-    subtitle: 'Alta tasa de las 50 nuevas mascotas (75%) y rareza Raro+ garantizada.',
-    franchiseFilter: 'all',
-    costCoins: 280,
-    accentColor: '#F97316',
-    badgeText: 'Torre Raro+',
-    poolSummary: '75% Nuevas Raro+ · 25% Clásicas Raro+',
+    id: 'digimon',
+    title: 'Sobre Digimon',
+    subtitle:
+      'Incluye las 17 mascotas clásicas y las 17 nuevas Chibi 3D de Digimon con variantes digitales.',
+    franchiseFilter: 'Digimon',
+    costCoins: 340,
+    costSecondary: 0,
+    accentColor: '#F59E0B',
+    badgeText: '34 · 50% Nuevas',
+    poolSummary: 'Digimon completo: 17 clásicas + 17 nuevas Chibi 3D',
     includesNewWave: true,
-    newWaveChancePct: 75,
+    newWaveChancePct: 50,
     rarityOdds: [
-      { rarity: 'mítico', label: 'Mítico', pct: 12 },
-      { rarity: 'legendario', label: 'Legendario', pct: 26 },
-      { rarity: 'épico', label: 'Épico', pct: 38 },
-      { rarity: 'raro', label: 'Raro', pct: 24 },
+      { rarity: 'mítico', label: 'Mítico', pct: 5 },
+      { rarity: 'legendario', label: 'Legendario', pct: 13 },
+      { rarity: 'épico', label: 'Épico', pct: 25 },
+      { rarity: 'raro', label: 'Raro', pct: 32 },
+      { rarity: 'común', label: 'Común', pct: 25 },
     ],
-    eligiblePetIds: TORRE_ELITE_POOL.map((p) => p.id),
+    eligiblePetIds: ALL_DIGIMON_POOL.map((p) => p.id),
+  },
+  {
+    id: 'bakugan',
+    title: 'Sobre Bakugan',
+    subtitle:
+      'Incluye las 16 esferas clásicas y las 16 nuevas mascotas Chibi 3D de Bakugan listas para arena.',
+    franchiseFilter: 'Bakugan',
+    costCoins: 340,
+    costSecondary: 0,
+    accentColor: '#FB7185',
+    badgeText: '32 · 50% Nuevas',
+    poolSummary: 'Bakugan completo: 16 clásicas + 16 nuevas Chibi 3D',
+    includesNewWave: true,
+    newWaveChancePct: 50,
+    rarityOdds: [
+      { rarity: 'mítico', label: 'Mítico', pct: 5 },
+      { rarity: 'legendario', label: 'Legendario', pct: 13 },
+      { rarity: 'épico', label: 'Épico', pct: 26 },
+      { rarity: 'raro', label: 'Raro', pct: 31 },
+      { rarity: 'común', label: 'Común', pct: 25 },
+    ],
+    eligiblePetIds: ALL_BAKUGAN_POOL.map((p) => p.id),
   },
   {
     id: 'pvp_elite',
     title: 'Sobre PvP Élite',
-    subtitle: 'Pool Raro+ de PvP con refuerzo de mascotas Épicas, Legendarias y Míticas.',
+    subtitle:
+      'Pool Raro+ garantizado con mascotas clásicas y nuevas de las 3 franquicias para arena y duelos.',
     franchiseFilter: 'all',
-    costCoins: 240,
+    costCoins: 520,
+    costSecondary: 0,
     accentColor: '#A855F7',
-    badgeText: 'Élite+',
-    poolSummary: '70% Clásicas Raro+ · 30% Nuevas Épico+',
+    badgeText: 'Élite Raro+',
+    poolSummary: '50% Nuevas Raro+ · 50% Clásicas Raro+ (3 franquicias)',
     includesNewWave: true,
-    newWaveChancePct: 30,
+    newWaveChancePct: 50,
     rarityOdds: [
       { rarity: 'mítico', label: 'Mítico', pct: 14 },
       { rarity: 'legendario', label: 'Legendario', pct: 24 },
-      { rarity: 'épico', label: 'Épico', pct: 34 },
-      { rarity: 'raro', label: 'Raro', pct: 28 },
+      { rarity: 'épico', label: 'Épico', pct: 36 },
+      { rarity: 'raro', label: 'Raro', pct: 26 },
     ],
     eligiblePetIds: PVP_ELITE_POOL.map((p) => p.id),
   },
   {
-    id: 'pokemon',
-    title: 'Sobre Pokémon Clásico',
-    subtitle: 'Colección clásica Pokémon (17 compañeros originales, sin alterar su pool).',
-    franchiseFilter: 'Pokémon',
-    costCoins: 140,
-    accentColor: '#FACC15',
-    badgeText: 'Clásico',
-    poolSummary: 'Pool Clásico Pokémon (17 mascotas)',
-    includesNewWave: false,
-    newWaveChancePct: 0,
+    id: 'torre_elite',
+    title: 'Sobre Guardianes de Torre',
+    subtitle:
+      'Canjeable con Berries: garantiza rareza Épico+ con 60% de probabilidad de las nuevas mascotas Chibi 3D.',
+    franchiseFilter: 'all',
+    costCoins: 0,
+    costSecondary: 210,
+    accentColor: '#F97316',
+    badgeText: 'Torre Épico+',
+    poolSummary: '60% Nuevas Épico+ · 40% Clásicas Épico+ (Berries)',
+    includesNewWave: true,
+    newWaveChancePct: 60,
     rarityOdds: [
-      { rarity: 'mítico', label: 'Mítico', pct: 6 },
-      { rarity: 'legendario', label: 'Legendario', pct: 12 },
-      { rarity: 'épico', label: 'Épico', pct: 24 },
-      { rarity: 'raro', label: 'Raro', pct: 32 },
-      { rarity: 'común', label: 'Común', pct: 26 },
+      { rarity: 'mítico', label: 'Mítico', pct: 16 },
+      { rarity: 'legendario', label: 'Legendario', pct: 32 },
+      { rarity: 'épico', label: 'Épico', pct: 52 },
     ],
-    eligiblePetIds: WAVE1_POKEMON.map((p) => p.id),
-  },
-  {
-    id: 'digimon',
-    title: 'Sobre Digimon Clásico',
-    subtitle: 'Colección clásica Digimon (17 compañeros originales, sin alterar su pool).',
-    franchiseFilter: 'Digimon',
-    costCoins: 160,
-    accentColor: '#38BDF8',
-    badgeText: 'Clásico',
-    poolSummary: 'Pool Clásico Digimon (17 mascotas)',
-    includesNewWave: false,
-    newWaveChancePct: 0,
-    rarityOdds: [
-      { rarity: 'mítico', label: 'Mítico', pct: 6 },
-      { rarity: 'legendario', label: 'Legendario', pct: 12 },
-      { rarity: 'épico', label: 'Épico', pct: 24 },
-      { rarity: 'raro', label: 'Raro', pct: 32 },
-      { rarity: 'común', label: 'Común', pct: 26 },
-    ],
-    eligiblePetIds: WAVE1_DIGIMON.map((p) => p.id),
-  },
-  {
-    id: 'bakugan',
-    title: 'Sobre Bakugan Clásico',
-    subtitle: 'Colección clásica Bakugan (16 esferas originales, sin alterar su pool).',
-    franchiseFilter: 'Bakugan',
-    costCoins: 160,
-    accentColor: '#FB7185',
-    badgeText: 'Clásico',
-    poolSummary: 'Pool Clásico Bakugan (16 mascotas)',
-    includesNewWave: false,
-    newWaveChancePct: 0,
-    rarityOdds: [
-      { rarity: 'mítico', label: 'Mítico', pct: 6 },
-      { rarity: 'legendario', label: 'Legendario', pct: 12 },
-      { rarity: 'épico', label: 'Épico', pct: 24 },
-      { rarity: 'raro', label: 'Raro', pct: 32 },
-      { rarity: 'común', label: 'Común', pct: 26 },
-    ],
-    eligiblePetIds: WAVE1_BAKUGAN.map((p) => p.id),
+    eligiblePetIds: TORRE_ELITE_POOL.map((p) => p.id),
   },
 ];
 
-export function getPetPackDefinition(packId: PetPackId): PetPackDefinition {
+export function getPetPackDefinition(
+  packId: PetPackId | string
+): PetPackDefinition {
   return (
     PET_PACK_DEFINITIONS.find((p) => p.id === packId) || PET_PACK_DEFINITIONS[0]
   );
 }
+
 

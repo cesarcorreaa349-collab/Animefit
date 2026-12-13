@@ -317,7 +317,7 @@ export function BodegaTab({
               Bodega de Cofres
             </h2>
             <p className="text-xs text-[#94A3B8] mt-1">
-              Abre tus cofres obtenidos en Salas (hitos 25, 50, 75, 100), Torre (bloques y pisos), rachas diarias de entrenamiento e Historia con revelación 3D.
+              Abre tus cofres obtenidos al terminar un entrenamiento, en tu primera incursión de Salas o Torre, o al batir tu récord cada 25 oleadas/pisos con revelación 3D.
             </p>
           </div>
 

@@ -40,7 +40,7 @@ export function buildDefaultDailyMissions(
         completed: false,
         claimed: false,
         rewardSecondary: 12,
-        rewardCoins: 35,
+        rewardCoins: 20,
         rewardXp: 25,
       },
       {
@@ -53,7 +53,7 @@ export function buildDefaultDailyMissions(
         completed: false,
         claimed: false,
         rewardSecondary: 14,
-        rewardCoins: 45,
+        rewardCoins: 25,
         rewardXp: 20,
       },
       {
@@ -66,7 +66,7 @@ export function buildDefaultDailyMissions(
         completed: false,
         claimed: false,
         rewardSecondary: 18,
-        rewardCoins: 50,
+        rewardCoins: 30,
         rewardXp: 35,
       },
     ],

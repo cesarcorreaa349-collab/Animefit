@@ -537,6 +537,18 @@ export interface SalasWorkoutBoost {
   lastWorkoutName?: string;
 }
 
+export interface ModeChestProgress {
+  firstRunClaimed: boolean;
+  bestRecord: number;
+  claimed25Milestones: number[];
+}
+
+export interface ChestRulesProgress {
+  salas: ModeChestProgress;
+  torre: ModeChestProgress;
+  awardedWorkoutSessionIds?: string[];
+}
+
 export interface UserProfile {
   username: string;
   email: string;
@@ -592,6 +604,7 @@ export interface UserProfile {
   salasWorkoutBoost?: SalasWorkoutBoost;
   bodegaChests?: BodegaChestItem[];
   bodegaOpenedCount?: number;
+  chestRulesProgress?: ChestRulesProgress;
   furyMode?: FuryModeState | null;
   story?: StoryProgress;
   profileSetup?: AthleteProfileSetup;
@@ -675,6 +688,10 @@ export interface PvpCombatEvent {
     | 'special'
     | 'guard'
     | 'ultimate'
+    | 'charge_ki'
+    | 'dash'
+    | 'meteor_hit'
+    | 'void_fall'
     | 'clash_win'
     | 'clash_reflect'
     | 'timeout'
@@ -688,6 +705,20 @@ export interface PvpCombatEvent {
   skillName?: string;
   auraColor?: string;
   label: string;
+}
+
+export interface PvpRealtimePose {
+  username: string;
+  x: number;
+  z: number;
+  yaw: number;
+  moving: boolean;
+  dashing: boolean;
+  chargingKi: boolean;
+  guarding?: boolean;
+  falling?: boolean;
+  fallY?: number;
+  ts: number;
 }
 
 export type PvpMatchKind = 'public_random' | 'friend_duel' | 'private_room';
@@ -707,6 +738,10 @@ export interface PvpMatchState {
   id: string;
   status: 'active' | 'finished';
   matchKind?: PvpMatchKind;
+  realtime?: boolean;
+  startedAt?: number;
+  floorSeed?: number;
+  defeatReason?: 'ko' | 'void_fall' | 'forfeit' | 'timeout' | 'disconnect';
   turn: string;
   turnEndsAt?: number;
   turnDurationMs?: number;

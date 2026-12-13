@@ -642,6 +642,10 @@ interface PvpCombatEvent {
     | 'special'
     | 'guard'
     | 'ultimate'
+    | 'charge_ki'
+    | 'dash'
+    | 'meteor_hit'
+    | 'void_fall'
     | 'clash_win'
     | 'clash_reflect'
     | 'timeout'
@@ -660,6 +664,10 @@ interface PvpCombatEvent {
 interface PvpMatchState {
   id: string;
   matchKind?: PvpMatchKind;
+  realtime?: boolean;
+  startedAt?: number;
+  floorSeed?: number;
+  defeatReason?: 'ko' | 'void_fall' | 'forfeit' | 'timeout' | 'disconnect';
   status: 'active' | 'finished';
   turn: string;
   turnEndsAt?: number;
@@ -2163,6 +2171,8 @@ async function startServer() {
   const turnTimers = new Map<string, NodeJS.Timeout>();
   const disconnectTimers = new Map<string, NodeJS.Timeout>();
   const roomGraceTimers = new Map<string, NodeJS.Timeout>();
+  const guardExpireTimers = new Map<string, NodeJS.Timeout>();
+  const rtActionCooldowns = new Map<string, number>();
   const lastKnownSeeds = new Map<string, FighterSeed>();
   const publicQueue: string[] = [];
 
@@ -2226,9 +2236,36 @@ async function startServer() {
     }
   };
 
+  const clearGuardExpireTimer = (matchId: string, username?: string) => {
+    if (username) {
+      const key = `${matchId}:${username}`;
+      const gt = guardExpireTimers.get(key);
+      if (gt) {
+        clearTimeout(gt);
+        guardExpireTimers.delete(key);
+      }
+      return;
+    }
+    const prefix = `${matchId}:`;
+    for (const [k, gt] of guardExpireTimers.entries()) {
+      if (k.startsWith(prefix)) {
+        clearTimeout(gt);
+        guardExpireTimers.delete(k);
+      }
+    }
+    for (const k of rtActionCooldowns.keys()) {
+      if (k.startsWith(prefix)) {
+        rtActionCooldowns.delete(k);
+      }
+    }
+  };
+
   const scheduleTurnTimer = (match: PvpMatchState) => {
     clearTurnTimer(match.id);
-    if (match.status !== 'active' || match.clash) return;
+    if (match.status !== 'active' || match.clash || match.realtime) {
+      match.turnEndsAt = undefined;
+      return;
+    }
     match.turnDurationMs = PVP_TURN_DURATION_MS;
     match.turnEndsAt = Date.now() + PVP_TURN_DURATION_MS;
 
@@ -2242,6 +2279,7 @@ async function startServer() {
         !current ||
         current.status !== 'active' ||
         current.clash ||
+        current.realtime ||
         current.turn !== scheduledTurn ||
         current.round !== scheduledRound
       ) {
@@ -2288,6 +2326,7 @@ async function startServer() {
     }
     clearTurnTimer(match.id);
     clearMatchDisconnectTimers(match.id);
+    clearGuardExpireTimer(match.id);
     match.clash = null;
     match.status = 'finished';
     match.winner = winnerUsername;
@@ -2340,7 +2379,7 @@ async function startServer() {
             notice = `Alcanzaste el tope diario de XP PvP (${DAILY_PVP_XP_CAP}/${DAILY_PVP_XP_CAP} XP hoy). Próximos duelos hoy darán 0 XP.`;
           }
 
-          const baseCoins = won ? 20 : 8;
+          const baseCoins = won ? 12 : 4;
           const prevCoinTracker = u?.pvpDailyCoinTracker;
           const prevCoinsToday =
             prevCoinTracker && prevCoinTracker.dateKey === dateKey
@@ -2473,6 +2512,8 @@ async function startServer() {
     const match: PvpMatchState = {
       id,
       matchKind,
+      startedAt: Date.now(),
+      floorSeed: Math.floor(Math.random() * 1_000_000_000),
       status: 'active',
       turn: p1.username,
       turnEndsAt: Date.now() + PVP_TURN_DURATION_MS,
@@ -2607,7 +2648,12 @@ async function startServer() {
 
     match.turn = defenderName;
     match.round += 1;
-    scheduleTurnTimer(match);
+    if (!match.realtime) {
+      scheduleTurnTimer(match);
+    } else {
+      clearTurnTimer(match.id);
+      match.turnEndsAt = undefined;
+    }
     broadcastMatch(match);
   };
 
@@ -3238,6 +3284,454 @@ async function startServer() {
           broadcastMatch(match);
           const timer = setTimeout(() => resolveClash(match), 3550);
           clashTimers.set(match.id, timer);
+          return;
+        }
+      }
+
+      if (type === 'pvp:rt_mode') {
+        const matchId = String(msg.matchId || '');
+        const match = matches.get(matchId);
+        if (!match || match.status !== 'active') return;
+        if (!match.playerOrder.includes(currentUsername)) return;
+        const nextRealtime = Boolean(msg.realtime);
+        if (match.realtime !== nextRealtime) {
+          match.realtime = nextRealtime;
+          if (nextRealtime) {
+            clearTurnTimer(match.id);
+            match.turnEndsAt = undefined;
+          } else {
+            scheduleTurnTimer(match);
+          }
+          broadcastMatch(match);
+        }
+        return;
+      }
+
+      if (type === 'pvp:rt_pose') {
+        const matchId = String(msg.matchId || '');
+        const match = matches.get(matchId);
+        if (!match || match.status !== 'active') return;
+        if (!match.playerOrder.includes(currentUsername)) return;
+        const opponentName = match.playerOrder.find((n) => n !== currentUsername);
+        if (!opponentName) return;
+
+        const rawX = Number(msg.x);
+        const rawZ = Number(msg.z);
+        const rawYaw = Number(msg.yaw);
+        const rawFallY = Number(msg.fallY);
+        const clampX = Number.isFinite(rawX) ? Math.max(-6.8, Math.min(6.8, rawX)) : 0;
+        const clampZ = Number.isFinite(rawZ) ? Math.max(-7.2, Math.min(7.2, rawZ)) : 0;
+        const safeYaw = Number.isFinite(rawYaw) ? rawYaw : 0;
+        const safeFallY = Number.isFinite(rawFallY)
+          ? Math.max(-16, Math.min(4, rawFallY))
+          : 0;
+
+        sendToUser(opponentName, {
+          type: 'pvp:rt_pose',
+          matchId: match.id,
+          pose: {
+            username: currentUsername,
+            x: clampX,
+            z: clampZ,
+            yaw: safeYaw,
+            moving: Boolean(msg.moving),
+            dashing: Boolean(msg.dashing),
+            chargingKi: Boolean(msg.chargingKi),
+            guarding: Boolean(match.players[currentUsername]?.guarding),
+            falling: Boolean(msg.falling),
+            fallY: safeFallY,
+            ts: Date.now(),
+          },
+        });
+        return;
+      }
+
+      if (type === 'pvp:rt_action') {
+        const matchId = String(msg.matchId || '');
+        const action = String(msg.action || '');
+        const match = matches.get(matchId);
+        if (!match || match.status !== 'active' || match.clash) return;
+        if (!match.playerOrder.includes(currentUsername)) return;
+
+        const attacker = match.players[currentUsername];
+        const opponentName = match.playerOrder.find((n) => n !== currentUsername) || currentUsername;
+        const defender = match.players[opponentName];
+        if (!attacker || !defender) return;
+
+        if (!match.realtime) {
+          match.realtime = true;
+          clearTurnTimer(match.id);
+          match.turnEndsAt = undefined;
+        }
+
+        const cooldownByAction: Record<string, number> = {
+          charge_ki: 220,
+          dash: 800,
+          strike: 400,
+          special: 900,
+          guard: 1050,
+          ultimate: 1300,
+        };
+        const minCooldown = cooldownByAction[action];
+        if (!minCooldown) return;
+
+        const nowTs = Date.now();
+        const cdKey = `${match.id}:${currentUsername}:${action}`;
+        const prevTs = rtActionCooldowns.get(cdKey) || 0;
+        if (nowTs - prevTs < minCooldown) return;
+        rtActionCooldowns.set(cdKey, nowTs);
+
+        match.damageDealt = match.damageDealt || {
+          [attacker.username]: 0,
+          [defender.username]: 0,
+        };
+        const attackerMoveset = getCharacterPhaseMoveset(
+          attacker.charId,
+          attacker.level,
+          attacker.stageName
+        );
+        const accentColor = attacker.auraColor || attackerMoveset.accentColor;
+        const attackerEnergy = attackerMoveset.energy;
+
+        if (action === 'charge_ki') {
+          clearGuardExpireTimer(match.id, attacker.username);
+          attacker.guarding = false;
+          const prevAura = attacker.aura;
+          attacker.aura = Math.min(100, attacker.aura + 9);
+          const gained = attacker.aura - prevAura;
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            action: 'charge_ki',
+            auraGain: gained,
+            skillName: `Cargar ${attackerEnergy.shortName}`,
+            auraColor: accentColor,
+            label: `⚡ ${attacker.username} carga ${attackerEnergy.shortName} (${attacker.aura}%)`,
+          };
+          match.lastEvent = ev;
+          if (prevAura < 100 && attacker.aura >= 100) {
+            match.log = [
+              `🔥 ¡${attacker.username} cargó su ${attackerEnergy.shortName} al 100%! Definitiva lista.`,
+              ...match.log.slice(0, 7),
+            ];
+          }
+          broadcastMatch(match);
+          return;
+        }
+
+        if (action === 'dash') {
+          clearGuardExpireTimer(match.id, attacker.username);
+          attacker.guarding = false;
+          attacker.aura = Math.min(100, attacker.aura + 5);
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            action: 'dash',
+            auraGain: 5,
+            skillName: 'Dash Táctico',
+            auraColor: accentColor,
+            label: `💨 ${attacker.username} ejecuta Dash (+5% ${attackerEnergy.shortName})`,
+          };
+          match.lastEvent = ev;
+          broadcastMatch(match);
+          return;
+        }
+
+        if (action === 'strike') {
+          clearGuardExpireTimer(match.id, attacker.username);
+          attacker.guarding = false;
+          const isCrit = Math.random() < attacker.critChance;
+          const rawDmg = Math.round(
+            attacker.baseAtk * (0.46 + Math.random() * 0.14) * (isCrit ? 1.38 : 1)
+          );
+          const wasGuarding = defender.guarding;
+          const dmg = Math.max(3, Math.round(rawDmg * (wasGuarding ? 0.36 : 1)));
+          defender.hp = Math.max(0, defender.hp - dmg);
+          attacker.aura = Math.min(100, attacker.aura + 16);
+          match.damageDealt[attacker.username] =
+            (match.damageDealt[attacker.username] || 0) + dmg;
+          match.round += 1;
+
+          let logLine = isCrit
+            ? `⚡ ¡CRÍTICO con ${attackerMoveset.physical.name} de ${attacker.username}! -${dmg} HP.`
+            : `👊 ${attacker.username} impacta ${attackerMoveset.physical.name} (-${dmg} HP).`;
+          let evLabel = isCrit
+            ? `⚡ ¡CRÍTICO · ${attackerMoveset.physical.name}! -${dmg} HP`
+            : `👊 ${attackerMoveset.physical.name}: -${dmg} HP (+16% ${attackerEnergy.shortName})`;
+
+          if (wasGuarding) {
+            const counter = Math.max(2, Math.round(defender.baseAtk * 0.24));
+            attacker.hp = Math.max(0, attacker.hp - counter);
+            match.damageDealt[defender.username] =
+              (match.damageDealt[defender.username] || 0) + counter;
+            clearGuardExpireTimer(match.id, defender.username);
+            defender.guarding = false;
+            logLine = `🛡️ ${defender.username} bloqueó ${attackerMoveset.physical.name} (-${dmg} HP) y contraatacó (-${counter} HP).`;
+            evLabel = `🛡️ Bloqueo (-${dmg} HP) · Contra -${counter} HP`;
+          }
+
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            target: defender.username,
+            action: 'strike',
+            damage: dmg,
+            auraGain: 16,
+            crit: isCrit,
+            blocked: wasGuarding,
+            skillName: attackerMoveset.physical.name,
+            auraColor: accentColor,
+            label: evLabel,
+          };
+          match.lastEvent = ev;
+          match.log = [logLine, ...match.log.slice(0, 7)];
+
+          if (defender.hp <= 0) {
+            finishMatch(
+              match,
+              attacker.username,
+              `🏆 ¡REMATE EN TIEMPO REAL! ${attacker.username} derriba a ${defender.username} con ${attackerMoveset.physical.name}!`,
+              ev
+            );
+            return;
+          }
+          if (attacker.hp <= 0) {
+            finishMatch(
+              match,
+              defender.username,
+              `🏆 ¡CONTRAATAQUE LETAL! ${defender.username} frena la ofensiva y gana el choque!`,
+              ev
+            );
+            return;
+          }
+          broadcastMatch(match);
+          return;
+        }
+
+        if (action === 'special') {
+          if (attacker.aura < 40) return;
+          clearGuardExpireTimer(match.id, attacker.username);
+          attacker.guarding = false;
+          attacker.aura = Math.max(0, attacker.aura - 40);
+          const isCrit = Math.random() < Math.min(0.55, attacker.critChance + 0.08);
+          const rawDmg = Math.round(
+            attacker.baseAtk * (0.95 + Math.random() * 0.2) * (isCrit ? 1.42 : 1)
+          );
+          const wasGuarding = defender.guarding;
+          const dmg = Math.max(5, Math.round(rawDmg * (wasGuarding ? 0.65 : 1)));
+          defender.hp = Math.max(0, defender.hp - dmg);
+          clearGuardExpireTimer(match.id, defender.username);
+          defender.guarding = false;
+          match.damageDealt[attacker.username] =
+            (match.damageDealt[attacker.username] || 0) + dmg;
+          match.round += 1;
+
+          const skillName = attackerMoveset.special.name;
+          const evLabel = isCrit
+            ? `✨ ¡CRÍTICO · ${skillName}! -${dmg} HP (-40% ${attackerEnergy.shortName})`
+            : wasGuarding
+            ? `✨ ¡${skillName} atravesó la guardia! -${dmg} HP`
+            : `✨ ${skillName}: -${dmg} HP (-40% ${attackerEnergy.shortName})`;
+          const logLine = `✨ ¡${attacker.username} lanza ${skillName}! Alcanza a ${defender.username} (-${dmg} HP).`;
+
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            target: defender.username,
+            action: 'special',
+            damage: dmg,
+            crit: isCrit,
+            blocked: wasGuarding,
+            skillName,
+            auraColor: accentColor,
+            label: evLabel,
+          };
+          match.lastEvent = ev;
+          match.log = [logLine, ...match.log.slice(0, 7)];
+
+          if (defender.hp <= 0) {
+            finishMatch(
+              match,
+              attacker.username,
+              `🏆 ¡REMATE DEFINITIVO! ${attacker.username} vence a ${defender.username} con ${skillName}!`,
+              ev
+            );
+            return;
+          }
+          broadcastMatch(match);
+          return;
+        }
+
+        if (action === 'guard') {
+          const heal = Math.max(2, Math.round(attacker.maxHp * 0.05));
+          attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+          attacker.aura = Math.min(100, attacker.aura + 12);
+          attacker.guarding = true;
+          clearGuardExpireTimer(match.id, attacker.username);
+          const guardKey = `${match.id}:${attacker.username}`;
+          guardExpireTimers.set(
+            guardKey,
+            setTimeout(() => {
+              guardExpireTimers.delete(guardKey);
+              const cur = matches.get(match.id);
+              const f = cur?.players?.[attacker.username];
+              if (cur && cur.status === 'active' && f && f.guarding) {
+                f.guarding = false;
+                broadcastMatch(cur);
+              }
+            }, 1700)
+          );
+
+          const guardName = attackerMoveset.guard.name;
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            action: 'guard',
+            heal,
+            auraGain: 12,
+            skillName: guardName,
+            auraColor: accentColor,
+            label: `🛡️ ${guardName}: +${heal} HP · +12% ${attackerEnergy.shortName}`,
+          };
+          match.lastEvent = ev;
+          match.log = [
+            `🛡️ ¡${attacker.username} activa ${guardName}! (+${heal} HP, +12% ${attackerEnergy.shortName}).`,
+            ...match.log.slice(0, 7),
+          ];
+          broadcastMatch(match);
+          return;
+        }
+
+        if (action === 'ultimate') {
+          if (attacker.aura < 100) return;
+          clearTurnTimer(match.id);
+          clearGuardExpireTimer(match.id, attacker.username);
+          match.turnEndsAt = undefined;
+          attacker.aura = 0;
+          attacker.guarding = false;
+          const ultName = attackerMoveset.ultimate.name;
+          match.lastEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            target: defender.username,
+            action: 'ultimate',
+            skillName: ultName,
+            auraColor: accentColor,
+            label: `🔥 ¡${attacker.username} desata ${ultName}!`,
+          };
+          match.clash = {
+            initiator: attacker.username,
+            endsAt: Date.now() + 3500,
+            taps: {
+              [attacker.username]: 1,
+              [defender.username]: 0,
+            },
+          };
+          match.log = [
+            `🔥 ¡CHOQUE DE PODER! ${attacker.username} libera ${ultName}. ¡Toquen rápido para dominar el ${attackerEnergy.clashLabel}!`,
+            ...match.log.slice(0, 7),
+          ];
+          broadcastMatch(match);
+          const timer = setTimeout(() => resolveClash(match), 3550);
+          clashTimers.set(match.id, timer);
+          return;
+        }
+      }
+
+      if (type === 'pvp:rt_hazard') {
+        const matchId = String(msg.matchId || '');
+        const hazard = String(msg.hazard || '');
+        const match = matches.get(matchId);
+        if (!match || match.status !== 'active') return;
+        if (!match.playerOrder.includes(currentUsername)) return;
+
+        const victim = match.players[currentUsername];
+        const opponentName =
+          match.playerOrder.find((n) => n !== currentUsername) || currentUsername;
+        const opponent = match.players[opponentName];
+        if (!victim || !opponent) return;
+
+        if (hazard === 'meteor_normal' || hazard === 'meteor_critical') {
+          if (match.clash) return;
+          const nowTs = Date.now();
+          const cdKey = `${match.id}:${currentUsername}:hazard_meteor`;
+          const prevTs = rtActionCooldowns.get(cdKey) || 0;
+          if (nowTs - prevTs < 1100) return;
+          rtActionCooldowns.set(cdKey, nowTs);
+
+          const isCritical = hazard === 'meteor_critical';
+          const basePct = isCritical ? 0.16 : 0.095;
+          const rawDmg = Math.max(isCritical ? 14 : 8, Math.round(victim.maxHp * basePct));
+          const wasGuarding = victim.guarding;
+          const dmg = Math.max(4, Math.round(rawDmg * (wasGuarding ? 0.6 : 1)));
+          victim.hp = Math.max(0, victim.hp - dmg);
+          clearGuardExpireTimer(match.id, victim.username);
+          victim.guarding = false;
+          match.damageDealt = match.damageDealt || {
+            [victim.username]: 0,
+            [opponent.username]: 0,
+          };
+          match.damageDealt[opponent.username] =
+            (match.damageDealt[opponent.username] || 0) + dmg;
+
+          const skillName = isCritical ? 'Meteorito Crítico de Fase' : 'Meteorito Normal';
+          const accentColor = isCritical ? '#E62129' : '#F59E0B';
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: opponent.username,
+            target: victim.username,
+            action: 'meteor_hit',
+            damage: dmg,
+            crit: isCritical,
+            blocked: wasGuarding,
+            skillName,
+            auraColor: accentColor,
+            label: isCritical
+              ? `☄️ ¡${skillName} impactó a ${victim.username}! -${dmg} HP`
+              : `☄️ ${skillName} golpeó a ${victim.username} (-${dmg} HP)`,
+          };
+          match.lastEvent = ev;
+          match.log = [ev.label, ...match.log.slice(0, 7)];
+
+          if (victim.hp <= 0) {
+            match.defeatReason = 'ko';
+            finishMatch(
+              match,
+              opponent.username,
+              `☄️ ¡IMPACTO LETAL! ${victim.username} cayó ante un ${skillName}. ¡Victoria para ${opponent.username}!`,
+              ev
+            );
+            return;
+          }
+          broadcastMatch(match);
+          return;
+        }
+
+        if (hazard === 'void_fall') {
+          const startedAt = match.startedAt || 0;
+          const elapsedMs = Date.now() - startedAt;
+          if (startedAt > 0 && elapsedMs < 58_000) {
+            return;
+          }
+          victim.hp = 0;
+          victim.guarding = false;
+          clearGuardExpireTimer(match.id, victim.username);
+          match.defeatReason = 'void_fall';
+          const ev: PvpCombatEvent = {
+            id: makeEventId(),
+            actor: victim.username,
+            target: victim.username,
+            action: 'void_fall',
+            skillName: 'Caída al Vacío',
+            auraColor: '#E62129',
+            label: `🕳️ ¡${victim.username} pisó un hueco y cayó al vacío!`,
+          };
+          finishMatch(
+            match,
+            opponent.username,
+            `🕳️ ¡${victim.username} cayó por un hueco del piso! Victoria para ${opponent.username}.`,
+            ev
+          );
           return;
         }
       }

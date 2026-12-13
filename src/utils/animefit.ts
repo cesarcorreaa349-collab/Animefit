@@ -20,7 +20,10 @@ import {
   SagaRoomProgressEntry,
   UserProfile,
 } from '../types/animefit';
-import { createBodegaChestItem } from '../data/bodegaCatalog';
+import {
+  getNormalizedChestRulesProgress,
+  mergeChestRulesProgress,
+} from './chestRewards';
 import {
   ANIME_SAGAS,
   getSagaById,
@@ -64,6 +67,7 @@ import {
   getDailyAccessoryShopRotation,
   getOwnedAccessoryIds,
   getUserAccessoryDailyPurchasesCount,
+  SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
 import { getCombatAudioContext } from './combatAudio';
@@ -295,17 +299,10 @@ export function sanitizeDB(rawDb: AppDB): AppDB {
         u.charId = pool[Math.floor(Math.random() * pool.length)].id;
       }
     }
-    if (u.bodegaChests === undefined) {
-      u.bodegaChests = [
-        createBodegaChestItem({
-          kind: 'dojo',
-          origin: 'Bienvenida a la Bodega',
-          uid: 'welcome_dojo_starter',
-        }),
-      ];
-    } else if (!Array.isArray(u.bodegaChests)) {
+    if (!Array.isArray(u.bodegaChests)) {
       u.bodegaChests = [];
     }
+    u.chestRulesProgress = getNormalizedChestRulesProgress(u);
     if (
       u.furyMode &&
       (typeof u.furyMode.expiresAt !== 'number' || !Number.isFinite(u.furyMode.expiresAt))
@@ -1128,14 +1125,8 @@ export function mergeRichUserProfiles(
           return Array.from(map.values()).slice(0, 120);
         })()
       : localChests || serverChests;
-  if (mergedBodegaChests === undefined) {
-    mergedBodegaChests = [
-      createBodegaChestItem({
-        kind: 'dojo',
-        origin: 'Bienvenida a la Bodega',
-        uid: 'welcome_dojo_starter',
-      }),
-    ];
+  if (!Array.isArray(mergedBodegaChests)) {
+    mergedBodegaChests = [];
   }
   if (localOpenedMore) localHadExtraData = true;
 
@@ -1200,6 +1191,7 @@ export function mergeRichUserProfiles(
     salasWorkoutBoost: mergedSalasBoost,
     bodegaChests: mergedBodegaChests,
     bodegaOpenedCount: mergedBodegaOpenedCount,
+    chestRulesProgress: mergeChestRulesProgress(localUser, serverUser),
     furyMode: mergedFuryMode,
     prs: prsResult.merged,
     oneRmRecords: oneRmResult.merged,
@@ -3107,16 +3099,16 @@ export function computeWorkoutCoinReward(
   surpassedExerciseCount: number
 ): number {
   return Math.max(
-    12,
-    12 +
-      Math.min(24, Math.floor(Math.max(0, baseVolumeXp) / 8)) +
-      Math.min(12, Math.max(0, surpassedExerciseCount) * 4)
+    8,
+    8 +
+      Math.min(14, Math.floor(Math.max(0, baseVolumeXp) / 14)) +
+      Math.min(8, Math.max(0, surpassedExerciseCount) * 2)
   );
 }
 
 export function computeStoryCoinReward(chapterNumber: number): number {
   const num = Math.max(1, Math.floor(chapterNumber));
-  return 24 + Math.min(26, Math.floor(num / 3));
+  return 14 + Math.min(16, Math.floor(num / 5));
 }
 
 export function computeSurvivalCoinReward(
@@ -3135,9 +3127,9 @@ export function computeSurvivalCoinReward(
       : 0;
   const remainingCap = Math.max(0, DAILY_SURVIVAL_COIN_CAP - usedToday);
   const rawCoins = isNewRecord
-    ? 10 + Math.min(20, clearedWave * 2)
-    : clearedWave >= 2
-    ? 3
+    ? 5 + Math.min(11, clearedWave)
+    : clearedWave >= 3
+    ? 2
     : 1;
   const coinsEarned = Math.min(remainingCap, rawCoins);
   return {
@@ -4239,6 +4231,7 @@ export interface PetPackTransactionResult {
   pet?: MiniPetDef;
   isDuplicate?: boolean;
   refundCoins?: number;
+  refundSecondary?: number;
   shardsEarned?: number;
   masteryLevel?: number;
   maxedOut?: boolean;
@@ -4252,12 +4245,27 @@ export function openPetPackTransaction(
   rng: () => number = Math.random
 ): PetPackTransactionResult {
   const packDef = getPetPackDefinition(packId);
-  const costCoins = packDef.costCoins;
-  const balanceBefore = Math.max(0, Math.floor(Number(user.coins || 0)));
-  if (balanceBefore < costCoins) {
+  const costCoins = Math.max(0, Math.floor(Number(packDef.costCoins || 0)));
+  const costSecondary = Math.max(0, Math.floor(Number(packDef.costSecondary || 0)));
+  const useSecondaryCost = costSecondary > 0 && costCoins <= 0;
+
+  const coinsBefore = Math.max(0, Math.floor(Number(user.coins || 0)));
+  const secondaryBefore = Math.max(0, Math.floor(Number(user.secondaryCoins || 0)));
+  const balanceBefore = useSecondaryCost ? secondaryBefore : coinsBefore;
+
+  if (useSecondaryCost) {
+    if (secondaryBefore < costSecondary) {
+      return {
+        ok: false,
+        error: `Necesitas ${costSecondary} ${SECONDARY_CURRENCY_ICON} ${SECONDARY_CURRENCY_NAME} para abrir ${packDef.title} (tienes ${secondaryBefore}).`,
+        balanceBefore,
+        balanceAfter: balanceBefore,
+      };
+    }
+  } else if (coinsBefore < costCoins) {
     return {
       ok: false,
-      error: `Necesitas ${costCoins} monedas para abrir ${packDef.title} (tienes ${balanceBefore}).`,
+      error: `Necesitas ${costCoins} monedas para abrir ${packDef.title} (tienes ${coinsBefore}).`,
       balanceBefore,
       balanceAfter: balanceBefore,
     };
@@ -4267,7 +4275,6 @@ export function openPetPackTransaction(
   const basePool = MINI_PETS_CATALOG.filter((p) => eligibleSet.has(p.id));
   const fullPool = basePool.length > 0 ? basePool : MINI_PETS_CATALOG;
 
-  // Respect explicit Wave 2 split when a mixed pack defines newWaveChancePct (e.g. 75% torre_elite, 30% pvp_elite)
   let scopedPool = fullPool;
   if (packDef.newWaveChancePct > 0 && packDef.newWaveChancePct < 100) {
     const wave2Pool = fullPool.filter((p) => p.wave === 2);
@@ -4310,7 +4317,10 @@ export function openPetPackTransaction(
       : scopedPool;
 
   const picked = pool[Math.floor(rng() * pool.length)] || fullPool[0];
-  const afterCost = balanceBefore - costCoins;
+  const coinsAfterCost = useSecondaryCost ? coinsBefore : coinsBefore - costCoins;
+  const secondaryAfterCost = useSecondaryCost
+    ? secondaryBefore - costSecondary
+    : secondaryBefore;
 
   if (ownedSet.has(picked.id)) {
     const prevDups = Math.max(0, Math.floor(Number(user.petDuplicates?.[picked.id] || 0)));
@@ -4329,25 +4339,50 @@ export function openPetPackTransaction(
         ? 14
         : 10;
     const shardsEarned = maxedOut ? baseShards * 2 : baseShards;
-    const baseRefund =
+
+    const baseRefundCoins =
       picked.rarity === 'mítico'
-        ? 160
+        ? 110
         : picked.rarity === 'legendario'
-        ? 125
+        ? 85
         : picked.rarity === 'épico'
-        ? 95
+        ? 65
         : picked.rarity === 'raro'
-        ? 75
-        : 60;
-    const refundCoins = maxedOut ? Math.round(baseRefund * 1.35) : baseRefund;
-    const balanceAfter = afterCost + refundCoins;
+        ? 50
+        : 40;
+    const baseRefundSecondary =
+      picked.rarity === 'mítico'
+        ? 48
+        : picked.rarity === 'legendario'
+        ? 38
+        : picked.rarity === 'épico'
+        ? 28
+        : picked.rarity === 'raro'
+        ? 20
+        : 16;
+
+    const refundCoins = useSecondaryCost
+      ? 0
+      : maxedOut
+      ? Math.round(baseRefundCoins * 1.25)
+      : baseRefundCoins;
+    const refundSecondary = useSecondaryCost
+      ? maxedOut
+        ? Math.round(baseRefundSecondary * 1.25)
+        : baseRefundSecondary
+      : 0;
+
+    const nextCoins = coinsAfterCost + refundCoins;
+    const nextSecondary = secondaryAfterCost + refundSecondary;
+    const balanceAfter = useSecondaryCost ? nextSecondary : nextCoins;
     const prevShards = Math.max(0, Math.floor(Number(user.petShards || 0)));
 
     return {
       ok: true,
       user: {
         ...user,
-        coins: balanceAfter,
+        coins: nextCoins,
+        secondaryCoins: nextSecondary,
         petDuplicates: {
           ...(user.petDuplicates || {}),
           [picked.id]: nextDups,
@@ -4357,6 +4392,7 @@ export function openPetPackTransaction(
       pet: picked,
       isDuplicate: true,
       refundCoins,
+      refundSecondary,
       shardsEarned,
       masteryLevel,
       maxedOut,
@@ -4370,12 +4406,14 @@ export function openPetPackTransaction(
     ...(user.newContentIndicators || {}),
     pets: Array.from(new Set([...(user.newContentIndicators?.pets || []), picked.id])),
   };
+  const balanceAfter = useSecondaryCost ? secondaryAfterCost : coinsAfterCost;
 
   return {
     ok: true,
     user: {
       ...user,
-      coins: afterCost,
+      coins: coinsAfterCost,
+      secondaryCoins: secondaryAfterCost,
       ownedPets: nextOwned,
       equippedPetId: user.equippedPetId || picked.id,
       newContentIndicators: nextIndicators,
@@ -4383,11 +4421,12 @@ export function openPetPackTransaction(
     pet: picked,
     isDuplicate: false,
     refundCoins: 0,
+    refundSecondary: 0,
     shardsEarned: 0,
     masteryLevel: 1,
     maxedOut: false,
     balanceBefore,
-    balanceAfter: afterCost,
+    balanceAfter,
   };
 }
 

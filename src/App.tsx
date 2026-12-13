@@ -52,9 +52,6 @@ import {
 } from './data/accessoriesCatalog';
 import {
   BODEGA_CHEST_META,
-  createBodegaChestItem,
-  resolveRoomMilestoneChestKind,
-  resolveTowerRunChestKind,
 } from './data/bodegaCatalog';
 import { getMiniPetById } from './data/petsCatalog';
 import { getSagaById } from './data/sagasCatalog';
@@ -68,7 +65,6 @@ import {
   getUnlockedStreakRewardIds,
   isStreakRewardUnlocked,
 } from './data/streakRewards';
-import { STORY_CHAPTERS } from './data/storyCampaign';
 import { useAutoPedometer } from './hooks/useAutoPedometer';
 import { useInactivityNotifications } from './hooks/useInactivityNotifications';
 import { usePvpSocket } from './hooks/usePvpSocket';
@@ -96,7 +92,9 @@ import {
   WorkoutSummaryInfo,
 } from './types/animefit';
 import {
-  grantBodegaChestsToUser,
+  claimFirstRunModeChest,
+  claimRecord25MilestoneChest,
+  claimWorkoutSessionChest,
   openBodegaChestTransaction,
   rollTwentyFiveWaveBossDrop,
   type OpenBodegaChestResult,
@@ -1093,32 +1091,18 @@ export default function App() {
     const missionXp = dmRes.totalRewardXp;
 
     const streakUpdate = computeNextDailyStreakOnWorkout(currentUser, new Date());
-    const streakGainedToday =
-      streakUpdate.nextStreak > streakUpdate.prevStreak ||
-      (streakUpdate.prevStreak === 0 && streakUpdate.nextStreak >= 1);
-    const alreadyClaimedStreakChestToday =
-      currentUser.lastStreakChestDate === streakUpdate.localDateKey;
-    const earnedTwoDayChest =
-      streakGainedToday &&
-      !alreadyClaimedStreakChestToday &&
-      streakUpdate.nextStreak >= 2 &&
-      streakUpdate.nextStreak % 2 === 0;
+    const workoutSessionId = `ws_${activeWorkout.startedAt}_${(activeWorkout.name || 'session').trim()}`;
+    const workoutChestKind = surpassedExerciseCount > 0 ? 'ki' : 'dojo';
+    const workoutChestOrigin =
+      surpassedExerciseCount > 0
+        ? `Entreno con Récord PR: ${activeWorkout.name}`
+        : `Entrenamiento completado: ${activeWorkout.name}`;
 
-    const bodegaChestGranted = createBodegaChestItem({
-      kind: surpassedExerciseCount > 0 ? 'ki' : 'dojo',
-      origin:
-        surpassedExerciseCount > 0
-          ? `Entreno con Récord PR: ${activeWorkout.name}`
-          : `Entrenamiento completado: ${activeWorkout.name}`,
-      sourceTag: 'training_streak',
-    });
-    const bodegaStreakChestGranted = earnedTwoDayChest
-      ? createBodegaChestItem({
-          kind: 'racha',
-          origin: `Racha de ${streakUpdate.nextStreak} días seguidos`,
-          sourceTag: 'training_streak',
-        })
-      : null;
+    const bodegaChestGranted = claimWorkoutSessionChest(currentUser, {
+      sessionId: workoutSessionId,
+      kind: workoutChestKind,
+      origin: workoutChestOrigin,
+    }).chest;
 
     const nextFuryMode = activateFuryModeState(activeWorkout.name);
     const nextXp = currentUser.xp + earnedXp + missionXp;
@@ -1171,9 +1155,6 @@ export default function App() {
         dailyStreakCount: streakUpdate.nextStreak,
         dailyStreakBest: streakUpdate.bestStreak,
         dailyStreakLastDate: streakUpdate.localDateKey,
-        lastStreakChestDate: bodegaStreakChestGranted
-          ? streakUpdate.localDateKey
-          : u.lastStreakChestDate ?? null,
         furyMode: nextFuryMode,
         salasWorkoutBoost: {
           charges: uNextCharges,
@@ -1183,11 +1164,11 @@ export default function App() {
         history: nextHistory,
       };
 
-      const chestsToDeposit: BodegaChestItem[] = [bodegaChestGranted];
-      if (bodegaStreakChestGranted) {
-        chestsToDeposit.push(bodegaStreakChestGranted);
-      }
-      const finalUser = grantBodegaChestsToUser(baseUpdatedUser, chestsToDeposit);
+      const finalUser = claimWorkoutSessionChest(baseUpdatedUser, {
+        sessionId: workoutSessionId,
+        kind: workoutChestKind,
+        origin: workoutChestOrigin,
+      }).user;
 
       return {
         ...prev,
@@ -1201,9 +1182,15 @@ export default function App() {
 
     playStreakCelebrationSound();
 
-    pushToast(
-      `🔥 ¡Modo Furia activado por 6h (+${FURY_MODE_ATK_BONUS_PCT}% ATK)! Y recibiste ${BODEGA_CHEST_META[bodegaChestGranted.kind].badgeIcon} ${BODEGA_CHEST_META[bodegaChestGranted.kind].name} en Bodega.`
-    );
+    if (bodegaChestGranted) {
+      pushToast(
+        `🔥 ¡Modo Furia activado por 6h (+${FURY_MODE_ATK_BONUS_PCT}% ATK)! Y recibiste ${BODEGA_CHEST_META[bodegaChestGranted.kind].badgeIcon} ${BODEGA_CHEST_META[bodegaChestGranted.kind].name} en Bodega.`
+      );
+    } else {
+      pushToast(
+        `🔥 ¡Modo Furia activado por 6h (+${FURY_MODE_ATK_BONUS_PCT}% ATK)!`
+      );
+    }
 
     if (prBonusSecondary > 0) {
       pushToast(
@@ -1215,12 +1202,6 @@ export default function App() {
       const titles = dmRes.newlyCompleted.map((m) => `${m.icon} ${m.title}`).join(' · ');
       pushToast(
         `🎯 Misión diaria completada (${titles}): ${SECONDARY_CURRENCY_ICON} +${missionSecondary}, +${missionCoins} monedas, +${missionXp} XP.`
-      );
-    }
-
-    if (bodegaStreakChestGranted) {
-      pushToast(
-        `🎁 ¡${streakUpdate.nextStreak} días seguidos! Se guardó un ${BODEGA_CHEST_META[bodegaStreakChestGranted.kind].name} en tu Bodega.`
       );
     }
 
@@ -1316,7 +1297,7 @@ export default function App() {
       pausedSundayToday: streakUpdate.pausedSundayToday,
       streakChest: null,
       bodegaChestGranted,
-      bodegaStreakChestGranted,
+      bodegaStreakChestGranted: null,
       furyActivated: true,
       furyExpiresAt: nextFuryMode.expiresAt,
       furyAtkBonusPct: FURY_MODE_ATK_BONUS_PCT,
@@ -1808,36 +1789,11 @@ export default function App() {
       const coinsEarned = computeStoryCoinReward(chapter.number);
       const secondaryEarned = computeStorySecondaryReward(chapter.number);
 
-      const bodegaStandardChest = createBodegaChestItem({
-        kind: chapter.number % 5 === 0 ? 'ki' : 'dojo',
-        origin: `Historia Cap. ${chapter.number}: ${chapter.title}`,
-        sourceTag: 'story_stage',
-      });
-
-      const sagaIndex = Math.floor((chapter.number - 1) / 10) + 1;
-      const sagaKey = `story_saga_${sagaIndex}`;
-      const sagaChapters = STORY_CHAPTERS.slice((sagaIndex - 1) * 10, sagaIndex * 10);
-      const nextCompletedSet = new Set([...currStory.completedChapters, chapter.id]);
-      const allSagaChaptersDone =
-        sagaChapters.length > 0 && sagaChapters.every((ch) => nextCompletedSet.has(ch.id));
-      const claimedSagas = Array.isArray(latestUser.claimedStorySagaChests)
-        ? latestUser.claimedStorySagaChests
-        : [];
-      const bodegaSagaChest =
-        allSagaChaptersDone && !claimedSagas.includes(sagaKey)
-          ? createBodegaChestItem({
-              kind: sagaIndex >= 7 ? 'legendario' : 'despertar',
-              origin: `Saga Historia: ${chapter.saga}`,
-              sagaName: chapter.saga,
-              sourceTag: 'story_saga',
-            })
-          : null;
-
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
         const baseStory = u.story || currStory;
-        let nextUser: UserProfile = {
+        const nextUser: UserProfile = {
           ...u,
           xp: u.xp + chapter.xpReward,
           coins: Math.max(0, Number(u.coins || 0)) + coinsEarned,
@@ -1856,19 +1812,6 @@ export default function App() {
             currentNodeIndex: 0,
           },
         };
-        const chestsToDeposit: BodegaChestItem[] = [bodegaStandardChest];
-        const prevClaimedSagas = Array.isArray(u.claimedStorySagaChests)
-          ? u.claimedStorySagaChests
-          : [];
-        const alreadyClaimedSaga = prevClaimedSagas.includes(sagaKey);
-        if (bodegaSagaChest && !alreadyClaimedSaga) {
-          chestsToDeposit.push(bodegaSagaChest);
-          nextUser = {
-            ...nextUser,
-            claimedStorySagaChests: [...prevClaimedSagas, sagaKey],
-          };
-        }
-        nextUser = grantBodegaChestsToUser(nextUser, chestsToDeposit);
         return {
           ...prev,
           users: {
@@ -1898,11 +1841,9 @@ export default function App() {
       }
 
       pushToast(
-        bodegaSagaChest
-          ? `👑 ¡Saga Historia "${chapter.saga}" completada! Cofres guardados en tu Bodega.`
-          : newLevel > prevLevel
-          ? `🔥 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · Cofre enviado a Bodega · ¡Nivel ${newLevel}!`
-          : `🏆 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · Cofre guardado en Bodega.`
+        newLevel > prevLevel
+          ? `🔥 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ¡Nivel ${newLevel}!`
+          : `🏆 ¡Cap. ${chapter.number} completado! +${chapter.xpReward} XP · +${coinsEarned} monedas · ${SECONDARY_CURRENCY_ICON} +${secondaryEarned}.`
       );
       return {
         rewarded: true,
@@ -1910,8 +1851,8 @@ export default function App() {
         secondaryEarned,
         standardChest: null,
         sagaChest: null,
-        bodegaStandardChest,
-        bodegaSagaChest,
+        bodegaStandardChest: null,
+        bodegaSagaChest: null,
       };
     },
     [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
@@ -1945,16 +1886,11 @@ export default function App() {
         rewardMult
       );
       const sagaObj = getSagaById(sagaId);
-      const bodegaMilestoneChest =
-        clearedRoom > 0 && clearedRoom % 25 === 0
-          ? createBodegaChestItem({
-              kind: resolveRoomMilestoneChestKind(clearedRoom),
-              origin: `Salas Hito ${clearedRoom}/100 · ${sagaObj.shortTitle}`,
-              milestoneValue: clearedRoom,
-              sagaName: sagaObj.shortTitle,
-              sourceTag: 'tower_milestone',
-            })
-          : null;
+      const bodegaMilestoneChest = claimRecord25MilestoneChest(latestUser, {
+        mode: 'salas',
+        clearedWave: clearedRoom,
+        sagaTitle: sagaObj.shortTitle,
+      }).chest;
       const bossMilestoneDrop =
         clearedRoom > 0 && clearedRoom % 25 === 0
           ? rollTwentyFiveWaveBossDrop(clearedRoom, latestUser)
@@ -1967,6 +1903,11 @@ export default function App() {
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
+        const milestoneClaim = claimRecord25MilestoneChest(u, {
+          mode: 'salas',
+          clearedWave: clearedRoom,
+          sagaTitle: sagaObj.shortTitle,
+        });
         const freshCalc = computeRoomClearSecondaryReward(
           u,
           clearedRoom,
@@ -2000,8 +1941,8 @@ export default function App() {
           }
         }
 
-        let nextUser: UserProfile = {
-          ...u,
+        const nextUser: UserProfile = {
+          ...milestoneClaim.user,
           xp: Math.max(0, Number(u.xp || 0)) + dmRes.totalRewardXp,
           coins: Math.max(0, Number(u.coins || 0)) + dmRes.totalRewardCoins,
           secondaryCoins:
@@ -2016,9 +1957,6 @@ export default function App() {
           accessoryDuplicates: nextDupMap,
           newContentIndicators: nextIndicators,
         };
-        if (bodegaMilestoneChest) {
-          nextUser = grantBodegaChestsToUser(nextUser, [bodegaMilestoneChest]);
-        }
         return {
           ...prev,
           users: {
@@ -2122,32 +2060,37 @@ export default function App() {
       sourceMode: 'salas' | 'torre' = 'salas'
     ): RunAwardedChestResult | null => {
       if (!currentUser || clearedRooms <= 0) return null;
+      const latestUser =
+        latestDbRef.current.users[currentUser.username] || currentUser;
       const sagaTitle = getSagaById(sagaId).shortTitle;
-      const kind = resolveTowerRunChestKind(clearedRooms);
-      const bodegaChest = createBodegaChestItem({
-        kind,
-        origin:
-          sourceMode === 'torre'
-            ? `Torre (${clearedRooms} pisos · ${sagaTitle})`
-            : `Salas (${clearedRooms} superadas · ${sagaTitle})`,
-        sagaName: sagaTitle,
-        sourceTag: 'tower_run',
+      const preview = claimFirstRunModeChest(latestUser, {
+        mode: sourceMode,
+        clearedRooms,
+        sagaTitle,
       });
+      if (!preview.chest) {
+        return null;
+      }
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
+        const claim = claimFirstRunModeChest(u, {
+          mode: sourceMode,
+          clearedRooms,
+          sagaTitle,
+        });
         return {
           ...prev,
           users: {
             ...prev.users,
-            [currentUser.username]: grantBodegaChestsToUser(u, [bodegaChest]),
+            [currentUser.username]: claim.user,
           },
         };
       }, true);
       playShopCoinSound('buy');
-      const meta = BODEGA_CHEST_META[bodegaChest.kind];
+      const meta = BODEGA_CHEST_META[preview.chest.kind];
       pushToast(`🎁 ¡${meta.badgeIcon} ${meta.name} guardado en tu Bodega!`);
-      return { summary: null, bodegaChest };
+      return { summary: null, bodegaChest: preview.chest };
     },
     [currentUser, pushToast, updateDb]
   );
@@ -2314,21 +2257,11 @@ export default function App() {
         localDateKey
       );
       const sagaObj = getSagaById(sagaId);
-      const bodegaMilestoneChest =
-        clearedFloor > 0 && clearedFloor % 10 === 0
-          ? createBodegaChestItem({
-              kind:
-                clearedFloor % 50 === 0
-                  ? 'legendario'
-                  : clearedFloor % 20 === 0
-                  ? 'arena'
-                  : 'dojo',
-              origin: `Torre Piso ${clearedFloor}/100 · ${sagaObj.shortTitle}`,
-              milestoneValue: clearedFloor,
-              sagaName: sagaObj.shortTitle,
-              sourceTag: 'tower_milestone',
-            })
-          : null;
+      const bodegaMilestoneChest = claimRecord25MilestoneChest(latestUser, {
+        mode: 'torre',
+        clearedWave: clearedFloor,
+        sagaTitle: sagaObj.shortTitle,
+      }).chest;
       const bossMilestoneDrop =
         clearedFloor > 0 && clearedFloor % 25 === 0
           ? rollTwentyFiveWaveBossDrop(clearedFloor, latestUser)
@@ -2352,6 +2285,11 @@ export default function App() {
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
+        const milestoneClaim = claimRecord25MilestoneChest(u, {
+          mode: 'torre',
+          clearedWave: clearedFloor,
+          sagaTitle: sagaObj.shortTitle,
+        });
         const freshCalc = computeTowerFloorClearReward(
           u,
           clearedFloor,
@@ -2401,8 +2339,8 @@ export default function App() {
           freshCalc.nextBestFloor
         );
 
-        let nextUser: UserProfile = {
-          ...u,
+        const nextUser: UserProfile = {
+          ...milestoneClaim.user,
           xp:
             Math.max(0, Number(u.xp || 0)) +
             freshCalc.xpEarned +
@@ -2424,9 +2362,6 @@ export default function App() {
           accessoryDuplicates: nextDupMap,
           newContentIndicators: nextIndicators,
         };
-        if (bodegaMilestoneChest) {
-          nextUser = grantBodegaChestsToUser(nextUser, [bodegaMilestoneChest]);
-        }
         return {
           ...prev,
           users: {
@@ -2981,10 +2916,14 @@ export default function App() {
       }, true);
 
       if (res.isDuplicate) {
+        const refundPart =
+          (res.refundSecondary || 0) > 0
+            ? `+${res.refundSecondary} ${SECONDARY_CURRENCY_ICON}`
+            : `+${res.refundCoins || 0} 🪙`;
         pushToast(
           res.maxedOut
-            ? `♻️ ${res.pet.name} (Nv.5 Máx): +${res.shardsEarned || 0} ✨ y +${res.refundCoins || 0} 🪙.`
-            : `♻️ ${res.pet.name} subió a Nv.${res.masteryLevel || 2} (+${res.shardsEarned || 0} ✨ y +${res.refundCoins || 0} 🪙).`
+            ? `♻️ ${res.pet.name} (Nv.5 Máx): +${res.shardsEarned || 0} ✨ y ${refundPart}.`
+            : `♻️ ${res.pet.name} subió a Nv.${res.masteryLevel || 2} (+${res.shardsEarned || 0} ✨ y ${refundPart}).`
         );
       } else {
         pushToast(
@@ -2996,6 +2935,7 @@ export default function App() {
         pet: res.pet,
         isDuplicate: res.isDuplicate,
         refundCoins: res.refundCoins,
+        refundSecondary: res.refundSecondary,
         shardsEarned: res.shardsEarned,
         masteryLevel: res.masteryLevel,
         maxedOut: res.maxedOut,
@@ -3742,6 +3682,11 @@ export default function App() {
             onLeavePublicQueue={pvp.leavePublicQueue}
             onSendEmote={pvp.sendEmote}
             onSendAction={pvp.sendAction}
+            onSendRealtimeMode={pvp.sendRealtimeMode}
+            onSendRealtimePose={pvp.sendRealtimePose}
+            onSendRealtimeAction={pvp.sendRealtimeAction}
+            onSendRealtimeHazard={pvp.sendRealtimeHazard}
+            onSubscribeRivalPose={pvp.subscribeRivalPose}
             onSendClashTap={pvp.sendClashTap}
             onForfeitMatch={pvp.forfeitMatch}
             onRequestRematch={pvp.requestRematch}

@@ -4268,10 +4268,7 @@ export function TrainTab({
               )}
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#07080B] border border-[#22C55E]/40 text-[11px] font-bold text-[#4ADE80] tabular-nums">
                 <Gift className="w-3 h-3" />
-                {idleStreak.currentStreak > 0 &&
-                idleStreak.currentStreak % 2 === 1
-                  ? '1 día más → Cofre'
-                  : '2 días seguidos → Cofre'}
+                1 Cofre al cerrar sesión
               </span>
               {furyRemainingMs > 0 && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-400/50 text-[11px] font-black text-rose-200 tabular-nums">
@@ -4282,7 +4279,7 @@ export function TrainTab({
               )}
             </div>
             <p className="text-xs text-[#94A3B8] mt-1">
-              Cada 20 kg sumas 1 XP + 6h de Modo Furia y Cofres en Bodega al cerrar tu sesión.
+              Cada 20 kg sumas 1 XP + 6h de Modo Furia y 1 Cofre en Bodega al cerrar tu sesión.
             </p>
           </div>
           <button

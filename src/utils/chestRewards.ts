@@ -16,12 +16,20 @@ import {
   isSingleOwnershipCosmetic,
   SHOP_ITEMS,
 } from '../data/shopCatalog';
-import { BODEGA_CHEST_META, createBodegaChestItem } from '../data/bodegaCatalog';
+import {
+  BODEGA_CHEST_META,
+  createBodegaChestItem,
+  resolveRoomMilestoneChestKind,
+  resolveTowerRunChestKind,
+} from '../data/bodegaCatalog';
 import type {
   BodegaChestItem,
+  BodegaChestKind,
   BossMilestoneDropResult,
   ChestRewardEntry,
   ChestRewardSummary,
+  ChestRulesProgress,
+  ModeChestProgress,
   NewContentIndicators,
   ShopItemRarity,
   UserInventoryEntry,
@@ -90,16 +98,15 @@ export function rollStandardChestCoins(
 ): number {
   const r = rng();
   const rawInner = rng();
-  // Slight high-end bias WITHIN the already selected band according to chest distance tier
   const inner = Math.min(0.999999, rawInner + (1 - rawInner) * Math.max(0, Math.min(0.45, bandNudge)));
 
   if (r < 0.75) {
-    return 10 + Math.floor(inner * 61); // 10..70 inclusive
+    return 8 + Math.floor(inner * 35); // 8..42 inclusive
   }
   if (r < 0.875) {
-    return 71 + Math.floor(inner * 30); // 71..100 inclusive
+    return 43 + Math.floor(inner * 23); // 43..65 inclusive
   }
-  return 101 + Math.floor(inner * 50); // 101..150 inclusive
+  return 66 + Math.floor(inner * 30); // 66..95 inclusive
 }
 
 function buildShopItemChestEntry(
@@ -146,8 +153,8 @@ function buildCharacterChestEntry(
   const phase1 = ch.stages[0]?.phase || 'Fase 1';
   if (unlockedCharsSet.has(ch.id)) {
     const basePrice = getCharacterShopPrice(ch.id);
-    const compCoins = Math.max(45, Math.round(basePrice * 0.25));
-    const compXp = Math.max(60, Math.round(basePrice * 0.2));
+    const compCoins = Math.min(180, Math.max(40, Math.round(basePrice * 0.035)));
+    const compXp = Math.min(240, Math.max(55, Math.round(basePrice * 0.045)));
     return {
       kind: 'character',
       id: ch.id,
@@ -212,8 +219,8 @@ function buildPetChestEntry(
 ): ChestRewardEntry {
   const pet = MINI_PETS_CATALOG.find((p) => p.id === petId) || MINI_PETS_CATALOG[0];
   if (ownedPetSet.has(pet.id)) {
-    const compSec = Math.min(180, Math.max(45, Math.round(pet.priceSecondary * 0.08)));
-    const compCoins = Math.min(550, Math.max(150, Math.round(pet.priceCoins * 0.06)));
+    const compSec = Math.min(140, Math.max(35, Math.round(pet.priceSecondary * 0.06)));
+    const compCoins = Math.min(200, Math.max(55, Math.round(pet.priceCoins * 0.025)));
     return {
       kind: 'mini_pet',
       id: pet.id,
@@ -370,14 +377,14 @@ export function rollStorySagaChest(
   }
 
   // 2. Single Currency ONLY (either Coins OR Berries, balanced by sagaIndex)
-  const sagaBonus = Math.max(0, sagaIndex - 1) * 14;
+  const sagaBonus = Math.max(0, sagaIndex - 1) * 9;
   const grantCoins = rng() < 0.5;
   const coinsEarned = grantCoins
-    ? 220 + sagaBonus + Math.floor(rng() * 110)
+    ? 130 + sagaBonus + Math.floor(rng() * 65)
     : 0;
   const secondaryEarned = grantCoins
     ? 0
-    : 140 + Math.round(sagaBonus * 0.7) + Math.floor(rng() * 80);
+    : 120 + Math.round(sagaBonus * 0.7) + Math.floor(rng() * 70);
 
   // 3. Exactly 10 random items from main game (SHOP_ITEMS) & Archero (ANIME_ACCESSORIES)
   const items: ChestRewardEntry[] = [];
@@ -470,7 +477,7 @@ export function rollRoomMilestoneChest(
   }
 
   // 2. Generous Coins + controlled Berry boost + XP milestone reward
-  const coinsEarned = 180 + tierIdx * 90 + Math.floor(rng() * 75);
+  const coinsEarned = 115 + tierIdx * 55 + Math.floor(rng() * 45);
   const secondaryEarned = 18 + tierIdx * 10 + Math.floor(rng() * 8);
   const xpEarned = 65 + tierIdx * 40;
 
@@ -623,7 +630,7 @@ export function rollStreakGoodChest(
   );
 
   const newlyUnlockedNames: string[] = [];
-  const coinsEarned = 135 + Math.floor(rng() * 86); // 135..220 coins
+  const coinsEarned = 85 + Math.floor(rng() * 50); // 85..134 coins
   const secondaryEarned = 14 + Math.floor(rng() * 13); // 14..26 berries
   const xpEarned = 55 + Math.min(45, Math.floor(safeStreak / 2) * 10);
 
@@ -812,19 +819,302 @@ export function grantBodegaChestsToUser(
   newChests: BodegaChestItem[]
 ): UserProfile {
   if (!newChests || newChests.length === 0) return user;
-  const current = Array.isArray(user.bodegaChests)
-    ? user.bodegaChests
-    : [
-        createBodegaChestItem({
-          kind: 'dojo',
-          origin: 'Bienvenida a la Bodega',
-          uid: 'welcome_dojo_starter',
-        }),
-      ];
+  const current = Array.isArray(user.bodegaChests) ? user.bodegaChests : [];
   return {
     ...user,
     bodegaChests: [...newChests, ...current].slice(0, 120),
   };
+}
+
+function getLegacyModeBest(
+  user: Pick<
+    UserProfile,
+    'roomBestFloor' | 'roomSagaProgress' | 'towerBestFloor' | 'survivalBestWave' | 'towerSagaProgress'
+  >,
+  mode: 'salas' | 'torre'
+): number {
+  if (mode === 'salas') {
+    let best = Math.max(0, Math.floor(Number(user.roomBestFloor || 0)));
+    if (user.roomSagaProgress) {
+      for (const entry of Object.values(user.roomSagaProgress)) {
+        if (entry && Number(entry.bestWave || 0) > best) {
+          best = Math.floor(Number(entry.bestWave || 0));
+        }
+      }
+    }
+    return best;
+  }
+  let best = Math.max(
+    0,
+    Math.floor(Number(user.towerBestFloor || 0)),
+    Math.floor(Number(user.survivalBestWave || 0))
+  );
+  if (user.towerSagaProgress) {
+    for (const entry of Object.values(user.towerSagaProgress)) {
+      if (entry && Number(entry.bestWave || 0) > best) {
+        best = Math.floor(Number(entry.bestWave || 0));
+      }
+    }
+  }
+  return best;
+}
+
+function normalizeModeChestProgress(
+  stored: Partial<ModeChestProgress> | undefined,
+  legacyBest: number
+): ModeChestProgress {
+  const safeLegacy = Math.max(0, Math.floor(Number(legacyBest || 0)));
+  const storedBest = Math.max(0, Math.floor(Number(stored?.bestRecord || 0)));
+  const bestRecord = Math.max(safeLegacy, storedBest);
+  const firstRunClaimed =
+    stored?.firstRunClaimed !== undefined
+      ? Boolean(stored.firstRunClaimed)
+      : bestRecord > 0;
+
+  const claimedSet = new Set<number>();
+  if (Array.isArray(stored?.claimed25Milestones)) {
+    for (const m of stored.claimed25Milestones) {
+      const n = Math.floor(Number(m));
+      if (Number.isFinite(n) && n >= 25 && n % 25 === 0) {
+        claimedSet.add(n);
+      }
+    }
+  } else if (safeLegacy >= 25) {
+    for (let m = 25; m <= safeLegacy; m += 25) {
+      claimedSet.add(m);
+    }
+  }
+
+  return {
+    firstRunClaimed,
+    bestRecord,
+    claimed25Milestones: Array.from(claimedSet).sort((a, b) => a - b),
+  };
+}
+
+export function getNormalizedChestRulesProgress(
+  user: Pick<
+    UserProfile,
+    | 'chestRulesProgress'
+    | 'roomBestFloor'
+    | 'roomSagaProgress'
+    | 'towerBestFloor'
+    | 'survivalBestWave'
+    | 'towerSagaProgress'
+  >
+): ChestRulesProgress {
+  const salasLegacy = getLegacyModeBest(user, 'salas');
+  const torreLegacy = getLegacyModeBest(user, 'torre');
+  const raw = user.chestRulesProgress;
+  const sessionIds = Array.isArray(raw?.awardedWorkoutSessionIds)
+    ? Array.from(
+        new Set(
+          raw.awardedWorkoutSessionIds
+            .map((id) => String(id || '').trim())
+            .filter(Boolean)
+        )
+      ).slice(-50)
+    : [];
+  return {
+    salas: normalizeModeChestProgress(raw?.salas, salasLegacy),
+    torre: normalizeModeChestProgress(raw?.torre, torreLegacy),
+    awardedWorkoutSessionIds: sessionIds,
+  };
+}
+
+export function mergeChestRulesProgress(
+  localUser: UserProfile,
+  serverUser: UserProfile
+): ChestRulesProgress {
+  const l = getNormalizedChestRulesProgress(localUser);
+  const s = getNormalizedChestRulesProgress(serverUser);
+  const mergeMode = (a: ModeChestProgress, b: ModeChestProgress): ModeChestProgress => ({
+    firstRunClaimed: Boolean(a.firstRunClaimed || b.firstRunClaimed),
+    bestRecord: Math.max(a.bestRecord, b.bestRecord),
+    claimed25Milestones: Array.from(
+      new Set([...a.claimed25Milestones, ...b.claimed25Milestones])
+    ).sort((x, y) => x - y),
+  });
+  return {
+    salas: mergeMode(l.salas, s.salas),
+    torre: mergeMode(l.torre, s.torre),
+    awardedWorkoutSessionIds: Array.from(
+      new Set([
+        ...(s.awardedWorkoutSessionIds || []),
+        ...(l.awardedWorkoutSessionIds || []),
+      ])
+    ).slice(-50),
+  };
+}
+
+/**
+ * Rule 1: Exactly 1 chest upon closing a workout session, guarded against duplicate awards
+ * for the same closed session ID.
+ */
+export function claimWorkoutSessionChest(
+  user: UserProfile,
+  params: {
+    sessionId: string;
+    kind: BodegaChestKind;
+    origin: string;
+  }
+): { user: UserProfile; chest: BodegaChestItem | null } {
+  const cleanSessionId = String(params.sessionId || '').trim();
+  const progress = getNormalizedChestRulesProgress(user);
+  const prevIds = progress.awardedWorkoutSessionIds || [];
+  if (cleanSessionId && prevIds.includes(cleanSessionId)) {
+    return { user, chest: null };
+  }
+
+  const chest = createBodegaChestItem({
+    kind: params.kind,
+    origin: params.origin,
+    sourceTag: 'training_streak',
+  });
+  const nextIds = cleanSessionId
+    ? [...prevIds, cleanSessionId].slice(-50)
+    : prevIds;
+  const nextProgress: ChestRulesProgress = {
+    ...progress,
+    awardedWorkoutSessionIds: nextIds,
+  };
+  const nextUser = grantBodegaChestsToUser(
+    {
+      ...user,
+      chestRulesProgress: nextProgress,
+    },
+    [chest]
+  );
+  return { user: nextUser, chest };
+}
+
+/**
+ * Rule 2: First time playing Torre OR first time playing Salas grants 1 chest scaled by waves/floors cleared.
+ * Subsequent runs in a mode that was already played return null (0 chests).
+ */
+export function claimFirstRunModeChest(
+  user: UserProfile,
+  params: {
+    mode: 'salas' | 'torre';
+    clearedRooms: number;
+    sagaTitle: string;
+  }
+): { user: UserProfile; chest: BodegaChestItem | null } {
+  const cleared = Math.max(0, Math.floor(Number(params.clearedRooms || 0)));
+  if (cleared <= 0) return { user, chest: null };
+
+  const progress = getNormalizedChestRulesProgress(user);
+  const modeProgress = progress[params.mode];
+  if (modeProgress.firstRunClaimed) {
+    return { user, chest: null };
+  }
+
+  const kind = resolveTowerRunChestKind(cleared);
+  const chest = createBodegaChestItem({
+    kind,
+    origin:
+      params.mode === 'torre'
+        ? `1.ª Partida Torre (${cleared} pisos · ${params.sagaTitle})`
+        : `1.ª Partida Salas (${cleared} oleadas · ${params.sagaTitle})`,
+    sagaName: params.sagaTitle,
+    sourceTag: 'tower_run',
+  });
+
+  const nextProgress: ChestRulesProgress = {
+    ...progress,
+    [params.mode]: {
+      ...modeProgress,
+      firstRunClaimed: true,
+      bestRecord: Math.max(modeProgress.bestRecord, cleared),
+    },
+  };
+
+  const nextUser = grantBodegaChestsToUser(
+    {
+      ...user,
+      chestRulesProgress: nextProgress,
+    },
+    [chest]
+  );
+  return { user: nextUser, chest };
+}
+
+/**
+ * Rule 3: Every 25 waves (25, 50, 75, 100...) in Torre or Salas, award ONLY the chest
+ * corresponding to the reached 25-wave milestone AND ONLY if the player beat their previous
+ * record in that mode and hasn't claimed that milestone yet.
+ */
+export function claimRecord25MilestoneChest(
+  user: UserProfile,
+  params: {
+    mode: 'salas' | 'torre';
+    clearedWave: number;
+    sagaTitle: string;
+  }
+): { user: UserProfile; chest: BodegaChestItem | null } {
+  const wave = Math.max(0, Math.floor(Number(params.clearedWave || 0)));
+  if (wave <= 0) return { user, chest: null };
+
+  const progress = getNormalizedChestRulesProgress(user);
+  const modeProgress = progress[params.mode];
+  const prevBest = modeProgress.bestRecord;
+  const nextBest = Math.max(prevBest, wave);
+
+  const is25Milestone = wave >= 25 && wave % 25 === 0;
+  const brokePrevRecord = wave > prevBest;
+  const alreadyClaimed = modeProgress.claimed25Milestones.includes(wave);
+
+  if (!is25Milestone || !brokePrevRecord || alreadyClaimed) {
+    if (nextBest > prevBest) {
+      return {
+        user: {
+          ...user,
+          chestRulesProgress: {
+            ...progress,
+            [params.mode]: {
+              ...modeProgress,
+              bestRecord: nextBest,
+            },
+          },
+        },
+        chest: null,
+      };
+    }
+    return { user, chest: null };
+  }
+
+  const kind = resolveRoomMilestoneChestKind(wave);
+  const chest = createBodegaChestItem({
+    kind,
+    origin:
+      params.mode === 'torre'
+        ? `Récord Torre Piso ${wave}/100 · ${params.sagaTitle}`
+        : `Récord Salas Ola ${wave}/100 · ${params.sagaTitle}`,
+    milestoneValue: wave,
+    sagaName: params.sagaTitle,
+    sourceTag: 'tower_milestone',
+  });
+
+  const nextClaimed = Array.from(
+    new Set([...modeProgress.claimed25Milestones, wave])
+  ).sort((a, b) => a - b);
+
+  const nextUser = grantBodegaChestsToUser(
+    {
+      ...user,
+      chestRulesProgress: {
+        ...progress,
+        [params.mode]: {
+          ...modeProgress,
+          bestRecord: nextBest,
+          claimed25Milestones: nextClaimed,
+        },
+      },
+    },
+    [chest]
+  );
+
+  return { user: nextUser, chest };
 }
 
 export function rollBodegaChestByItem(
@@ -849,44 +1139,47 @@ export function rollBodegaChestByItem(
   const items: ChestRewardEntry[] = [];
   let exclusivePrize: ChestRewardEntry | null = null;
 
-  let coinsEarned = 35;
+  let coinsEarned = 22;
   let secondaryEarned = 2;
   let xpEarned = 25;
   let totalItems = 3;
   let accCount = meta.accessoryGuaranteed;
-  let exclusiveRollChance = meta.warriorChancePct / 100;
+  const exclusiveRollChance = meta.warriorChancePct / 100;
+  const isMilestone100Plus = Math.floor(Number(chest.milestoneValue || 0)) >= 100;
 
   if (chest.kind === 'dojo') {
-    coinsEarned = 25 + Math.floor(rng() * 65);
+    coinsEarned = 18 + Math.floor(rng() * 34);
     secondaryEarned = 2 + Math.floor(rng() * 4);
     xpEarned = 25;
     totalItems = 3;
     if (rng() < 0.28) accCount = 1;
   } else if (chest.kind === 'ki') {
-    coinsEarned = 75 + Math.floor(rng() * 85);
+    coinsEarned = 48 + Math.floor(rng() * 48);
     secondaryEarned = 7 + Math.floor(rng() * 8);
     xpEarned = 45;
     totalItems = 4;
   } else if (chest.kind === 'arena') {
-    coinsEarned = 130 + Math.floor(rng() * 110);
+    coinsEarned = 82 + Math.floor(rng() * 65);
     secondaryEarned = 15 + Math.floor(rng() * 14);
     xpEarned = 70;
     totalItems = 5;
   } else if (chest.kind === 'racha') {
-    coinsEarned = 145 + Math.floor(rng() * 90);
+    coinsEarned = 90 + Math.floor(rng() * 55);
     secondaryEarned = 16 + Math.floor(rng() * 14);
     xpEarned = 65;
     totalItems = 4;
   } else if (chest.kind === 'despertar') {
-    coinsEarned = 210 + Math.floor(rng() * 150);
+    coinsEarned = 130 + Math.floor(rng() * 85);
     secondaryEarned = 24 + Math.floor(rng() * 20);
     xpEarned = 115;
     totalItems = 6;
   } else if (chest.kind === 'legendario') {
-    coinsEarned = 340 + Math.floor(rng() * 180);
-    secondaryEarned = 42 + Math.floor(rng() * 28);
-    xpEarned = 190;
-    totalItems = 8;
+    coinsEarned =
+      (isMilestone100Plus ? 250 : 200) + Math.floor(rng() * 105);
+    secondaryEarned =
+      (isMilestone100Plus ? 52 : 42) + Math.floor(rng() * 28);
+    xpEarned = isMilestone100Plus ? 235 : 190;
+    totalItems = isMilestone100Plus ? 9 : 8;
   }
 
   // Roll exclusive prize (Warrior or Mini Pet)
