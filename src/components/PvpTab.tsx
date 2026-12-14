@@ -119,6 +119,7 @@ type PvpArenaPreference = 'auto' | PvpArenaThemeId;
 const PVP_MODE_STORAGE_KEY = 'animefit_pvp_mode_v1';
 const PVP_ARENA_STORAGE_KEY = 'animefit_pvp_arena_v1';
 const PVP_VOICES_MUTED_KEY = 'animefit_pvp_voices_muted_v1';
+const PVP_HIGH_PERF_STORAGE_KEY = 'animefit_pvp_high_perf_v1';
 
 const FALLBACK_QUICK_EMOTES: Array<{
   id: string;
@@ -155,6 +156,13 @@ const FALLBACK_QUICK_EMOTES: Array<{
     phrase: '¡Gran intercambio de golpes!',
     soundKey: 'bankai',
   },
+  {
+    id: 'local_emote_challenge',
+    label: '¡A pelear!',
+    icon: '🤜',
+    phrase: '¡No te contengas, muéstrame tu mejor técnica!',
+    soundKey: 'plus_ultra',
+  },
 ];
 
 function loadSavedPvpMode(): PvpVisualMode {
@@ -185,6 +193,21 @@ function loadSavedVoicesMuted(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     return window.localStorage.getItem(PVP_VOICES_MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function loadSavedHighPerf(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(PVP_HIGH_PERF_STORAGE_KEY);
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+    return (
+      window.innerWidth <= 900 ||
+      Boolean(window.matchMedia?.('(pointer: coarse)')?.matches)
+    );
   } catch {
     return false;
   }
@@ -403,6 +426,7 @@ export function PvpTab({
   const [arenaPref, setArenaPref] = useState<PvpArenaPreference>(() =>
     loadSavedPvpArena()
   );
+  const [highPerf3D, setHighPerf3D] = useState<boolean>(() => loadSavedHighPerf());
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [evolutionBanner, setEvolutionBanner] = useState<{
     id: string;
@@ -410,6 +434,7 @@ export function PvpTab({
     stageName: string;
     color: string;
   } | null>(null);
+  const evoBannerTimerRef = useRef<number | null>(null);
   const [ultTriggeredBy, setUltTriggeredBy] = useState<Record<string, boolean>>({});
   const clash3dMountRef = useRef<HTMLDivElement | null>(null);
   const clash3dCtrlRef = useRef<PvpClash3DController | null>(null);
@@ -432,6 +457,7 @@ export function PvpTab({
     tone: 'critical' | 'normal' | 'dodge' | 'void';
   } | null>(null);
   const impactBannerTimerRef = useRef<number | null>(null);
+  const emoteBannerTimerRef = useRef<number | null>(null);
   const [rtCooldowns, setRtCooldowns] = useState<{
     dashUntil: number;
     strikeUntil: number;
@@ -453,6 +479,40 @@ export function PvpTab({
     ts: number;
   } | null>(null);
 
+  const cleanupTransientClashState = useCallback(() => {
+    stopAllCombatAudio();
+    isChargingKiRef.current = false;
+    setIsChargingKi(false);
+    pressedKeysRef.current.clear();
+    joyPointerIdRef.current = null;
+    joyVecRef.current = { x: 0, y: 0 };
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
+    }
+    lastSentPoseRef.current = null;
+    clash3dCtrlRef.current?.setLocalChargingKi(false);
+    clash3dCtrlRef.current?.setLocalMoveInput(0, 0);
+    setEmotesTrayOpen(false);
+    setArenaMenuOpen(false);
+    setVisibleEmote(null);
+    setFloatingImpact(null);
+    setEvolutionBanner(null);
+    setHudTelemetry(null);
+    setRtCooldowns({ dashUntil: 0, strikeUntil: 0, specialUntil: 0, guardUntil: 0 });
+    if (impactBannerTimerRef.current) {
+      window.clearTimeout(impactBannerTimerRef.current);
+      impactBannerTimerRef.current = null;
+    }
+    if (evoBannerTimerRef.current) {
+      window.clearTimeout(evoBannerTimerRef.current);
+      evoBannerTimerRef.current = null;
+    }
+    if (emoteBannerTimerRef.current) {
+      window.clearTimeout(emoteBannerTimerRef.current);
+      emoteBannerTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => subscribeCombatSound(setSoundEnabled), []);
 
   useEffect(() => {
@@ -466,12 +526,13 @@ export function PvpTab({
 
   useEffect(() => {
     return () => {
-      stopAllCombatAudio();
-      if (impactBannerTimerRef.current) {
-        window.clearTimeout(impactBannerTimerRef.current);
+      cleanupTransientClashState();
+      if (clash3dCtrlRef.current) {
+        clash3dCtrlRef.current.dispose();
+        clash3dCtrlRef.current = null;
       }
     };
-  }, []);
+  }, [cleanupTransientClashState]);
 
   const showImpactPopup = useCallback(
     (text: string, tone: 'critical' | 'normal' | 'dodge' | 'void') => {
@@ -521,6 +582,9 @@ export function PvpTab({
   };
 
   const changePvpMode = (nextMode: PvpVisualMode) => {
+    if (nextMode === 'spirits') {
+      cleanupTransientClashState();
+    }
     setPvpMode(nextMode);
     try {
       window.localStorage.setItem(PVP_MODE_STORAGE_KEY, nextMode);
@@ -538,6 +602,18 @@ export function PvpTab({
     }
   };
 
+  const toggleHighPerf3D = () => {
+    setHighPerf3D((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(PVP_HIGH_PERF_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const triggerLocalQuickEmote = useCallback(
     (em: { id: string; label: string; icon: string; phrase: string; soundKey: string }) => {
       if (soundEnabled) unlockPvpAudio();
@@ -553,7 +629,10 @@ export function PvpTab({
         ts: Date.now(),
       };
       setVisibleEmote(localEv);
-      window.setTimeout(() => {
+      if (emoteBannerTimerRef.current) {
+        window.clearTimeout(emoteBannerTimerRef.current);
+      }
+      emoteBannerTimerRef.current = window.setTimeout(() => {
         setVisibleEmote((curr) => (curr?.id === localEv.id ? null : curr));
       }, 2800);
     },
@@ -612,13 +691,14 @@ export function PvpTab({
     animatedEventIdsRef.current.clear();
     lastClashEndsAtRef.current = null;
     setUltTriggeredBy({});
-    setEvolutionBanner(null);
-    setHudTelemetry(null);
-    setFloatingImpact(null);
     if (!activeMatchId) {
-      stopAllCombatAudio();
+      cleanupTransientClashState();
+    } else {
+      setEvolutionBanner(null);
+      setHudTelemetry(null);
+      setFloatingImpact(null);
     }
-  }, [activeMatchId]);
+  }, [activeMatchId, cleanupTransientClashState]);
 
   useEffect(() => {
     if (!lastEventId || !lastEvObj || !activeMatch) return;
@@ -977,6 +1057,7 @@ export function PvpTab({
         mountEl: clash3dMountRef.current,
         arenaId: resolvedArenaId,
         initialState: initialPayload,
+        highPerformance: highPerf3D,
         onMeteorImpact: (variant, hitPlayer, dodgedClose) => {
           playPvpMeteorImpactSound(variant);
           if (hitPlayer) {
@@ -1047,6 +1128,12 @@ export function PvpTab({
 
   useEffect(() => {
     const ctrl = clash3dCtrlRef.current;
+    if (!ctrl || !isClash3DActive) return;
+    ctrl.setHighPerformance(highPerf3D);
+  }, [highPerf3D, isClash3DActive]);
+
+  useEffect(() => {
+    const ctrl = clash3dCtrlRef.current;
     if (!ctrl || !activeMatch || !isClash3DActive) return;
     const nextState = buildClashSyncPayload(activeMatch);
     if (!nextState) return;
@@ -1083,7 +1170,8 @@ export function PvpTab({
           stageName: nextState.me.stageName,
           color: nextState.me.auraColor,
         });
-        window.setTimeout(() => setEvolutionBanner(null), 2600);
+        if (evoBannerTimerRef.current) window.clearTimeout(evoBannerTimerRef.current);
+        evoBannerTimerRef.current = window.setTimeout(() => setEvolutionBanner(null), 2600);
       }
 
       if (nextState.rival.stageIndex > prevStageIdxRef.current.rival) {
@@ -1103,7 +1191,8 @@ export function PvpTab({
           stageName: nextState.rival.stageName,
           color: nextState.rival.auraColor,
         });
-        window.setTimeout(() => setEvolutionBanner(null), 2600);
+        if (evoBannerTimerRef.current) window.clearTimeout(evoBannerTimerRef.current);
+        evoBannerTimerRef.current = window.setTimeout(() => setEvolutionBanner(null), 2600);
       }
     }
 
@@ -1718,6 +1807,18 @@ export function PvpTab({
                     </button>
                     <button
                       type="button"
+                      onClick={toggleHighPerf3D}
+                      title="Optimizar FPS y batería en celular"
+                      className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-black ${
+                        highPerf3D
+                          ? 'bg-[#251A06] border-[#FACC15]/60 text-[#FDE047]'
+                          : 'bg-[#101218] border-[#2A1C21] text-[#CBD5E1]'
+                      }`}
+                    >
+                      ⚡ {highPerf3D ? 'Alto rend.' : 'Calidad'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={toggleSound}
                       aria-label={soundEnabled ? 'Silenciar efectos' : 'Activar efectos'}
                       className="min-h-[26px] w-[26px] rounded-lg bg-[#101218] border border-[#2A1C21] flex items-center justify-center text-[#FCA5A5]"
@@ -1743,7 +1844,7 @@ export function PvpTab({
                       <button
                         type="button"
                         onClick={() => {
-                          stopAllCombatAudio();
+                          cleanupTransientClashState();
                           onForfeitMatch(activeMatch.id);
                         }}
                         className="min-h-[26px] px-2 rounded-lg bg-[#2A0A0E] border border-[#E62129]/65 text-[10px] font-black text-[#FCA5A5]"
@@ -1754,7 +1855,7 @@ export function PvpTab({
                       <button
                         type="button"
                         onClick={() => {
-                          stopAllCombatAudio();
+                          cleanupTransientClashState();
                           onClearMatch();
                         }}
                         className="min-h-[26px] px-2 rounded-lg bg-[#E62129] text-[10px] font-black text-white"
@@ -1862,7 +1963,7 @@ export function PvpTab({
                     <button
                       type="button"
                       onClick={() => {
-                        stopAllCombatAudio();
+                        cleanupTransientClashState();
                         onForfeitMatch(activeMatch.id);
                       }}
                       className="px-2 py-0.5 rounded bg-[#2A0A0E] border border-[#E62129]/70 text-[#FCA5A5]"
@@ -1873,7 +1974,7 @@ export function PvpTab({
                     <button
                       type="button"
                       onClick={() => {
-                        stopAllCombatAudio();
+                        cleanupTransientClashState();
                         onClearMatch();
                       }}
                       className="px-2 py-0.5 rounded bg-[#E62129] text-white"
@@ -1884,7 +1985,7 @@ export function PvpTab({
                 </div>
               </div>
 
-              {/* Optional Arena Picker Popover Row */}
+              {/* Optional Arena Picker & Mobile Performance Popover Row */}
               {arenaMenuOpen && (
                 <div className="flex flex-wrap items-center justify-center gap-1 pt-1 border-t border-[#24161A]">
                   <button
@@ -1918,6 +2019,28 @@ export function PvpTab({
                       {PVP_ARENA_THEMES[id].icon} {PVP_ARENA_THEMES[id].shortName}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={toggleHighPerf3D}
+                    className={`px-2 py-0.5 rounded text-[10px] font-black border ${
+                      highPerf3D
+                        ? 'bg-[#251A06] border-[#FACC15]/60 text-[#FDE047]'
+                        : 'bg-[#11131B] border-[#27272A] text-[#D4D4D8]'
+                    }`}
+                  >
+                    ⚡ {highPerf3D ? 'Alto rendimiento: ON' : 'Alto rendimiento: OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleVoicesMuted}
+                    className={`px-2 py-0.5 rounded text-[10px] font-black border ${
+                      voicesMuted
+                        ? 'bg-[#11131B] border-[#27272A] text-[#94A3B8]'
+                        : 'bg-[#251A06] border-[#FACC15]/60 text-[#FDE047]'
+                    }`}
+                  >
+                    {voicesMuted ? '🎙️ Voces Off' : '🎙️ Voces On'}
+                  </button>
                 </div>
               )}
 
@@ -2098,7 +2221,7 @@ export function PvpTab({
                 </div>
               )}
 
-              {/* Quick Emotes Mini Drawer */}
+              {/* Quick Emotes Mini Drawer (4-5 quick emotes) */}
               {emotesTrayOpen && (
                 <div className="pointer-events-auto mx-auto mb-2 flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090B12]/95 border border-[#E62129]/45 max-w-lg">
                   {ownedEmotes.slice(0, 5).map((em) => (
@@ -2116,8 +2239,8 @@ export function PvpTab({
                       {em.icon} {em.name.replace(/^Emote PvP:\s*/i, '')}
                     </button>
                   ))}
-                  {ownedEmotes.length < 4 &&
-                    FALLBACK_QUICK_EMOTES.slice(0, 4 - ownedEmotes.length).map((em) => (
+                  {ownedEmotes.length < 5 &&
+                    FALLBACK_QUICK_EMOTES.slice(0, Math.max(0, 5 - ownedEmotes.length)).map((em) => (
                       <button
                         key={em.id}
                         type="button"
@@ -2527,7 +2650,7 @@ export function PvpTab({
                   <button
                     type="button"
                     onClick={() => {
-                      stopAllCombatAudio();
+                      cleanupTransientClashState();
                       onClearMatch();
                     }}
                     className="min-h-[44px] px-3 rounded-xl af-crimson-btn text-white text-xs font-black"
@@ -2642,7 +2765,7 @@ export function PvpTab({
               <button
                 type="button"
                 onClick={() => {
-                  stopAllCombatAudio();
+                  cleanupTransientClashState();
                   onForfeitMatch(activeMatch.id);
                 }}
                 className="min-h-[38px] px-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs font-bold text-[#FCA5A5]"
@@ -2653,7 +2776,7 @@ export function PvpTab({
               <button
                 type="button"
                 onClick={() => {
-                  stopAllCombatAudio();
+                  cleanupTransientClashState();
                   onClearMatch();
                 }}
                 className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9]"
@@ -3389,7 +3512,7 @@ export function PvpTab({
               <button
                 type="button"
                 onClick={() => {
-                  stopAllCombatAudio();
+                  cleanupTransientClashState();
                   onClearMatch();
                 }}
                 className="min-h-[46px] px-3 rounded-xl af-crimson-btn text-white text-xs font-black"
@@ -3612,7 +3735,20 @@ export function PvpTab({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleHighPerf3D}
+                title="Optimiza gráficos 3D para celular (sin sombras costosas, mayor fluidez)"
+                className={`min-h-[34px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 ${
+                  highPerf3D
+                    ? 'bg-[#251A06] border-[#FACC15]/55 text-[#FDE047]'
+                    : 'bg-[#0B0D14] border-[#1B1E26] text-[#94A3B8]'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>{highPerf3D ? 'Alto rendimiento' : 'Calidad alta'}</span>
+              </button>
               <button
                 type="button"
                 onClick={toggleSound}

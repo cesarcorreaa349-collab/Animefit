@@ -15,8 +15,8 @@ import type {
 import {
   ArenaScene3DController,
   type ArenaFrameSyncPayload,
+  type FighterRoleKind,
 } from '../three/arenaScene3D';
-import type { FighterRoleKind } from '../three/chibiBuilder3D';
 import type { AnimeAccessoryDef } from '../types/animefit';
 import { ChibiHudBadge } from './ChibiFigurine';
 
@@ -38,7 +38,7 @@ export interface ArenaFighterSnapshot {
   isEnemyPet?: boolean;
   enemyPetDef?: MiniPetDef;
   enemyPetRole?: 'harasser' | 'support' | 'flanker';
-  enemyRole?: FighterRoleKind;
+  enemyRole?: Extract<FighterRoleKind, 'chaser' | 'shooter' | 'dasher' | 'boss'>;
   bossPhase2: boolean;
 }
 

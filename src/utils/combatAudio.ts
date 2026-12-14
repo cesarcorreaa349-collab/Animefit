@@ -1160,7 +1160,20 @@ export type RoomTowerSoundKind =
   | 'upgrade'
   | 'respite'
   | 'transform'
-  | 'transform_wave';
+  | 'transform_wave'
+  | 'berry_pickup'
+  | 'buff_expire';
+
+export function triggerCombatHaptic(durationMs = 12): void {
+  if (!combatSoundEnabled || typeof navigator === 'undefined') return;
+  try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate(Math.max(6, Math.min(40, Math.round(durationMs))));
+    }
+  } catch {
+    // ignore unsupported vibration errors
+  }
+}
 
 export function playRoomTowerSound(
   kind: RoomTowerSoundKind,
@@ -1176,6 +1189,10 @@ export function playRoomTowerSound(
       ? 90
       : kind === 'pet'
       ? 190
+      : kind === 'berry_pickup'
+      ? 65
+      : kind === 'buff_expire'
+      ? 220
       : kind === 'transform' || kind === 'transform_wave'
       ? 120
       : 135;
@@ -1242,6 +1259,14 @@ export function playRoomTowerSound(
       case 'pet':
         playSimpleSynthTone(ctx, 680, 1080, 0.07, 'sine', 0.055, 0);
         playSimpleSynthTone(ctx, 1020, 1380, 0.08, 'triangle', 0.045, 0.04);
+        break;
+      case 'berry_pickup':
+        playSimpleSynthTone(ctx, 587.33, 880, 0.075, 'sine', 0.085, 0);
+        playSimpleSynthTone(ctx, 880, 1318.5, 0.1, 'triangle', 0.09, 0.045);
+        break;
+      case 'buff_expire':
+        playSimpleSynthTone(ctx, 520, 310, 0.12, 'triangle', 0.075, 0);
+        playSimpleSynthTone(ctx, 340, 210, 0.14, 'sine', 0.07, 0.07);
         break;
       case 'boss_warn':
         playSimpleSynthTone(ctx, 220, 440, 0.14, 'sawtooth', 0.085, 0);

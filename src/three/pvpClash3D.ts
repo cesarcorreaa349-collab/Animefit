@@ -43,8 +43,8 @@ export interface PvpArenaThemeMeta {
 export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
   sky_temple: {
     id: 'sky_temple',
-    name: 'Templo del Cielo',
-    shortName: 'Templo',
+    name: 'Plataforma Celeste / Templo Flotante',
+    shortName: 'Templo Flotante',
     icon: '⛩️',
     subtitle: 'Santuario elevado libre sobre bancos de nubes',
     skyTop: '#0B172A',
@@ -63,7 +63,7 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
   volcanic_crater: {
     id: 'volcanic_crater',
     name: 'Cráter Volcánico',
-    shortName: 'Volcán',
+    shortName: 'Cráter Volcánico',
     icon: '🌋',
     subtitle: 'Caldera basáltica limpia sobre magma incandescente',
     skyTop: '#160709',
@@ -81,8 +81,8 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
   },
   martial_arena: {
     id: 'martial_arena',
-    name: 'Arena Marcial',
-    shortName: 'Marcial',
+    name: 'Arena del Torneo Marcial',
+    shortName: 'Torneo Marcial',
     icon: '🏟️',
     subtitle: 'Tatami sagrado limpio para duelo y esquiva libre',
     skyTop: '#0E0A14',
@@ -100,8 +100,8 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
   },
   fractured_void: {
     id: 'fractured_void',
-    name: 'Vacío Fracturado',
-    shortName: 'Vacío',
+    name: 'Dimensión Fracturada',
+    shortName: 'Dimensión',
     icon: '🌌',
     subtitle: 'Plataforma dimensional entre monolitos flotantes',
     skyTop: '#05040E',
@@ -203,6 +203,7 @@ export interface PvpClash3DInitConfig {
   mountEl: HTMLDivElement;
   arenaId: PvpArenaThemeId;
   initialState: PvpClashSyncState;
+  highPerformance?: boolean;
   onMeteorImpact?: (
     variant: 'normal' | 'critical',
     hitPlayer: boolean,
@@ -585,12 +586,14 @@ export class PvpClash3DController {
   private camera: THREE.PerspectiveCamera;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private isSoftwareGl: boolean;
+  private highPerformance: boolean;
   private disposed = false;
   private rafId = 0;
   private lastTickMs = 0;
   private animTime = 0;
   private resizeObserver: ResizeObserver | null = null;
   private windowResizeHandler: (() => void) | null = null;
+  private contextLostHandler: ((ev: Event) => void) | null = null;
   private isPortrait = false;
 
   private arenaTheme: PvpArenaThemeMeta;
@@ -745,11 +748,12 @@ export class PvpClash3DController {
     this.floorSeed = config.initialState.floorSeed || 20261213;
     this.meteorRng = createSeededRng(this.floorSeed ^ 0x9e3779b9);
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.highPerformance = Boolean(config.highPerformance);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !this.isSoftwareGl,
+        antialias: !this.isSoftwareGl && !this.highPerformance,
         powerPreference: 'high-performance',
         alpha: false,
         preserveDrawingBuffer: true,
@@ -764,18 +768,23 @@ export class PvpClash3DController {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+      this.isSoftwareGl || this.highPerformance
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 2)
     );
-    renderer.shadowMap.enabled = !this.isSoftwareGl;
+    const enableShadows = !this.isSoftwareGl && !this.highPerformance;
+    renderer.shadowMap.enabled = enableShadows;
+    renderer.shadowMap.autoUpdate = enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     this.mountEl.appendChild(renderer.domElement);
 
-    renderer.domElement.addEventListener('webglcontextlost', (ev) => {
+    this.contextLostHandler = (ev: Event) => {
       ev.preventDefault();
-    });
+    };
+    renderer.domElement.addEventListener('webglcontextlost', this.contextLostHandler);
 
     this.scene = new THREE.Scene();
 
@@ -783,7 +792,7 @@ export class PvpClash3DController {
       const pmrem = new THREE.PMREMGenerator(renderer);
       const roomEnv = new RoomEnvironment();
       this.envRT = pmrem.fromScene(roomEnv, 0.04);
-      this.scene.environment = this.envRT.texture;
+      this.scene.environment = this.highPerformance ? null : this.envRT.texture;
       roomEnv.dispose();
       pmrem.dispose();
     } catch {
@@ -810,7 +819,7 @@ export class PvpClash3DController {
 
     this.keyLight = new THREE.DirectionalLight(this.arenaTheme.keyLightColor, 2.05);
     this.keyLight.position.set(5.5, 12.5, 8.0);
-    this.keyLight.castShadow = !this.isSoftwareGl;
+    this.keyLight.castShadow = enableShadows;
     if (!this.isSoftwareGl) {
       this.keyLight.shadow.mapSize.set(1024, 1024);
       this.keyLight.shadow.camera.left = -9.5;
@@ -2091,6 +2100,24 @@ export class PvpClash3DController {
     this.buildBreakableFloorGrid(next);
   }
 
+  public setHighPerformance(enabled: boolean): void {
+    if (this.disposed || this.highPerformance === enabled) return;
+    this.highPerformance = enabled;
+    const enableShadows = !this.isSoftwareGl && !enabled;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl || enabled
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 2)
+    );
+    this.renderer.shadowMap.enabled = enableShadows;
+    this.renderer.shadowMap.autoUpdate = enableShadows;
+    this.keyLight.castShadow = enableShadows;
+    this.scene.environment = enabled ? null : (this.envRT?.texture || null);
+    const w = Math.max(1, this.mountEl.clientWidth || 640);
+    const h = Math.max(1, this.mountEl.clientHeight || 360);
+    this.renderer.setSize(w, h, false);
+  }
+
   public setLocalMoveInput(moveX: number, moveY: number): void {
     const mag = Math.hypot(moveX, moveY);
     if (mag > 1) {
@@ -2401,7 +2428,8 @@ export class PvpClash3DController {
       (acc, m) => (m.active ? acc + 1 : acc),
       0
     );
-    const maxAllowed = elapsedSec >= 45 || this.syncState.round >= 6 ? 3 : 2;
+    const maxAllowed =
+      this.highPerformance ? 2 : elapsedSec >= 45 || this.syncState.round >= 6 ? 3 : 2;
     if (activeCount >= maxAllowed) return;
 
     const slot = this.meteorPool.find((m) => !m.active);
@@ -2626,12 +2654,14 @@ export class PvpClash3DController {
     const st = this.syncState;
     const elapsedSec = Math.max(0, (Date.now() - this.matchStartMs) / 1000);
 
-    // 1. Ambient background floaters
-    for (let i = 0; i < this.ambientFloaters.length; i += 1) {
-      const item = this.ambientFloaters[i];
-      item.mesh.position.y =
-        item.baseY + Math.sin(this.animTime * item.speed + item.phase) * 0.18;
-      item.mesh.rotation.y += dt * item.spin;
+    // 1. Ambient background floaters (paused on Alto rendimiento to save mobile GPU cycles)
+    if (!this.highPerformance) {
+      for (let i = 0; i < this.ambientFloaters.length; i += 1) {
+        const item = this.ambientFloaters[i];
+        item.mesh.position.y =
+          item.baseY + Math.sin(this.animTime * item.speed + item.phase) * 0.18;
+        item.mesh.rotation.y += dt * item.spin;
+      }
     }
 
     // 2. Breakable Floor Grid (starts cracking after 60s)
@@ -3625,10 +3655,21 @@ export class PvpClash3DController {
       window.removeEventListener('resize', this.windowResizeHandler);
       this.windowResizeHandler = null;
     }
+    if (this.contextLostHandler) {
+      this.renderer.domElement.removeEventListener(
+        'webglcontextlost',
+        this.contextLostHandler
+      );
+      this.contextLostHandler = null;
+    }
 
     this.clearAllMeteorites();
     this.floorTiles = [];
     this.debrisPool = [];
+    this.ambientFloaters = [];
+    this.kiParticles = [];
+    this.hitSparks = [];
+    this.meteorPool = [];
 
     if (this.skyBackdropTex) {
       this.skyBackdropTex.dispose();
@@ -3640,12 +3681,14 @@ export class PvpClash3DController {
     }
 
     disposeGroup3D(this.scene);
+    this.scene.environment = null;
 
     if (this.envRT) {
       this.envRT.dispose();
       this.envRT = null;
     }
 
+    this.renderer.renderLists?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.mountEl) {
       this.mountEl.removeChild(this.renderer.domElement);

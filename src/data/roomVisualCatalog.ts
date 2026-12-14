@@ -356,9 +356,79 @@ export interface ArenaObstacle {
   windDirY?: number;
   phaseOffset?: number;
   seedVariant?: number;
+  rotation?: number;
+  morphSpeed?: number;
+  morphAmp?: number;
+  morphStyle?: 'pulse' | 'stretch' | 'drift';
   destructible?: boolean;
   hp?: number;
   maxHp?: number;
+}
+
+export interface DynamicObstacleBounds {
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  halfW: number;
+  halfH: number;
+  rotRad: number;
+  scaleX: number;
+  scaleY: number;
+  heightPulse: number;
+}
+
+export function evaluateDynamicObstacleBounds(
+  obs: ArenaObstacle,
+  animTime: number
+): DynamicObstacleBounds {
+  const baseCx = obs.x + obs.w * 0.5;
+  const baseCy = obs.y + obs.h * 0.5;
+  const phase = obs.phaseOffset ?? 0;
+  const speed = obs.morphSpeed ?? 1.25;
+  const amp = obs.morphAmp ?? (obs.kind === 'stone' ? 0.11 : 0.16);
+  const style = obs.morphStyle ?? 'pulse';
+  const t = animTime * speed + phase;
+
+  let scaleX = 1;
+  let scaleY = 1;
+  let driftX = 0;
+  let driftY = 0;
+  let rotDelta = 0;
+
+  if (style === 'stretch') {
+    scaleX = 1 + Math.sin(t) * amp;
+    scaleY = 1 - Math.sin(t) * (amp * 0.72);
+    rotDelta = Math.cos(t * 0.55) * 0.14;
+  } else if (style === 'drift') {
+    const wave = Math.sin(t * 0.9);
+    scaleX = 1 + wave * (amp * 0.75);
+    scaleY = 1 + Math.cos(t * 1.15) * (amp * 0.75);
+    const driftRange = obs.kind === 'stone' ? 6.5 : 10;
+    driftX = Math.sin(t * 0.65) * driftRange;
+    driftY = Math.cos(t * 0.52) * driftRange;
+    rotDelta = Math.sin(t * 0.45) * 0.18;
+  } else {
+    const breath = Math.sin(t) * amp;
+    scaleX = 1 + breath;
+    scaleY = 1 + Math.cos(t * 0.85) * (amp * 0.85);
+    rotDelta = Math.sin(t * 0.4) * 0.08;
+  }
+
+  const w = Math.max(44, obs.w * scaleX);
+  const h = Math.max(44, obs.h * scaleY);
+  return {
+    cx: baseCx + driftX,
+    cy: baseCy + driftY,
+    w,
+    h,
+    halfW: w * 0.5,
+    halfH: h * 0.5,
+    rotRad: (obs.rotation ?? 0) + rotDelta,
+    scaleX,
+    scaleY,
+    heightPulse: 1 + Math.sin(t * 1.35) * (obs.kind === 'stone' ? 0.16 : 0.22),
+  };
 }
 
 const CHAR_MAP = new Map<string, CharacterDef>(CHARACTERS.map((c) => [c.id, c]));
@@ -3733,49 +3803,46 @@ export function buildWaveObstacles(
     idx: number,
     placed: ArenaObstacle[]
   ): ArenaObstacle | null => {
-    const baseSize = kind === 'stone' ? 86 : 94;
-    const sizeVariance = Math.round(rand() * 14);
-    const w = baseSize + sizeVariance;
-    const h =
-      kind === 'stone'
-        ? baseSize - 2 + Math.round(rand() * 12)
-        : baseSize - 4 + Math.round(rand() * 14);
-    const minX = 42;
-    const maxX = Math.max(minX + 10, arenaW - 42 - w);
+    const baseSize = kind === 'stone' ? 76 : 84;
+    const sizeVariance = Math.round(rand() * 34);
+    const aspectJitter = 0.78 + rand() * 0.48;
+    const w = Math.round((baseSize + sizeVariance) * aspectJitter);
+    const h = Math.round((baseSize + Math.round(rand() * 30)) / Math.max(0.82, Math.min(1.22, aspectJitter)));
+    const marginPad = 14;
+    const minX = 40;
+    const maxX = Math.max(minX + 10, arenaW - 40 - w);
     const minY = 144;
     const maxY = Math.max(minY + 10, arenaH - 166 - h);
+
+    const morphStyles: Array<'pulse' | 'stretch' | 'drift'> = ['pulse', 'stretch', 'drift'];
+    const buildNode = (rx: number, ry: number): ArenaObstacle => ({
+      id: `r${roomNumber}_${kind}_${idx}`,
+      kind,
+      x: rx,
+      y: ry,
+      w,
+      h,
+      phaseOffset: Number((rand() * Math.PI * 2).toFixed(2)),
+      seedVariant: Math.round(rand() * 10000),
+      rotation: Number(((rand() - 0.5) * 0.95).toFixed(2)),
+      morphSpeed: Number((1.05 + rand() * 0.95).toFixed(2)),
+      morphAmp: Number(((kind === 'stone' ? 0.09 : 0.13) + rand() * 0.07).toFixed(2)),
+      morphStyle: morphStyles[Math.floor(rand() * morphStyles.length)],
+    });
 
     for (let attempt = 0; attempt < 56; attempt += 1) {
       const rx = Math.round(minX + rand() * (maxX - minX));
       const ry = Math.round(minY + rand() * (maxY - minY));
-      if (isPlacementSafe(rx, ry, w, h, placed)) {
-        return {
-          id: `r${roomNumber}_${kind}_${idx}`,
-          kind,
-          x: rx,
-          y: ry,
-          w,
-          h,
-          phaseOffset: Number((rand() * Math.PI * 2).toFixed(2)),
-          seedVariant: Math.round(rand() * 10000),
-        };
+      if (isPlacementSafe(rx - marginPad * 0.5, ry - marginPad * 0.5, w + marginPad, h + marginPad, placed)) {
+        return buildNode(rx, ry);
       }
     }
 
     // Deterministic grid scan fallback if random tries were tight
     for (let gy = minY; gy <= maxY; gy += 28) {
       for (let gx = minX; gx <= maxX; gx += 28) {
-        if (isPlacementSafe(gx, gy, w, h, placed)) {
-          return {
-            id: `r${roomNumber}_${kind}_${idx}`,
-            kind,
-            x: gx,
-            y: gy,
-            w,
-            h,
-            phaseOffset: Number((rand() * Math.PI * 2).toFixed(2)),
-            seedVariant: Math.round(rand() * 10000),
-          };
+        if (isPlacementSafe(gx - marginPad * 0.5, gy - marginPad * 0.5, w + marginPad, h + marginPad, placed)) {
+          return buildNode(gx, gy);
         }
       }
     }
@@ -3889,19 +3956,24 @@ export function computeWaveEnemyStats(
     }
   }
 
+  // Calibrated movement speed so telegraphs, projectiles, and positioning stay fair & readable
   const speedScale = Number(
     (
-      (1.0 +
-        Math.min(0.44, effectiveT * 0.0044) +
-        Math.min(0.16, Math.max(0, sagaOrder - 1) * 0.028)) *
-      (isTorre ? 1.1 : 1)
+      (0.86 +
+        Math.min(0.32, effectiveT * 0.0032) +
+        Math.min(0.12, Math.max(0, sagaOrder - 1) * 0.02)) *
+      (isTorre ? 1.06 : 1)
     ).toFixed(3)
   );
+
+  // Hard damage ceiling prevents runaway spike values on floors/waves 70-100
+  const maxEnemyAtkCeiling = isTorre ? 158 : 132;
+  const cappedNormalAtk = Math.min(maxEnemyAtkCeiling, normalAtk);
 
   if (!isBoss) {
     return {
       hp: normalHp,
-      atk: normalAtk,
+      atk: cappedNormalAtk,
       enemyCount,
       speedScale,
       bossVsNormalHpRatio: 1,
@@ -3910,14 +3982,87 @@ export function computeWaveEnemyStats(
 
   const cappedRatioT = Math.min(130, effectiveT);
   const bossHpRatio = Math.min(14.5, 10.2 + (cappedRatioT / 99) * 3.2);
-  const bossAtkRatio = Math.min(2.28, 1.78 + (cappedRatioT / 99) * 0.4);
+  const bossAtkRatio = Math.min(2.05, 1.65 + (cappedRatioT / 99) * 0.34);
   const bossHp = Math.round(normalHp * bossHpRatio);
-  const bossAtk = Math.round(normalAtk * bossAtkRatio);
+  const bossAtk = Math.min(Math.round(maxEnemyAtkCeiling * 1.42), Math.round(cappedNormalAtk * bossAtkRatio));
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: Math.min(1.72, Number((speedScale * 1.14).toFixed(3))),
+    speedScale: Math.min(1.48, Number((speedScale * 1.1).toFixed(3))),
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }
+
+export type WaveEncounterIdentityId = 'horda' | 'duelo_elite' | 'presion';
+
+export interface WaveEncounterIdentity {
+  id: WaveEncounterIdentityId;
+  label: string;
+  shortTag: string;
+  icon: string;
+  accent: string;
+  enemyHpMult: number;
+  enemyCountDelta: number;
+  kiGainBonusPct: number;
+  berryBonus: number;
+}
+
+export function getWaveEncounterIdentity(
+  roomNumber: number,
+  isBossRoom: boolean,
+  isTorre: boolean
+): WaveEncounterIdentity {
+  if (isBossRoom) {
+    return {
+      id: 'duelo_elite',
+      label: isTorre ? 'Duelo de Guardián' : 'Duelo de Jefe',
+      shortTag: 'JEFE',
+      icon: '👑',
+      accent: '#FACC15',
+      enemyHpMult: 1,
+      enemyCountDelta: 0,
+      kiGainBonusPct: 15,
+      berryBonus: 2,
+    };
+  }
+  const slot = Math.max(0, Math.floor(roomNumber) - 1) % 3;
+  if (slot === 0) {
+    return {
+      id: 'horda',
+      label: 'Oleada Horda',
+      shortTag: 'HORDA',
+      icon: '⚔️',
+      accent: '#38BDF8',
+      enemyHpMult: 0.92,
+      enemyCountDelta: 1,
+      kiGainBonusPct: 10,
+      berryBonus: 0,
+    };
+  }
+  if (slot === 1) {
+    return {
+      id: 'duelo_elite',
+      label: 'Duelo de Élite',
+      shortTag: 'ÉLITE',
+      icon: '🔥',
+      accent: '#A855F7',
+      enemyHpMult: 1.18,
+      enemyCountDelta: -1,
+      kiGainBonusPct: 20,
+      berryBonus: 1,
+    };
+  }
+  return {
+    id: 'presion',
+    label: 'Asedio y Presión',
+    shortTag: 'PRESIÓN',
+    icon: '⚡',
+    accent: '#F97316',
+    enemyHpMult: 1.0,
+    enemyCountDelta: 0,
+    kiGainBonusPct: 15,
+    berryBonus: 0,
+  };
+}
+

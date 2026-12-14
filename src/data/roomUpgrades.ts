@@ -1241,7 +1241,8 @@ function sampleRarityTier(remaining: RunUpgradeDef[]): RunUpgradeRarity {
 
 export function rollRunUpgradeChoices(
   playerState: PlayerRunUpgradeStats,
-  count = 3
+  count = 3,
+  options?: { synergyFocus?: boolean }
 ): RunUpgradeDef[] {
   const eligible = RUN_UPGRADES_CATALOG.filter((upg) => {
     const picked = playerState.upgradeCounts[upg.id] || 0;
@@ -1254,6 +1255,7 @@ export function rollRunUpgradeChoices(
   const remaining = [...sourcePool];
   const picked: RunUpgradeDef[] = [];
   const usedCategories = new Set<RunUpgradeCategory>();
+  const synMult = options?.synergyFocus ? 1.65 : 1.45;
 
   while (picked.length < count && remaining.length > 0) {
     // 1. Sample exact rarity tier (40% Común, 30% Raro, 15% Épico, 10% Legendario, 5% Mítico)
@@ -1265,7 +1267,7 @@ export function rollRunUpgradeChoices(
     const weights = pool.map((u) => {
       const catBonus = usedCategories.has(u.category) ? 0.55 : 1.25;
       const synBonus =
-        getSynergiesUnlockedBy(playerState.upgradeCounts, u.id).length > 0 ? 1.45 : 1.0;
+        getSynergiesUnlockedBy(playerState.upgradeCounts, u.id).length > 0 ? synMult : 1.0;
       const w = catBonus * synBonus;
       totalWeight += w;
       return w;
@@ -1291,3 +1293,135 @@ export function rollRunUpgradeChoices(
 
   return picked;
 }
+
+// ============================================================================
+// STRICTLY TEMPORARY TIMED BUFFS (5-WAVE / 5-FLOOR MILESTONES IN SALAS & TORRE)
+// ============================================================================
+
+export type TemporaryRunBuffKind =
+  | 'ki_charge_discount'
+  | 'basic_burst_bounce'
+  | 'special_rapid_surge'
+  | 'just_dodge_dash_sync'
+  | 'pet_overdrive_boost'
+  | 'aura_ki_barrier';
+
+export interface TemporaryRunBuffDef {
+  id: string;
+  kind: TemporaryRunBuffKind;
+  icon: string;
+  title: string;
+  desc: string;
+  accent: string;
+  rarity: RunUpgradeRarity;
+  durationSec: number;
+  durationRooms: number;
+}
+
+export interface ActiveTemporaryRunBuff extends TemporaryRunBuffDef {
+  remainingSec: number;
+  remainingRooms: number;
+}
+
+export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
+  {
+    id: 'tmp_ki_charge_discount',
+    kind: 'ki_charge_discount',
+    icon: '⚡',
+    title: 'Canalización Eficiente (Temp.)',
+    desc: 'Reduce el costo de Ki para Especial a 22% y acelera Cargar Ki +50% durante 36s o 3 rondas.',
+    accent: '#2DD4BF',
+    rarity: 'raro',
+    durationSec: 36,
+    durationRooms: 3,
+  },
+  {
+    id: 'tmp_basic_burst_bounce',
+    kind: 'basic_burst_bounce',
+    icon: '🌀',
+    title: 'Ráfaga con Rebote (Temp.)',
+    desc: 'Tu Ataque Básico gana +1 rebote corto en muro y +22% velocidad/alcance por 38s o 3 rondas.',
+    accent: '#FACC15',
+    rarity: 'común',
+    durationSec: 38,
+    durationRooms: 3,
+  },
+  {
+    id: 'tmp_special_rapid_surge',
+    kind: 'special_rapid_surge',
+    icon: '💥',
+    title: 'Sobrecarga Especial (Temp.)',
+    desc: 'Cargar Ki +60% más rápido y la Especial dispara +1 proyectil extra durante 32s o 3 rondas.',
+    accent: '#38BDF8',
+    rarity: 'épico',
+    durationSec: 32,
+    durationRooms: 3,
+  },
+  {
+    id: 'tmp_just_dodge_dash_sync',
+    kind: 'just_dodge_dash_sync',
+    icon: '🛡️',
+    title: 'Sinergia Reflejo & Orbe (Temp.)',
+    desc: 'Esquiva Justa, Dash y Orbe recargan 28% más rápido y potencian +22% el siguiente golpe por 40s o 3 rondas.',
+    accent: '#A855F7',
+    rarity: 'épico',
+    durationSec: 40,
+    durationRooms: 3,
+  },
+  {
+    id: 'tmp_pet_overdrive_boost',
+    kind: 'pet_overdrive_boost',
+    icon: '🐾',
+    title: 'Vínculo de Mascota Boost (Temp.)',
+    desc: 'Tu mascota reduce su enfriamiento 35% y gana +40% potencia táctica por 36s o 3 rondas.',
+    accent: '#F97316',
+    rarity: 'legendario',
+    durationSec: 36,
+    durationRooms: 3,
+  },
+  {
+    id: 'tmp_aura_ki_barrier',
+    kind: 'aura_ki_barrier',
+    icon: '💠',
+    title: 'Escudo de Aura Temporal',
+    desc: '+18% mitigación de daño y +16% Ki al ejecutar Dash durante 34s o 3 rondas.',
+    accent: '#34D399',
+    rarity: 'raro',
+    durationSec: 34,
+    durationRooms: 3,
+  },
+];
+
+export function rollTemporaryRunBuffChoices(
+  count = 3,
+  hasPet = true
+): TemporaryRunBuffDef[] {
+  const pool = TEMPORARY_RUN_BUFFS_CATALOG.filter(
+    (b) => hasPet || b.kind !== 'pet_overdrive_boost'
+  );
+  const remaining = [...pool];
+  const picked: TemporaryRunBuffDef[] = [];
+  while (picked.length < count && remaining.length > 0) {
+    const tierOrder: RunUpgradeRarity[] = ['común', 'raro', 'épico', 'legendario', 'mítico'];
+    const availTiers = tierOrder.filter((t) => remaining.some((b) => b.rarity === t));
+    let totalProb = 0;
+    for (const t of availTiers) totalProb += RUN_UPGRADE_RARITY_PROBABILITIES[t];
+    let r = Math.random() * Math.max(0.001, totalProb);
+    let chosenTier = availTiers[0] || 'común';
+    for (const t of availTiers) {
+      r -= RUN_UPGRADE_RARITY_PROBABILITIES[t];
+      if (r <= 0) {
+        chosenTier = t;
+        break;
+      }
+    }
+    const candidates = remaining.filter((b) => b.rarity === chosenTier);
+    const bucket = candidates.length > 0 ? candidates : remaining;
+    const item = bucket[Math.floor(Math.random() * bucket.length)];
+    picked.push(item);
+    const idx = remaining.findIndex((b) => b.id === item.id);
+    if (idx >= 0) remaining.splice(idx, 1);
+  }
+  return picked;
+}
+
