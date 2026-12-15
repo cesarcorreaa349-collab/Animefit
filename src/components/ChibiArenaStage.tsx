@@ -368,23 +368,35 @@ export function ChibiArenaStage({
           ref={(el) => {
             domRegistryRef.current.joystickWrap = el;
           }}
-          className="pointer-events-none absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-teal-400/80 bg-slate-950/65"
+          className="pointer-events-none absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/45 bg-[#090D16]/75"
           style={{
             display: 'none',
-            width: 72,
-            height: 72,
-            boxShadow: '0 0 18px rgba(45,212,191,0.28)',
+            width: 92,
+            height: 92,
+            boxShadow: 'inset 0 0 18px rgba(255,255,255,0.1), 0 0 18px rgba(45,212,191,0.22)',
           }}
         >
+          <span className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 text-[8px] text-white/55 leading-none">
+            ▲
+          </span>
+          <span className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[8px] text-white/55 leading-none">
+            ▼
+          </span>
+          <span className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[8px] text-white/55 leading-none">
+            ◀
+          </span>
+          <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[8px] text-white/55 leading-none">
+            ▶
+          </span>
           <div
             ref={(el) => {
               domRegistryRef.current.joystickKnob = el;
             }}
-            className="absolute top-1/2 left-1/2 w-7 h-7 rounded-full bg-teal-400 shadow-lg will-change-transform"
+            className="absolute top-1/2 left-1/2 w-10 h-10 rounded-full bg-gradient-to-b from-slate-300/85 to-slate-700/95 border border-white/60 shadow-lg will-change-transform"
             style={{
               transform: 'translate(-50%, -50%)',
               boxShadow:
-                'inset 0 2px 4px rgba(255,255,255,0.5), 0 3px 8px rgba(0,0,0,0.6)',
+                'inset 0 2px 4px rgba(255,255,255,0.55), 0 3px 8px rgba(0,0,0,0.65)',
             }}
           />
         </div>

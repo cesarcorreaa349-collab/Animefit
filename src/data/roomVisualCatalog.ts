@@ -3696,8 +3696,8 @@ export function buildWaveObstacles(
   isTorre = false,
   sagaOrder = 1
 ): ArenaObstacle[] {
-  // Varied per-room/floor procedural placement featuring static cover (mini_wall & low_pillar
-  // destructible only by Definitiva) plus environmental zones (lava, ice, water, quicksand, stone)
+  // Varied per-room/floor procedural placement featuring static cover (mini_wall, low_pillar,
+  // and stone destructible only by Definitiva) plus environmental zones (lava, ice, water, quicksand)
   // with guaranteed spawn safety & open walkable corridors.
   const rockHp = Math.round(
     (isTorre ? 132 : 108) + Math.max(0, roomNumber - 1) * 11 + Math.max(0, sagaOrder - 1) * 18
@@ -3708,7 +3708,7 @@ export function buildWaveObstacles(
         return {
           ...obs,
           destructible: true,
-          ultimateOnlyDestructible: false,
+          ultimateOnlyDestructible: true,
           hp: rockHp,
           maxHp: rockHp,
         };

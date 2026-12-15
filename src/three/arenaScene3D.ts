@@ -76,6 +76,7 @@ export interface SyncEnemyInput {
   sweepAngle?: number;
   sweepEndAngle?: number;
   sweepActive?: boolean;
+  sweepLength?: number;
   punishWindow?: boolean;
   frozen?: boolean;
   staggerTimer?: number;
@@ -207,7 +208,12 @@ export interface ArenaFrameSyncPayload {
   terrainContacts?: SyncTerrainContactInput[];
   shockPads?: Array<{ id: string; charge: number; discharging: boolean }>;
   flankThreats?: SyncFlankThreatInput[];
-  obstaclesState?: Array<{ id: string; hpPct: number; destroyed: boolean }>;
+  obstaclesState?: Array<{
+    id: string;
+    hpPct: number;
+    destroyed: boolean;
+    ricochetCount?: number;
+  }>;
   clashState?: {
     active: boolean;
     x: number;
@@ -694,6 +700,7 @@ export class ArenaScene3DController {
   private vpW = 420;
   private vpH = 740;
   private lastThemeKey = '';
+  private currentTheme: ArenaBiomeTheme | null = null;
   private finisherFlashTimer = 0;
   private activeMode: 'salas' | 'torre' = 'salas';
   private towerStairSteps: Array<{
@@ -716,7 +723,9 @@ export class ArenaScene3DController {
       group: THREE.Group;
       maxHp: number;
       lastHpPct: number;
+      lastRicochetCount: number;
       hitShakeTimer: number;
+      ricochetFlashTimer: number;
       destroyedHandled: boolean;
       baseX: number;
       baseZ: number;
@@ -1811,9 +1820,7 @@ export class ArenaScene3DController {
     this.clashGroundRing = cGround;
 
     // Pooled 3D Ice Skid Frost Crystal Trails (when sliding on Ice plates)
-    const icePlateShape = createOrganicBlobShape(0.32, 0.22, 2.3, 8);
-    const icePlateGeo = new THREE.ShapeGeometry(icePlateShape);
-    icePlateGeo.rotateX(-Math.PI / 2);
+    const icePlateGeo = createSculptedDiscPlateGeo(0.32, 0.22, 0.016, 10);
     const iceSparkGeo = createSculptedSpireGeo(0.08, 0.08, 0.22, 5, 0);
     for (let i = 0; i < 16; i += 1) {
       const group = new THREE.Group();
@@ -1950,7 +1957,7 @@ export class ArenaScene3DController {
       this.scene.fog.near = this.camDist + 16;
       this.scene.fog.far = this.camDist + 78;
     }
-    const elevRad = THREE.MathUtils.degToRad(50.0);
+    const elevRad = THREE.MathUtils.degToRad(51.5);
     const activeDist = this.camDist * this.smoothCamZoom;
     this.camera.position.set(
       this.smoothCamTargetX,
@@ -2072,6 +2079,7 @@ export class ArenaScene3DController {
     const floorBand = isTorreMode ? Math.floor(Math.max(0, roomNumber - 1) / 5) : 0;
     const themeKey = `${mode}_${floorBand}_${theme.id}_${theme.backdropKey}_${theme.propStyle || ''}_${theme.waveBand ?? 0}_${theme.accentColor}_${theme.floorBase}`;
     this.activeMode = mode;
+    this.currentTheme = theme;
     if (this.lastThemeKey === themeKey) {
       this.setPortalState(portalOpen, theme);
       return;
@@ -3205,25 +3213,31 @@ export class ArenaScene3DController {
         shadow.position.y = 0.015;
         g.add(shadow);
 
+        const themeBaseHex = this.currentTheme?.wallSide || '#334155';
+        const themeTopHex = this.currentTheme?.wallTop || '#64748B';
+        const themeSealHex = this.currentTheme?.accentColor || '#F59E0B';
+        const baseColor = new THREE.Color('#334155').lerp(new THREE.Color(themeBaseHex), 0.42);
+        const stoneColor = new THREE.Color('#64748B').lerp(new THREE.Color(themeTopHex), 0.36);
+
         const baseMat = new THREE.MeshStandardMaterial({
-          color: '#334155',
-          roughness: 0.84,
-          metalness: 0.1,
-          envMapIntensity: 0.24,
+          color: baseColor,
+          roughness: 0.82,
+          metalness: 0.12,
+          envMapIntensity: 0.28,
         });
         const stoneMat = new THREE.MeshStandardMaterial({
-          color: '#64748B',
-          roughness: 0.68,
-          metalness: 0.12,
-          envMapIntensity: 0.3,
+          color: stoneColor,
+          roughness: 0.64,
+          metalness: 0.14,
+          envMapIntensity: 0.34,
         });
         const highlightMat = new THREE.MeshStandardMaterial({
-          color: '#F59E0B',
-          roughness: 0.28,
-          metalness: 0.35,
-          emissive: '#D97706',
-          emissiveIntensity: 0.46,
-          envMapIntensity: 0.5,
+          color: '#FACC15',
+          roughness: 0.24,
+          metalness: 0.42,
+          emissive: themeSealHex,
+          emissiveIntensity: 0.64,
+          envMapIntensity: 0.55,
         });
 
         const baseShape = createOrganicBlobShape(ww * 0.5, wh * 0.5, seed, 14);
@@ -3278,7 +3292,7 @@ export class ArenaScene3DController {
         fissureCore.rotation.set(0.22, seed, -0.18);
         g.add(fissureCore);
 
-        // Chiseled glowing mineral crack veins embedded into the boulder flanks
+        // Chiseled glowing Definitiva-seal mineral crack veins embedded into the boulder flanks
         for (let v = 0; v < 3; v += 1) {
           const ang = seed + v * 2.1;
           const vein = new THREE.Mesh(
@@ -3306,7 +3320,9 @@ export class ArenaScene3DController {
           group: g,
           maxHp: obs.maxHp || 100,
           lastHpPct: 1,
+          lastRicochetCount: 0,
           hitShakeTimer: 0,
+          ricochetFlashTimer: 0,
           destroyedHandled: false,
           baseX: cx,
           baseZ: cz,
@@ -3336,30 +3352,32 @@ export class ArenaScene3DController {
         wallShadow.scale.set(1, wh / Math.max(0.25, ww), 1);
         g.add(wallShadow);
 
+        const wallThemeBase = this.currentTheme?.wallSide || '#334155';
+        const wallThemeTop = this.currentTheme?.wallTop || '#64748B';
         const plinthMat = new THREE.MeshStandardMaterial({
-          color: '#334155',
-          roughness: 0.74,
+          color: new THREE.Color('#334155').lerp(new THREE.Color(wallThemeBase), 0.45),
+          roughness: 0.72,
           metalness: 0.18,
-          envMapIntensity: 0.3,
+          envMapIntensity: 0.34,
         });
         const masonryMat = new THREE.MeshStandardMaterial({
-          color: '#64748B',
-          roughness: 0.58,
+          color: new THREE.Color('#64748B').lerp(new THREE.Color(wallThemeTop), 0.38),
+          roughness: 0.56,
           metalness: 0.22,
-          envMapIntensity: 0.36,
+          envMapIntensity: 0.38,
         });
         const capMat = new THREE.MeshStandardMaterial({
-          color: '#94A3B8',
-          roughness: 0.42,
+          color: new THREE.Color('#94A3B8').lerp(new THREE.Color(wallThemeTop), 0.24),
+          roughness: 0.4,
           metalness: 0.28,
-          envMapIntensity: 0.42,
+          envMapIntensity: 0.44,
         });
         const sealGlowMat = new THREE.MeshStandardMaterial({
           color: '#F59E0B',
           roughness: 0.2,
           metalness: 0.5,
           emissive: '#F59E0B',
-          emissiveIntensity: 0.72,
+          emissiveIntensity: 0.76,
         });
 
         const plinth = new THREE.Mesh(
@@ -3427,7 +3445,9 @@ export class ArenaScene3DController {
           group: g,
           maxHp: obs.maxHp || 100,
           lastHpPct: 1,
+          lastRicochetCount: 0,
           hitShakeTimer: 0,
+          ricochetFlashTimer: 0,
           destroyedHandled: false,
           baseX: cx,
           baseZ: cz,
@@ -3457,24 +3477,26 @@ export class ArenaScene3DController {
         shadow.position.y = 0.016;
         g.add(shadow);
 
+        const pillarThemeBase = this.currentTheme?.wallSide || '#334155';
+        const pillarThemeTop = this.currentTheme?.wallTop || '#64748B';
         const plinthMat = new THREE.MeshStandardMaterial({
-          color: '#334155',
-          roughness: 0.72,
-          metalness: 0.18,
-          envMapIntensity: 0.3,
+          color: new THREE.Color('#334155').lerp(new THREE.Color(pillarThemeBase), 0.45),
+          roughness: 0.7,
+          metalness: 0.2,
+          envMapIntensity: 0.34,
         });
         const shaftMat = new THREE.MeshStandardMaterial({
-          color: '#64748B',
-          roughness: 0.56,
+          color: new THREE.Color('#64748B').lerp(new THREE.Color(pillarThemeTop), 0.38),
+          roughness: 0.54,
           metalness: 0.24,
-          envMapIntensity: 0.38,
+          envMapIntensity: 0.4,
         });
         const sealGlowMat = new THREE.MeshStandardMaterial({
           color: '#FACC15',
           roughness: 0.2,
           metalness: 0.5,
           emissive: '#F59E0B',
-          emissiveIntensity: 0.76,
+          emissiveIntensity: 0.78,
         });
 
         const basePedestal = new THREE.Mesh(
@@ -3529,7 +3551,9 @@ export class ArenaScene3DController {
           group: g,
           maxHp: obs.maxHp || 100,
           lastHpPct: 1,
+          lastRicochetCount: 0,
           hitShakeTimer: 0,
+          ricochetFlashTimer: 0,
           destroyedHandled: false,
           baseX: cx,
           baseZ: cz,
@@ -3601,10 +3625,8 @@ export class ArenaScene3DController {
         rimMesh.receiveShadow = true;
         g.add(rimMesh);
 
-        const bedShape = createOrganicBlobShape(ww * 0.45, wh * 0.45, seed + 0.4, 18);
-        const bedGeo = new THREE.ShapeGeometry(bedShape);
-        bedGeo.rotateX(-Math.PI / 2);
-        const bedMesh = new THREE.Mesh(bedGeo, waterBedMat);
+        const bedPolar = createPolarDiscMeshGeo(ww * 0.45, wh * 0.45, seed + 0.4, 18, 2);
+        const bedMesh = new THREE.Mesh(bedPolar.geo, waterBedMat);
         bedMesh.position.y = 0.025;
         g.add(bedMesh);
 
@@ -4120,10 +4142,8 @@ export class ArenaScene3DController {
         magmaPool.position.y = 0.088;
         g.add(magmaPool);
 
-        const coreShape = createOrganicBlobShape(ww * 0.23, wh * 0.23, seed + 0.9, 14);
-        const coreGeo = new THREE.ShapeGeometry(coreShape);
-        coreGeo.rotateX(-Math.PI / 2);
-        const corePool = new THREE.Mesh(coreGeo, magmaCoreMat);
+        const corePolar = createPolarDiscMeshGeo(ww * 0.23, wh * 0.23, seed + 0.9, 14, 2);
+        const corePool = new THREE.Mesh(corePolar.geo, magmaCoreMat);
         corePool.position.y = 0.115;
         g.add(corePool);
 
@@ -4607,13 +4627,22 @@ export class ArenaScene3DController {
         } else {
           node.group.visible = true;
           const dmgRatio = Math.max(0, Math.min(1, st.hpPct));
+          const ricochetNow = st.ricochetCount ?? 0;
+          if (ricochetNow > node.lastRicochetCount) {
+            node.lastRicochetCount = ricochetNow;
+            node.ricochetFlashTimer = 0.18;
+            node.hitShakeTimer = Math.max(node.hitShakeTimer, 0.12);
+          }
           if (dmgRatio < node.lastHpPct - 0.005) {
             node.hitShakeTimer = 0.22;
           }
           node.lastHpPct = dmgRatio;
+          if (node.ricochetFlashTimer > 0) {
+            node.ricochetFlashTimer = Math.max(0, node.ricochetFlashTimer - dt);
+          }
           if (node.hitShakeTimer > 0) {
             node.hitShakeTimer = Math.max(0, node.hitShakeTimer - dt);
-            const shakeMag = (node.hitShakeTimer / 0.22) * 0.14;
+            const shakeMag = (node.hitShakeTimer / 0.22) * 0.11;
             node.group.position.set(
               node.baseX + Math.sin(payload.animTime * 80) * shakeMag,
               0,
@@ -4629,7 +4658,9 @@ export class ArenaScene3DController {
           }
           for (const sm of node.stoneMats) {
             sm.emissive.set(
-              node.hitShakeTimer > 0
+              node.ricochetFlashTimer > 0
+                ? '#38BDF8'
+                : node.hitShakeTimer > 0
                 ? '#F97316'
                 : dmgRatio < 0.45
                 ? '#DC2626'
@@ -4638,10 +4669,20 @@ export class ArenaScene3DController {
                 : '#000000'
             );
             sm.emissiveIntensity =
-              node.hitShakeTimer > 0 ? 0.45 : dmgRatio < 0.45 ? 0.38 : dmgRatio < 0.78 ? 0.16 : 0;
+              node.ricochetFlashTimer > 0
+                ? 0.42
+                : node.hitShakeTimer > 0
+                ? 0.45
+                : dmgRatio < 0.45
+                ? 0.38
+                : dmgRatio < 0.78
+                ? 0.16
+                : 0;
           }
           if (node.accentMat) {
-            node.accentMat.emissiveIntensity = 0.24 + (1 - dmgRatio) * 0.75;
+            const sealPulse = 0.52 + Math.sin(payload.animTime * 3.8) * 0.16;
+            node.accentMat.emissiveIntensity =
+              (node.ricochetFlashTimer > 0 ? 1.15 : sealPulse) + (1 - dmgRatio) * 0.65;
           }
         }
       }
@@ -5407,15 +5448,16 @@ export class ArenaScene3DController {
 
       if (e.sweepActive && e.sweepAngle !== undefined && beamSlot < this.sweepBeamPool.length) {
         const beam = this.sweepBeamPool[beamSlot++];
+        const sweepLen = Math.max(40, e.sweepLength ?? 380);
         beam.group.visible = true;
         beam.group.position.set(this.toWorldX(e.x), 0.72, this.toWorldZ(e.y));
         beam.group.rotation.set(0, -e.sweepAngle, 0);
         const pulseScale = 1 + Math.sin(payload.animTime * 28) * 0.16;
-        beam.group.scale.set(380 * WORLD_SCALE, pulseScale, pulseScale);
+        beam.group.scale.set(sweepLen * WORLD_SCALE, pulseScale, pulseScale);
         const beamCol = e.telegraphColor || '#EF4444';
         beam.glowMat.color.set(beamCol);
         beam.sheathMat.color.set(beamCol);
-        placeLane(e.x, e.y, e.sweepAngle, 380, 26, beamCol, 0.42);
+        placeLane(e.x, e.y, e.sweepAngle, sweepLen, 26, beamCol, 0.42);
       }
 
       if (e.telegraphKind === 'none' || telSlot >= 10) continue;
