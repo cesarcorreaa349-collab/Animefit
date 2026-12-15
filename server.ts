@@ -626,6 +626,9 @@ interface PvpClashState {
   initiator: string;
   endsAt: number;
   taps: Record<string, number>;
+  initiatorSkill?: string;
+  defenderSkill?: string;
+  clashKind?: 'ultimate' | 'beam_clash';
 }
 
 interface PvpPlayerConnectionStatus {
@@ -2173,6 +2176,10 @@ async function startServer() {
   const roomGraceTimers = new Map<string, NodeJS.Timeout>();
   const guardExpireTimers = new Map<string, NodeJS.Timeout>();
   const rtActionCooldowns = new Map<string, number>();
+  const recentSpecialByMatch = new Map<
+    string,
+    { actor: string; skillName: string; ts: number }
+  >();
   const lastKnownSeeds = new Map<string, FighterSeed>();
   const publicQueue: string[] = [];
 
@@ -2327,6 +2334,7 @@ async function startServer() {
     clearTurnTimer(match.id);
     clearMatchDisconnectTimers(match.id);
     clearGuardExpireTimer(match.id);
+    recentSpecialByMatch.delete(match.id);
     match.clash = null;
     match.status = 'finished';
     match.winner = winnerUsername;
@@ -3513,6 +3521,58 @@ async function startServer() {
           clearGuardExpireTimer(match.id, attacker.username);
           attacker.guarding = false;
           attacker.aura = Math.max(0, attacker.aura - 40);
+          const skillName = attackerMoveset.special.name;
+
+          // If opponent also fired a special/beam within the collision window, collide in a live Dimensional Clash!
+          const recentSpec = recentSpecialByMatch.get(match.id);
+          if (
+            recentSpec &&
+            recentSpec.actor !== attacker.username &&
+            nowTs - recentSpec.ts <= 1100 &&
+            attacker.hp > 0 &&
+            defender.hp > 0
+          ) {
+            recentSpecialByMatch.delete(match.id);
+            clearTurnTimer(match.id);
+            clearGuardExpireTimer(match.id);
+            match.turnEndsAt = undefined;
+            defender.guarding = false;
+            match.lastEvent = {
+              id: makeEventId(),
+              actor: attacker.username,
+              target: defender.username,
+              action: 'special',
+              skillName,
+              auraColor: accentColor,
+              label: `⚡ ¡CHOQUE DIMENSIONAL! ${skillName} vs ${recentSpec.skillName}`,
+            };
+            match.clash = {
+              initiator: attacker.username,
+              endsAt: Date.now() + 3400,
+              taps: {
+                [attacker.username]: 1,
+                [defender.username]: 1,
+              },
+              initiatorSkill: skillName,
+              defenderSkill: recentSpec.skillName,
+              clashKind: 'beam_clash',
+            };
+            match.log = [
+              `⚡ ¡CHOQUE DIMENSIONAL! ${skillName} de ${attacker.username} colisiona contra ${recentSpec.skillName} de ${defender.username}! ¡Toca la pantalla para empujar!`,
+              ...match.log.slice(0, 7),
+            ];
+            broadcastMatch(match);
+            const timer = setTimeout(() => resolveClash(match), 3450);
+            clashTimers.set(match.id, timer);
+            return;
+          }
+
+          recentSpecialByMatch.set(match.id, {
+            actor: attacker.username,
+            skillName,
+            ts: nowTs,
+          });
+
           const isCrit = Math.random() < Math.min(0.55, attacker.critChance + 0.08);
           const rawDmg = Math.round(
             attacker.baseAtk * (0.95 + Math.random() * 0.2) * (isCrit ? 1.42 : 1)
@@ -3526,7 +3586,6 @@ async function startServer() {
             (match.damageDealt[attacker.username] || 0) + dmg;
           match.round += 1;
 
-          const skillName = attackerMoveset.special.name;
           const evLabel = isCrit
             ? `✨ ¡CRÍTICO · ${skillName}! -${dmg} HP (-40% ${attackerEnergy.shortName})`
             : wasGuarding
@@ -3604,12 +3663,18 @@ async function startServer() {
 
         if (action === 'ultimate') {
           if (attacker.aura < 100) return;
+          recentSpecialByMatch.delete(match.id);
           clearTurnTimer(match.id);
           clearGuardExpireTimer(match.id, attacker.username);
           match.turnEndsAt = undefined;
           attacker.aura = 0;
           attacker.guarding = false;
           const ultName = attackerMoveset.ultimate.name;
+          const defenderMoveset = getCharacterPhaseMoveset(
+            defender.charId,
+            defender.level,
+            defender.stageName
+          );
           match.lastEvent = {
             id: makeEventId(),
             actor: attacker.username,
@@ -3626,6 +3691,9 @@ async function startServer() {
               [attacker.username]: 1,
               [defender.username]: 0,
             },
+            initiatorSkill: ultName,
+            defenderSkill: defenderMoveset.special.name,
+            clashKind: 'ultimate',
           };
           match.log = [
             `🔥 ¡CHOQUE DE PODER! ${attacker.username} libera ${ultName}. ¡Toquen rápido para dominar el ${attackerEnergy.clashLabel}!`,
@@ -3741,8 +3809,24 @@ async function startServer() {
         const match = matches.get(matchId);
         if (!match || match.status !== 'active' || !match.clash) return;
         if (!match.playerOrder.includes(currentUsername)) return;
+        if (Date.now() >= match.clash.endsAt + 120) {
+          resolveClash(match);
+          return;
+        }
         match.clash.taps[currentUsername] = (match.clash.taps[currentUsername] || 0) + 1;
         broadcastMatch(match);
+        return;
+      }
+
+      if (type === 'pvp:clash_sync') {
+        const matchId = String(msg.matchId || '');
+        const match = matches.get(matchId);
+        if (!match || !match.playerOrder.includes(currentUsername)) return;
+        if (match.status === 'active' && match.clash && Date.now() >= match.clash.endsAt + 100) {
+          resolveClash(match);
+          return;
+        }
+        sendToUser(currentUsername, { type: 'pvp:match_state', match });
         return;
       }
 

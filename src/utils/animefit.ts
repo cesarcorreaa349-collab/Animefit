@@ -87,6 +87,7 @@ export {
   stopAllCombatAudio,
   stopCombatVoice,
   subscribeCombatSound,
+  triggerCombatHaptic,
   unlockCombatAudio,
   unlockPvpAudio,
   unlockRestAudio,

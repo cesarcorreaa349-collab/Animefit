@@ -338,6 +338,8 @@ export interface ArenaBiomeTheme {
 
 export type ArenaObstacleKind =
   | 'stone'
+  | 'mini_wall'
+  | 'low_pillar'
   | 'water'
   | 'quicksand'
   | 'lava'
@@ -361,6 +363,7 @@ export interface ArenaObstacle {
   morphAmp?: number;
   morphStyle?: 'pulse' | 'stretch' | 'drift';
   destructible?: boolean;
+  ultimateOnlyDestructible?: boolean;
   hp?: number;
   maxHp?: number;
 }
@@ -380,54 +383,21 @@ export interface DynamicObstacleBounds {
 
 export function evaluateDynamicObstacleBounds(
   obs: ArenaObstacle,
-  animTime: number
+  _animTime: number
 ): DynamicObstacleBounds {
-  const baseCx = obs.x + obs.w * 0.5;
-  const baseCy = obs.y + obs.h * 0.5;
-  const phase = obs.phaseOffset ?? 0;
-  const speed = obs.morphSpeed ?? 1.25;
-  const amp = obs.morphAmp ?? (obs.kind === 'stone' ? 0.11 : 0.16);
-  const style = obs.morphStyle ?? 'pulse';
-  const t = animTime * speed + phase;
-
-  let scaleX = 1;
-  let scaleY = 1;
-  let driftX = 0;
-  let driftY = 0;
-  let rotDelta = 0;
-
-  if (style === 'stretch') {
-    scaleX = 1 + Math.sin(t) * amp;
-    scaleY = 1 - Math.sin(t) * (amp * 0.72);
-    rotDelta = Math.cos(t * 0.55) * 0.14;
-  } else if (style === 'drift') {
-    const wave = Math.sin(t * 0.9);
-    scaleX = 1 + wave * (amp * 0.75);
-    scaleY = 1 + Math.cos(t * 1.15) * (amp * 0.75);
-    const driftRange = obs.kind === 'stone' ? 6.5 : 10;
-    driftX = Math.sin(t * 0.65) * driftRange;
-    driftY = Math.cos(t * 0.52) * driftRange;
-    rotDelta = Math.sin(t * 0.45) * 0.18;
-  } else {
-    const breath = Math.sin(t) * amp;
-    scaleX = 1 + breath;
-    scaleY = 1 + Math.cos(t * 0.85) * (amp * 0.85);
-    rotDelta = Math.sin(t * 0.4) * 0.08;
-  }
-
-  const w = Math.max(44, obs.w * scaleX);
-  const h = Math.max(44, obs.h * scaleY);
+  const w = Math.max(30, obs.w);
+  const h = Math.max(30, obs.h);
   return {
-    cx: baseCx + driftX,
-    cy: baseCy + driftY,
+    cx: obs.x + obs.w * 0.5,
+    cy: obs.y + obs.h * 0.5,
     w,
     h,
     halfW: w * 0.5,
     halfH: h * 0.5,
-    rotRad: (obs.rotation ?? 0) + rotDelta,
-    scaleX,
-    scaleY,
-    heightPulse: 1 + Math.sin(t * 1.35) * (obs.kind === 'stone' ? 0.16 : 0.22),
+    rotRad: obs.rotation ?? 0,
+    scaleX: 1,
+    scaleY: 1,
+    heightPulse: 1,
   };
 }
 
@@ -3726,22 +3696,34 @@ export function buildWaveObstacles(
   isTorre = false,
   sagaOrder = 1
 ): ArenaObstacle[] {
-  // Varied per-room/floor procedural placement across all 5 core environmental elements
-  // (lava, ice, water, quicksand, stone) with guaranteed spawn safety & walkable corridors.
+  // Varied per-room/floor procedural placement featuring static cover (mini_wall & low_pillar
+  // destructible only by Definitiva) plus environmental zones (lava, ice, water, quicksand, stone)
+  // with guaranteed spawn safety & open walkable corridors.
   const rockHp = Math.round(
     (isTorre ? 132 : 108) + Math.max(0, roomNumber - 1) * 11 + Math.max(0, sagaOrder - 1) * 18
   );
   const finalizeObstacles = (list: ArenaObstacle[]): ArenaObstacle[] =>
-    list.map((obs) =>
-      obs.kind === 'stone'
-        ? {
-            ...obs,
-            destructible: true,
-            hp: rockHp,
-            maxHp: rockHp,
-          }
-        : obs
-    );
+    list.map((obs) => {
+      if (obs.kind === 'stone') {
+        return {
+          ...obs,
+          destructible: true,
+          ultimateOnlyDestructible: false,
+          hp: rockHp,
+          maxHp: rockHp,
+        };
+      }
+      if (obs.kind === 'mini_wall' || obs.kind === 'low_pillar') {
+        return {
+          ...obs,
+          destructible: true,
+          ultimateOnlyDestructible: true,
+          hp: 100,
+          maxHp: 100,
+        };
+      }
+      return obs;
+    });
 
   // Deterministic Mulberry32 PRNG seeded by room/floor, saga, mode, boss flag & bias
   const biasOffset =
@@ -3769,7 +3751,7 @@ export function buildWaveObstacles(
   const spawnX = arenaW * 0.5;
   const spawnY = arenaH - 82;
   const minPlayerDist = 122;
-  const minCorridorGap = 44;
+  const minCorridorGap = 46;
 
   const isPlacementSafe = (
     x: number,
@@ -3779,8 +3761,8 @@ export function buildWaveObstacles(
     placed: ArenaObstacle[]
   ): boolean => {
     // Keep north portal/staircase corridor and south player spawn zone clear
-    if (y < 142 || y + h > arenaH - 160) return false;
-    if (y < 192 && x + w > arenaW * 0.5 - 54 && x < arenaW * 0.5 + 54) return false;
+    if (y < 146 || y + h > arenaH - 166) return false;
+    if (y < 196 && x + w > arenaW * 0.5 - 56 && x < arenaW * 0.5 + 56) return false;
 
     const nearestX = Math.max(x, Math.min(spawnX, x + w));
     const nearestY = Math.max(y, Math.min(spawnY, y + h));
@@ -3798,23 +3780,39 @@ export function buildWaveObstacles(
     return true;
   };
 
-  const placeDynamicElement = (
+  const placeStaticElement = (
     kind: ArenaObstacleKind,
     idx: number,
     placed: ArenaObstacle[]
   ): ArenaObstacle | null => {
-    const baseSize = kind === 'stone' ? 76 : 84;
-    const sizeVariance = Math.round(rand() * 34);
-    const aspectJitter = 0.78 + rand() * 0.48;
-    const w = Math.round((baseSize + sizeVariance) * aspectJitter);
-    const h = Math.round((baseSize + Math.round(rand() * 30)) / Math.max(0.82, Math.min(1.22, aspectJitter)));
-    const marginPad = 14;
-    const minX = 40;
-    const maxX = Math.max(minX + 10, arenaW - 40 - w);
-    const minY = 144;
-    const maxY = Math.max(minY + 10, arenaH - 166 - h);
+    let w = 84;
+    let h = 84;
+    let rotation = 0;
 
-    const morphStyles: Array<'pulse' | 'stretch' | 'drift'> = ['pulse', 'stretch', 'drift'];
+    if (kind === 'mini_wall') {
+      w = Math.round(96 + rand() * 24);
+      h = Math.round(32 + rand() * 8);
+      rotation = Number((((rand() - 0.5) * 0.24)).toFixed(2));
+    } else if (kind === 'low_pillar') {
+      const side = Math.round(52 + rand() * 14);
+      w = side;
+      h = side;
+      rotation = Number(((rand() - 0.5) * 0.45).toFixed(2));
+    } else {
+      const baseSize = kind === 'stone' ? 72 : 82;
+      const sizeVariance = Math.round(rand() * 30);
+      const aspectJitter = 0.8 + rand() * 0.42;
+      w = Math.round((baseSize + sizeVariance) * aspectJitter);
+      h = Math.round((baseSize + Math.round(rand() * 26)) / Math.max(0.84, Math.min(1.2, aspectJitter)));
+      rotation = Number(((rand() - 0.5) * 0.72).toFixed(2));
+    }
+
+    const marginPad = 14;
+    const minX = 42;
+    const maxX = Math.max(minX + 10, arenaW - 42 - w);
+    const minY = 150;
+    const maxY = Math.max(minY + 10, arenaH - 170 - h);
+
     const buildNode = (rx: number, ry: number): ArenaObstacle => ({
       id: `r${roomNumber}_${kind}_${idx}`,
       kind,
@@ -3824,13 +3822,10 @@ export function buildWaveObstacles(
       h,
       phaseOffset: Number((rand() * Math.PI * 2).toFixed(2)),
       seedVariant: Math.round(rand() * 10000),
-      rotation: Number(((rand() - 0.5) * 0.95).toFixed(2)),
-      morphSpeed: Number((1.05 + rand() * 0.95).toFixed(2)),
-      morphAmp: Number(((kind === 'stone' ? 0.09 : 0.13) + rand() * 0.07).toFixed(2)),
-      morphStyle: morphStyles[Math.floor(rand() * morphStyles.length)],
+      rotation,
     });
 
-    for (let attempt = 0; attempt < 56; attempt += 1) {
+    for (let attempt = 0; attempt < 60; attempt += 1) {
       const rx = Math.round(minX + rand() * (maxX - minX));
       const ry = Math.round(minY + rand() * (maxY - minY));
       if (isPlacementSafe(rx - marginPad * 0.5, ry - marginPad * 0.5, w + marginPad, h + marginPad, placed)) {
@@ -3838,7 +3833,6 @@ export function buildWaveObstacles(
       }
     }
 
-    // Deterministic grid scan fallback if random tries were tight
     for (let gy = minY; gy <= maxY; gy += 28) {
       for (let gx = minX; gx <= maxX; gx += 28) {
         if (isPlacementSafe(gx - marginPad * 0.5, gy - marginPad * 0.5, w + marginPad, h + marginPad, placed)) {
@@ -3850,59 +3844,54 @@ export function buildWaveObstacles(
   };
 
   if (isRespiteRoom) {
-    const respitePool: ArenaObstacleKind[] = ['water', 'ice', 'stone'];
-    const aIdx = Math.floor(rand() * respitePool.length);
-    const bIdx = (aIdx + 1 + Math.floor(rand() * 2)) % respitePool.length;
     const placed: ArenaObstacle[] = [];
-    for (const [idx, kind] of [respitePool[aIdx], respitePool[bIdx]].entries()) {
-      const obs = placeDynamicElement(kind, idx + 1, placed);
-      if (obs) placed.push(obs);
-    }
+    const coverA = placeStaticElement(roomNumber % 2 === 0 ? 'low_pillar' : 'mini_wall', 1, placed);
+    if (coverA) placed.push(coverA);
+    const envB = placeStaticElement(rand() < 0.5 ? 'water' : 'ice', 2, placed);
+    if (envB) placed.push(envB);
     return finalizeObstacles(placed);
   }
 
-  // Dynamic subset selection across all 5 elements, gently weighted by biome bias
-  const weightedBag: ArenaObstacleKind[] =
+  // Every round mixes tactical Ultimate-destructible cover (mini_wall / low_pillar) with
+  // varied environmental hazards so each wave/floor feels visually and tactically fresh.
+  const coverChoices: ArenaObstacleKind[] = [];
+  const pattern = (roomNumber + sagaOrder * 2 + (isTorre ? 1 : 0)) % 4;
+  if (pattern === 0) {
+    coverChoices.push('mini_wall', 'low_pillar');
+  } else if (pattern === 1) {
+    coverChoices.push('low_pillar', 'low_pillar');
+  } else if (pattern === 2) {
+    coverChoices.push('mini_wall');
+  } else {
+    coverChoices.push('mini_wall', 'low_pillar');
+  }
+
+  const weightedEnvBag: ArenaObstacleKind[] =
     hazardBias === 'water'
-      ? ['water', 'water', 'ice', 'ice', 'stone', 'quicksand', 'lava']
+      ? ['water', 'ice', 'stone', 'quicksand', 'lava']
       : hazardBias === 'lava'
-      ? ['lava', 'lava', 'quicksand', 'stone', 'stone', 'ice', 'water']
+      ? ['lava', 'quicksand', 'stone', 'ice', 'water']
       : hazardBias === 'stone'
-      ? ['stone', 'stone', 'quicksand', 'lava', 'ice', 'water']
+      ? ['stone', 'quicksand', 'lava', 'ice', 'water']
       : ['lava', 'ice', 'water', 'quicksand', 'stone'];
 
-  const targetCount = isBossRoom
-    ? rand() < 0.45
-      ? 4
-      : 3
-    : isTorre
-    ? rand() < 0.36
-      ? 4
-      : 3
-    : roomNumber <= 2
-    ? 2
-    : rand() < 0.25
-    ? 4
-    : rand() < 0.8
-    ? 3
-    : 2;
-
-  const chosenKinds: ArenaObstacleKind[] = [];
-  const usedKinds = new Set<ArenaObstacleKind>();
+  const envCount = isBossRoom ? 2 : isTorre ? (rand() < 0.45 ? 3 : 2) : roomNumber <= 2 ? 1 : 2;
+  const chosenEnvKinds: ArenaObstacleKind[] = [];
+  const usedEnv = new Set<ArenaObstacleKind>();
   let guard = 0;
-  while (chosenKinds.length < targetCount && guard < 36) {
+  while (chosenEnvKinds.length < envCount && guard < 36) {
     guard += 1;
-    const pick = weightedBag[Math.floor(rand() * weightedBag.length)];
-    // Prefer distinct environmental elements per room (allow 1 duplicate rock/hazard only if needed on 4-slot)
-    if (!usedKinds.has(pick) || (chosenKinds.length >= 3 && pick === 'stone')) {
-      usedKinds.add(pick);
-      chosenKinds.push(pick);
+    const pick = weightedEnvBag[Math.floor(rand() * weightedEnvBag.length)];
+    if (!usedEnv.has(pick)) {
+      usedEnv.add(pick);
+      chosenEnvKinds.push(pick);
     }
   }
 
+  const allKinds: ArenaObstacleKind[] = [...coverChoices, ...chosenEnvKinds];
   const placed: ArenaObstacle[] = [];
-  for (let i = 0; i < chosenKinds.length; i += 1) {
-    const obs = placeDynamicElement(chosenKinds[i], i + 1, placed);
+  for (let i = 0; i < allKinds.length; i += 1) {
+    const obs = placeStaticElement(allKinds[i], i + 1, placed);
     if (obs) placed.push(obs);
   }
 

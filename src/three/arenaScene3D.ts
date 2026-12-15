@@ -3316,6 +3316,229 @@ export class ArenaScene3DController {
         });
         this.obstacleRoots.set(obs.id, { group: g, obs, baseCx: cx, baseCz: cz });
         this.obstaclesGroup.add(g);
+      } else if (obs.kind === 'mini_wall') {
+        // SCULPTED 3D MINI-WALL PARAPET (only shatterable with Definitiva / Ataque 3)
+        const g = new THREE.Group();
+        g.position.set(cx, 0, cz);
+        g.rotation.y = -(obs.rotation ?? 0);
+
+        const wallShadow = new THREE.Mesh(
+          this.createDiscXYGeo(Math.max(ww, wh) * 0.56, 22),
+          new THREE.MeshBasicMaterial({
+            color: '#020617',
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false,
+          })
+        );
+        wallShadow.rotation.x = -Math.PI / 2;
+        wallShadow.position.y = 0.015;
+        wallShadow.scale.set(1, wh / Math.max(0.25, ww), 1);
+        g.add(wallShadow);
+
+        const plinthMat = new THREE.MeshStandardMaterial({
+          color: '#334155',
+          roughness: 0.74,
+          metalness: 0.18,
+          envMapIntensity: 0.3,
+        });
+        const masonryMat = new THREE.MeshStandardMaterial({
+          color: '#64748B',
+          roughness: 0.58,
+          metalness: 0.22,
+          envMapIntensity: 0.36,
+        });
+        const capMat = new THREE.MeshStandardMaterial({
+          color: '#94A3B8',
+          roughness: 0.42,
+          metalness: 0.28,
+          envMapIntensity: 0.42,
+        });
+        const sealGlowMat = new THREE.MeshStandardMaterial({
+          color: '#F59E0B',
+          roughness: 0.2,
+          metalness: 0.5,
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.72,
+        });
+
+        const plinth = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 1.02, 0.22, wh * 1.06, 0.14, 0.04),
+          plinthMat
+        );
+        plinth.position.y = 0.11;
+        plinth.castShadow = true;
+        plinth.receiveShadow = true;
+        g.add(plinth);
+
+        const wallCore = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.92, 0.86, wh * 0.82, 0.1, 0.04),
+          masonryMat
+        );
+        wallCore.position.y = 0.62;
+        wallCore.castShadow = true;
+        wallCore.receiveShadow = true;
+        g.add(wallCore);
+
+        const topCornice = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.98, 0.16, wh * 0.96, 0.12, 0.03),
+          capMat
+        );
+        topCornice.position.y = 1.1;
+        topCornice.castShadow = true;
+        g.add(topCornice);
+
+        // Stepped merlons along wall crest + side buttresses
+        const merlonCount = 3;
+        const merlonList: THREE.Mesh[] = [wallCore, topCornice];
+        for (let m = 0; m < merlonCount; m += 1) {
+          const offsetX = (m - 1) * (ww * 0.31);
+          const merlon = new THREE.Mesh(
+            createBeveledSlabGeo(ww * 0.22, 0.24, wh * 0.84, 0.07, 0.025),
+            capMat
+          );
+          merlon.position.set(offsetX, 1.28, 0);
+          merlon.castShadow = true;
+          g.add(merlon);
+          merlonList.push(merlon);
+        }
+
+        for (const side of [-1, 1]) {
+          const buttress = new THREE.Mesh(
+            createSculptedSlabGeo(ww * 0.14, 0.76, wh * 1.08, 0.03, 0.03),
+            plinthMat
+          );
+          buttress.position.set(side * ww * 0.44, 0.52, 0);
+          buttress.castShadow = true;
+          g.add(buttress);
+        }
+
+        // Front & back glowing Definitiva-seal rune band so player reads cover + Ultimate-destructible cue
+        for (const zSign of [-1, 1]) {
+          const runeStrip = new THREE.Mesh(
+            createSculptedSlabGeo(ww * 0.68, 0.09, 0.06, 0.01, 0.015),
+            sealGlowMat
+          );
+          runeStrip.position.set(0, 0.68, zSign * wh * 0.41);
+          g.add(runeStrip);
+        }
+
+        this.obstacleNodeMap.set(obs.id, {
+          group: g,
+          maxHp: obs.maxHp || 100,
+          lastHpPct: 1,
+          hitShakeTimer: 0,
+          destroyedHandled: false,
+          baseX: cx,
+          baseZ: cz,
+          pillarMeshes: merlonList,
+          stoneMats: [plinthMat, masonryMat, capMat],
+          accentMat: sealGlowMat,
+        });
+        this.obstacleRoots.set(obs.id, { group: g, obs, baseCx: cx, baseCz: cz });
+        this.obstaclesGroup.add(g);
+      } else if (obs.kind === 'low_pillar') {
+        // SCULPTED 3D LOW TACTICAL PILLAR (only shatterable with Definitiva / Ataque 3)
+        const g = new THREE.Group();
+        g.position.set(cx, 0, cz);
+        g.rotation.y = -(obs.rotation ?? 0);
+
+        const colRadius = Math.min(ww, wh) * 0.42;
+        const shadow = new THREE.Mesh(
+          this.createDiscXYGeo(colRadius * 1.38, 22),
+          new THREE.MeshBasicMaterial({
+            color: '#020617',
+            transparent: true,
+            opacity: 0.46,
+            depthWrite: false,
+          })
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.016;
+        g.add(shadow);
+
+        const plinthMat = new THREE.MeshStandardMaterial({
+          color: '#334155',
+          roughness: 0.72,
+          metalness: 0.18,
+          envMapIntensity: 0.3,
+        });
+        const shaftMat = new THREE.MeshStandardMaterial({
+          color: '#64748B',
+          roughness: 0.56,
+          metalness: 0.24,
+          envMapIntensity: 0.38,
+        });
+        const sealGlowMat = new THREE.MeshStandardMaterial({
+          color: '#FACC15',
+          roughness: 0.2,
+          metalness: 0.5,
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.76,
+        });
+
+        const basePedestal = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.96, 0.26, wh * 0.96, 0.16, 0.04),
+          plinthMat
+        );
+        basePedestal.position.y = 0.13;
+        basePedestal.castShadow = true;
+        basePedestal.receiveShadow = true;
+        g.add(basePedestal);
+
+        const shaft = new THREE.Mesh(
+          createSculptedLoftGeo(
+            [
+              { y: 0, rx: colRadius * 0.92, rz: colRadius * 0.92 },
+              { y: 0.28, rx: colRadius * 0.76, rz: colRadius * 0.76 },
+              { y: 0.85, rx: colRadius * 0.72, rz: colRadius * 0.72 },
+              { y: 1.08, rx: colRadius * 0.86, rz: colRadius * 0.86 },
+            ],
+            10
+          ),
+          shaftMat
+        );
+        shaft.position.y = 0.24;
+        shaft.castShadow = true;
+        shaft.receiveShadow = true;
+        g.add(shaft);
+
+        const runeCollar = new THREE.Mesh(
+          createSculptedRingGeo(colRadius * 0.8, 0.05, 16, 1),
+          sealGlowMat
+        );
+        runeCollar.position.y = 0.88;
+        g.add(runeCollar);
+
+        const capital = new THREE.Mesh(
+          createBeveledSlabGeo(ww * 0.88, 0.22, wh * 0.88, 0.14, 0.035),
+          plinthMat
+        );
+        capital.position.y = 1.42;
+        capital.castShadow = true;
+        g.add(capital);
+
+        const crownGem = new THREE.Mesh(
+          createSculptedOrbGeo(colRadius * 0.34, colRadius * 0.46, colRadius * 0.34, 6, 4),
+          sealGlowMat
+        );
+        crownGem.position.y = 1.68;
+        g.add(crownGem);
+
+        this.obstacleNodeMap.set(obs.id, {
+          group: g,
+          maxHp: obs.maxHp || 100,
+          lastHpPct: 1,
+          hitShakeTimer: 0,
+          destroyedHandled: false,
+          baseX: cx,
+          baseZ: cz,
+          pillarMeshes: [shaft, capital, crownGem],
+          stoneMats: [plinthMat, shaftMat],
+          accentMat: sealGlowMat,
+        });
+        this.obstacleRoots.set(obs.id, { group: g, obs, baseCx: cx, baseCz: cz });
+        this.obstaclesGroup.add(g);
       } else if (obs.kind === 'water') {
         // SCULPTED TURQUOISE POOL (wet mossy stones, translucent vertex-animated ripples, reflections & splash response)
         const g = new THREE.Group();
@@ -4336,28 +4559,21 @@ export class ArenaScene3DController {
       }
     }
 
-    // Live-morphing varied obstacles (1:1 synced with RoomTowerMode collision & projectiles)
+    // Keep every obstacle 100% static in position, rotation, and scale during the active wave
     for (const [obsId, entry] of this.obstacleRoots.entries()) {
       const node = this.obstacleNodeMap.get(obsId);
       if (node && !entry.group.visible) continue;
-      const dyn = evaluateDynamicObstacleBounds(entry.obs, payload.animTime);
-      const dynWX = this.toWorldX(dyn.cx);
-      const dynWZ = this.toWorldZ(dyn.cy);
       if (node) {
-        node.baseX = dynWX;
-        node.baseZ = dynWZ;
+        node.baseX = entry.baseCx;
+        node.baseZ = entry.baseCz;
         if (node.hitShakeTimer <= 0) {
-          entry.group.position.set(dynWX, 0, dynWZ);
+          entry.group.position.set(entry.baseCx, 0, entry.baseCz);
         }
       } else {
-        entry.group.position.set(dynWX, 0, dynWZ);
+        entry.group.position.set(entry.baseCx, 0, entry.baseCz);
       }
-      entry.group.rotation.y = -dyn.rotRad;
-      entry.group.scale.set(
-        dyn.scaleX,
-        entry.obs.kind === 'stone' ? 0.5 + dyn.heightPulse * 0.5 : 1,
-        dyn.scaleY
-      );
+      entry.group.rotation.y = -(entry.obs.rotation ?? 0);
+      entry.group.scale.set(1, 1, 1);
     }
 
     // Update destructible boulders visual damage, hit shake & explosive shatter shards

@@ -178,6 +178,7 @@ export default function App() {
   const [db, setDb] = useState<AppDB>(() => loadDB());
   const [mainTab, setMainTab] = useState<MainTab>('entrenar');
   const [shopSubTab, setShopSubTab] = useState<ShopSubTab>('sobres');
+  const [pvpClash3DFullscreen, setPvpClash3DFullscreen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [assignedCharId, setAssignedCharId] = useState<string | null>(null);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
@@ -3348,9 +3349,17 @@ export default function App() {
   const lv = getLevelInfo(currentUser.xp);
   const st = getActiveCharacterStage(currentUser);
   const userCoins = Math.max(0, Math.floor(Number(currentUser.coins || 0)));
+  const hideNavForPvp3D =
+    pvpClash3DFullscreen && (mainTab === 'pvp' || mainTab === 'ranking');
 
   return (
-    <div className="min-h-screen relative pb-24 md:pb-10">
+    <div
+      className={
+        hideNavForPvp3D
+          ? 'min-h-screen relative'
+          : 'min-h-screen relative pb-24 md:pb-10'
+      }
+    >
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.035),transparent_36%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.03),transparent_36%)]"
@@ -3359,6 +3368,7 @@ export default function App() {
       <LevelUpCelebration event={levelUpEvent} />
 
       {/* Top Navigation Bar */}
+      {!hideNavForPvp3D && (
       <header className="sticky top-0 z-30 bg-[#04060A]/94 backdrop-blur-md border-b border-[#1B2130]">
         <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
           <div className="text-sm sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1">
@@ -3531,8 +3541,15 @@ export default function App() {
           </div>
         </div>
       </header>
+      )}
 
-      <main className="relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-5 overflow-x-hidden">
+      <main
+        className={
+          hideNavForPvp3D
+            ? 'w-full'
+            : 'relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-5 overflow-x-hidden'
+        }
+      >
         {(mainTab === 'entrenar' || mainTab === 'personaje') &&
           inactivityReminder.isInactive24h &&
           !inactivityReminder.inAppAlertDismissedToday &&
@@ -3688,6 +3705,8 @@ export default function App() {
             onSendRealtimeHazard={pvp.sendRealtimeHazard}
             onSubscribeRivalPose={pvp.subscribeRivalPose}
             onSendClashTap={pvp.sendClashTap}
+            onSendClashSync={pvp.sendClashSync}
+            onClash3DFullscreenChange={setPvpClash3DFullscreen}
             onForfeitMatch={pvp.forfeitMatch}
             onRequestRematch={pvp.requestRematch}
             onClearMatch={pvp.clearMatch}
@@ -3782,6 +3801,7 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom 5-Tab Navigation */}
+      {!hideNavForPvp3D && (
       <nav
         aria-label="Navegación principal"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#04060A]/96 backdrop-blur-md border-t border-[#1B2130]"
@@ -3877,6 +3897,7 @@ export default function App() {
           </button>
         </div>
       </nav>
+      )}
 
       {/* Auto-assigned warrior welcome modal */}
       <Modal

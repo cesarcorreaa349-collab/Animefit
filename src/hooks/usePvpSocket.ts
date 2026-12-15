@@ -522,6 +522,13 @@ export function usePvpSocket({
     subscribeRivalPose,
     sendClashTap: (matchId: string) =>
       send({ type: 'pvp:clash_tap', matchId }),
+    sendClashSync: (matchId: string) => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'pvp:clash_sync', matchId }));
+        return true;
+      }
+      return false;
+    },
     forfeitMatch: (matchId: string) =>
       send({ type: 'pvp:forfeit', matchId }),
     requestRematch: (matchId: string) =>

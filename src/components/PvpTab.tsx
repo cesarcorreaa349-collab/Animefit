@@ -343,6 +343,8 @@ interface PvpTabProps {
   ) => boolean | void;
   onSubscribeRivalPose?: (fn: (pose: PvpRealtimePose) => void) => () => void;
   onSendClashTap: (matchId: string) => void;
+  onSendClashSync?: (matchId: string) => boolean | void;
+  onClash3DFullscreenChange?: (active: boolean) => void;
   onForfeitMatch: (matchId: string) => void;
   onRequestRematch?: (matchId: string) => void;
   onClearMatch: () => void;
@@ -390,6 +392,8 @@ export function PvpTab({
   onSendRealtimeHazard,
   onSubscribeRivalPose,
   onSendClashTap,
+  onSendClashSync,
+  onClash3DFullscreenChange,
   onForfeitMatch,
   onRequestRematch,
   onClearMatch,
@@ -464,10 +468,19 @@ export function PvpTab({
     specialUntil: number;
     guardUntil: number;
   }>({ dashUntil: 0, strikeUntil: 0, specialUntil: 0, guardUntil: 0 });
+  const joyZoneRef = useRef<HTMLDivElement | null>(null);
   const joyPadRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
   const joyPointerIdRef = useRef<number | null>(null);
   const joyVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [joyFloatingPos, setJoyFloatingPos] = useState<{
+    active: boolean;
+    x: number;
+    y: number;
+  }>({ active: false, x: 0, y: 0 });
+  const clashCooldownUntilRef = useRef(0);
+  const wasClashActiveRef = useRef(false);
+  const lastClashSyncSentRef = useRef(0);
   const pressedKeysRef = useRef<Set<string>>(new Set());
   const lastSentPoseRef = useRef<{
     x: number;
@@ -486,6 +499,7 @@ export function PvpTab({
     pressedKeysRef.current.clear();
     joyPointerIdRef.current = null;
     joyVecRef.current = { x: 0, y: 0 };
+    setJoyFloatingPos({ active: false, x: 0, y: 0 });
     if (joyKnobRef.current) {
       joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
     }
@@ -934,6 +948,11 @@ export function PvpTab({
   );
   const resolvedArenaId = resolveMatchArenaId(arenaPref, activeMatchId);
 
+  useEffect(() => {
+    onClash3DFullscreenChange?.(isClash3DActive);
+    return () => onClash3DFullscreenChange?.(false);
+  }, [isClash3DActive, onClash3DFullscreenChange]);
+
   const buildClashSyncPayload = useCallback(
     (match: PvpMatchState) => {
       const meF = match.players[currentUser.username];
@@ -1207,6 +1226,7 @@ export function PvpTab({
         actorSide,
         targetSide,
         kind: ev.action,
+        skillName: ev.skillName,
         accentColor:
           ev.auraColor ||
           (actorSide === 'me'
@@ -1260,6 +1280,7 @@ export function PvpTab({
     (action: 'strike' | 'special' | 'guard' | 'ultimate' | 'dash') => {
       if (!activeMatch || activeMatch.status !== 'active' || activeMatch.clash) return;
       const now = Date.now();
+      if (now < clashCooldownUntilRef.current) return;
       const meFighter = activeMatch.players[currentUser.username];
       if (!meFighter) return;
 
@@ -1302,6 +1323,7 @@ export function PvpTab({
         if (now < rtCooldowns.guardUntil) return;
         if (soundEnabled) unlockPvpAudio();
         setRtCooldowns((prev) => ({ ...prev, guardUntil: now + 1100 }));
+        clash3dCtrlRef.current?.triggerLocalEsquiva();
         if (onSendRealtimeAction) {
           onSendRealtimeAction(activeMatch.id, 'guard');
         } else {
@@ -1428,78 +1450,56 @@ export function PvpTab({
     return () => window.clearInterval(id);
   }, [activeMatch, isClash3DActive, onSendRealtimePose]);
 
-  // Keyboard WASD / Arrows + Action hotkeys for desktop/tablet keyboards in Choque Dimensional 3D
+  // Clash lifecycle safety: clean joystick & charge on clash start, ghost-tap cooldown on clash end, anti-stall sync
+  const hasActiveClash = Boolean(activeMatch?.clash);
+  useEffect(() => {
+    if (hasActiveClash) {
+      wasClashActiveRef.current = true;
+      joyPointerIdRef.current = null;
+      joyVecRef.current = { x: 0, y: 0 };
+      setJoyFloatingPos({ active: false, x: 0, y: 0 });
+      if (joyKnobRef.current) {
+        joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
+      }
+      flushCombinedMoveInput();
+      stopChargingKi();
+    } else if (wasClashActiveRef.current) {
+      wasClashActiveRef.current = false;
+      clashCooldownUntilRef.current = Date.now() + 420;
+    }
+  }, [hasActiveClash, flushCombinedMoveInput, stopChargingKi]);
+
+  useEffect(() => {
+    if (
+      !isClash3DActive ||
+      !activeMatch ||
+      activeMatch.status !== 'active' ||
+      !activeMatch.clash ||
+      !onSendClashSync
+    ) {
+      return;
+    }
+    if (nowMs > activeMatch.clash.endsAt + 1250) {
+      const now = Date.now();
+      if (now - lastClashSyncSentRef.current > 850) {
+        lastClashSyncSentRef.current = now;
+        onSendClashSync(activeMatch.id);
+      }
+    }
+  }, [activeMatch, isClash3DActive, nowMs, onSendClashSync]);
+
+  // Clean up joystick & Ki charging cleanly on window blur / tab switch / pointer release
   useEffect(() => {
     if (!isClash3DActive || !activeMatch || activeMatch.status !== 'active') {
       pressedKeysRef.current.clear();
       return;
     }
-    const isTypingTarget = (target: EventTarget | null) => {
-      const el = target as HTMLElement | null;
-      if (!el) return false;
-      const tag = el.tagName?.toLowerCase();
-      return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
-    };
 
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (isTypingTarget(ev.target)) return;
-      const k = ev.key.toLowerCase();
-      if (
-        k === 'w' ||
-        k === 'a' ||
-        k === 's' ||
-        k === 'd' ||
-        k === 'arrowup' ||
-        k === 'arrowdown' ||
-        k === 'arrowleft' ||
-        k === 'arrowright'
-      ) {
-        ev.preventDefault();
-        pressedKeysRef.current.add(k);
-        flushCombinedMoveInput();
-        return;
-      }
-      if (k === 'shift' || k === ' ') {
-        ev.preventDefault();
-        if (!ev.repeat) triggerRealtimeMoveAction('dash');
-        return;
-      }
-      if (k === 'c' || k === 'e') {
-        ev.preventDefault();
-        if (!ev.repeat) startChargingKi();
-        return;
-      }
-      if (k === 'j' || k === 'enter') {
-        if (!ev.repeat) triggerRealtimeMoveAction('strike');
-        return;
-      }
-      if (k === 'k' || k === 'q') {
-        if (!ev.repeat) triggerRealtimeMoveAction('special');
-        return;
-      }
-      if (k === 'l' || k === 'f') {
-        if (!ev.repeat) triggerRealtimeMoveAction('guard');
-        return;
-      }
-      if (k === 'u' || k === 'r') {
-        if (!ev.repeat) triggerRealtimeMoveAction('ultimate');
-      }
-    };
-
-    const onKeyUp = (ev: KeyboardEvent) => {
-      const k = ev.key.toLowerCase();
-      if (pressedKeysRef.current.delete(k)) {
-        flushCombinedMoveInput();
-      }
-      if (k === 'c' || k === 'e') {
-        stopChargingKi();
-      }
-    };
-
-    const onBlur = () => {
+    const onBlurOrHide = () => {
       pressedKeysRef.current.clear();
       joyVecRef.current = { x: 0, y: 0 };
       joyPointerIdRef.current = null;
+      setJoyFloatingPos({ active: false, x: 0, y: 0 });
       if (joyKnobRef.current) {
         joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
       }
@@ -1507,13 +1507,15 @@ export function PvpTab({
       stopChargingKi();
     };
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
+    const onVisibility = () => {
+      if (document.hidden) onBlurOrHide();
+    };
+
+    window.addEventListener('blur', onBlurOrHide);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('blur', onBlurOrHide);
+      document.removeEventListener('visibilitychange', onVisibility);
       pressedKeysRef.current.clear();
       stopChargingKi();
     };
@@ -1521,9 +1523,7 @@ export function PvpTab({
     activeMatch,
     flushCombinedMoveInput,
     isClash3DActive,
-    startChargingKi,
     stopChargingKi,
-    triggerRealtimeMoveAction,
   ]);
 
   const handleCopyRoomCode = async () => {
@@ -1715,6 +1715,7 @@ export function PvpTab({
     const resetJoystick = () => {
       joyPointerIdRef.current = null;
       joyVecRef.current = { x: 0, y: 0 };
+      setJoyFloatingPos({ active: false, x: 0, y: 0 });
       if (joyKnobRef.current) {
         joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
       }
@@ -1726,6 +1727,16 @@ export function PvpTab({
       const strikeLeftMs = Math.max(0, rtCooldowns.strikeUntil - nowMs);
       const specialLeftMs = Math.max(0, rtCooldowns.specialUntil - nowMs);
       const guardLeftMs = Math.max(0, rtCooldowns.guardUntil - nowMs);
+      const myClashSkill = activeMatch.clash
+        ? activeMatch.clash.initiator === currentUser.username
+          ? activeMatch.clash.initiatorSkill || myMoveset.ultimate.name
+          : activeMatch.clash.defenderSkill || myMoveset.ultimate.name
+        : myMoveset.ultimate.name;
+      const rivalClashSkill = activeMatch.clash
+        ? activeMatch.clash.initiator === rivalName
+          ? activeMatch.clash.initiatorSkill || rivalMoveset.ultimate.name
+          : activeMatch.clash.defenderSkill || rivalMoveset.ultimate.name
+        : rivalMoveset.ultimate.name;
 
       return (
         <div className="fixed inset-0 z-50 bg-[#04060B] text-[#F8FAFC] flex flex-col overflow-hidden select-none">
@@ -1735,8 +1746,11 @@ export function PvpTab({
             className="absolute inset-0 w-full h-full bg-[#04060B]"
           />
 
-          {/* Compact Slim Top HUD Strip (Zero Blue UI) */}
-          <header className="relative z-20 px-2 py-1.5 sm:px-3 sm:py-2 bg-[#070910]/92 border-b border-[#E62129]/45">
+          {/* Compact Slim Top HUD Strip (z-30 so utility buttons work during screen-wide clash taps) */}
+          <header
+            onPointerDown={(e) => e.stopPropagation()}
+            className="relative z-30 px-2 py-1.5 sm:px-3 sm:py-2 bg-[#070910]/92 border-b border-[#E62129]/45"
+          >
             <div className="max-w-6xl mx-auto flex flex-col gap-1">
               <div className="grid grid-cols-2 md:grid-cols-[1fr_auto_1fr] items-center gap-2">
                 {/* Player Status Compact */}
@@ -2069,9 +2083,40 @@ export function PvpTab({
             </div>
           </header>
 
-          {/* Top-center floating callouts (clear of center 3D warriors & open pits) */}
+          {/* Top-center floating callouts (compact clash bar + arena status, keeping 3D clash center completely unobstructed) */}
           <div className="pointer-events-none relative z-20 mt-1.5 px-3 flex flex-col items-center gap-1">
-            {activeMatch.status === 'active' && hudTelemetry && (
+            {activeMatch.status === 'active' && activeMatch.clash && (
+              <div className="w-full max-w-md flex flex-col items-center gap-1">
+                <div className="w-full rounded-xl bg-[#0B0908]/92 border border-[#FACC15]/85 px-3 py-1.5 shadow-[0_0_20px_rgba(250,204,21,0.28)]">
+                  <div className="text-[10.5px] sm:text-xs font-black uppercase tracking-wide text-[#FDE047] text-center tabular-nums">
+                    ⚡ ¡{activeMatch.clash.clashKind === 'beam_clash' ? 'CHOQUE DE TÉCNICAS' : clashEnergy.clashLabel}! · {myTaps} vs {rivalTaps} toques · {(clashSecondsLeft / 1000).toFixed(1)}s
+                  </div>
+                  <div className="relative h-2.5 rounded-full bg-[#1C1115] border border-[#3B1E25] overflow-hidden mt-1">
+                    <div
+                      className="h-full transition-all duration-75"
+                      style={{
+                        width: `${clashBalancePct}%`,
+                        background: 'linear-gradient(90deg, #E62129 0%, #22C55E 65%, #38BDF8 100%)',
+                      }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_6px_#fff]"
+                      style={{ left: `${clashBalancePct}%` }}
+                    />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[9px] sm:text-[9.5px] font-black uppercase">
+                    <span className="text-[#7DD3FC] truncate">{myClashSkill}</span>
+                    <span className="text-[#E879F9] truncate text-right">{rivalClashSkill}</span>
+                  </div>
+                </div>
+                <div className="px-2.5 py-0.5 rounded-full bg-[#090B10]/90 border border-[#E2E8F0]/35 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-[#F8FAFC]">
+                  ¡TOCA EN CUALQUIER PARTE DE LA PANTALLA PARA EMPUJAR!
+                </div>
+              </div>
+            )}
+
+            {activeMatch.status === 'active' && !activeMatch.clash && hudTelemetry && (
               <div
                 className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-black tracking-wide flex items-center gap-1.5 ${
                   hudTelemetry.standingOnCrackingTile
@@ -2135,7 +2180,7 @@ export function PvpTab({
               </div>
             )}
 
-            {showElementFlash && lastEv?.skillName && (
+            {showElementFlash && lastEv?.skillName && !activeMatch.clash && (
               <div
                 className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border text-center"
                 style={{ borderColor: flashAccent }}
@@ -2150,15 +2195,39 @@ export function PvpTab({
               </div>
             )}
 
-            {isChargingKi && (
+            {isChargingKi && !activeMatch.clash && (
               <div className="px-2.5 py-0.5 rounded-lg bg-[#1A1305]/90 border border-[#FACC15]/70 text-[10px] font-black text-[#FACC15]">
                 ⚡ Cargando {myEnergy.shortName}... ({me.aura}%)
               </div>
             )}
           </div>
 
+          {/* Screen-Wide Tap Overlay during active Dimensional / Beam Clash */}
+          {activeMatch.status === 'active' && activeMatch.clash && (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label="Toca en cualquier parte de la pantalla para empujar el choque"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                if (soundEnabled) unlockPvpAudio();
+                playTechniqueCombatSound({
+                  slot: 'charge',
+                  skillName: myClashSkill,
+                  attacker: me
+                    ? { charId: me.charId, stageName: me.stageName, level: me.level }
+                    : undefined,
+                });
+                onSendClashTap(activeMatch.id);
+              }}
+              style={{ touchAction: 'manipulation' }}
+              className="absolute inset-0 z-[25] pointer-events-auto cursor-pointer active:bg-[#FACC15]/[0.05] transition-colors"
+            />
+          )}
+
           {/* Offscreen / Lateral Rival Direction Indicator */}
           {activeMatch.status === 'active' &&
+            !activeMatch.clash &&
             hudTelemetry?.rivalIndicator.active && (
               <div
                 aria-hidden="true"
@@ -2183,47 +2252,15 @@ export function PvpTab({
               </div>
             )}
 
-          {/* Active Combat Overlay Controls (Portrait & Landscape Adaptive, Zero Turn Locks) */}
+          {/* Active Combat Overlay Controls (Reference-Matched Layout, Portrait & Landscape Adaptive) */}
           {activeMatch.status === 'active' ? (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end p-2.5 sm:p-4 landscape:p-2">
-              {/* Live Ultimate Clash Mash Bar */}
-              {activeMatch.clash && (
-                <div className="pointer-events-auto mx-auto mb-2 w-full max-w-md rounded-2xl bg-[#09080E]/95 border-2 border-[#FACC15] p-3 text-center space-y-2 shadow-[0_0_24px_rgba(230,33,41,0.45)]">
-                  <div className="text-xs sm:text-sm font-black uppercase text-[#FACC15]">
-                    ⚡ ¡{clashEnergy.clashLabel} EN VIVO! ({myTaps} vs {rivalTaps}) · {(clashSecondsLeft / 1000).toFixed(1)}s
-                  </div>
-                  <div className="h-3.5 rounded-full bg-[#101218] border border-[#2A1D24] overflow-hidden">
-                    <div
-                      className="h-full transition-all duration-75"
-                      style={{
-                        width: `${clashBalancePct}%`,
-                        background: 'linear-gradient(90deg, #22C55E, #FACC15)',
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      unlockPvpAudio();
-                      playTechniqueCombatSound({
-                        slot: 'charge',
-                        skillName: myMoveset.ultimate.name,
-                        attacker: me
-                          ? { charId: me.charId, stageName: me.stageName, level: me.level }
-                          : undefined,
-                      });
-                      onSendClashTap(activeMatch.id);
-                    }}
-                    className="min-h-[52px] w-full rounded-xl af-crimson-btn text-white font-black text-sm sm:text-base active:scale-95 transition-transform"
-                  >
-                    ⚡ ¡{myEnergy.chargeLabel.toUpperCase()}! ({myTaps} toques)
-                  </button>
-                </div>
-              )}
-
-              {/* Quick Emotes Mini Drawer (4-5 quick emotes) */}
-              {emotesTrayOpen && (
-                <div className="pointer-events-auto mx-auto mb-2 flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090B12]/95 border border-[#E62129]/45 max-w-lg">
+              {/* Quick Emotes Mini Drawer */}
+              {emotesTrayOpen && !activeMatch.clash && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="pointer-events-auto mx-auto mb-2 flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090B12]/95 border border-[#E62129]/45 max-w-lg"
+                >
                   {ownedEmotes.slice(0, 5).map((em) => (
                     <button
                       key={em.id}
@@ -2256,147 +2293,207 @@ export function PvpTab({
                 </div>
               )}
 
-              {/* Bottom Left Joystick + Bottom Center Mini Ticker + Bottom Right Action Cluster */}
+              {/* Bottom Left: CARGAR KI above Floating Joystick | Bottom Center: Emotes | Bottom Right: Arched Techniques + Dash/Esquiva Justa */}
               <div className="flex items-end justify-between gap-2 w-full">
-                {/* Left Virtual Joystick (Multi-Touch Safe) */}
-                <div className="pointer-events-auto flex flex-col items-start gap-1 shrink-0">
-                  <div
-                    ref={joyPadRef}
-                    role="application"
-                    aria-label="Joystick de movimiento 3D"
-                    onPointerDown={(e) => {
-                      e.preventDefault();
-                      joyPointerIdRef.current = e.pointerId;
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      updateJoyFromPointer(e.clientX, e.clientY);
-                    }}
-                    onPointerMove={(e) => {
-                      if (joyPointerIdRef.current !== e.pointerId) return;
-                      updateJoyFromPointer(e.clientX, e.clientY);
-                    }}
-                    onPointerUp={(e) => {
-                      if (joyPointerIdRef.current !== e.pointerId) return;
-                      resetJoystick();
-                    }}
-                    onPointerCancel={(e) => {
-                      if (joyPointerIdRef.current !== e.pointerId) return;
-                      resetJoystick();
-                    }}
-                    style={{ touchAction: 'none' }}
-                    className="relative w-28 h-28 sm:w-32 sm:h-32 landscape:w-24 landscape:h-24 rounded-full bg-[#090B12]/80 border-2 border-[#E62129]/60 shadow-[0_0_18px_rgba(230,33,41,0.22)]"
-                  >
-                    <div className="absolute inset-3 rounded-full border border-[#E62129]/25 pointer-events-none" />
-                    <span className="absolute top-1.5 left-1/2 -translate-x-1/2 text-[9px] text-[#FCA5A5]/65 pointer-events-none">▲</span>
-                    <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[9px] text-[#FCA5A5]/65 pointer-events-none">▼</span>
-                    <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[9px] text-[#FCA5A5]/65 pointer-events-none">◀</span>
-                    <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] text-[#FCA5A5]/65 pointer-events-none">▶</span>
-                    <div
-                      ref={joyKnobRef}
-                      style={{ transform: 'translate(-50%, -50%)' }}
-                      className="absolute left-1/2 top-1/2 w-11 h-11 sm:w-12 sm:h-12 landscape:w-9 landscape:h-9 rounded-full bg-gradient-to-br from-[#E62129] to-[#7F1D1D] border-2 border-[#FACC15]/80 shadow-[0_0_14px_rgba(230,33,41,0.5)] pointer-events-none"
-                    />
+                {/* Left Column: CARGAR KI above Floating Mobile Joystick */}
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="pointer-events-auto flex flex-col items-start gap-1.5 shrink-0"
+                >
+                  {/* CARGAR KI Circular Glowing Blue Button */}
+                  <div className="pl-2 sm:pl-3">
+                    <button
+                      type="button"
+                      disabled={!connected || Boolean(activeMatch.clash)}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        startChargingKi();
+                      }}
+                      onPointerUp={() => stopChargingKi()}
+                      onPointerCancel={() => stopChargingKi()}
+                      onPointerLeave={() => stopChargingKi()}
+                      onLostPointerCapture={() => stopChargingKi()}
+                      style={{ touchAction: 'none' }}
+                      className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex flex-col items-center justify-center text-center transition-transform active:scale-[0.92] disabled:opacity-45 ${
+                        isChargingKi
+                          ? 'bg-gradient-to-br from-[#38BDF8] via-[#2563EB] to-[#1D4ED8] border-[#E0F2FE] text-white shadow-[0_0_24px_rgba(56,189,248,0.85)] scale-105'
+                          : 'bg-gradient-to-br from-[#1E3A8A]/92 via-[#1D4ED8]/90 to-[#0284C7]/90 border-[#7DD3FC]/85 text-[#F0F9FF] shadow-[0_0_16px_rgba(56,189,248,0.45)]'
+                      }`}
+                    >
+                      <span className="text-[9.5px] sm:text-[10.5px] landscape:text-[8px] font-black uppercase leading-tight tracking-tight drop-shadow">
+                        CARGAR
+                        <br />
+                        KI
+                      </span>
+                    </button>
                   </div>
-                  <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#080A10]/85 border border-[#271C22] text-[9px] font-bold text-[#A1A1AA]">
-                    WASD / Flechas · Shift Dash · C Cargar Ki
-                  </span>
+
+                  {/* Floating Joystick Touch Zone (centers on touch & resets cleanly on release) */}
+                  <div className="flex flex-col items-center gap-0.5">
+                    <div
+                      ref={joyZoneRef}
+                      role="application"
+                      aria-label="Joystick móvil de desplazamiento 3D"
+                      onPointerDown={(e) => {
+                        if (activeMatch.clash) return;
+                        e.preventDefault();
+                        joyPointerIdRef.current = e.pointerId;
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        const zoneRect = e.currentTarget.getBoundingClientRect();
+                        const padW = joyPadRef.current?.offsetWidth || 104;
+                        const halfPad = padW * 0.5;
+                        const relX = Math.max(
+                          halfPad,
+                          Math.min(zoneRect.width - halfPad, e.clientX - zoneRect.left)
+                        );
+                        const relY = Math.max(
+                          halfPad,
+                          Math.min(zoneRect.height - halfPad, e.clientY - zoneRect.top)
+                        );
+                        setJoyFloatingPos({ active: true, x: relX, y: relY });
+                        const centerClientX = zoneRect.left + relX;
+                        const centerClientY = zoneRect.top + relY;
+                        const maxR = Math.max(24, padW * 0.36);
+                        const dx = e.clientX - centerClientX;
+                        const dy = e.clientY - centerClientY;
+                        const dist = Math.hypot(dx, dy);
+                        const clampedDist = Math.min(maxR, dist);
+                        const angle = dist > 0.001 ? Math.atan2(dy, dx) : 0;
+                        joyVecRef.current = {
+                          x: dist > 2 ? (Math.cos(angle) * clampedDist) / maxR : 0,
+                          y: dist > 2 ? (Math.sin(angle) * clampedDist) / maxR : 0,
+                        };
+                        if (joyKnobRef.current) {
+                          const kx = Math.cos(angle) * clampedDist;
+                          const ky = Math.sin(angle) * clampedDist;
+                          joyKnobRef.current.style.transform = `translate(calc(-50% + ${kx.toFixed(1)}px), calc(-50% + ${ky.toFixed(1)}px))`;
+                        }
+                        flushCombinedMoveInput();
+                      }}
+                      onPointerMove={(e) => {
+                        if (joyPointerIdRef.current !== e.pointerId) return;
+                        updateJoyFromPointer(e.clientX, e.clientY);
+                      }}
+                      onPointerUp={(e) => {
+                        if (joyPointerIdRef.current !== e.pointerId) return;
+                        resetJoystick();
+                      }}
+                      onPointerCancel={(e) => {
+                        if (joyPointerIdRef.current !== e.pointerId) return;
+                        resetJoystick();
+                      }}
+                      onLostPointerCapture={() => {
+                        if (joyPointerIdRef.current !== null) resetJoystick();
+                      }}
+                      style={{ touchAction: 'none' }}
+                      className="relative w-32 h-32 sm:w-36 sm:h-36 landscape:w-[104px] landscape:h-[104px]"
+                    >
+                      <div
+                        ref={joyPadRef}
+                        style={
+                          joyFloatingPos.active
+                            ? {
+                                left: `${joyFloatingPos.x}px`,
+                                top: `${joyFloatingPos.y}px`,
+                                transform: 'translate(-50%, -50%)',
+                              }
+                            : undefined
+                        }
+                        className={`w-24 h-24 sm:w-28 sm:h-28 landscape:w-20 landscape:h-20 rounded-full bg-[#090B12]/72 border-2 transition-opacity ${
+                          joyFloatingPos.active
+                            ? 'absolute border-[#38BDF8]/85 shadow-[0_0_20px_rgba(56,189,248,0.35)]'
+                            : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-[#E2E8F0]/40 shadow-[0_0_14px_rgba(0,0,0,0.45)]'
+                        }`}
+                      >
+                        <div className="absolute inset-2.5 rounded-full border border-white/15 pointer-events-none" />
+                        <span className="absolute top-1.5 left-1/2 -translate-x-1/2 text-[8px] text-[#E2E8F0]/65 pointer-events-none">▲</span>
+                        <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[8px] text-[#E2E8F0]/65 pointer-events-none">▼</span>
+                        <span className="absolute left-1.5 top-1/2 -translate-y-1/2 text-[8px] text-[#E2E8F0]/65 pointer-events-none">◀</span>
+                        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[8px] text-[#E2E8F0]/65 pointer-events-none">▶</span>
+                        <div
+                          ref={joyKnobRef}
+                          style={{ transform: 'translate(-50%, -50%)' }}
+                          className="absolute left-1/2 top-1/2 w-10 h-10 sm:w-11 sm:h-11 landscape:w-8 landscape:h-8 rounded-full bg-gradient-to-br from-[#64748B] via-[#334155] to-[#0F172A] border-2 border-[#E2E8F0]/80 shadow-[0_0_12px_rgba(0,0,0,0.65)] pointer-events-none"
+                        />
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md bg-[#05070B]/85 border border-white/10 text-[9px] sm:text-[9.5px] font-black text-[#E2E8F0] whitespace-nowrap">
+                      Joystick Móvil / Desplazar
+                    </span>
+                  </div>
                 </div>
 
-                {/* Center Mini Emote & Live Action Strip */}
-                <div className="pointer-events-auto hidden sm:flex flex-col items-center gap-1 max-w-xs pb-1">
-                  {lastEv && (
-                    <div className="px-2.5 py-1 rounded-lg bg-[#090B12]/90 border border-[#271C22] text-[10.5px] font-bold text-[#E4E4E7] truncate max-w-full">
+                {/* Bottom Center: Compact Emotes Pill & Subtle Action Callout */}
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="pointer-events-auto flex flex-col items-center gap-1 pb-0.5 shrink-0"
+                >
+                  {lastEv && !activeMatch.clash && (
+                    <div className="hidden md:block px-2.5 py-0.5 rounded-lg bg-[#090B12]/88 border border-[#271C22] text-[10px] font-bold text-[#E4E4E7] truncate max-w-[210px]">
                       {lastEv.label}
                     </div>
                   )}
                   <button
                     type="button"
+                    disabled={Boolean(activeMatch.clash)}
                     onClick={() => setEmotesTrayOpen((v) => !v)}
-                    className="px-2.5 py-1 rounded-lg bg-[#120E14]/92 border border-[#FACC15]/40 text-[10px] font-black text-[#FDE047]"
+                    className="px-3 py-1.5 rounded-xl bg-[#0A0C12]/92 border border-white/15 hover:border-[#FACC15]/55 text-[10.5px] sm:text-[11px] font-black text-[#F8FAFC] shadow-lg disabled:opacity-45"
                   >
                     💬 Emotes
                   </button>
                 </div>
 
-                {/* Right-Side Responsive Circular Combat Action Cluster (PvP 3D) */}
+                {/* Bottom Right: Arched Techniques (ATAQUE 1/2/3 with Real Equipped Names) + Dash & Esquiva Justa */}
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   className="pointer-events-auto flex flex-col items-end gap-1.5 landscape:gap-1 shrink-0"
                 >
-                  <div className="flex sm:hidden items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setEmotesTrayOpen((v) => !v)}
-                      className="px-2 py-0.5 rounded-lg bg-[#120E14]/92 border border-[#FACC15]/40 text-[10px] font-black text-[#FDE047]"
-                    >
-                      💬
-                    </button>
-                  </div>
-
-                  {/* Top Arc: Cargar Ki + Especial + Definitiva */}
-                  <div className="flex items-start justify-end gap-2 sm:gap-2.5 landscape:gap-1.5">
-                    {/* Cargar Ki */}
-                    <div className="flex flex-col items-center gap-0.5 w-[50px] sm:w-[58px] landscape:w-[44px]">
-                      <button
-                        type="button"
-                        disabled={!connected || Boolean(activeMatch.clash)}
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          startChargingKi();
-                        }}
-                        onPointerUp={() => stopChargingKi()}
-                        onPointerCancel={() => stopChargingKi()}
-                        onPointerLeave={() => stopChargingKi()}
-                        style={{ touchAction: 'none' }}
-                        className={`relative w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] landscape:w-[38px] landscape:h-[38px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-45 ${
-                          isChargingKi
-                            ? 'bg-gradient-to-br from-[#FACC15] via-[#F59E0B] to-[#B45309] border-[#FEF08A] text-[#090704] shadow-[0_0_20px_rgba(250,204,21,0.68)] scale-105'
-                            : 'bg-[#171206]/92 border-[#FACC15]/70 text-[#FACC15]'
-                        }`}
-                      >
-                        <Zap className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 relative z-10" />
-                      </button>
-                      <span className="text-[8.5px] sm:text-[9.5px] landscape:text-[8px] font-black leading-tight text-center text-[#FDE68A] tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                        Cargar Ki
-                        <br />
-                        {me.aura}%
+                  {/* Upper-Right Arch: ATAQUE 2 - ESPECIAL & ATAQUE 3 - DEFINITIVA */}
+                  <div className="flex items-end justify-end gap-2.5 sm:gap-3.5 landscape:gap-2 pr-1">
+                    {/* ATAQUE 2 - ESPECIAL */}
+                    <div className="flex flex-col items-center gap-0.5 w-[64px] sm:w-[76px] landscape:w-[54px] translate-y-2">
+                      <span className="px-1.5 py-0.5 rounded bg-[#05070C]/88 text-[7px] sm:text-[7.5px] font-black uppercase tracking-tight text-[#BAE6FD] whitespace-nowrap">
+                        ATAQUE 2 - ESPECIAL
                       </span>
-                    </div>
-
-                    {/* Especial */}
-                    <div className="flex flex-col items-center gap-0.5 w-[50px] sm:w-[58px] landscape:w-[44px]">
                       <button
                         type="button"
                         disabled={!connected || Boolean(activeMatch.clash) || me.aura < 40 || specialLeftMs > 0}
                         onClick={() => triggerRealtimeMoveAction('special')}
-                        className={`relative w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] landscape:w-[38px] landscape:h-[38px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-45 ${
+                        className={`relative w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] landscape:w-[40px] landscape:h-[40px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-45 ${
                           me.aura >= 40 && specialLeftMs <= 0
-                            ? 'bg-gradient-to-br from-[#991B1B]/95 to-[#450A0A]/95 border-[#E62129] text-[#FEF08A] shadow-[0_0_14px_rgba(230,33,41,0.45)]'
-                            : 'bg-[#0B0C10]/90 border-[#27272A] text-[#71717A]'
+                            ? 'bg-gradient-to-br from-[#38BDF8] via-[#0284C7] to-[#1E3A8A] border-[#BAE6FD] text-white shadow-[0_0_18px_rgba(56,189,248,0.58)]'
+                            : 'bg-[#0B111A]/90 border-[#1E293B] text-[#64748B]'
                         }`}
                       >
-                        <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 text-[#FACC15] relative z-10" />
+                        <Sparkles className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 text-[#E0F2FE] relative z-10" />
                       </button>
-                      <span className="text-[8.5px] sm:text-[9.5px] landscape:text-[8px] font-black leading-tight text-center text-[#FCA5A5] tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                        Especial
-                        <br />
-                        {specialLeftMs > 0
-                          ? `${(specialLeftMs / 1000).toFixed(1)}s`
-                          : me.aura >= 40
-                          ? '-40 Ki'
-                          : '40 Ki'}
-                      </span>
+                      <div className="text-center leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.98)]">
+                        <div className="text-[8.5px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white line-clamp-1 max-w-[74px]">
+                          {myMoveset.special.name}
+                        </div>
+                        <div className="text-[7.5px] sm:text-[8.5px] landscape:text-[7px] font-bold text-[#7DD3FC] tabular-nums">
+                          {specialLeftMs > 0
+                            ? `${(specialLeftMs / 1000).toFixed(1)}s`
+                            : me.aura >= 40
+                            ? 'READY · 40 Ki'
+                            : `${me.aura}/40 Ki`}
+                        </div>
+                      </div>
                     </div>
 
-                    {/* Definitiva */}
-                    <div className="flex flex-col items-center gap-0.5 w-[54px] sm:w-[62px] landscape:w-[46px]">
+                    {/* ATAQUE 3 - DEFINITIVA */}
+                    <div className="flex flex-col items-center gap-0.5 w-[68px] sm:w-[80px] landscape:w-[56px] -translate-y-1">
+                      <span className="px-1.5 py-0.5 rounded bg-[#05070C]/88 text-[7px] sm:text-[7.5px] font-black uppercase tracking-tight text-[#FDE047] whitespace-nowrap">
+                        ATAQUE 3 - DEFINITIVA
+                      </span>
                       <button
                         type="button"
                         disabled={!connected || Boolean(activeMatch.clash) || me.aura < 100}
                         onClick={() => triggerRealtimeMoveAction('ultimate')}
-                        className={`relative w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] landscape:w-[40px] landscape:h-[40px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 ${
+                        className={`relative w-[52px] h-[52px] sm:w-[60px] sm:h-[60px] landscape:w-[42px] landscape:h-[42px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 ${
                           me.aura >= 100
-                            ? 'bg-gradient-to-br from-[#EF4444] via-[#E62129] to-[#EA580C] border-[#FACC15] text-[#FEF08A] shadow-[0_0_22px_rgba(239,68,68,0.72)] animate-pulse'
-                            : 'bg-[#160A0D]/92 border-[#7F1D1D]/70 text-slate-400 opacity-75'
+                            ? 'bg-gradient-to-br from-[#FACC15] via-[#0EA5E9] to-[#E62129] border-[#FEF08A] text-white shadow-[0_0_24px_rgba(250,204,21,0.75)] animate-pulse'
+                            : 'bg-[#120E14]/92 border-[#854D0E]/75 text-slate-400 opacity-80'
                         }`}
                       >
                         <svg
@@ -2417,7 +2514,7 @@ export function PvpTab({
                             cy="24"
                             r="21.5"
                             fill="none"
-                            stroke={me.aura >= 100 ? '#FACC15' : '#FB923C'}
+                            stroke={me.aura >= 100 ? '#FACC15' : '#38BDF8'}
                             strokeWidth="2.8"
                             strokeLinecap="round"
                             strokeDasharray={135.09}
@@ -2428,29 +2525,57 @@ export function PvpTab({
                         </svg>
                         <Flame className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 relative z-10" />
                       </button>
-                      <span
-                        className={`text-[8.5px] sm:text-[9.5px] landscape:text-[8px] font-black leading-tight text-center tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
-                          me.aura >= 100 ? 'text-[#FDE047]' : 'text-slate-200'
-                        }`}
-                      >
-                        Definitiva
-                        <br />
-                        {me.aura >= 100 ? 'READY' : `${me.aura}%`}
-                      </span>
+                      <div className="text-center leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.98)]">
+                        <div className="text-[8.5px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white line-clamp-1 max-w-[78px]">
+                          {myMoveset.ultimate.name}
+                        </div>
+                        <div
+                          className={`text-[7.5px] sm:text-[8.5px] landscape:text-[7px] font-black tabular-nums ${
+                            me.aura >= 100 ? 'text-[#FDE047]' : 'text-[#CBD5E1]'
+                          }`}
+                        >
+                          {me.aura >= 100 ? 'READY' : `${me.aura}% Ki`}
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Bottom Arc: Dash (Turquoise/Blue) + Guardia + ATK */}
-                  <div className="flex items-start justify-end gap-2 sm:gap-2.5 landscape:gap-1.5">
-                    {/* Dash — Turquoise/Blue Circle */}
-                    <div className="flex flex-col items-center gap-0.5 w-[50px] sm:w-[58px] landscape:w-[44px]">
+                  {/* Lower-Right Arch: ATAQUE 1 - BÁSICO + Dash + Esquiva Justa */}
+                  <div className="flex items-end justify-end gap-2 sm:gap-2.5 landscape:gap-1.5">
+                    {/* ATAQUE 1 - BÁSICO */}
+                    <div className="flex flex-col items-center gap-0.5 w-[68px] sm:w-[80px] landscape:w-[56px] mr-1">
+                      <span className="px-1.5 py-0.5 rounded bg-[#05070C]/88 text-[7px] sm:text-[7.5px] font-black uppercase tracking-tight text-[#E2E8F0] whitespace-nowrap">
+                        ATAQUE 1 - BÁSICO
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!connected || Boolean(activeMatch.clash) || strikeLeftMs > 0}
+                        onClick={() => triggerRealtimeMoveAction('strike')}
+                        className="relative w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 border-[#BAE6FD] bg-gradient-to-br from-[#38BDF8] via-[#2563EB] to-[#1E3A8A] text-white shadow-[0_0_22px_rgba(56,189,248,0.58)] flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55"
+                      >
+                        <Swords className="w-5 h-5 sm:w-6 sm:h-6 landscape:w-4 landscape:h-4 relative z-10" />
+                      </button>
+                      <div className="text-center leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.98)]">
+                        <div className="text-[8.5px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white line-clamp-1 max-w-[78px]">
+                          {myMoveset.physical.name}
+                        </div>
+                        <div className="text-[7.5px] sm:text-[8.5px] landscape:text-[7px] font-bold text-[#CBD5E1] tabular-nums">
+                          {strikeLeftMs > 0
+                            ? `${(strikeLeftMs / 1000).toFixed(1)}s`
+                            : 'Sin Enfriamiento'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Dash — Turquoise/Emerald Circle */}
+                    <div className="flex flex-col items-center gap-0.5 w-[48px] sm:w-[56px] landscape:w-[42px]">
                       <button
                         type="button"
                         disabled={!connected || Boolean(activeMatch.clash) || dashLeftMs > 0}
                         onClick={() => triggerRealtimeMoveAction('dash')}
-                        className={`relative w-[46px] h-[46px] sm:w-[54px] sm:h-[54px] landscape:w-[40px] landscape:h-[40px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
+                        className={`relative w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] landscape:w-[38px] landscape:h-[38px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
                           dashLeftMs <= 0
-                            ? 'bg-gradient-to-br from-[#2DD4BF] via-[#06B6D4] to-[#0284C7] border-[#A5F3FC] text-white shadow-[0_0_20px_rgba(6,182,212,0.62)]'
+                            ? 'bg-gradient-to-br from-[#2DD4BF] via-[#06B6D4] to-[#0284C7] border-[#A5F3FC] text-white shadow-[0_0_18px_rgba(6,182,212,0.62)]'
                             : 'bg-[#07131A]/92 border-[#155E75]/75 text-cyan-200/55'
                         }`}
                       >
@@ -2479,15 +2604,15 @@ export function PvpTab({
                             strokeDashoffset={
                               dashLeftMs <= 0
                                 ? 0
-                                : 135.09 * Math.min(1, dashLeftMs / 2400)
+                                : 135.09 * Math.min(1, dashLeftMs / 850)
                             }
                           />
                         </svg>
                         <Wind className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 relative z-10" />
                       </button>
                       <span
-                        className={`text-[8.5px] sm:text-[9.5px] landscape:text-[8px] font-black leading-tight text-center tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
-                          dashLeftMs <= 0 ? 'text-[#67E8F9]' : 'text-slate-300'
+                        className={`text-[8px] sm:text-[9px] landscape:text-[7.5px] font-black leading-tight text-center tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] ${
+                          dashLeftMs <= 0 ? 'text-[#5EEAD4]' : 'text-slate-300'
                         }`}
                       >
                         Dash
@@ -2496,39 +2621,24 @@ export function PvpTab({
                       </span>
                     </div>
 
-                    {/* Guardia */}
-                    <div className="flex flex-col items-center gap-0.5 w-[50px] sm:w-[58px] landscape:w-[44px]">
+                    {/* Esquiva Justa — Purple/Violet Shield Circle */}
+                    <div className="flex flex-col items-center gap-0.5 w-[52px] sm:w-[60px] landscape:w-[44px]">
                       <button
                         type="button"
                         disabled={!connected || Boolean(activeMatch.clash) || guardLeftMs > 0}
                         onClick={() => triggerRealtimeMoveAction('guard')}
-                        className={`relative w-[46px] h-[46px] sm:w-[54px] sm:h-[54px] landscape:w-[40px] landscape:h-[40px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
+                        className={`relative w-[44px] h-[44px] sm:w-[52px] sm:h-[52px] landscape:w-[38px] landscape:h-[38px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
                           me.guarding
-                            ? 'bg-[#0E2419] border-[#4ADE80] text-[#4ADE80] shadow-[0_0_16px_rgba(34,197,94,0.5)]'
-                            : 'bg-[#0B1410]/92 border-[#22C55E]/70 text-[#E4E4E7]'
+                            ? 'bg-gradient-to-br from-[#A855F7] to-[#6D28D9] border-[#E9D5FF] text-white shadow-[0_0_20px_rgba(168,85,247,0.72)]'
+                            : 'bg-gradient-to-br from-[#7E22CE]/92 via-[#581C87]/92 to-[#3B0764]/92 border-[#C084FC]/85 text-[#F3E8FF] shadow-[0_0_14px_rgba(168,85,247,0.4)]'
                         }`}
                       >
-                        <Shield className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 text-[#22C55E] relative z-10" />
+                        <Shield className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 text-[#F3E8FF] relative z-10" />
                       </button>
-                      <span className="text-[8.5px] sm:text-[9.5px] landscape:text-[8px] font-black leading-tight text-center text-[#86EFAC] tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                        Guardia
+                      <span className="text-[8px] sm:text-[9px] landscape:text-[7.5px] font-black leading-tight text-center text-[#D8B4FE] tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                        Esquiva Justa
                         <br />
-                        {guardLeftMs > 0 ? `${(guardLeftMs / 1000).toFixed(1)}s` : '+HP/Ki'}
-                      </span>
-                    </div>
-
-                    {/* ATK — Primary Circular Strike */}
-                    <div className="flex flex-col items-center gap-0.5 w-[56px] sm:w-[66px] landscape:w-[48px]">
-                      <button
-                        type="button"
-                        disabled={!connected || Boolean(activeMatch.clash) || strikeLeftMs > 0}
-                        onClick={() => triggerRealtimeMoveAction('strike')}
-                        className="relative w-[54px] h-[54px] sm:w-[64px] sm:h-[64px] landscape:w-[46px] landscape:h-[46px] rounded-full border-2 border-[#FCA5A5] bg-gradient-to-br from-[#EF4444] via-[#E62129] to-[#991B1B] text-white shadow-[0_0_22px_rgba(230,33,41,0.58)] flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55"
-                      >
-                        <Swords className="w-5 h-5 sm:w-6 sm:h-6 landscape:w-4 landscape:h-4 relative z-10" />
-                      </button>
-                      <span className="text-[9px] sm:text-[10px] landscape:text-[8.5px] font-black leading-tight text-center text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                        ATK
+                        {guardLeftMs > 0 ? `${(guardLeftMs / 1000).toFixed(1)}s` : 'READY'}
                       </span>
                     </div>
                   </div>
@@ -2539,7 +2649,7 @@ export function PvpTab({
             /* Post-Match Victory / Defeat Summary Modal Over 3D Celebration Camera */
             <div className="relative z-30 flex-1 overflow-y-auto flex items-center justify-center p-3">
               <section
-                className={`w-full max-w-lg rounded-2xl border p-4 sm:p-5 text-center flex flex-col gap-3.5 shadow-2xl ${
+                className={`w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl border p-4 sm:p-5 text-center flex flex-col gap-3.5 shadow-2xl ${
                   iWon
                     ? 'bg-[#0A0B0F]/95 border-[#FACC15]/65'
                     : 'bg-[#0A0B0F]/95 border-[#E62129]/65'
@@ -2631,7 +2741,7 @@ export function PvpTab({
                     type="button"
                     disabled={iRequestedRematch || !connected}
                     onClick={() => {
-                      stopAllCombatAudio();
+                      cleanupTransientClashState();
                       if (onRequestRematch) {
                         onRequestRematch(activeMatch.id);
                       } else {

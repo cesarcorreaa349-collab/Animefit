@@ -672,6 +672,9 @@ export interface PvpClashState {
   initiator: string;
   endsAt: number;
   taps: Record<string, number>;
+  initiatorSkill?: string;
+  defenderSkill?: string;
+  clashKind?: 'ultimate' | 'beam_clash';
 }
 
 export interface PvpPlayerConnectionStatus {
