@@ -1177,7 +1177,11 @@ export function triggerCombatHaptic(durationMs = 12): void {
 
 export function playRoomTowerSound(
   kind: RoomTowerSoundKind,
-  actor?: CombatSoundActor & { skillName?: string }
+  actor?: CombatSoundActor & {
+    skillName?: string;
+    elementEffect?: string;
+    petPitch?: number;
+  }
 ): boolean {
   if (!combatSoundEnabled) return false;
   const minGap =
@@ -1256,10 +1260,27 @@ export function playRoomTowerSound(
         playFilteredNoise(ctx, ctx.currentTime, 0.085, 'bandpass', 680, 2400, 1.3, 0.055);
         playSimpleSynthTone(ctx, 420 * p, 920 * p, 0.085, 'sine', 0.072, 0);
         break;
-      case 'pet':
-        playSimpleSynthTone(ctx, 680, 1080, 0.07, 'sine', 0.055, 0);
-        playSimpleSynthTone(ctx, 1020, 1380, 0.08, 'triangle', 0.045, 0.04);
+      case 'pet': {
+        const pp = Math.max(0.78, Math.min(1.25, actor?.petPitch || 1));
+        const elem = actor?.elementEffect || 'none';
+        if (elem === 'shock') {
+          playSimpleSynthTone(ctx, 980 * pp, 1480 * pp, 0.06, 'sawtooth', 0.042, 0);
+          playSimpleSynthTone(ctx, 1320 * pp, 740 * pp, 0.07, 'triangle', 0.038, 0.035);
+        } else if (elem === 'burn') {
+          playFilteredNoise(ctx, ctx.currentTime, 0.09, 'bandpass', 480, 1350, 1.3, 0.045);
+          playSimpleSynthTone(ctx, 360 * pp, 540 * pp, 0.08, 'sawtooth', 0.048, 0);
+        } else if (elem === 'chill') {
+          playSimpleSynthTone(ctx, 880 * pp, 1320 * pp, 0.07, 'sine', 0.05, 0);
+          playSimpleSynthTone(ctx, 1560 * pp, 1980 * pp, 0.09, 'triangle', 0.042, 0.03);
+        } else if (elem === 'poison') {
+          playSimpleSynthTone(ctx, 520 * pp, 310 * pp, 0.085, 'triangle', 0.05, 0);
+          playSimpleSynthTone(ctx, 780 * pp, 580 * pp, 0.075, 'sine', 0.04, 0.04);
+        } else {
+          playSimpleSynthTone(ctx, 680 * pp, 1080 * pp, 0.07, 'sine', 0.055, 0);
+          playSimpleSynthTone(ctx, 1020 * pp, 1380 * pp, 0.08, 'triangle', 0.045, 0.04);
+        }
         break;
+      }
       case 'berry_pickup':
         playSimpleSynthTone(ctx, 587.33, 880, 0.075, 'sine', 0.085, 0);
         playSimpleSynthTone(ctx, 880, 1318.5, 0.1, 'triangle', 0.09, 0.045);

@@ -1,4 +1,8 @@
 import { CHARACTERS } from './characters.ts';
+import {
+  buildCatalogLoadoutPresets,
+  rollRoomTowerTechniques,
+} from './roomTowerTechniques';
 import type {
   CharacterDef,
   CharacterEnergyProfile,
@@ -1508,108 +1512,17 @@ export function getStarterAttackLoadoutPresets(
     ),
   };
 
-  const curatedPartnerIds = [
-    'goku',
-    'naruto',
-    'tanjiro',
-    'gojo',
-    'luffy',
-    'ichigo',
-    'sasuke',
-    'vegeta',
-  ].filter((id) => id !== nativeChar.id);
-
-  const altPresets: RunAttackLoadout[] = [];
-  for (const pid of curatedPartnerIds) {
-    if (altPresets.length >= 2) break;
-    const partner = CHARACTERS.find((c) => c.id === pid);
-    if (!partner || partner.anime === nativeChar.anime) continue;
-    const pStage = partner.stages[Math.min(partner.stages.length - 1, 1)] || partner.stages[0];
-    const pMoves = getCharacterPhaseMoveset(
-      partner.id,
-      Math.max(level, pStage?.levelReq || 1),
-      pStage?.phase
-    );
-    altPresets.push({
-      setId: `theme_${partner.id}`,
-      setLabel: `Senda ${partner.anime}`,
-      styleTag: pMoves.styleLabel,
-      accentColor: partner.auraColor || pMoves.accentColor || '#38BDF8',
-      animeLabel: `${partner.name} · ${partner.anime}`,
-      physical: makeTechCandidate(
-        partner,
-        'physical',
-        pMoves.physical,
-        pMoves.styleLabel,
-        102
-      ),
-      special: makeTechCandidate(
-        partner,
-        'special',
-        pMoves.special,
-        pMoves.styleLabel,
-        104
-      ),
-      ultimate: makeTechCandidate(
-        partner,
-        'ultimate',
-        pMoves.ultimate,
-        pMoves.styleLabel,
-        105
-      ),
-    });
-  }
-
-  return [nativeLoadout, ...altPresets];
+  return buildCatalogLoadoutPresets(nativeChar.id, nativeLoadout);
 }
 
 export function rollTechniqueSwapCandidate(
   slot: RunAttackSlot,
   currentMoveName: string,
-  roomOrFloor = 5,
-  excludeCharId?: string
+  _roomOrFloor = 5,
+  _excludeCharId?: string
 ): RunTechniqueCandidate {
-  const pool: RunTechniqueCandidate[] = [];
-  const seenNames = new Set<string>([currentMoveName.trim().toLowerCase()]);
-
-  for (const char of CHARACTERS) {
-    if (excludeCharId && char.id === excludeCharId && Math.random() < 0.7) {
-      continue;
-    }
-    const maxSt = Math.max(0, char.stages.length - 1);
-    const targetStageIdx = Math.min(
-      maxSt,
-      roomOrFloor >= 45 ? maxSt : roomOrFloor >= 20 ? Math.min(maxSt, 2) : Math.min(maxSt, 1)
-    );
-    const stObj = char.stages[targetStageIdx] || char.stages[0];
-    const mv = getCharacterPhaseMoveset(
-      char.id,
-      Math.max(1, stObj?.levelReq || 1),
-      stObj?.phase
-    );
-    const skill = mv[slot];
-    const normName = skill.name.trim().toLowerCase();
-    if (seenNames.has(normName)) continue;
-    seenNames.add(normName);
-
-    // Calibrated comparative rating around 94% - 124% so swaps create authentic tactical decisions
-    const baseBonus = mv.isFallback ? 96 : 104;
-    const stageLift = targetStageIdx * 4;
-    const variance = ((char.id.length * 7 + roomOrFloor * 3 + targetStageIdx * 5) % 15) - 5;
-    const dmgPct = Math.max(92, Math.min(126, baseBonus + stageLift + variance));
-
-    pool.push(
-      makeTechCandidate(char, slot, skill, mv.styleLabel, dmgPct, `_r${roomOrFloor}`)
-    );
-  }
-
-  if (pool.length === 0) {
-    const fallbackChar = CHARACTERS[0];
-    const mv = getCharacterPhaseMoveset(fallbackChar.id, 20);
-    return makeTechCandidate(fallbackChar, slot, mv[slot], mv.styleLabel, 112);
-  }
-
-  const pickIdx = Math.floor(Math.random() * pool.length);
-  return pool[pickIdx];
+  const [picked] = rollRoomTowerTechniques(slot, 1, [currentMoveName]);
+  return picked;
 }
+
 

@@ -3918,18 +3918,18 @@ export function computeWaveEnemyStats(
   const torreHpMult = isTorre ? 1.44 + Math.min(0.18, effectiveT * 0.0018) : 1;
   const torreAtkMult = isTorre ? 1.28 + Math.min(0.12, effectiveT * 0.0012) : 1;
 
-  // Raised enemy durability so foes never evaporate in 2 basic hits
+  // Gradual enemy durability & damage curve across waves/floors so early rooms aren't spongy and late floors aren't abrupt spikes
   const normalHp = Math.round(
-    (210 + effectiveT * 29 + Math.pow(effectiveT, 1.38) * 2.95) *
+    (195 + effectiveT * 26 + Math.pow(effectiveT, 1.34) * 2.75) *
       sagaHpMult *
       torreHpMult
   );
   // Meaningful enemy damage with smooth asymptotic curve on very high rooms
   const rawAtkCurve =
-    18.5 + effectiveT * 1.45 + Math.pow(effectiveT, 1.08) * 0.42;
+    17 + effectiveT * 1.32 + Math.pow(effectiveT, 1.05) * 0.36;
   const dampedAtkCurve =
-    rawAtkCurve > 120
-      ? 120 + (rawAtkCurve - 120) / (1 + (rawAtkCurve - 120) / 220)
+    rawAtkCurve > 110
+      ? 110 + (rawAtkCurve - 110) / (1 + (rawAtkCurve - 110) / 220)
       : rawAtkCurve;
   const normalAtk = Math.round(dampedAtkCurve * sagaAtkMult * torreAtkMult);
 
@@ -3945,18 +3945,18 @@ export function computeWaveEnemyStats(
     }
   }
 
-  // Calibrated movement speed so telegraphs, projectiles, and positioning stay fair & readable
+  // Calibrated slower movement speed so telegraphs, projectiles, and positioning stay fair & readable
   const speedScale = Number(
     (
-      (0.86 +
-        Math.min(0.32, effectiveT * 0.0032) +
-        Math.min(0.12, Math.max(0, sagaOrder - 1) * 0.02)) *
-      (isTorre ? 1.06 : 1)
+      (0.8 +
+        Math.min(0.28, effectiveT * 0.0028) +
+        Math.min(0.1, Math.max(0, sagaOrder - 1) * 0.018)) *
+      (isTorre ? 1.04 : 1)
     ).toFixed(3)
   );
 
   // Hard damage ceiling prevents runaway spike values on floors/waves 70-100
-  const maxEnemyAtkCeiling = isTorre ? 158 : 132;
+  const maxEnemyAtkCeiling = isTorre ? 152 : 126;
   const cappedNormalAtk = Math.min(maxEnemyAtkCeiling, normalAtk);
 
   if (!isBoss) {
@@ -3970,15 +3970,15 @@ export function computeWaveEnemyStats(
   }
 
   const cappedRatioT = Math.min(130, effectiveT);
-  const bossHpRatio = Math.min(14.5, 10.2 + (cappedRatioT / 99) * 3.2);
-  const bossAtkRatio = Math.min(2.05, 1.65 + (cappedRatioT / 99) * 0.34);
+  const bossHpRatio = Math.min(14.0, 9.8 + (cappedRatioT / 99) * 3.1);
+  const bossAtkRatio = Math.min(1.98, 1.6 + (cappedRatioT / 99) * 0.32);
   const bossHp = Math.round(normalHp * bossHpRatio);
-  const bossAtk = Math.min(Math.round(maxEnemyAtkCeiling * 1.42), Math.round(cappedNormalAtk * bossAtkRatio));
+  const bossAtk = Math.min(Math.round(maxEnemyAtkCeiling * 1.38), Math.round(cappedNormalAtk * bossAtkRatio));
   return {
     hp: bossHp,
     atk: bossAtk,
     enemyCount: 1,
-    speedScale: Math.min(1.48, Number((speedScale * 1.1).toFixed(3))),
+    speedScale: Math.min(1.36, Number((speedScale * 1.08).toFixed(3))),
     bossVsNormalHpRatio: Number((bossHp / Math.max(1, normalHp)).toFixed(2)),
   };
 }

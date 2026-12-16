@@ -1,4 +1,6 @@
 import type { UserProfile } from '../types/animefit';
+import type { ProjectileVisualStyle } from './roomVisualCatalog';
+import type { TechImpactKind, TechVisualPattern } from './roomTowerTechniques';
 
 export type PetFranchise = 'Pokémon' | 'Digimon' | 'Bakugan';
 export type PetAbilityKind =
@@ -2632,6 +2634,182 @@ export function toEnemyPetRole(
 export function getMiniPetById(petId?: string | null): MiniPetDef | undefined {
   if (!petId) return undefined;
   return PET_BY_ID.get(petId);
+}
+
+export type PetAnimStyle =
+  | 'volt_ear_hop'
+  | 'dragon_breath_recoil'
+  | 'shell_hydro_spin'
+  | 'petal_twirl_bloom'
+  | 'wisp_phase_blink'
+  | 'psychic_levitate_pulse'
+  | 'dino_jaw_lunge'
+  | 'wolf_moon_pounce'
+  | 'angel_halo_ascend'
+  | 'knight_lance_thrust'
+  | 'baku_sphere_slam'
+  | 'mecha_rail_lock'
+  | 'fox_tails_fan'
+  | 'serpent_coil_strike'
+  | 'golem_quake_stomp'
+  | 'phoenix_solar_dive';
+
+export interface PetUniqueSignature {
+  animStyle: PetAnimStyle;
+  projStyle: ProjectileVisualStyle;
+  visualPattern: TechVisualPattern;
+  impactKind: TechImpactKind;
+  pitchOffset: number;
+  lungeDist: number;
+  castDuration: number;
+  signatureSeed: number;
+  abilityVerb: string;
+}
+
+const PET_SIGNATURE_CACHE = new Map<string, PetUniqueSignature>();
+
+function hashPetKey(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+const SILHOUETTE_TO_ANIM: Record<PetSilhouette, PetAnimStyle> = {
+  electric_ears: 'volt_ear_hop',
+  flame_dragon: 'dragon_breath_recoil',
+  aqua_shell: 'shell_hydro_spin',
+  leaf_bud: 'petal_twirl_bloom',
+  shadow_wisp: 'wisp_phase_blink',
+  psychic_orb: 'psychic_levitate_pulse',
+  cyber_dino: 'dino_jaw_lunge',
+  frost_wolf: 'wolf_moon_pounce',
+  angel_wing: 'angel_halo_ascend',
+  knight_crest: 'knight_lance_thrust',
+  baku_pyrus: 'baku_sphere_slam',
+  baku_darkus: 'wisp_phase_blink',
+  baku_aquos: 'shell_hydro_spin',
+  baku_ventus: 'phoenix_solar_dive',
+  baku_subterra: 'golem_quake_stomp',
+  baku_haos: 'angel_halo_ascend',
+  mecha_striker: 'mecha_rail_lock',
+  celestial_fox: 'fox_tails_fan',
+  aqua_serpent: 'serpent_coil_strike',
+  geo_golem: 'golem_quake_stomp',
+  phantom_reaper: 'wisp_phase_blink',
+  nova_phoenix: 'phoenix_solar_dive',
+};
+
+const ALL_ANIM_STYLES: PetAnimStyle[] = [
+  'volt_ear_hop',
+  'dragon_breath_recoil',
+  'shell_hydro_spin',
+  'petal_twirl_bloom',
+  'wisp_phase_blink',
+  'psychic_levitate_pulse',
+  'dino_jaw_lunge',
+  'wolf_moon_pounce',
+  'angel_halo_ascend',
+  'knight_lance_thrust',
+  'baku_sphere_slam',
+  'mecha_rail_lock',
+  'fox_tails_fan',
+  'serpent_coil_strike',
+  'golem_quake_stomp',
+  'phoenix_solar_dive',
+];
+
+const ALL_PET_PROJ_STYLES: ProjectileVisualStyle[] = [
+  'lightning_spear',
+  'flame_arc',
+  'sword_crescent',
+  'rasengan_kunai',
+  'ki_beam',
+  'shadow_dagger',
+  'meteor_orb',
+];
+
+const ALL_PET_PATTERNS: TechVisualPattern[] = [
+  'lightning_piercer',
+  'dragon_helix_surge',
+  'spiral_sphere_rush',
+  'crescent_slash_wave',
+  'petal_storm_orbit',
+  'cross_cleave_barrage',
+  'homing_barrage',
+];
+
+export function getPetUniqueSignature(pet: MiniPetDef): PetUniqueSignature {
+  const cached = PET_SIGNATURE_CACHE.get(pet.id);
+  if (cached) return cached;
+
+  const seed = hashPetKey(pet.id);
+  const sil = pet.silhouette || 'angel_wing';
+  // Combine silhouette identity with per-pet deterministic hash so every pet feels distinct
+  const baseAnim = SILHOUETTE_TO_ANIM[sil] || ALL_ANIM_STYLES[seed % ALL_ANIM_STYLES.length];
+  const altAnim = ALL_ANIM_STYLES[(seed + (pet.wave || 1) * 5) % ALL_ANIM_STYLES.length];
+  const animStyle = seed % 5 === 0 ? altAnim : baseAnim;
+
+  let projStyle: ProjectileVisualStyle;
+  let visualPattern: TechVisualPattern;
+  let impactKind: TechImpactKind;
+
+  if (pet.elementEffect === 'shock') {
+    projStyle = seed % 2 === 0 ? 'lightning_spear' : 'ki_beam';
+    visualPattern = 'lightning_piercer';
+    impactKind = 'lightning_arc';
+  } else if (pet.elementEffect === 'burn') {
+    projStyle = seed % 2 === 0 ? 'flame_arc' : 'meteor_orb';
+    visualPattern = 'dragon_helix_surge';
+    impactKind = seed % 3 === 0 ? 'dragon_flare' : 'flame_pillar';
+  } else if (pet.elementEffect === 'chill') {
+    projStyle = seed % 2 === 0 ? 'sword_crescent' : 'rasengan_kunai';
+    visualPattern = 'crescent_slash_wave';
+    impactKind = 'frost_shatter';
+  } else if (pet.elementEffect === 'poison') {
+    projStyle = seed % 2 === 0 ? 'shadow_dagger' : 'meteor_orb';
+    visualPattern = sil === 'leaf_bud' ? 'petal_storm_orbit' : 'cross_cleave_barrage';
+    impactKind = sil === 'leaf_bud' ? 'petal_scatter' : 'black_void';
+  } else {
+    projStyle = ALL_PET_PROJ_STYLES[seed % ALL_PET_PROJ_STYLES.length];
+    visualPattern = ALL_PET_PATTERNS[seed % ALL_PET_PATTERNS.length];
+    impactKind =
+      pet.abilityKind === 'shield_pulse'
+        ? sil === 'leaf_bud'
+          ? 'petal_scatter'
+          : 'shock_dome'
+        : pet.abilityKind === 'shockwave'
+        ? 'shock_dome'
+        : pet.abilityKind === 'tactical_aura'
+        ? 'kamehameha_flare'
+        : 'slash_cross';
+  }
+
+  const pitchOffset = Number((0.88 + (seed % 29) * 0.01).toFixed(2));
+  const lungeDist =
+    pet.abilityKind === 'shockwave'
+      ? 18 + (seed % 10)
+      : pet.abilityKind === 'projectile'
+      ? 10 + (seed % 8)
+      : 8 + (seed % 6);
+  const castDuration = Number((0.28 + (seed % 14) * 0.01).toFixed(2));
+  const abilityVerb = pet.title || pet.abilityLabel || pet.name;
+
+  const sig: PetUniqueSignature = {
+    animStyle,
+    projStyle,
+    visualPattern,
+    impactKind,
+    pitchOffset,
+    lungeDist,
+    castDuration,
+    signatureSeed: seed,
+    abilityVerb,
+  };
+  PET_SIGNATURE_CACHE.set(pet.id, sig);
+  return sig;
 }
 
 export function getOwnedPetIds(user: Pick<UserProfile, 'ownedPets'>): string[] {

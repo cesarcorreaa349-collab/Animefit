@@ -1,3 +1,6 @@
+import type { RunAttackSlot } from './movesets';
+import { rollRoomTowerTechniques } from './roomTowerTechniques';
+
 export type RunUpgradeCategory =
   | 'ataque'
   | 'critico'
@@ -1312,10 +1315,16 @@ export interface TemporaryRunBuffDef {
   icon: string;
   title: string;
   desc: string;
+  shortEffect?: string;
   accent: string;
   rarity: RunUpgradeRarity;
   durationSec: number;
   durationRooms: number;
+  boostedSlot?: RunAttackSlot;
+  boostedTechName?: string;
+  boostedTechAnime?: string;
+  boostedTechAccent?: string;
+  boostedTechDmgBonusPct?: number;
 }
 
 export interface ActiveTemporaryRunBuff extends TemporaryRunBuffDef {
@@ -1328,8 +1337,9 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
     id: 'tmp_ki_charge_discount',
     kind: 'ki_charge_discount',
     icon: '⚡',
-    title: 'Canalización Eficiente (Temp.)',
-    desc: 'Reduce el costo de Ki para Especial a 22% y acelera Cargar Ki +50% durante 36s o 3 rondas.',
+    title: 'Canalización Eficiente',
+    desc: 'Reduce el costo de Ki para Especial a 22% y acelera Cargar Ki +50%.',
+    shortEffect: 'Especial desde 22% y Cargar Ki +50% más rápido.',
     accent: '#2DD4BF',
     rarity: 'raro',
     durationSec: 36,
@@ -1339,8 +1349,9 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
     id: 'tmp_basic_burst_bounce',
     kind: 'basic_burst_bounce',
     icon: '🌀',
-    title: 'Ráfaga con Rebote (Temp.)',
-    desc: 'Tu Ataque Básico gana +1 rebote corto en muro y +22% velocidad/alcance por 38s o 3 rondas.',
+    title: 'Ráfaga con Rebote',
+    desc: 'Tu Ataque Básico gana +1 rebote corto en muro y +20% alcance/velocidad.',
+    shortEffect: 'Ataque Básico gana +1 rebote y +20% velocidad.',
     accent: '#FACC15',
     rarity: 'común',
     durationSec: 38,
@@ -1350,8 +1361,9 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
     id: 'tmp_special_rapid_surge',
     kind: 'special_rapid_surge',
     icon: '💥',
-    title: 'Sobrecarga Especial (Temp.)',
-    desc: 'Cargar Ki +60% más rápido y la Especial dispara +1 proyectil extra durante 32s o 3 rondas.',
+    title: 'Sobrecarga Especial',
+    desc: 'Cargar Ki +55% más rápido y tu Especial dispara +1 proyectil extra.',
+    shortEffect: 'Cargar Ki +55% y Especial lanza +1 proyectil.',
     accent: '#38BDF8',
     rarity: 'épico',
     durationSec: 32,
@@ -1361,8 +1373,9 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
     id: 'tmp_just_dodge_dash_sync',
     kind: 'just_dodge_dash_sync',
     icon: '🛡️',
-    title: 'Sinergia Reflejo & Orbe (Temp.)',
-    desc: 'Esquiva Justa, Dash y Orbe recargan 28% más rápido y potencian +22% el siguiente golpe por 40s o 3 rondas.',
+    title: 'Sinergia Reflejo & Orbe',
+    desc: 'Esquiva Justa, Dash y Orbe recargan 28% más rápido y potencian +22% el siguiente golpe.',
+    shortEffect: 'Dash/Esquiva -28% recarga y +22% siguiente golpe.',
     accent: '#A855F7',
     rarity: 'épico',
     durationSec: 40,
@@ -1372,8 +1385,9 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
     id: 'tmp_pet_overdrive_boost',
     kind: 'pet_overdrive_boost',
     icon: '🐾',
-    title: 'Vínculo de Mascota Boost (Temp.)',
-    desc: 'Tu mascota reduce su enfriamiento 35% y gana +40% potencia táctica por 36s o 3 rondas.',
+    title: 'Vínculo de Mascota Boost',
+    desc: 'Tu mascota reduce su enfriamiento 35% y gana +40% potencia táctica.',
+    shortEffect: 'Mascota -35% enfriamiento y +40% potencia.',
     accent: '#F97316',
     rarity: 'legendario',
     durationSec: 36,
@@ -1384,7 +1398,8 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
     kind: 'aura_ki_barrier',
     icon: '💠',
     title: 'Escudo de Aura Temporal',
-    desc: '+18% mitigación de daño y +16% Ki al ejecutar Dash durante 34s o 3 rondas.',
+    desc: '+18% mitigación de daño y pulso cortante alrededor al ejecutar Dash.',
+    shortEffect: '+18% defensa y pulso de área al hacer Dash.',
     accent: '#34D399',
     rarity: 'raro',
     durationSec: 34,
@@ -1394,11 +1409,19 @@ export const TEMPORARY_RUN_BUFFS_CATALOG: TemporaryRunBuffDef[] = [
 
 export function rollTemporaryRunBuffChoices(
   count = 3,
-  hasPet = true
+  hasPet = true,
+  preferredSlot?: RunAttackSlot
 ): TemporaryRunBuffDef[] {
   const pool = TEMPORARY_RUN_BUFFS_CATALOG.filter(
     (b) => hasPet || b.kind !== 'pet_overdrive_boost'
   );
+  const allSlots: RunAttackSlot[] = ['physical', 'special', 'ultimate'];
+  const rolledSlot: RunAttackSlot =
+    preferredSlot || allSlots[Math.floor(Math.random() * allSlots.length)];
+  const rolledTechs = rollRoomTowerTechniques(rolledSlot, count);
+  const slotBonusPct =
+    rolledSlot === 'ultimate' ? 20 : rolledSlot === 'special' ? 18 : 16;
+
   const remaining = [...pool];
   const picked: TemporaryRunBuffDef[] = [];
   while (picked.length < count && remaining.length > 0) {
@@ -1418,7 +1441,17 @@ export function rollTemporaryRunBuffChoices(
     const candidates = remaining.filter((b) => b.rarity === chosenTier);
     const bucket = candidates.length > 0 ? candidates : remaining;
     const item = bucket[Math.floor(Math.random() * bucket.length)];
-    picked.push(item);
+    const techMatch = rolledTechs[picked.length % Math.max(1, rolledTechs.length)];
+
+    picked.push({
+      ...item,
+      boostedSlot: rolledSlot,
+      boostedTechName: techMatch?.name,
+      boostedTechAnime: techMatch?.anime,
+      boostedTechAccent: techMatch?.accentColor || item.accent,
+      boostedTechDmgBonusPct: slotBonusPct,
+    });
+
     const idx = remaining.findIndex((b) => b.id === item.id);
     if (idx >= 0) remaining.splice(idx, 1);
   }

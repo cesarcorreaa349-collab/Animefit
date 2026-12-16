@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { MiniPetDef } from '../data/petsCatalog';
+import type { MiniPetDef, PetAnimStyle } from '../data/petsCatalog';
+import type {
+  TechImpactKind,
+  TechPoseId,
+  TechVisualPattern,
+} from '../data/roomTowerTechniques';
 import {
   evaluateDynamicObstacleBounds,
   type ArenaBiomeTheme,
@@ -110,6 +115,55 @@ export interface SyncProjectileInput {
   isBreakable?: boolean;
   isBossHeavy?: boolean;
   isEliteShot?: boolean;
+  visualPattern?: TechVisualPattern;
+}
+
+export interface SyncPlayerBeamInput {
+  x: number;
+  y: number;
+  angle: number;
+  length: number;
+  width: number;
+  color: string;
+  coreColor: string;
+  visualPattern: TechVisualPattern;
+  life: number;
+  maxLife: number;
+}
+
+export interface SyncCloneSummonInput {
+  x: number;
+  y: number;
+  angle: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  strikeDone: boolean;
+  variantSeed: number;
+}
+
+export interface SyncTechAuraInput {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  coreColor: string;
+  visualPattern: TechVisualPattern;
+  life: number;
+  maxLife: number;
+  angle: number;
+}
+
+export interface SyncTechImpactInput {
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  coreColor: string;
+  kind: TechImpactKind;
+  life: number;
+  maxLife: number;
+  angle: number;
 }
 
 export interface SyncHazardInput {
@@ -180,18 +234,29 @@ export interface ArenaFrameSyncPayload {
     overheadOrbTimer?: number;
     isJustDodging?: boolean;
     isGenkidama?: boolean;
+    techPoseId?: TechPoseId;
+    techCastPhase?: 'none' | 'windup' | 'release';
+    techCastProgress?: number;
+    techAccentColor?: string;
   };
   pet: {
     x: number;
     y: number;
     angle: number;
+    facingAngle?: number;
     castFlashTimer: number;
+    castProgress?: number;
+    animStyle?: PetAnimStyle;
     shockwaveTimer: number;
     shockwaveX: number;
     shockwaveY: number;
   } | null;
   enemies: SyncEnemyInput[];
   projectiles: SyncProjectileInput[];
+  playerBeams?: SyncPlayerBeamInput[];
+  playerClones?: SyncCloneSummonInput[];
+  techAuras?: SyncTechAuraInput[];
+  techImpacts?: SyncTechImpactInput[];
   meteorStrikes: SyncHazardInput[];
   particles: SyncParticleInput[];
   floats: SyncFloatInput[];
@@ -857,6 +922,50 @@ export class ArenaScene3DController {
     ringMesh: THREE.Mesh;
     ringMat: THREE.MeshBasicMaterial;
   }> = [];
+  private playerBeamPool: Array<{
+    group: THREE.Group;
+    coreMesh: THREE.Mesh;
+    sheathMesh: THREE.Mesh;
+    muzzleOrb: THREE.Mesh;
+    waveRings: THREE.Mesh[];
+    twinRailA: THREE.Mesh;
+    twinRailB: THREE.Mesh;
+    coreMat: THREE.MeshBasicMaterial;
+    sheathMat: THREE.MeshBasicMaterial;
+    ringMat: THREE.MeshBasicMaterial;
+  }> = [];
+  private playerClonePool: Array<{
+    group: THREE.Group;
+    bodyGroup: THREE.Group;
+    headMat: THREE.MeshToonMaterial;
+    auraMat: THREE.MeshBasicMaterial;
+    auraRing: THREE.Mesh;
+    bladeMesh: THREE.Mesh;
+    armL: THREE.Mesh;
+    armR: THREE.Mesh;
+  }> = [];
+  private techAuraPool: Array<{
+    group: THREE.Group;
+    groundRing: THREE.Mesh;
+    wallCyl: THREE.Mesh;
+    helixRing: THREE.Mesh;
+    petalGroup: THREE.Group;
+    ringMat: THREE.MeshBasicMaterial;
+    wallMat: THREE.MeshBasicMaterial;
+    accentMat: THREE.MeshBasicMaterial;
+  }> = [];
+  private techImpactPool: Array<{
+    group: THREE.Group;
+    ringMesh: THREE.Mesh;
+    domeMesh: THREE.Mesh;
+    crossA: THREE.Mesh;
+    crossB: THREE.Mesh;
+    pillarMesh: THREE.Mesh;
+    poofOrbs: THREE.Mesh[];
+    ringMat: THREE.MeshBasicMaterial;
+    coreMat: THREE.MeshBasicMaterial;
+    accentMat: THREE.MeshBasicMaterial;
+  }> = [];
 
   private lastPlayerWX = 0;
   private lastPlayerWZ = 0;
@@ -1451,6 +1560,275 @@ export class ArenaScene3DController {
       this.koBurstPool.push({ group, ringMat, pillarMat, life: 0, maxLife: 0.38 });
     }
 
+    // Pooled 3D Player Technique Beams (Kamehameha sky-blue/white ray + traveling wave rings + Final Flash twin rails)
+    const pBeamCoreGeo = makeBeamXGeo(0.24);
+    const pBeamSheathGeo = makeBeamXGeo(0.54);
+    const pBeamTwinGeo = makeBeamXGeo(0.14);
+    const pBeamWaveGeo = createSculptedRingGeo(0.58, 0.11, 20, 0.9);
+    pBeamWaveGeo.rotateY(Math.PI / 2);
+    const pBeamMuzzleGeo = createSculptedOrbGeo(0.58, 0.58, 0.58, 12, 8);
+    for (let i = 0; i < 6; i += 1) {
+      const group = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.98,
+      });
+      const sheathMat = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const coreMesh = new THREE.Mesh(pBeamCoreGeo, coreMat);
+      const sheathMesh = new THREE.Mesh(pBeamSheathGeo, sheathMat);
+      const muzzleOrb = new THREE.Mesh(pBeamMuzzleGeo, coreMat);
+      const twinRailA = new THREE.Mesh(pBeamTwinGeo, ringMat);
+      twinRailA.position.z = 0.28;
+      twinRailA.visible = false;
+      const twinRailB = new THREE.Mesh(pBeamTwinGeo, ringMat);
+      twinRailB.position.z = -0.28;
+      twinRailB.visible = false;
+      const waveRings: THREE.Mesh[] = [];
+      for (let w = 0; w < 5; w += 1) {
+        const wr = new THREE.Mesh(pBeamWaveGeo, ringMat);
+        waveRings.push(wr);
+        group.add(wr);
+      }
+      group.add(sheathMesh, coreMesh, muzzleOrb, twinRailA, twinRailB);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.playerBeamPool.push({
+        group,
+        coreMesh,
+        sheathMesh,
+        muzzleOrb,
+        waveRings,
+        twinRailA,
+        twinRailB,
+        coreMat,
+        sheathMat,
+        ringMat,
+      });
+    }
+
+    // Pooled 3D Articulated Shadow Clones (real 3D anime fighter silhouettes + blade + aura ring)
+    const cloneHeadGeo = createSculptedAnimeHeadGeo('balanced');
+    const cloneHairSpikeGeo = createSculptedSpireGeo(0.22, 0.22, 0.44, 6, 0);
+    const cloneTorsoGeo = createSculptedLoftGeo(
+      [
+        { y: -0.22, rx: 0.14, rz: 0.12 },
+        { y: 0, rx: 0.22, rz: 0.18 },
+        { y: 0.24, rx: 0.2, rz: 0.16 },
+      ],
+      10
+    );
+    const cloneLimbGeo = createSculptedLoftGeo(
+      [
+        { y: -0.18, rx: 0.06, rz: 0.06 },
+        { y: 0.18, rx: 0.08, rz: 0.08 },
+      ],
+      8
+    );
+    const cloneBladeGeo = createSculptedBladeGeo(0.08, 0.72, 0.03);
+    const cloneRingGeo = this.createAnnulusXYGeo(0.45, 0.75, 22);
+    for (let i = 0; i < 8; i += 1) {
+      const group = new THREE.Group();
+      const bodyGroup = new THREE.Group();
+      const headMat = new THREE.MeshToonMaterial({
+        color: '#38BDF8',
+        emissive: '#0EA5E9',
+        emissiveIntensity: 0.48,
+        transparent: true,
+        opacity: 0.9,
+      });
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const torso = new THREE.Mesh(cloneTorsoGeo, headMat);
+      torso.position.y = 0.56;
+      const head = new THREE.Mesh(cloneHeadGeo, headMat);
+      head.position.y = 1.04;
+      const hair = new THREE.Mesh(cloneHairSpikeGeo, headMat);
+      hair.position.set(0, 1.32, -0.04);
+      hair.rotation.x = -0.3;
+      const armL = new THREE.Mesh(cloneLimbGeo, headMat);
+      armL.position.set(-0.26, 0.64, 0.12);
+      armL.rotation.x = 0.8;
+      const armR = new THREE.Mesh(cloneLimbGeo, headMat);
+      armR.position.set(0.26, 0.64, 0.18);
+      armR.rotation.x = 1.1;
+      const bladeMesh = new THREE.Mesh(cloneBladeGeo, auraMat);
+      bladeMesh.position.set(0.28, 0.76, 0.45);
+      bladeMesh.rotation.x = Math.PI * 0.42;
+      const legL = new THREE.Mesh(cloneLimbGeo, headMat);
+      legL.position.set(-0.11, 0.2, 0.06);
+      legL.rotation.x = 0.3;
+      const legR = new THREE.Mesh(cloneLimbGeo, headMat);
+      legR.position.set(0.11, 0.2, -0.06);
+      legR.rotation.x = -0.35;
+      bodyGroup.add(torso, head, hair, armL, armR, bladeMesh, legL, legR);
+      const auraRing = new THREE.Mesh(cloneRingGeo, auraMat);
+      auraRing.rotation.x = -Math.PI / 2;
+      auraRing.position.y = 0.05;
+      group.add(bodyGroup, auraRing);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.playerClonePool.push({
+        group,
+        bodyGroup,
+        headMat,
+        auraMat,
+        auraRing,
+        bladeMesh,
+        armL,
+        armR,
+      });
+    }
+
+    // Pooled 3D Domain / Dragon Helix / Orbiting Petals Auras
+    const domainGroundGeo = this.createAnnulusXYGeo(0.76, 1.0, 36);
+    const domainWallGeo = new THREE.CylinderGeometry(1, 1, 2.2, 28, 1, true);
+    const dragonHelixGeo = createSculptedRingGeo(0.88, 0.12, 24, 0.9);
+    const petalBladeGeo = createSculptedCrescentGeo(0.32, 0.07);
+    for (let i = 0; i < 6; i += 1) {
+      const group = new THREE.Group();
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.75,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const wallMat = new THREE.MeshBasicMaterial({
+        color: '#7C3AED',
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const accentMat = new THREE.MeshBasicMaterial({
+        color: '#FDE047',
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const groundRing = new THREE.Mesh(domainGroundGeo, ringMat);
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.position.y = 0.06;
+      const wallCyl = new THREE.Mesh(domainWallGeo, wallMat);
+      wallCyl.position.y = 1.1;
+      const helixRing = new THREE.Mesh(dragonHelixGeo, accentMat);
+      helixRing.position.y = 0.9;
+      const petalGroup = new THREE.Group();
+      for (let p = 0; p < 8; p += 1) {
+        const pm = new THREE.Mesh(petalBladeGeo, accentMat);
+        const a = (Math.PI * 2 * p) / 8;
+        pm.position.set(Math.cos(a), 0.75 + (p % 2) * 0.35, Math.sin(a));
+        pm.rotation.set(0.4, -a, 0.2);
+        petalGroup.add(pm);
+      }
+      group.add(groundRing, wallCyl, helixRing, petalGroup);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.techAuraPool.push({
+        group,
+        groundRing,
+        wallCyl,
+        helixRing,
+        petalGroup,
+        ringMat,
+        wallMat,
+        accentMat,
+      });
+    }
+
+    // Pooled 3D Distinct Technique Impact Bursts
+    const impRingGeo = this.createAnnulusXYGeo(0.52, 0.98, 26);
+    const impDomeGeo = createSculptedOrbGeo(0.65, 0.65, 0.65, 14, 10);
+    const impSlashGeo = createSculptedCrescentGeo(1.15, 0.16);
+    const impPillarGeo = createSculptedSpireGeo(0.42, 0.42, 2.4, 10, 0);
+    const impPoofGeo = createSculptedOrbGeo(0.32, 0.32, 0.32, 8, 6);
+    for (let i = 0; i < 14; i += 1) {
+      const group = new THREE.Group();
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const accentMat = new THREE.MeshBasicMaterial({
+        color: '#FACC15',
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMesh = new THREE.Mesh(impRingGeo, ringMat);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.y = 0.08;
+      const domeMesh = new THREE.Mesh(impDomeGeo, coreMat);
+      domeMesh.position.y = 0.65;
+      const crossA = new THREE.Mesh(impSlashGeo, accentMat);
+      crossA.position.y = 0.72;
+      crossA.rotation.z = 0.72;
+      const crossB = new THREE.Mesh(impSlashGeo, accentMat);
+      crossB.position.y = 0.72;
+      crossB.rotation.z = -0.72;
+      const pillarMesh = new THREE.Mesh(impPillarGeo, ringMat);
+      pillarMesh.position.y = 1.2;
+      const poofOrbs: THREE.Mesh[] = [];
+      for (let k = 0; k < 5; k += 1) {
+        const poof = new THREE.Mesh(impPoofGeo, coreMat);
+        const a = (Math.PI * 2 * k) / 5;
+        poof.position.set(Math.cos(a) * 0.42, 0.55 + (k % 2) * 0.22, Math.sin(a) * 0.42);
+        poofOrbs.push(poof);
+        group.add(poof);
+      }
+      group.add(ringMesh, domeMesh, crossA, crossB, pillarMesh);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.techImpactPool.push({
+        group,
+        ringMesh,
+        domeMesh,
+        crossA,
+        crossB,
+        pillarMesh,
+        poofOrbs,
+        ringMat,
+        coreMat,
+        accentMat,
+      });
+    }
+
     // Pooled 3D Terrain Contact Ripples, Splashes, Sand Vortexes, Lava Sparks & Shock Arcs (zero GC)
     const tcRingGeo = this.createAnnulusXYGeo(0.42, 0.72, 24);
     const tcDropGeo = createSculptedOrbGeo(0.11, 0.14, 0.11, 8, 5);
@@ -2010,6 +2388,19 @@ export class ArenaScene3DController {
     for (let i = 0; i < this.berryPool.length; i += 1) {
       this.berryPool[i].group.visible = false;
     }
+    for (let i = 0; i < this.playerBeamPool.length; i += 1) {
+      this.playerBeamPool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.playerClonePool.length; i += 1) {
+      this.playerClonePool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.techAuraPool.length; i += 1) {
+      this.techAuraPool[i].group.visible = false;
+    }
+    for (let i = 0; i < this.techImpactPool.length; i += 1) {
+      this.techImpactPool[i].group.visible = false;
+    }
+    if (this.playerPetShockwave) this.playerPetShockwave.visible = false;
     if (this.playerBurnGroup) this.playerBurnGroup.visible = false;
     this.reticleMesh.visible = false;
     if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
@@ -3151,6 +3542,18 @@ export class ArenaScene3DController {
     }
     for (const br of this.berryPool) {
       br.group.visible = false;
+    }
+    for (const bm of this.playerBeamPool) {
+      bm.group.visible = false;
+    }
+    for (const cl of this.playerClonePool) {
+      cl.group.visible = false;
+    }
+    for (const au of this.techAuraPool) {
+      au.group.visible = false;
+    }
+    for (const imp of this.techImpactPool) {
+      imp.group.visible = false;
     }
     for (const d of this.dyingEnemyRigs.values()) {
       this.entitiesGroup.remove(d.rig.root);
@@ -5018,7 +5421,12 @@ export class ArenaScene3DController {
         isJustDodging: payload.player.isJustDodging,
         isGenkidama: payload.player.isGenkidama,
         overheadOrbTimer: payload.player.overheadOrbTimer,
-        overheadOrbColor: '#7DD3FC',
+        overheadOrbColor: payload.player.techAccentColor || '#7DD3FC',
+        techPoseId: payload.player.techPoseId,
+        techCastPhase: payload.player.techCastPhase,
+        techCastProgress: payload.player.techCastProgress,
+        techAccentColor: payload.player.techAccentColor,
+        isArenaLocomotion: true,
       });
 
       const bar = payload.hudOverlay.playerBarWrap;
@@ -5230,18 +5638,22 @@ export class ArenaScene3DController {
       }
     }
 
-    // 2. Mini Pet Rig
+    // 2. Mini Pet Rig (per-pet unique 3D choreography + facing toward target)
     if (this.petRig && payload.pet) {
       const petWX = this.toWorldX(payload.pet.x);
       const petWZ = this.toWorldZ(payload.pet.y);
       this.petRig.root.position.set(petWX, 0, petWZ);
+      const petFacing = payload.pet.facingAngle ?? payload.pet.angle;
+      const petCastProg = payload.pet.castProgress ?? (payload.pet.castFlashTimer > 0 ? 0.5 : 0);
       animateSemiChibiPetRig3D(
         this.petRig,
         payload.animTime,
-        payload.pet.angle,
-        payload.pet.castFlashTimer > 0 ? 1.0 : 0
+        petFacing,
+        payload.pet.castFlashTimer > 0 ? 1.0 : 0,
+        petCastProg,
+        payload.pet.animStyle
       );
-      const pScale = payload.pet.castFlashTimer > 0 ? 1.18 : 1.0;
+      const pScale = payload.pet.castFlashTimer > 0 ? 1.14 + Math.sin(petCastProg * Math.PI) * 0.1 : 1.0;
       this.petRig.bodyGroup.scale.setScalar(pScale);
 
       if (this.playerPetShockwave) {
@@ -5336,6 +5748,7 @@ export class ArenaScene3DController {
             bossPhase2: e.bossPhase2,
             frozen: Boolean(e.frozen),
             staggerTimer: e.staggerTimer,
+            isArenaLocomotion: true,
           });
         }
       }
@@ -5711,13 +6124,27 @@ export class ArenaScene3DController {
         slot.glowMat.opacity = 0.84;
         slot.tailMat.color.set(pr.color);
         slot.tailMat.opacity = 0.42;
+      } else if (pr.visualPattern === 'spiral_sphere_rush') {
+        slot.core.visible = true;
+        slot.glow.visible = true;
+        slot.tail.visible = true;
+        slot.ring.visible = true;
+        slot.ring.rotation.set(payload.animTime * 16 + i, payload.animTime * 12, 0);
+        slot.slash.visible = false;
+        const spinScl = 1 + Math.sin(payload.animTime * 22 + i) * 0.1;
+        slot.group.scale.set(rW * 1.52 * spinScl, rW * 1.52 * spinScl, rW * 1.52 * spinScl);
+        slot.coreMat.color.set(pr.coreColor);
+        slot.glowMat.color.set(pr.color);
+        slot.glowMat.opacity = 0.88;
+        slot.tailMat.color.set(pr.color);
+        slot.tailMat.opacity = 0.48;
       } else {
         slot.core.visible = true;
         slot.glow.visible = true;
         slot.tail.visible = true;
         slot.ring.visible = Boolean(pr.isEliteShot || (pr.attackTier && pr.attackTier >= 3));
         if (slot.ring.visible) slot.ring.rotation.set(payload.animTime * 7, payload.animTime * 5, 0);
-        slot.slash.visible = false;
+        slot.slash.visible = pr.visualPattern === 'crescent_slash_wave' || pr.visualPattern === 'cross_cleave_barrage';
         slot.group.scale.set(rW * 1.42, rW * 1.42, rW * 1.42);
         slot.coreMat.color.set(pr.coreColor);
         slot.glowMat.color.set(pr.color);
@@ -5728,6 +6155,190 @@ export class ArenaScene3DController {
     }
     for (let i = pCount; i < this.projectilePool.length; i += 1) {
       this.projectilePool[i].group.visible = false;
+    }
+
+    // 6b. Pooled 3D Player Technique Beams (Kamehameha wave rings + sky-blue/white plasma core, Final Flash twin rails)
+    const beams = payload.playerBeams || [];
+    const beamCount = Math.min(beams.length, this.playerBeamPool.length);
+    for (let i = 0; i < beamCount; i += 1) {
+      const bm = beams[i];
+      const slot = this.playerBeamPool[i];
+      const lifeRatio = Math.max(0.02, Math.min(1, bm.life / Math.max(0.08, bm.maxLife)));
+      const fadeEnvelope = lifeRatio < 0.25 ? lifeRatio / 0.25 : 1;
+      const lenW = Math.max(1.2, bm.length * WORLD_SCALE);
+      const widW = Math.max(0.45, bm.width * WORLD_SCALE);
+      const pulse = 1 + Math.sin(payload.animTime * 34 + i) * 0.14;
+      slot.group.visible = true;
+      slot.group.position.set(this.toWorldX(bm.x), 0.78, this.toWorldZ(bm.y));
+      slot.group.rotation.set(0, -bm.angle, 0);
+      slot.coreMesh.scale.set(lenW, widW * pulse * fadeEnvelope, widW * pulse * fadeEnvelope);
+      slot.sheathMesh.scale.set(lenW, widW * 1.25 * pulse * fadeEnvelope, widW * 1.25 * pulse * fadeEnvelope);
+      slot.muzzleOrb.scale.setScalar(widW * 1.65 * pulse * fadeEnvelope);
+      slot.coreMat.color.set(bm.coreColor || '#FFFFFF');
+      slot.coreMat.opacity = 0.96 * fadeEnvelope;
+      slot.sheathMat.color.set(bm.color || '#38BDF8');
+      slot.sheathMat.opacity = 0.72 * fadeEnvelope;
+      slot.ringMat.color.set(bm.coreColor || '#E0F2FE');
+      slot.ringMat.opacity = 0.84 * fadeEnvelope;
+
+      const isTwin = bm.visualPattern === 'twin_rail_beam';
+      slot.twinRailA.visible = isTwin;
+      slot.twinRailB.visible = isTwin;
+      if (isTwin) {
+        slot.twinRailA.scale.set(lenW, widW * 0.85 * fadeEnvelope, widW * 0.85 * fadeEnvelope);
+        slot.twinRailB.scale.set(lenW, widW * 0.85 * fadeEnvelope, widW * 0.85 * fadeEnvelope);
+      }
+
+      for (let w = 0; w < slot.waveRings.length; w += 1) {
+        const wr = slot.waveRings[w];
+        const travel = ((payload.animTime * 3.8 + w * 0.2) % 1);
+        wr.position.set(travel * lenW, 0, 0);
+        const rPulse = widW * (1.25 + (1 - travel) * 0.45) * fadeEnvelope;
+        wr.scale.set(1, rPulse, rPulse);
+        wr.rotation.x = payload.animTime * 10 + w;
+      }
+    }
+    for (let i = beamCount; i < this.playerBeamPool.length; i += 1) {
+      this.playerBeamPool[i].group.visible = false;
+    }
+
+    // 6c. Pooled 3D Articulated Shadow Clones (Kage Bunshin / Shadow Monarch / Asura)
+    const clones = payload.playerClones || [];
+    const cloneCount = Math.min(clones.length, this.playerClonePool.length);
+    for (let i = 0; i < cloneCount; i += 1) {
+      const cl = clones[i];
+      const slot = this.playerClonePool[i];
+      const lifeRatio = Math.max(0.05, Math.min(1, cl.life / Math.max(0.1, cl.maxLife)));
+      slot.group.visible = true;
+      slot.group.position.set(this.toWorldX(cl.x), 0, this.toWorldZ(cl.y));
+      slot.group.rotation.y = Math.PI * 0.5 - cl.angle;
+      const bounce = Math.abs(Math.sin(payload.animTime * 16 + cl.variantSeed)) * 0.14;
+      slot.bodyGroup.position.y = bounce;
+      slot.bodyGroup.scale.setScalar(0.86 + (cl.strikeDone ? 0.16 : 0));
+      slot.headMat.color.set(cl.color || '#38BDF8');
+      slot.headMat.emissive.set(cl.color || '#0EA5E9');
+      slot.headMat.opacity = Math.min(0.92, lifeRatio * 1.45);
+      slot.auraMat.color.set(cl.color || '#E0F2FE');
+      slot.auraMat.opacity = Math.min(0.85, lifeRatio * 1.2);
+      slot.auraRing.rotation.z = payload.animTime * 6 + i;
+      slot.armR.rotation.x = cl.strikeDone ? 1.85 : 0.9 + Math.sin(payload.animTime * 18) * 0.45;
+      slot.bladeMesh.visible = cl.variantSeed % 3 !== 2;
+    }
+    for (let i = cloneCount; i < this.playerClonePool.length; i += 1) {
+      this.playerClonePool[i].group.visible = false;
+    }
+
+    // 6d. Pooled 3D Domain / Dragon Helix / Orbiting Petals Auras
+    const auras = payload.techAuras || [];
+    const auraCount = Math.min(auras.length, this.techAuraPool.length);
+    for (let i = 0; i < auraCount; i += 1) {
+      const au = auras[i];
+      const slot = this.techAuraPool[i];
+      const ratio = Math.max(0, Math.min(1, au.life / Math.max(0.1, au.maxLife)));
+      const radW = Math.max(0.8, au.radius * WORLD_SCALE);
+      slot.group.visible = true;
+      slot.group.position.set(this.toWorldX(au.x), 0, this.toWorldZ(au.y));
+      slot.ringMat.color.set(au.color || '#EF4444');
+      slot.ringMat.opacity = Math.min(0.85, ratio * 1.4);
+      slot.wallMat.color.set(au.color || '#7C3AED');
+      slot.wallMat.opacity = Math.min(0.28, ratio * 0.5);
+      slot.accentMat.color.set(au.coreColor || '#FDE047');
+      slot.accentMat.opacity = Math.min(0.9, ratio * 1.35);
+
+      slot.groundRing.scale.set(radW, radW, 1);
+      slot.groundRing.rotation.z = payload.animTime * 2.4;
+
+      const isDomain = au.visualPattern === 'void_domain_collapse';
+      const isDragon = au.visualPattern === 'dragon_helix_surge';
+      const isPetals = au.visualPattern === 'petal_storm_orbit';
+
+      slot.wallCyl.visible = isDomain;
+      if (isDomain) {
+        slot.wallCyl.scale.set(radW, 0.7 + (1 - ratio) * 0.5, radW);
+      }
+      slot.helixRing.visible = isDragon;
+      if (isDragon) {
+        slot.helixRing.scale.set(radW * 0.65, radW * 0.65, 1);
+        slot.helixRing.position.y = 0.55 + (1 - ratio) * 1.4;
+        slot.helixRing.rotation.set(payload.animTime * 7, payload.animTime * 5, payload.animTime * 4);
+      }
+      slot.petalGroup.visible = isPetals;
+      if (isPetals) {
+        slot.petalGroup.scale.setScalar(radW * 0.72);
+        slot.petalGroup.rotation.y = payload.animTime * 6.5;
+      }
+    }
+    for (let i = auraCount; i < this.techAuraPool.length; i += 1) {
+      this.techAuraPool[i].group.visible = false;
+    }
+
+    // 6e. Pooled 3D Distinct Technique Impact Bursts
+    const impacts = payload.techImpacts || [];
+    const impCount = Math.min(impacts.length, this.techImpactPool.length);
+    for (let i = 0; i < impCount; i += 1) {
+      const imp = impacts[i];
+      const slot = this.techImpactPool[i];
+      const rem = Math.max(0, Math.min(1, imp.life / Math.max(0.08, imp.maxLife)));
+      const prog = 1 - rem;
+      const radW = Math.max(0.6, imp.radius * WORLD_SCALE);
+      slot.group.visible = true;
+      slot.group.position.set(this.toWorldX(imp.x), 0, this.toWorldZ(imp.y));
+      slot.group.rotation.y = -imp.angle;
+
+      slot.ringMat.color.set(imp.color || '#38BDF8');
+      slot.ringMat.opacity = rem * 0.88;
+      slot.coreMat.color.set(imp.coreColor || '#FFFFFF');
+      slot.coreMat.opacity = rem * 0.92;
+      slot.accentMat.color.set(imp.color || '#FACC15');
+      slot.accentMat.opacity = rem * 0.85;
+
+      const expand = 0.55 + prog * 1.35;
+      slot.ringMesh.scale.set(radW * expand, radW * expand, 1);
+
+      const showCross = imp.kind === 'slash_cross' || imp.kind === 'lightning_arc';
+      slot.crossA.visible = showCross;
+      slot.crossB.visible = showCross;
+      if (showCross) {
+        const cs = radW * (0.7 + prog * 0.85);
+        slot.crossA.scale.set(cs, cs, cs);
+        slot.crossB.scale.set(cs, cs, cs);
+        slot.crossA.rotation.z = imp.kind === 'lightning_arc' ? 0.35 + prog * 2 : 0.72;
+        slot.crossB.rotation.z = imp.kind === 'lightning_arc' ? -0.35 - prog * 2 : -0.72;
+      }
+
+      const showPillar = imp.kind === 'flame_pillar' || imp.kind === 'dragon_flare';
+      slot.pillarMesh.visible = showPillar;
+      if (showPillar) {
+        slot.pillarMesh.scale.set(radW * 0.7, 0.7 + prog * 1.4, radW * 0.7);
+      }
+
+      const showPoof = imp.kind === 'clone_poof' || imp.kind === 'petal_scatter' || imp.kind === 'frost_shatter';
+      for (let k = 0; k < slot.poofOrbs.length; k += 1) {
+        slot.poofOrbs[k].visible = showPoof;
+        if (showPoof) {
+          const a = (Math.PI * 2 * k) / slot.poofOrbs.length + prog * 2.2;
+          const dist = radW * (0.25 + prog * 0.9);
+          slot.poofOrbs[k].position.set(Math.cos(a) * dist, 0.45 + Math.sin(prog * Math.PI) * 0.5, Math.sin(a) * dist);
+          slot.poofOrbs[k].scale.setScalar(Math.max(0.2, 1.15 - prog * 0.8));
+        }
+      }
+
+      const showDome =
+        imp.kind === 'kamehameha_flare' ||
+        imp.kind === 'black_void' ||
+        imp.kind === 'shock_dome' ||
+        imp.kind === 'dragon_flare';
+      slot.domeMesh.visible = showDome;
+      if (showDome) {
+        const domeScale =
+          imp.kind === 'black_void'
+            ? radW * (1.2 - prog * 0.85)
+            : radW * (0.55 + prog * 1.25);
+        slot.domeMesh.scale.setScalar(Math.max(0.15, domeScale));
+      }
+    }
+    for (let i = impCount; i < this.techImpactPool.length; i += 1) {
+      this.techImpactPool[i].group.visible = false;
     }
 
     // 7. Pooled 3D Particles
@@ -5920,6 +6531,10 @@ export class ArenaScene3DController {
     }
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  public getActiveDyingCount(): number {
+    return this.dyingEnemyRigs.size + this.dyingPetRigs.size;
   }
 
   public dispose(): void {

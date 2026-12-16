@@ -59,6 +59,7 @@ export interface ArenaDomRegistry {
   flankIndicators?: [HTMLDivElement | null, HTMLDivElement | null];
   enemyBars: Map<number, EnemyHudBarNodes>;
   syncThreeFrame: ((payload: ArenaFrameSyncPayload) => void) | null;
+  getDyingCount?: (() => number) | null;
 }
 
 export interface ChibiArenaStageProps {
@@ -159,6 +160,8 @@ export function ChibiArenaStage({
       domRegistryRef.current.syncThreeFrame = (payload) => {
         controllerRef.current?.syncFrame(payload);
       };
+      domRegistryRef.current.getDyingCount = () =>
+        controllerRef.current?.getActiveDyingCount() ?? 0;
     } catch {
       setWebglError(true);
     }
@@ -177,6 +180,7 @@ export function ChibiArenaStage({
       window.removeEventListener('resize', onResize);
       if (ro) ro.disconnect();
       domRegistryRef.current.syncThreeFrame = null;
+      domRegistryRef.current.getDyingCount = null;
       controllerRef.current = null;
       if (ctrl) {
         ctrl.dispose();
