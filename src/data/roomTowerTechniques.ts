@@ -1,5 +1,5 @@
-import type { ProjectileVisualStyle } from './roomVisualCatalog';
-import type { RunAttackLoadout, RunAttackSlot, RunTechniqueCandidate } from './movesets';
+import type { ProjectileVisualStyle } from './roomVisualCatalog.ts';
+import type { RunAttackLoadout, RunAttackSlot, RunTechniqueCandidate } from './movesets.ts';
 
 export type TechPoseId =
   | 'kamehameha_cup_thrust'

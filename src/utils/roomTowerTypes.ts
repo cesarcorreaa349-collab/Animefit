@@ -211,11 +211,11 @@ export const WALL_PAD = 20;
 export const WALL_TOP = WALL_PAD + 22;
 export const PLAYER_RADIUS = 17;
 export const MAX_ROOM_ENEMIES = 5;
-export const HARD_MIN_SHOT_COOLDOWN = 0.24;
+export const HARD_MIN_SHOT_COOLDOWN = 0.38;
 export const MAX_PROJECTILES_PER_BURST = 3;
-export const ENEMY_MIN_ACTION_CD = 1.12;
-export const BOSS_MIN_ACTION_CD = 0.94;
-export const ENEMY_MAX_PROJ_SPEED = 228;
+export const ENEMY_MIN_ACTION_CD = 1.48;
+export const BOSS_MIN_ACTION_CD = 1.28;
+export const ENEMY_MAX_PROJ_SPEED = 118;
 export const MAX_PLAYER_PROJECTILES_ON_SCREEN = 22;
 export const MAX_ENEMY_PROJECTILES_ON_SCREEN = 12;
 export const MAX_PARTICLES_ON_SCREEN = 90;
@@ -290,8 +290,8 @@ export function createInitialPlayerRunState(startMaxHp: number, startDmg: number
     maxHp: startMaxHp,
     baseDmg: startDmg,
     damageMult: 1,
-    moveSpeed: 158,
-    attackRate: 1.25,
+    moveSpeed: 88,
+    attackRate: 1.1,
     multiShot: 1,
     sideShot: 0,
     rearShot: 0,

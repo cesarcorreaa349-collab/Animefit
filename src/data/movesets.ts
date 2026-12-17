@@ -2,7 +2,7 @@ import { CHARACTERS } from './characters.ts';
 import {
   buildCatalogLoadoutPresets,
   rollRoomTowerTechniques,
-} from './roomTowerTechniques';
+} from './roomTowerTechniques.ts';
 import type {
   CharacterDef,
   CharacterEnergyProfile,

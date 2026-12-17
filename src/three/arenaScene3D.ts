@@ -6191,11 +6191,11 @@ export class ArenaScene3DController {
 
       for (let w = 0; w < slot.waveRings.length; w += 1) {
         const wr = slot.waveRings[w];
-        const travel = ((payload.animTime * 3.8 + w * 0.2) % 1);
+        const travel = ((payload.animTime * 2.1 + w * 0.2) % 1);
         wr.position.set(travel * lenW, 0, 0);
         const rPulse = widW * (1.25 + (1 - travel) * 0.45) * fadeEnvelope;
         wr.scale.set(1, rPulse, rPulse);
-        wr.rotation.x = payload.animTime * 10 + w;
+        wr.rotation.x = payload.animTime * 6.5 + w;
       }
     }
     for (let i = beamCount; i < this.playerBeamPool.length; i += 1) {
@@ -6212,7 +6212,7 @@ export class ArenaScene3DController {
       slot.group.visible = true;
       slot.group.position.set(this.toWorldX(cl.x), 0, this.toWorldZ(cl.y));
       slot.group.rotation.y = Math.PI * 0.5 - cl.angle;
-      const bounce = Math.abs(Math.sin(payload.animTime * 16 + cl.variantSeed)) * 0.14;
+      const bounce = Math.abs(Math.sin(payload.animTime * 9.5 + cl.variantSeed)) * 0.14;
       slot.bodyGroup.position.y = bounce;
       slot.bodyGroup.scale.setScalar(0.86 + (cl.strikeDone ? 0.16 : 0));
       slot.headMat.color.set(cl.color || '#38BDF8');
@@ -6220,8 +6220,8 @@ export class ArenaScene3DController {
       slot.headMat.opacity = Math.min(0.92, lifeRatio * 1.45);
       slot.auraMat.color.set(cl.color || '#E0F2FE');
       slot.auraMat.opacity = Math.min(0.85, lifeRatio * 1.2);
-      slot.auraRing.rotation.z = payload.animTime * 6 + i;
-      slot.armR.rotation.x = cl.strikeDone ? 1.85 : 0.9 + Math.sin(payload.animTime * 18) * 0.45;
+      slot.auraRing.rotation.z = payload.animTime * 4 + i;
+      slot.armR.rotation.x = cl.strikeDone ? 1.85 : 0.9 + Math.sin(payload.animTime * 10.5) * 0.45;
       slot.bladeMesh.visible = cl.variantSeed % 3 !== 2;
     }
     for (let i = cloneCount; i < this.playerClonePool.length; i += 1) {

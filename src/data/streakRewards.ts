@@ -1,4 +1,4 @@
-import type { UserProfile } from '../types/animefit';
+import type { UserProfile } from '../types/animefit.ts';
 
 export type StreakRewardCategory = 'frame' | 'aura' | 'title';
 
