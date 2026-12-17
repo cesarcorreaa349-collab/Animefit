@@ -295,9 +295,17 @@ export function computeEnemyUnstuckSteering(
   animTime: number,
   dt: number
 ): { vx: number; vy: number } {
-  if ((e.detourTimer || 0) > 0 && (e.detourDirX !== undefined && e.detourDirY !== undefined)) {
+  const safeSpeed = Math.max(0, speed);
+  const gMag = Math.hypot(goalDirX, goalDirY);
+  const uGoalX = gMag > 0.0001 ? goalDirX / gMag : 0;
+  const uGoalY = gMag > 0.0001 ? goalDirY / gMag : 1;
+
+  if ((e.detourTimer || 0) > 0 && e.detourDirX !== undefined && e.detourDirY !== undefined) {
     e.detourTimer = Math.max(0, (e.detourTimer || 0) - dt);
-    const detourAng = Math.atan2(e.detourDirY, e.detourDirX);
+    const dMag = Math.hypot(e.detourDirX, e.detourDirY);
+    const uDetX = dMag > 0.0001 ? e.detourDirX / dMag : uGoalX;
+    const uDetY = dMag > 0.0001 ? e.detourDirY / dMag : uGoalY;
+    const detourAng = Math.atan2(uDetY, uDetX);
     const probeDist = rayClipToSolidObstacles(
       e.x,
       e.y,
@@ -308,8 +316,8 @@ export function computeEnemyUnstuckSteering(
     );
     if (probeDist >= e.radius + 14) {
       return {
-        vx: e.detourDirX * speed,
-        vy: e.detourDirY * speed,
+        vx: uDetX * safeSpeed,
+        vy: uDetY * safeSpeed,
       };
     }
     // Detour path itself hit a wall: clear detour to pick a better angle
@@ -322,7 +330,7 @@ export function computeEnemyUnstuckSteering(
     e.stuckTimer = 0;
   } else {
     const moved = Math.hypot(e.x - e.lastProgressX, e.y - e.lastProgressY);
-    if (moved < Math.max(3.5, speed * dt * 0.28)) {
+    if (moved < Math.max(2.5, safeSpeed * dt * 0.25)) {
       e.stuckTimer = (e.stuckTimer || 0) + dt;
     } else {
       e.stuckTimer = Math.max(0, (e.stuckTimer || 0) - dt * 1.5);
@@ -331,21 +339,21 @@ export function computeEnemyUnstuckSteering(
     }
   }
 
-  const baseAng = Math.atan2(goalDirY, goalDirX);
+  const baseAng = Math.atan2(uGoalY, uGoalX);
   const directClear = rayClipToSolidObstacles(
     e.x,
     e.y,
     baseAng,
-    e.radius + 46,
+    e.radius + 44,
     obstacles,
     animTime
   );
-  const needsDetour = (e.stuckTimer || 0) >= 0.32 || directClear < e.radius + 22;
+  const needsDetour = (e.stuckTimer || 0) >= 0.36 || directClear < e.radius + 20;
 
   if (!needsDetour) {
     return {
-      vx: goalDirX * speed,
-      vy: goalDirY * speed,
+      vx: uGoalX * safeSpeed,
+      vy: uGoalY * safeSpeed,
     };
   }
 
@@ -361,7 +369,7 @@ export function computeEnemyUnstuckSteering(
 
   let bestAng = baseAng + flankSign * (Math.PI * 0.5);
   let bestScore = -1;
-  const checkDist = 88;
+  const checkDist = 84;
   for (let i = 0; i < candidateOffsets.length; i += 1) {
     const candAng = baseAng + candidateOffsets[i];
     const cx = e.x + Math.cos(candAng) * (e.radius + 26);
@@ -385,14 +393,14 @@ export function computeEnemyUnstuckSteering(
 
   e.detourDirX = Math.cos(bestAng);
   e.detourDirY = Math.sin(bestAng);
-  e.detourTimer = 0.52;
+  e.detourTimer = 0.62;
   e.stuckTimer = 0;
   e.lastProgressX = e.x;
   e.lastProgressY = e.y;
 
   return {
-    vx: e.detourDirX * speed,
-    vy: e.detourDirY * speed,
+    vx: e.detourDirX * safeSpeed,
+    vy: e.detourDirY * safeSpeed,
   };
 }
 

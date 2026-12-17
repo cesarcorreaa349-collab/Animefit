@@ -632,7 +632,7 @@ export function getSagaTierVisual(sagaId: string, waveNumber: number): SagaTierV
     isEveningBand ? 7 : -2
   );
 
-  const sagaFactor = (saga.order - 1) * 0.04;
+  const sagaFactor = Math.min(0.05, (saga.order - 1) * 0.008);
   return {
     tierIndex: tierIdx,
     waveBand,
@@ -656,8 +656,8 @@ export function getSagaTierVisual(sagaId: string, waveNumber: number): SagaTierV
     accentColor: cfg.accentColor,
     portalColor: pal.portalColor,
     portalGlow: pal.portalGlow,
-    enemySpeedMult: Number((1 + tierIdx * 0.035 + sagaFactor).toFixed(3)),
-    projSpeedMult: Number((1 + tierIdx * 0.032 + sagaFactor * 0.8).toFixed(3)),
+    enemySpeedMult: Number(Math.min(1.12, 1 + tierIdx * 0.008 + sagaFactor).toFixed(3)),
+    projSpeedMult: Number(Math.min(1.12, 1 + tierIdx * 0.008 + sagaFactor).toFixed(3)),
     hazardBias: cfg.hazardBias,
   };
 }

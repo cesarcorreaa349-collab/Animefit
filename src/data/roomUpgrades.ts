@@ -108,7 +108,7 @@ export const RUN_CAPS = {
   maxProjSpeedMult: 1.32,
   maxCritChance: 0.36,
   maxCritMult: 1.98,
-  maxMoveSpeed: 136,
+  maxMoveSpeed: 150,
   minDashCooldownMult: 0.58,
   maxDashDistanceMult: 1.36,
   maxDamageReduction: 0.28,

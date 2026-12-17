@@ -76,7 +76,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       shortRule:
         'Jefe de fin de Torre · +1 Maestría, Bendición Suprema, Cofre y Checkpoint al vencer',
       color: '#FACC15',
-      enemySpeedMult: 1.04,
+      enemySpeedMult: 1.03,
       playerSpeedMult: 1.04,
       extraEnemies: 0,
       timeLimitSec: 0,
@@ -85,7 +85,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0.05,
       hasMeteors: floor >= 20,
       enemyHpMult: 1.0,
-      projSpeedMult: 1.04,
+      projSpeedMult: 1.03,
     };
   }
 
@@ -96,7 +96,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       shortRule:
         'Cierre de Bloque (×5) · Bendición de Bloque + Maestría de Evolución al superar',
       color: '#34D399',
-      enemySpeedMult: 1.06,
+      enemySpeedMult: 1.04,
       playerSpeedMult: 1.05,
       extraEnemies: 0,
       timeLimitSec: 0,
@@ -105,7 +105,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0.04,
       hasMeteors: false,
       enemyHpMult: 1.08,
-      projSpeedMult: 1.04,
+      projSpeedMult: 1.03,
     };
   }
 
@@ -133,10 +133,10 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
     return {
       id: 'haste',
       label: '⚡ Furia Acelerada',
-      shortRule: 'Enemigos +16% velocidad · Tú +14% velocidad y cadencia · +18% Ki',
+      shortRule: 'Enemigos +8% velocidad · Tú +9% velocidad y cadencia · +18% Ki',
       color: '#F43F5E',
-      enemySpeedMult: 1.16,
-      playerSpeedMult: 1.14,
+      enemySpeedMult: 1.08,
+      playerSpeedMult: 1.09,
       extraEnemies: 0,
       timeLimitSec: 0,
       bonusRewardMult: 1.2,
@@ -144,7 +144,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0.03,
       hasMeteors: false,
       enemyHpMult: 0.98,
-      projSpeedMult: 1.08,
+      projSpeedMult: 1.05,
     };
   }
 
@@ -152,9 +152,9 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
     return {
       id: 'horde',
       label: '👥 Horda Táctica',
-      shortRule: 'Escuadrón completo (máx. 5) con +6% vel. y mascota extra · +28% Ki de evolución',
+      shortRule: 'Escuadrón completo (máx. 5) con +3% vel. y mascota extra · +28% Ki de evolución',
       color: '#FB7185',
-      enemySpeedMult: 1.06,
+      enemySpeedMult: 1.03,
       playerSpeedMult: 1.04,
       extraEnemies: 1,
       timeLimitSec: 0,
@@ -163,7 +163,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0,
       hasMeteors: false,
       enemyHpMult: 1.04,
-      projSpeedMult: 1.04,
+      projSpeedMult: 1.02,
     };
   }
 
@@ -172,10 +172,10 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
     return {
       id: 'timed',
       label: `⏱️ Contrarreloj (${limit}s)`,
-      shortRule: `Limpia antes de ${limit}s para +35% botín y +25% Ki (si expira, enemigos +20% vel.)`,
+      shortRule: `Limpia antes de ${limit}s para +35% botín y +25% Ki (si expira, enemigos +10% vel.)`,
       color: '#F59E0B',
-      enemySpeedMult: 1.02,
-      playerSpeedMult: 1.1,
+      enemySpeedMult: 1.0,
+      playerSpeedMult: 1.08,
       extraEnemies: 0,
       timeLimitSec: limit,
       bonusRewardMult: 1.35,
@@ -183,7 +183,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0.06,
       hasMeteors: false,
       enemyHpMult: 0.95,
-      projSpeedMult: 1.04,
+      projSpeedMult: 1.02,
     };
   }
 
@@ -202,7 +202,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0.1,
       hasMeteors: true,
       enemyHpMult: 1.0,
-      projSpeedMult: 1.04,
+      projSpeedMult: 1.02,
     };
   }
 
@@ -210,9 +210,9 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
     return {
       id: 'precision',
       label: '🎯 Sello Letal',
-      shortRule: '+14% probabilidad crítica y proyectiles veloces · rivales +12% vel. disparo',
+      shortRule: '+14% probabilidad crítica y proyectiles veloces · rivales +6% vel. disparo',
       color: '#A855F7',
-      enemySpeedMult: 1.05,
+      enemySpeedMult: 1.03,
       playerSpeedMult: 1.06,
       extraEnemies: 0,
       timeLimitSec: 0,
@@ -221,7 +221,7 @@ export function getTowerFloorModifier(floorNum: number): TowerFloorModifier {
       critBonus: 0.14,
       hasMeteors: false,
       enemyHpMult: 1.0,
-      projSpeedMult: 1.12,
+      projSpeedMult: 1.06,
     };
   }
 
@@ -371,7 +371,7 @@ export const TOWER_BLESSINGS_CATALOG: TowerBlessingDef[] = [
       );
       s.dashCritEnabled = true;
       s.attackRate = Math.min(2.55, Number((s.attackRate + 0.14).toFixed(3)));
-      s.moveSpeed = Math.min(272, Math.round(s.moveSpeed * 1.07));
+      s.moveSpeed = Math.min(150, Math.round(s.moveSpeed * 1.07));
     },
   },
   {

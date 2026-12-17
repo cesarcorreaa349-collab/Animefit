@@ -213,9 +213,11 @@ export const PLAYER_RADIUS = 17;
 export const MAX_ROOM_ENEMIES = 5;
 export const HARD_MIN_SHOT_COOLDOWN = 0.38;
 export const MAX_PROJECTILES_PER_BURST = 3;
-export const ENEMY_MIN_ACTION_CD = 1.48;
-export const BOSS_MIN_ACTION_CD = 1.28;
-export const ENEMY_MAX_PROJ_SPEED = 118;
+export const ENEMY_MIN_ACTION_CD = 1.65;
+export const BOSS_MIN_ACTION_CD = 1.45;
+export const ENEMY_MAX_WALK_SPEED = 64;
+export const ENEMY_MAX_DASH_SPEED = 84;
+export const ENEMY_MAX_PROJ_SPEED = 94;
 export const MAX_PLAYER_PROJECTILES_ON_SCREEN = 22;
 export const MAX_ENEMY_PROJECTILES_ON_SCREEN = 12;
 export const MAX_PARTICLES_ON_SCREEN = 90;
@@ -290,7 +292,7 @@ export function createInitialPlayerRunState(startMaxHp: number, startDmg: number
     maxHp: startMaxHp,
     baseDmg: startDmg,
     damageMult: 1,
-    moveSpeed: 88,
+    moveSpeed: 102,
     attackRate: 1.1,
     multiShot: 1,
     sideShot: 0,
@@ -450,6 +452,8 @@ export interface RoomEnemy {
   detourTimer?: number;
   detourDirX?: number;
   detourDirY?: number;
+  turnPauseTimer?: number;
+  dashLungeTimer?: number;
 }
 
 export interface RunQuickMission {
@@ -747,8 +751,8 @@ export function getWaveBracketModifier(room: number): WaveBracketModifier {
       color: '#E2E8F0',
       hasMeteors: false,
       playerSpeedMult: 1.07,
-      enemySpeedMult: 1.05,
-      projSpeedMult: 1.06,
+      enemySpeedMult: 1.03,
+      projSpeedMult: 1.04,
       critBonus: 0,
       elementalBonus: 0,
     };
