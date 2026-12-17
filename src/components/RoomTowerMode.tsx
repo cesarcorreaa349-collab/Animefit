@@ -6041,7 +6041,7 @@ export function RoomTowerMode({
 
       const maxEnemyWalkSpeed = Math.min(
         ENEMY_MAX_WALK_SPEED,
-        Math.max(44, p.moveSpeed * 0.62)
+        Math.max(38, p.moveSpeed * 0.54)
       );
 
       for (const e of rs.enemies) {
@@ -6052,7 +6052,7 @@ export function RoomTowerMode({
         if ((e.dashLungeTimer || 0) > 0) {
           e.dashLungeTimer = Math.max(0, (e.dashLungeTimer || 0) - enemyDt);
           if (e.dashLungeTimer <= 0) {
-            e.turnPauseTimer = Math.max(e.turnPauseTimer || 0, 0.24);
+            e.turnPauseTimer = Math.max(e.turnPauseTimer || 0, 0.3);
           }
         }
         if ((e.hazardBurnTimer || 0) > 0) e.hazardBurnTimer = Math.max(0, (e.hazardBurnTimer || 0) - enemyDt);
@@ -6335,11 +6335,11 @@ export function RoomTowerMode({
               const ang = Math.atan2(e.targetY - e.y, e.targetX - e.x);
               const dashSpd = Math.min(
                 ENEMY_MAX_DASH_SPEED,
-                (e.behavior === 'boss' ? (isPhase3 ? 84 : 78) : 74) * chillMult
+                (e.behavior === 'boss' ? (isPhase3 ? 72 : 66) : 62) * chillMult
               );
               e.vx = Math.cos(ang) * dashSpd;
               e.vy = Math.sin(ang) * dashSpd;
-              e.dashLungeTimer = 0.28;
+              e.dashLungeTimer = 0.24;
               if (
                 e.behavior === 'dasher' &&
                 rs.room >= 18 &&
@@ -6579,7 +6579,7 @@ export function RoomTowerMode({
         } else {
           e.actionTimer -= enemyDt;
           const flankSign = e.aiFlankSign || (e.id % 2 === 0 ? 1 : -1);
-          const steerLerp = 1 - Math.exp(-5.0 * enemyDt);
+          const steerLerp = 1 - Math.exp(-4.0 * enemyDt);
           if (e.isEnemyPet) {
             if (e.enemyPetRole === 'support') {
               let anchor: RoomEnemy | null = null;
@@ -6595,7 +6595,7 @@ export function RoomTowerMode({
               }
               const spd = Math.min(
                 maxEnemyWalkSpeed,
-                (42 + waveRatio * 10) * theme.enemySpeedMult * chillMult
+                (38 + waveRatio * 9) * theme.enemySpeedMult * chillMult
               );
               let goalDirX = 0;
               let goalDirY = 0;
@@ -6652,7 +6652,7 @@ export function RoomTowerMode({
               const gd = Math.max(1, Math.hypot(gx, gy));
               const spd = Math.min(
                 maxEnemyWalkSpeed,
-                (48 + waveRatio * 12) * theme.enemySpeedMult * chillMult
+                (42 + waveRatio * 10) * theme.enemySpeedMult * chillMult
               );
               const steered = computeEnemyUnstuckSteering(
                 e,
@@ -6679,7 +6679,7 @@ export function RoomTowerMode({
                 distToPlayer < desiredDist - 24 ? -0.58 : distToPlayer > desiredDist + 24 ? 0.58 : 0;
               const spd = Math.min(
                 maxEnemyWalkSpeed,
-                (44 + waveRatio * 10) * theme.enemySpeedMult * chillMult
+                (39 + waveRatio * 9) * theme.enemySpeedMult * chillMult
               );
               const steered = computeEnemyUnstuckSteering(
                 e,
@@ -6710,7 +6710,7 @@ export function RoomTowerMode({
             // Heavy brawler chaser: steady calm advance + telegraphed heavy strike / bolt + cover unstuck steering
             const spd = Math.min(
               maxEnemyWalkSpeed,
-              (44 + waveRatio * 12) *
+              (39 + waveRatio * 10) *
                 theme.enemySpeedMult *
                 waveMod.enemySpeedMult *
                 chillMult
@@ -6759,7 +6759,7 @@ export function RoomTowerMode({
             const desiredDist = 185;
             const spd = Math.min(
               maxEnemyWalkSpeed,
-              (42 + waveRatio * 10) * theme.enemySpeedMult * chillMult
+              (37 + waveRatio * 9) * theme.enemySpeedMult * chillMult
             );
             const radialBias =
               distToPlayer < desiredDist - 25 ? -0.78 : distToPlayer > desiredDist + 30 ? 0.72 : 0;
@@ -6804,7 +6804,7 @@ export function RoomTowerMode({
               // Measured flank hunter weave before lunging + cover unstuck steering
               const weaveSpd = Math.min(
                 maxEnemyWalkSpeed,
-                (45 + waveRatio * 11) * theme.enemySpeedMult * chillMult
+                (40 + waveRatio * 9) * theme.enemySpeedMult * chillMult
               );
               const steered = computeEnemyUnstuckSteering(
                 e,
@@ -6822,7 +6822,7 @@ export function RoomTowerMode({
             const isPhase3 = (e.bossPhaseLevel || 0) >= 2;
             const spd = Math.min(
               maxEnemyWalkSpeed,
-              (isPhase3 ? 48 : e.bossPhase2Triggered ? 43 : 38) *
+              (isPhase3 ? 44 : e.bossPhase2Triggered ? 39 : 35) *
                 theme.enemySpeedMult *
                 chillMult
             );
@@ -8224,7 +8224,11 @@ export function RoomTowerMode({
     const stageEl = domRegistryRef.current.stageRoot;
     const rect = stageEl?.getBoundingClientRect();
     const pt = toStageCoords(e.clientX, e.clientY);
-    const maxJoyX = rect ? Math.max(240, rect.width * 0.56) : 380;
+    const maxJoyX = rect
+      ? rect.width < rect.height
+        ? Math.max(150, rect.width * 0.46)
+        : Math.max(240, rect.width * 0.56)
+      : 380;
     if (pt.x > maxJoyX || pt.y < 64) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -9551,7 +9555,7 @@ export function RoomTowerMode({
   const fullscreenContent = (
     <div
       ref={fullscreenRootRef}
-      className="fixed inset-0 z-[120] h-[100dvh] w-screen bg-[#04060A] overflow-hidden select-none"
+      className="fixed inset-0 z-[120] h-[100dvh] w-full bg-[#04060A] overflow-hidden select-none"
     >
       {/* Persistent Fullscreen Three.js 3D Chibi Arena (No teardown between waves) */}
       <ChibiArenaStage

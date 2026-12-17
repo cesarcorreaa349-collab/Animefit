@@ -166,10 +166,27 @@ export function ChibiArenaStage({
       setWebglError(true);
     }
 
+    let rotTimerA: number | null = null;
+    let rotTimerB: number | null = null;
+    let rotRaf: number | null = null;
     const onResize = () => {
       controllerRef.current?.resize();
     };
+    const onOrientationResize = () => {
+      onResize();
+      if (rotRaf !== null) window.cancelAnimationFrame(rotRaf);
+      rotRaf = window.requestAnimationFrame(() => {
+        onResize();
+      });
+      if (rotTimerA !== null) window.clearTimeout(rotTimerA);
+      if (rotTimerB !== null) window.clearTimeout(rotTimerB);
+      rotTimerA = window.setTimeout(onResize, 120);
+      rotTimerB = window.setTimeout(onResize, 300);
+    };
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onOrientationResize);
+    const vv = window.visualViewport;
+    if (vv) vv.addEventListener('resize', onResize);
     const ro =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => onResize())
@@ -178,6 +195,11 @@ export function ChibiArenaStage({
 
     return () => {
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onOrientationResize);
+      if (vv) vv.removeEventListener('resize', onResize);
+      if (rotRaf !== null) window.cancelAnimationFrame(rotRaf);
+      if (rotTimerA !== null) window.clearTimeout(rotTimerA);
+      if (rotTimerB !== null) window.clearTimeout(rotTimerB);
       if (ro) ro.disconnect();
       domRegistryRef.current.syncThreeFrame = null;
       domRegistryRef.current.getDyingCount = null;

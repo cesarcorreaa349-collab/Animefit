@@ -316,8 +316,8 @@ export function computeEnemyUnstuckSteering(
     );
     if (probeDist >= e.radius + 14) {
       return {
-        vx: uDetX * safeSpeed,
-        vy: uDetY * safeSpeed,
+        vx: uDetX * safeSpeed * 0.86,
+        vy: uDetY * safeSpeed * 0.86,
       };
     }
     // Detour path itself hit a wall: clear detour to pick a better angle
@@ -399,8 +399,8 @@ export function computeEnemyUnstuckSteering(
   e.lastProgressY = e.y;
 
   return {
-    vx: e.detourDirX * safeSpeed,
-    vy: e.detourDirY * safeSpeed,
+    vx: e.detourDirX * safeSpeed * 0.86,
+    vy: e.detourDirY * safeSpeed * 0.86,
   };
 }
 

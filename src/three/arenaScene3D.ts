@@ -752,6 +752,8 @@ export class ArenaScene3DController {
   // Camera framing & key-moment kinetic focus timers
   private camDist = 34;
   private camCenterZ = 0.45;
+  private camElevDeg = 51.5;
+  private camPortraitBiasZ = 0;
   private smoothCamTargetX = 0;
   private smoothCamTargetZ = 0.45;
   private smoothCamZoom = 1;
@@ -2313,36 +2315,45 @@ export class ArenaScene3DController {
   public resize(): void {
     if (this.disposed) return;
     const rect = this.mountEl.getBoundingClientRect();
-    const w = Math.max(300, Math.round(rect.width || window.innerWidth));
-    const h = Math.max(420, Math.round(rect.height || window.innerHeight));
+    const w = Math.max(240, Math.round(rect.width || window.innerWidth));
+    const h = Math.max(200, Math.round(rect.height || window.innerHeight));
     this.vpW = w;
     this.vpH = h;
 
     const aspect = w / h;
+    const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
+    this.camera.fov = THREE.MathUtils.lerp(48, 43, landscapeMix);
+    this.camElevDeg = THREE.MathUtils.lerp(51.5, 44.0, landscapeMix);
+    this.camPortraitBiasZ =
+      aspect < 0.95 ? (0.95 - Math.max(0.42, aspect)) * 1.15 : 0;
+
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Overhead angled arena framing showing hero back-angle + oncoming foes + walls
+    // Orientation-aware overhead arena framing:
+    // - Portrait: full arena width + comfortable vertical buffer above bottom buttons
+    // - Landscape: closer foreshortened framing so arena & characters fill screen clearly without giant side voids
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
     const neededHalfW = 9.05;
-    const neededHalfH = 12.7;
+    const neededHalfH = THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.4, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.camDist + 16;
-      this.scene.fog.far = this.camDist + 78;
+      this.scene.fog.near = this.camDist + 22;
+      this.scene.fog.far = this.camDist + 92;
     }
-    const elevRad = THREE.MathUtils.degToRad(51.5);
+    const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
+    const targetZ = this.smoothCamTargetZ || this.camCenterZ + this.camPortraitBiasZ;
     this.camera.position.set(
       this.smoothCamTargetX,
       activeDist * Math.sin(elevRad),
-      this.smoothCamTargetZ + activeDist * Math.cos(elevRad)
+      targetZ + activeDist * Math.cos(elevRad)
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.35, this.smoothCamTargetZ - 0.5);
+    this.camera.lookAt(this.smoothCamTargetX, 0.35, targetZ - 0.5);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -2515,8 +2526,8 @@ export class ArenaScene3DController {
     this.scene.background = new THREE.Color(horizonHex);
     this.scene.fog = new THREE.Fog(
       horizonHex,
-      isTorreMode ? this.camDist + 12 : this.camDist + 16,
-      isTorreMode ? this.camDist + 62 : this.camDist + 74
+      isTorreMode ? this.camDist + 20 : this.camDist + 22,
+      isTorreMode ? this.camDist + 84 : this.camDist + 92
     );
 
     // Shift scene lighting temperature to match current saga/tier/altitude biome
@@ -2539,43 +2550,43 @@ export class ArenaScene3DController {
     // 1. Exterior Horizon Plane (Salas ground vs Torre elevated sky void & drifting 3D cloud banks)
     if (isTorreMode) {
       const abyssPlane = new THREE.Mesh(
-        this.createFlatQuadXYGeo(180, 180),
+        this.createFlatQuadXYGeo(220, 220),
         new THREE.MeshBasicMaterial({
-          color: shiftHexColor(horizonHex, -8, -6, 6),
+          color: shiftHexColor(horizonHex, 4, 8, 18),
         })
       );
       abyssPlane.rotation.x = -Math.PI / 2;
-      abyssPlane.position.y = -24;
+      abyssPlane.position.y = -22;
       this.arenaGroup.add(abyssPlane);
 
       const cloudMat = new THREE.MeshStandardMaterial({
-        color: shiftHexColor(horizonHex, 95, 102, 118),
-        roughness: 0.92,
+        color: shiftHexColor(horizonHex, 98, 108, 126),
+        roughness: 0.9,
         metalness: 0.02,
         emissive: horizonHex,
-        emissiveIntensity: 0.22,
-        envMapIntensity: 0.16,
+        emissiveIntensity: 0.28,
+        envMapIntensity: 0.18,
       });
       const cloudHighlightMat = new THREE.MeshStandardMaterial({
         color: '#F1F5F9',
-        roughness: 0.85,
+        roughness: 0.84,
         metalness: 0.02,
         emissive: theme.accentColor,
-        emissiveIntensity: 0.08,
-        envMapIntensity: 0.2,
+        emissiveIntensity: 0.12,
+        envMapIntensity: 0.22,
       });
-      for (let c = 0; c < 14; c += 1) {
+      for (let c = 0; c < 18; c += 1) {
         const cloudGrp = new THREE.Group();
         const side = c % 2 === 0 ? -1 : 1;
-        const baseX = side * (9.5 + (c % 4) * 5.2) + ((c % 3) - 1) * 2.2;
-        const baseZ = minZ - 14 + (c * 3.4);
-        const baseY = -4.6 - (c % 4) * 1.9;
+        const baseX = side * (9.2 + (c % 5) * 3.8) + ((c % 3) - 1) * 1.4;
+        const baseZ = minZ - 12 + (c * 2.45);
+        const baseY = -3.4 - (c % 4) * 1.65;
         for (let p = 0; p < 3; p += 1) {
           const puff = new THREE.Mesh(
             createOrganicBoulderGeo(3.2 - p * 0.4, 0.95, 2.3 - p * 0.3, c * 3.1 + p, 2),
             p === 0 ? cloudHighlightMat : cloudMat
           );
-          puff.position.set((p - 1) * 1.9, (p === 0 ? 0.35 : 0), (p % 2) * 0.7);
+          puff.position.set((p - 1) * 1.9, p === 0 ? 0.35 : 0, (p % 2) * 0.7);
           cloudGrp.add(puff);
         }
         cloudGrp.position.set(baseX, baseY, baseZ);
@@ -2588,6 +2599,35 @@ export class ArenaScene3DController {
           speed: 0.22 + (c % 3) * 0.08,
           phase: c * 0.9,
         });
+      }
+
+      // Flanking floating sanctuary islands & sky beacons for rich landscape framing
+      const skyRockMat = new THREE.MeshStandardMaterial({
+        color: theme.wallSide,
+        roughness: 0.72,
+        metalness: 0.15,
+        envMapIntensity: 0.24,
+      });
+      const skyCrystalMat = new THREE.MeshStandardMaterial({
+        color: theme.accentColor,
+        emissive: theme.accentColor,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+      });
+      for (let k = 0; k < 6; k += 1) {
+        const side = k % 2 === 0 ? -1 : 1;
+        const ix = side * (11.6 + (k % 3) * 3.1);
+        const iz = minZ + 1.5 + Math.floor(k / 2) * 9.5;
+        const iy = -1.6 - (k % 2) * 1.1;
+        const island = new THREE.Mesh(
+          createOrganicBoulderGeo(2.3, 1.4, 2.1, k * 4.7 + 1, 2),
+          skyRockMat
+        );
+        island.position.set(ix, iy, iz);
+        this.arenaGroup.add(island);
+        const pylon = new THREE.Mesh(createTurnedPillarGeo(0.28, 2.2), skyCrystalMat);
+        pylon.position.set(ix, iy + 0.9, iz);
+        this.arenaGroup.add(pylon);
       }
     } else {
       const extGroundMat = new THREE.MeshStandardMaterial({
@@ -3494,6 +3534,57 @@ export class ArenaScene3DController {
         const ring = new THREE.Mesh(createSculptedRingGeo(1.38, 0.1, 16, 1), runeMat);
         ring.position.set(mx, h * 0.55, mz);
         this.arenaGroup.add(ring);
+      }
+    }
+
+    // Flanking lateral biome scenery along courtyard sides so landscape never shows empty black sidebars
+    const flankStoneMat = new THREE.MeshStandardMaterial({
+      color: theme.wallSide,
+      roughness: 0.8,
+      metalness: 0.08,
+      envMapIntensity: 0.18,
+    });
+    const flankAccentMat = new THREE.MeshStandardMaterial({
+      color: theme.accentColor,
+      emissive: theme.accentColor,
+      emissiveIntensity: 0.38,
+      roughness: 0.35,
+    });
+    for (const side of [-1, 1]) {
+      const baseSideX = side < 0 ? minX - 4.4 : maxX + 4.4;
+      const farSideX = side < 0 ? minX - 9.2 : maxX + 9.2;
+      for (let row = 0; row < 5; row += 1) {
+        const rz = minZ + 1.2 + row * 5.6;
+        const terrace = new THREE.Mesh(
+          createOrganicBoulderGeo(2.8, 1.05 + (row % 2) * 0.35, 3.1, row * 3.1 + side, 2),
+          flankStoneMat
+        );
+        terrace.position.set(baseSideX - side * (row % 2) * 0.5, -0.65, rz);
+        terrace.receiveShadow = true;
+        this.arenaGroup.add(terrace);
+
+        const outerRidge = new THREE.Mesh(
+          createOrganicBoulderGeo(3.6, 1.9 + (row % 3) * 0.55, 3.8, row * 5.2 + side * 2, 2),
+          flankStoneMat
+        );
+        outerRidge.position.set(farSideX, -0.35, rz - 1.2);
+        this.arenaGroup.add(outerRidge);
+
+        if (row % 2 === 0) {
+          const sideBeacon = new THREE.Mesh(
+            createTurnedPillarGeo(0.28, 2.3),
+            flankStoneMat
+          );
+          sideBeacon.position.set(baseSideX + side * 0.6, 0.1, rz);
+          this.arenaGroup.add(sideBeacon);
+
+          const orb = new THREE.Mesh(
+            createSculptedOrbGeo(0.24, 0.3, 0.24, 8, 5),
+            flankAccentMat
+          );
+          orb.position.set(baseSideX + side * 0.6, 2.55, rz);
+          this.arenaGroup.add(orb);
+        }
       }
     }
   }
@@ -5112,8 +5203,17 @@ export class ArenaScene3DController {
         : this.bossIntroTimer > 0
         ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
         : 0;
-    const targetLeadX = isTransforming ? pWX * 0.48 : pWX * 0.22;
-    const targetLeadZ = this.camCenterZ + (pWZ - this.camCenterZ) * 0.28 + focusZShift;
+    const isLandscapeVp = this.vpW > this.vpH * 1.05;
+    const rawLeadX = isTransforming ? pWX * 0.48 : pWX * (isLandscapeVp ? 0.16 : 0.22);
+    const targetLeadX = isTransforming
+      ? rawLeadX
+      : THREE.MathUtils.clamp(rawLeadX, -1.35, 1.35);
+    const zFollowFactor = isLandscapeVp ? 0.34 : 0.24;
+    const baseCenterZ = this.camCenterZ + this.camPortraitBiasZ;
+    const rawLeadZ = baseCenterZ + (pWZ - this.camCenterZ) * zFollowFactor + focusZShift;
+    const targetLeadZ = isTransforming
+      ? rawLeadZ
+      : THREE.MathUtils.clamp(rawLeadZ, baseCenterZ - 2.9, baseCenterZ + 2.9);
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.14;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.14;
 
@@ -5134,7 +5234,7 @@ export class ArenaScene3DController {
     const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
     const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
 
-    const elevRad = THREE.MathUtils.degToRad(51.5);
+    const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
     const camY = activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
