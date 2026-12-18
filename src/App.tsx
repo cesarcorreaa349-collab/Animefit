@@ -2647,7 +2647,7 @@ export default function App() {
 
   const handleEquipStreakCosmetic = useCallback(
     (
-      slot: 'frameId' | 'streakAuraId' | 'streakTitleId',
+      slot: 'frameId' | 'streakAuraId' | 'streakTitleId' | 'streakImpactId',
       rewardId: string | null
     ) => {
       if (!currentUser) return;
@@ -3661,6 +3661,7 @@ export default function App() {
             onDiscoverRoomCodex={handleDiscoverRoomCodex}
             onAwardRunMissionReward={handleAwardRunMissionReward}
             onConsumeSalasWorkoutBoost={handleConsumeSalasWorkoutBoost}
+            onSwitchCharacter={handleSwitchCharacter}
           />
         )}
 

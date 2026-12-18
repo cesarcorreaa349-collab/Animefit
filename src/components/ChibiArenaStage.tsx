@@ -19,6 +19,10 @@ import {
 } from '../three/arenaScene3D';
 import type { AnimeAccessoryDef } from '../types/animefit';
 import { ChibiHudBadge } from './ChibiFigurine';
+import {
+  RoomWeatherOverlay,
+  type RoomWeatherKind,
+} from './roomTower/RoomWeatherOverlay';
 
 export interface ArenaFighterSnapshot {
   id: number;
@@ -40,6 +44,10 @@ export interface ArenaFighterSnapshot {
   enemyPetRole?: 'harasser' | 'support' | 'flanker';
   enemyRole?: Extract<FighterRoleKind, 'chaser' | 'shooter' | 'dasher' | 'boss'>;
   bossPhase2: boolean;
+  isGoldenChest?: boolean;
+  isBossClone?: boolean;
+  bossShieldHits?: number;
+  bossShieldMax?: number;
 }
 
 export interface EnemyHudBarNodes {
@@ -92,6 +100,7 @@ export interface ChibiArenaStageProps {
   };
   enemies: ArenaFighterSnapshot[];
   equippedPet: MiniPetDef | null;
+  weather?: RoomWeatherKind;
   domRegistryRef: MutableRefObject<ArenaDomRegistry>;
   onPointerDown: PointerEventHandler<HTMLDivElement>;
   onPointerMove: PointerEventHandler<HTMLDivElement>;
@@ -117,6 +126,7 @@ export function ChibiArenaStage({
   playerMeta,
   enemies,
   equippedPet,
+  weather = 'clear',
   domRegistryRef,
   onPointerDown,
   onPointerMove,
@@ -291,6 +301,8 @@ export function ChibiArenaStage({
       {/* Isolated WebGL Three.js 3D Viewport */}
       <div ref={canvasMountRef} className="pointer-events-none absolute inset-0" />
 
+      <RoomWeatherOverlay weather={weather} />
+
       {webglError && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center bg-[#090D16] text-slate-300 text-xs">
           WebGL 3D no disponible en este dispositivo.
@@ -339,6 +351,10 @@ export function ChibiArenaStage({
             enemyPetRole={e.enemyPetRole}
             enemyRole={e.enemyRole}
             bossPhase2={e.bossPhase2}
+            isGoldenChest={e.isGoldenChest}
+            isBossClone={e.isBossClone}
+            bossShieldHits={e.bossShieldHits}
+            bossShieldMax={e.bossShieldMax}
             wrapRef={(el) => {
               const prev = domRegistryRef.current.enemyBars.get(e.id) || {
                 wrap: null,

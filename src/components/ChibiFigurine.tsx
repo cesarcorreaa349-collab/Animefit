@@ -19,6 +19,10 @@ export interface ChibiHudBadgeProps {
   enemyPetRole?: 'harasser' | 'support' | 'flanker';
   enemyRole?: FighterRoleKind;
   bossPhase2?: boolean;
+  isGoldenChest?: boolean;
+  isBossClone?: boolean;
+  bossShieldHits?: number;
+  bossShieldMax?: number;
   wrapRef?: Ref<HTMLDivElement>;
   hpFillRef?: Ref<HTMLDivElement>;
   phase2BadgeRef?: Ref<HTMLSpanElement>;
@@ -34,6 +38,9 @@ export function ChibiHudBadge({
   enemyPetRole,
   enemyRole,
   bossPhase2 = false,
+  isGoldenChest = false,
+  isBossClone = false,
+  bossShieldHits = 0,
   wrapRef,
   hpFillRef,
   phase2BadgeRef,
@@ -44,7 +51,9 @@ export function ChibiHudBadge({
   const isDasher = !isPlayer && !isBoss && !isEnemyPet && enemyRole === 'dasher';
   const isChaser = !isPlayer && !isBoss && !isEnemyPet && enemyRole === 'chaser';
 
-  const labelColor = isBoss
+  const labelColor = isGoldenChest
+    ? '#FDE047'
+    : isBoss
     ? '#FCA5A5'
     : isPlayer
     ? '#FEF08A'
@@ -62,7 +71,11 @@ export function ChibiHudBadge({
     ? '#FDE68A'
     : '#FECDD3';
 
-  const prefixIcon = isBoss
+  const prefixIcon = isGoldenChest
+    ? '💰 '
+    : isBossClone
+    ? '🪞 '
+    : isBoss
     ? '👑 '
     : isEnemyPet
     ? '🐾 '
@@ -76,7 +89,9 @@ export function ChibiHudBadge({
     ? '⚔ '
     : '';
 
-  const barBorder = isPlayer
+  const barBorder = isGoldenChest
+    ? '1px solid rgba(250,204,21,0.95)'
+    : isPlayer
     ? '1px solid rgba(52,211,153,0.6)'
     : isBoss
     ? '1px solid rgba(248,113,113,0.8)'
@@ -94,7 +109,9 @@ export function ChibiHudBadge({
     ? '1px solid rgba(251,191,36,0.72)'
     : '1px solid rgba(251,113,133,0.68)';
 
-  const barGradient = isPlayer
+  const barGradient = isGoldenChest
+    ? 'linear-gradient(90deg, #CA8A04, #FACC15, #FEF08A)'
+    : isPlayer
     ? 'linear-gradient(90deg, #059669, #34D399)'
     : isBoss
     ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15)'
@@ -129,6 +146,16 @@ export function ChibiHudBadge({
         >
           {`${prefixIcon}${levelLabel}`}
         </span>
+        {isBoss && bossShieldHits > 0 && (
+          <span
+            className="text-[8px] font-black text-sky-300 uppercase tracking-tight"
+            style={{
+              textShadow: '0 1px 2px #020617, 0 0 6px rgba(56,189,248,0.8)',
+            }}
+          >
+            🛡️×{bossShieldHits}
+          </span>
+        )}
         {isBoss && (
           <span
             ref={phase2BadgeRef}

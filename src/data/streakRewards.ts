@@ -1,6 +1,7 @@
 import type { UserProfile } from '../types/animefit.ts';
+import { getWeeklyWorkoutsCount } from '../utils/trainingDailyBonus.ts';
 
-export type StreakRewardCategory = 'frame' | 'aura' | 'title';
+export type StreakRewardCategory = 'frame' | 'aura' | 'title' | 'impact';
 
 export interface StreakRewardDef {
   id: string;
@@ -14,6 +15,8 @@ export interface StreakRewardDef {
   requirementLabel: string;
   minBestStreak?: number;
   minWorkouts?: number;
+  minWeeklyWorkouts?: number;
+  minPrs?: number;
 }
 
 export const STREAK_REWARDS_CATALOG: StreakRewardDef[] = [
@@ -43,6 +46,18 @@ export const STREAK_REWARDS_CATALOG: StreakRewardDef[] = [
     requirementLabel: '2 días seguidos de racha o 5 entrenos',
     minBestStreak: 2,
     minWorkouts: 5,
+  },
+  {
+    id: 'stk_frame_weekly',
+    category: 'frame',
+    name: 'Marco Semana Constante',
+    label: 'Semana Constante',
+    icon: '📆',
+    accentColor: '#2DD4BF',
+    secondaryColor: '#38BDF8',
+    description: 'Marco turquesa para guerreros que cumplen 3 sesiones en la semana.',
+    requirementLabel: '3 entrenos en los últimos 7 días',
+    minWeeklyWorkouts: 3,
   },
   {
     id: 'stk_frame_shonen',
@@ -86,6 +101,18 @@ export const STREAK_REWARDS_CATALOG: StreakRewardDef[] = [
     minWorkouts: 6,
   },
   {
+    id: 'stk_aura_pr_blaze',
+    category: 'aura',
+    name: 'Aura Récord Carmesí',
+    label: 'Aura Récord Carmesí',
+    icon: '💥',
+    accentColor: '#F43F5E',
+    secondaryColor: '#FACC15',
+    description: 'Halo carmesí dorado forjado al romper tus marcas personales.',
+    requirementLabel: '3 récords personales (PR o 1RM)',
+    minPrs: 3,
+  },
+  {
     id: 'stk_aura_azure',
     category: 'aura',
     name: 'Aura Ki Carmesí',
@@ -127,6 +154,18 @@ export const STREAK_REWARDS_CATALOG: StreakRewardDef[] = [
     minWorkouts: 3,
   },
   {
+    id: 'stk_title_pr_hunter',
+    category: 'title',
+    name: 'Cazador de Marcas',
+    label: 'Cazador de Marcas',
+    icon: '🏆',
+    accentColor: '#FACC15',
+    secondaryColor: '#FB923C',
+    description: 'Título para atletas que superan sus marcas personales.',
+    requirementLabel: '5 récords personales (PR o 1RM)',
+    minPrs: 5,
+  },
+  {
     id: 'stk_title_unstoppable',
     category: 'title',
     name: 'Voluntad Inquebrantable',
@@ -165,6 +204,59 @@ export const STREAK_REWARDS_CATALOG: StreakRewardDef[] = [
     minBestStreak: 21,
     minWorkouts: 50,
   },
+
+  // === EFECTOS DE IMPACTO ===
+  {
+    id: 'stk_impact_spark',
+    category: 'impact',
+    name: 'Impacto Chispa Semanal',
+    label: 'Chispa Semanal',
+    icon: '⚡',
+    accentColor: '#38BDF8',
+    secondaryColor: '#E0F2FE',
+    description: 'Tiñe los chispazos de golpe en Torre, Salas y PvP 3D de azul eléctrico.',
+    requirementLabel: '2 entrenos en los últimos 7 días o 2 PRs',
+    minWeeklyWorkouts: 2,
+    minPrs: 2,
+  },
+  {
+    id: 'stk_impact_crimson',
+    category: 'impact',
+    name: 'Impacto Pulso PR',
+    label: 'Pulso PR',
+    icon: '💥',
+    accentColor: '#FB7185',
+    secondaryColor: '#FEF08A',
+    description: 'Destellos carmesí dorado en cada impacto ofensivo.',
+    requirementLabel: '4 récords personales (PR o 1RM)',
+    minPrs: 4,
+  },
+  {
+    id: 'stk_impact_gold',
+    category: 'impact',
+    name: 'Destello Dorado',
+    label: 'Destello Dorado',
+    icon: '✨',
+    accentColor: '#FACC15',
+    secondaryColor: '#FFFFFF',
+    description: 'Onda expansiva áurea al conectar ataques en combate.',
+    requirementLabel: '4 entrenos esta semana o 7 días de racha',
+    minWeeklyWorkouts: 4,
+    minBestStreak: 7,
+  },
+  {
+    id: 'stk_impact_void',
+    category: 'impact',
+    name: 'Ruptura Estelar',
+    label: 'Ruptura Estelar',
+    icon: '🌌',
+    accentColor: '#C084FC',
+    secondaryColor: '#67E8F9',
+    description: 'Estallido dimensional violeta y cian en cada golpe.',
+    requirementLabel: '10 récords personales o 14 días de racha',
+    minPrs: 10,
+    minBestStreak: 14,
+  },
 ];
 
 const STREAK_REWARD_MAP = new Map<string, StreakRewardDef>(
@@ -176,33 +268,48 @@ export function getStreakRewardById(id?: string | null): StreakRewardDef | undef
   return STREAK_REWARD_MAP.get(id);
 }
 
-export function getStreakProgressStats(
-  user: Pick<UserProfile, 'dailyStreakCount' | 'dailyStreakBest' | 'workoutsDone'>
-): { bestStreak: number; currentStreak: number; workoutsDone: number } {
+type StreakUserLike = Pick<
+  UserProfile,
+  'dailyStreakCount' | 'dailyStreakBest' | 'workoutsDone'
+> &
+  Partial<Pick<UserProfile, 'prs' | 'oneRmRecords' | 'history' | 'dailyStreakLastDate'>>;
+
+export function getStreakProgressStats(user: StreakUserLike): {
+  bestStreak: number;
+  currentStreak: number;
+  workoutsDone: number;
+  weeklyWorkouts: number;
+  prCount: number;
+} {
   const currentStreak = Math.max(0, Math.floor(Number(user.dailyStreakCount || 0)));
   const bestStreak = Math.max(
     currentStreak,
     Math.floor(Number(user.dailyStreakBest || 0))
   );
   const workoutsDone = Math.max(0, Math.floor(Number(user.workoutsDone || 0)));
-  return { bestStreak, currentStreak, workoutsDone };
+  const weeklyWorkouts = getWeeklyWorkoutsCount(user as UserProfile);
+  const prCount =
+    Object.keys(user.prs || {}).length + Object.keys(user.oneRmRecords || {}).length;
+  return { bestStreak, currentStreak, workoutsDone, weeklyWorkouts, prCount };
 }
 
 export function isStreakRewardUnlocked(
   reward: StreakRewardDef,
-  user: Pick<UserProfile, 'dailyStreakCount' | 'dailyStreakBest' | 'workoutsDone'>
+  user: StreakUserLike
 ): boolean {
-  const { bestStreak, workoutsDone } = getStreakProgressStats(user);
+  const { bestStreak, workoutsDone, weeklyWorkouts, prCount } =
+    getStreakProgressStats(user);
   const hitStreak =
     reward.minBestStreak !== undefined && bestStreak >= reward.minBestStreak;
   const hitWorkouts =
     reward.minWorkouts !== undefined && workoutsDone >= reward.minWorkouts;
-  return Boolean(hitStreak || hitWorkouts);
+  const hitWeekly =
+    reward.minWeeklyWorkouts !== undefined && weeklyWorkouts >= reward.minWeeklyWorkouts;
+  const hitPrs = reward.minPrs !== undefined && prCount >= reward.minPrs;
+  return Boolean(hitStreak || hitWorkouts || hitWeekly || hitPrs);
 }
 
-export function getUnlockedStreakRewardIds(
-  user: Pick<UserProfile, 'dailyStreakCount' | 'dailyStreakBest' | 'workoutsDone'>
-): string[] {
+export function getUnlockedStreakRewardIds(user: StreakUserLike): string[] {
   return STREAK_REWARDS_CATALOG.filter((r) => isStreakRewardUnlocked(r, user)).map(
     (r) => r.id
   );
@@ -224,7 +331,7 @@ export function getProfileFrameVisual(frameId?: string | null): {
       badgeColor: def.accentColor,
     };
   }
-  if (def.id === 'stk_frame_shonen') {
+  if (def.id === 'stk_frame_shonen' || def.id === 'stk_frame_weekly') {
     return {
       borderStyle: `2px solid ${def.accentColor}`,
       boxShadow: `0 0 0 2px ${def.secondaryColor}66, 0 0 14px ${def.accentColor}88`,
@@ -237,5 +344,23 @@ export function getProfileFrameVisual(frameId?: string | null): {
     boxShadow: `0 0 12px ${def.accentColor}77`,
     badgeIcon: def.icon,
     badgeColor: def.accentColor,
+  };
+}
+
+export function getStreakImpactVisual(impactId?: string | null): {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+  coreColor: string;
+} | null {
+  const def = getStreakRewardById(impactId);
+  if (!def || def.category !== 'impact') return null;
+  return {
+    id: def.id,
+    label: def.label,
+    icon: def.icon,
+    color: def.accentColor,
+    coreColor: def.secondaryColor,
   };
 }

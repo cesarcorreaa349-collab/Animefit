@@ -29,6 +29,7 @@ export type TowerScreenState =
   | 'PLAYING'
   | 'PAUSED'
   | 'UPGRADE_PICK'
+  | 'MILESTONE_10_CHEST'
   | 'PATH_CHOICE'
   | 'RESPITE'
   | 'SAGA_VICTORY'
@@ -121,15 +122,19 @@ export interface RoomPathOption {
   atkRateBoost: number;
 }
 
-export function buildRoomPathPair(nextRoom: number): [RoomPathOption, RoomPathOption] {
+export function buildRoomPathPair(
+  nextRoom: number,
+  isTorre = false
+): [RoomPathOption, RoomPathOption] {
   const variant = Math.floor(nextRoom / 3) % 2;
+  const unit = isTorre ? 'piso' : 'sala';
   const safePath: RoomPathOption =
     variant === 0
       ? {
           id: 'path_sanctuary',
-          title: 'Senda del Santuario',
-          tag: 'Recuperación y Cadencia',
-          desc: 'Recuperas +18% HP al instante y obtienes +14% velocidad de ataque en la sala.',
+          title: 'Portal Seguro · Santuario',
+          tag: 'Recuperación y Control',
+          desc: `Recuperas +18% HP al instante y obtienes +14% velocidad de ataque en este ${unit}.`,
           tradeoff: 'Enemigos estándar (×1.0 botín)',
           accent: '#34D399',
           icon: '🌿',
@@ -145,9 +150,9 @@ export function buildRoomPathPair(nextRoom: number): [RoomPathOption, RoomPathOp
         }
       : {
           id: 'path_guardian',
-          title: 'Senda de Vanguardia',
+          title: 'Portal Seguro · Vanguardia',
           tag: 'Escudo y Ritmo',
-          desc: 'Recibes +1 🛡️ Escudo inmediato y +10% HP antes de entrar.',
+          desc: 'Recibes +1 🛡️ Escudo inmediato y +10% HP antes de cruzar.',
           tradeoff: 'Presión estándar (×1.0 botín)',
           accent: '#34D399',
           icon: '🛡️',
@@ -166,15 +171,15 @@ export function buildRoomPathPair(nextRoom: number): [RoomPathOption, RoomPathOp
     variant === 0
       ? {
           id: 'path_ambush',
-          title: 'Senda de Emboscada',
+          title: 'Portal Grieta · Emboscada',
           tag: '+55% Botín y Mejoras Raras',
-          desc: '+55% Frutas del Diablo al superar la sala y mayor probabilidad de boosts épicos/legendarios.',
-          tradeoff: '+1 enemigo en sala · Meteoritos con aviso 2.4s',
+          desc: '+55% Frutas del Diablo al limpiar y mayor probabilidad de mejoras raras/épicas.',
+          tradeoff: '+1 enemigo con aura de grieta · Meteoritos avisados',
           accent: '#F97316',
-          icon: '🔥',
+          icon: '🌀',
           rewardMult: 1.55,
-          enemyHpMult: 1.08,
-          enemyAtkMult: 1.12,
+          enemyHpMult: 1.1,
+          enemyAtkMult: 1.14,
           extraEnemies: 1,
           forceMeteors: true,
           rarityBoost: true,
@@ -184,15 +189,15 @@ export function buildRoomPathPair(nextRoom: number): [RoomPathOption, RoomPathOp
         }
       : {
           id: 'path_bounty',
-          title: 'Senda del Desafío',
+          title: 'Portal Grieta · Desafío',
           tag: '+70% Botín y Poder',
-          desc: '+70% Frutas del Diablo en la sala, mejoras de élite y +18% cadencia tras resistir.',
-          tradeoff: 'Enemigos +16% HP/ATK · Meteoritos avisados 2.4s',
-          accent: '#FACC15',
+          desc: '+70% Frutas del Diablo, mejoras de élite y +18% cadencia en combate.',
+          tradeoff: 'Enemigos +18% HP/ATK · Meteoritos avisados',
+          accent: '#A855F7',
           icon: '⚡',
           rewardMult: 1.7,
-          enemyHpMult: 1.16,
-          enemyAtkMult: 1.16,
+          enemyHpMult: 1.18,
+          enemyAtkMult: 1.18,
           extraEnemies: 1,
           forceMeteors: true,
           rarityBoost: true,
@@ -280,6 +285,18 @@ export interface PlayerRunState extends PlayerRunUpgradeStats {
   techPendingFired: boolean;
   techAccentColor: string;
   techPattern: TechVisualPattern | null;
+  comboHits: number;
+  comboTimer: number;
+  comboMult: 1 | 2 | 3 | 5;
+  maxComboHits: number;
+  maxComboMult: 1 | 2 | 3 | 5;
+  awakeningTimer: number;
+  awakeningCooldown: number;
+  awakeningReady: boolean;
+  awakeningUsedTotal: number;
+  peakSingleHit: number;
+  bestJustDodgeHpPct: number;
+  almostPerfectStreak: number;
 }
 
 export function createInitialPlayerRunState(startMaxHp: number, startDmg: number): PlayerRunState {
@@ -383,6 +400,18 @@ export function createInitialPlayerRunState(startMaxHp: number, startDmg: number
     techPendingFired: false,
     techAccentColor: '#38BDF8',
     techPattern: null,
+    comboHits: 0,
+    comboTimer: 0,
+    comboMult: 1,
+    maxComboHits: 0,
+    maxComboMult: 1,
+    awakeningTimer: 0,
+    awakeningCooldown: 0,
+    awakeningReady: false,
+    awakeningUsedTotal: 0,
+    peakSingleHit: 0,
+    bestJustDodgeHpPct: 100,
+    almostPerfectStreak: 0,
   };
 }
 
@@ -417,7 +446,7 @@ export interface RoomEnemy {
   targetY: number;
   aoePoints: Array<{ x: number; y: number; r: number }>;
   bossPhase2Triggered: boolean;
-  bossPhaseLevel?: 0 | 1 | 2;
+  bossPhaseLevel?: 0 | 1 | 2 | 3;
   walkPhase: number;
   attackAnimTimer: number;
   hitFlashTimer: number;
@@ -454,7 +483,123 @@ export interface RoomEnemy {
   detourDirY?: number;
   turnPauseTimer?: number;
   dashLungeTimer?: number;
+  isGoldenChest?: boolean;
+  goldenEscapeTimer?: number;
+  isBossClone?: boolean;
+  bossShieldHits?: number;
+  bossShieldMax?: number;
+  markedTimer?: number;
 }
+
+export interface RoomFlashChallenge {
+  id: 'flash_speed' | 'flash_no_hit' | 'flash_combo';
+  icon: string;
+  title: string;
+  desc: string;
+  timeLimitSec: number;
+  elapsedSec: number;
+  targetValue: number;
+  progressValue: number;
+  bonusSecondary: number;
+  bonusSpecialPct: number;
+  status: 'active' | 'completed' | 'failed';
+}
+
+export function rollRoomFlashChallenge(
+  room: number,
+  isBossRoom: boolean,
+  rng: () => number = Math.random
+): RoomFlashChallenge | null {
+  if (room < 2 || isBossRoom) return null;
+  if (rng() > 0.52) return null;
+  const roll = rng();
+  if (roll < 0.36) {
+    return {
+      id: 'flash_speed',
+      icon: '⏱️',
+      title: 'Limpieza Relámpago',
+      desc: 'Limpia la sala en menos de 26s',
+      timeLimitSec: 26,
+      elapsedSec: 0,
+      targetValue: 26,
+      progressValue: 0,
+      bonusSecondary: 8 + Math.floor(room * 0.25),
+      bonusSpecialPct: 25,
+      status: 'active',
+    };
+  }
+  if (roll < 0.7) {
+    return {
+      id: 'flash_no_hit',
+      icon: '🛡️',
+      title: 'Reflejos Intactos',
+      desc: 'Supera la sala sin recibir daño directo',
+      timeLimitSec: 0,
+      elapsedSec: 0,
+      targetValue: 1,
+      progressValue: 1,
+      bonusSecondary: 10 + Math.floor(room * 0.25),
+      bonusSpecialPct: 30,
+      status: 'active',
+    };
+  }
+  return {
+    id: 'flash_combo',
+    icon: '🔥',
+    title: 'Racha Imparable',
+    desc: 'Alcanza un combo de 12 golpes sin recibir daño',
+    timeLimitSec: 0,
+    elapsedSec: 0,
+    targetValue: 12,
+    progressValue: 0,
+    bonusSecondary: 9 + Math.floor(room * 0.25),
+    bonusSpecialPct: 25,
+    status: 'active',
+  };
+}
+
+export interface Milestone10ChestOption {
+  id: 'chest_supply' | 'chest_surge';
+  icon: string;
+  title: string;
+  desc: string;
+  accent: string;
+  healPct: number;
+  bonusSecondary: number;
+  shieldBonus: number;
+  dmgMultAdd: number;
+  kiGain: number;
+}
+
+export const MILESTONE_10_CHEST_OPTIONS: [
+  Milestone10ChestOption,
+  Milestone10ChestOption,
+] = [
+  {
+    id: 'chest_supply',
+    icon: '💰',
+    title: 'Cofre de Reserva',
+    desc: '+35% HP recuperado, +1 🛡️ Escudo y +18 🍇 Frutas al instante.',
+    accent: '#34D399',
+    healPct: 0.35,
+    bonusSecondary: 18,
+    shieldBonus: 1,
+    dmgMultAdd: 0,
+    kiGain: 40,
+  },
+  {
+    id: 'chest_surge',
+    icon: '⚡',
+    title: 'Cofre de Poder',
+    desc: '+14% Potencia de Ataque permanente, +100% Especial y +12 🍇 Frutas.',
+    accent: '#FACC15',
+    healPct: 0.12,
+    bonusSecondary: 12,
+    shieldBonus: 0,
+    dmgMultAdd: 0.14,
+    kiGain: 100,
+  },
+];
 
 export interface RunQuickMission {
   id: 'm_no_hit' | 'm_dash_kills' | 'm_synergy' | 'm_clear_3' | 'm_boss_slayer';
@@ -809,6 +954,56 @@ export function getWaveBracketModifier(room: number): WaveBracketModifier {
   };
 }
 
+export type SpotRoomModifierId = 'energized_floor' | 'orb_rain' | 'boss_overdrive';
+
+export interface SpotRoomModifierDef {
+  id: SpotRoomModifierId;
+  label: string;
+  shortRule: string;
+  color: string;
+  kiGainMult: number;
+  playerSpeedMult: number;
+}
+
+export function getRoomSpotModifier(
+  room: number,
+  isBossRoom: boolean,
+  _isTorre: boolean
+): SpotRoomModifierDef | null {
+  if (room < 2) return null;
+  if (isBossRoom && room >= 10) {
+    return {
+      id: 'boss_overdrive',
+      label: '🔥 Jefe Fase Extra',
+      shortRule: 'El jefe desata ráfaga extra bajo 25% HP · +12 Frutas al derrotarlo',
+      color: '#FB7185',
+      kiGainMult: 1,
+      playerSpeedMult: 1,
+    };
+  }
+  if (!isBossRoom && room % 4 === 2) {
+    return {
+      id: 'energized_floor',
+      label: '⚡ Suelo Energizado',
+      shortRule: 'Zonas eléctricas recargan tu Especial y aceleran tu desplazamiento (+8%)',
+      color: '#FACC15',
+      kiGainMult: 1.1,
+      playerSpeedMult: 1.08,
+    };
+  }
+  if (!isBossRoom && room % 4 === 0) {
+    return {
+      id: 'orb_rain',
+      label: '💠 Lluvia de Orbes',
+      shortRule: 'Más berries curativas (+3) y +1 Orbe al limpiar, pero -20% carga de Ki',
+      color: '#38BDF8',
+      kiGainMult: 0.8,
+      playerSpeedMult: 1,
+    };
+  }
+  return null;
+}
+
 export const SKILL_SLOT_LABELS: Record<RoomSkillSlot, string> = {
   physical: 'Básica',
   special: 'Especial',
@@ -836,5 +1031,9 @@ export function toEnemySnapshots(enemies: RoomEnemy[]): ArenaFighterSnapshot[] {
     enemyPetRole: e.enemyPetRole,
     enemyRole: e.behavior,
     bossPhase2: e.bossPhase2Triggered,
+    isGoldenChest: Boolean(e.isGoldenChest),
+    isBossClone: Boolean(e.isBossClone),
+    bossShieldHits: e.bossShieldHits || 0,
+    bossShieldMax: e.bossShieldMax || 0,
   }));
 }

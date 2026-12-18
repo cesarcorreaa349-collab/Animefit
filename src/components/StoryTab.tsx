@@ -133,6 +133,7 @@ interface StoryTabProps {
   onDiscoverRoomCodex?: (upgradeIds: string[], synergyIds: string[]) => void;
   onAwardRunMissionReward?: (reward: RunMissionRewardPayload) => void;
   onConsumeSalasWorkoutBoost?: () => boolean;
+  onSwitchCharacter?: (charId: string) => void;
 }
 
 const DEFAULT_STORY: StoryProgress = {
@@ -170,6 +171,7 @@ export function StoryTab({
   onDiscoverRoomCodex,
   onAwardRunMissionReward,
   onConsumeSalasWorkoutBoost,
+  onSwitchCharacter,
 }: StoryTabProps) {
   const [combatSubMode, setCombatSubMode] = useState<'story' | 'tower_ascent' | 'tower'>('story');
   const story: StoryProgress = user.story || DEFAULT_STORY;
@@ -1988,6 +1990,7 @@ export function StoryTab({
           onDiscoverRoomCodex={onDiscoverRoomCodex}
           onAwardRunMissionReward={onAwardRunMissionReward}
           onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
+          onSwitchCharacter={onSwitchCharacter}
         />
       ) : (
         <>

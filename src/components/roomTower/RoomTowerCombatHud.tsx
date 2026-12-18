@@ -18,8 +18,14 @@ import {
 } from '../../data/accessoriesCatalog';
 import type { MiniPetDef } from '../../data/petsCatalog';
 import { getTowerAscentFloorInfo } from '../../data/towerAscentCatalog';
+import { HUD_SCALE_FACTORS, useHudPreferences } from '../../utils/hudPreferences';
+import { HudSettingsButton } from '../HudSettingsControl';
 import { PetAvatar } from '../PetAvatar';
-import type { TowerScreenState } from '../../utils/roomTowerTypes';
+import type { RoomFlashChallenge, TowerScreenState } from '../../utils/roomTowerTypes';
+import {
+  ROOM_WEATHER_META,
+  type RoomWeatherKind,
+} from './RoomWeatherOverlay';
 
 export interface CombatHudSnapshot {
   sagaId: string;
@@ -107,6 +113,22 @@ export interface CombatHudSnapshot {
   encounterIcon: string;
   encounterAccent: string;
   specialThreshold: number;
+  dailyTrainingBadge?: string | null;
+  spotModifier?: {
+    label: string;
+    shortRule: string;
+    color: string;
+  } | null;
+  comboHits?: number;
+  comboMult?: 1 | 2 | 3 | 5;
+  awakeningReady?: boolean;
+  awakeningActive?: boolean;
+  awakeningTimeLeft?: number;
+  almostPerfectStreak?: number;
+  weatherKind?: RoomWeatherKind;
+  isDailySeedRun?: boolean;
+  goldenChestTimeLeft?: number;
+  flashChallenge?: RoomFlashChallenge | null;
 }
 
 export interface RoomTowerCombatHudProps {
@@ -144,6 +166,7 @@ export interface RoomTowerCombatHudProps {
   onDashClick: () => void;
   onJustDodgeClick: () => void;
   onClashTap: (e: ReactPointerEvent<HTMLButtonElement>) => void;
+  onTriggerAwakening?: () => void;
 }
 
 export function RoomTowerCombatHud({
@@ -174,7 +197,11 @@ export function RoomTowerCombatHud({
   onDashClick,
   onJustDodgeClick,
   onClashTap,
+  onTriggerAwakening,
 }: RoomTowerCombatHudProps) {
+  const { prefs } = useHudPreferences();
+  const hudScale = HUD_SCALE_FACTORS[prefs.hudScale];
+
   const canShowFullscreen =
     typeof document !== 'undefined' &&
     Boolean(
@@ -196,7 +223,7 @@ export function RoomTowerCombatHud({
 
   return (
     <>
-      {isTorre && hudState.towerModNotice && screen === 'PLAYING' && !hudState.isTransforming && (
+      {hudState.towerModNotice && screen === 'PLAYING' && !hudState.isTransforming && (
         <div className="pointer-events-none fixed inset-x-0 top-[15%] z-20 flex justify-center px-4">
           <div
             className="salas-modal-enter max-w-xs w-full rounded-xl border-2 bg-[#070A12]/95 px-3.5 py-2 text-center shadow-2xl"
@@ -221,7 +248,7 @@ export function RoomTowerCombatHud({
       {hudState.obstacleNotice &&
         screen === 'PLAYING' &&
         !hudState.isTransforming &&
-        !(isTorre && hudState.towerModNotice) && (
+        !hudState.towerModNotice && (
           <div className="pointer-events-none fixed inset-x-0 top-[15%] z-20 flex justify-center px-4">
             <div
               className="salas-modal-enter max-w-[270px] w-full rounded-xl border bg-[#060912]/92 px-3 py-1.5 text-center shadow-xl"
@@ -328,6 +355,45 @@ export function RoomTowerCombatHud({
                     ✨ Evolucionar
                   </button>
                 )}
+                {hudState.awakeningActive ? (
+                  <span className="px-1.5 py-px rounded bg-amber-500/30 border border-amber-300 text-[8.5px] font-black text-amber-200 tabular-nums">
+                    🔥 Despertar {hudState.awakeningTimeLeft || 0}s
+                  </span>
+                ) : hudState.awakeningReady && onTriggerAwakening ? (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onTriggerAwakening();
+                    }}
+                    className="pointer-events-auto px-2 py-0.5 rounded bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 font-black text-[8.5px] shadow-[0_0_12px_rgba(250,204,21,0.75)] active:scale-95 transition animate-pulse"
+                  >
+                    🔥 DESPERTAR
+                  </button>
+                ) : null}
+              </div>
+            )}
+            {(hudState.comboMult || 1) >= 2 && (
+              <div className="inline-flex items-center gap-1 pt-0.5">
+                <span
+                  className="px-1.5 py-px rounded bg-[#0A0E17]/92 border text-[9px] font-black tabular-nums shadow"
+                  style={{
+                    borderColor:
+                      hudState.comboMult === 5
+                        ? '#FACC15'
+                        : hudState.comboMult === 3
+                        ? '#FB923C'
+                        : '#2DD4BF',
+                    color:
+                      hudState.comboMult === 5
+                        ? '#FEF08A'
+                        : hudState.comboMult === 3
+                        ? '#FDBA74'
+                        : '#5EEAD4',
+                  }}
+                >
+                  ⚡ COMBO ×{hudState.comboMult} ({hudState.comboHits || 0})
+                </span>
               </div>
             )}
           </div>
@@ -381,6 +447,88 @@ export function RoomTowerCombatHud({
                 {hudState.encounterIcon} {hudState.encounterTag}
               </div>
             )}
+            {(hudState.spotModifier ||
+              hudState.dailyTrainingBadge ||
+              hudState.isDailySeedRun ||
+              (hudState.weatherKind && hudState.weatherKind !== 'clear') ||
+              (hudState.almostPerfectStreak || 0) >= 2 ||
+              (hudState.goldenChestTimeLeft || 0) > 0 ||
+              hudState.flashChallenge) && (
+              <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1 max-w-[260px]">
+                {hudState.isDailySeedRun && (
+                  <span className="px-1.5 py-px rounded bg-sky-950/90 border border-sky-400/60 text-[8px] font-black text-sky-200">
+                    📅 Reto Diario
+                  </span>
+                )}
+                {hudState.weatherKind && hudState.weatherKind !== 'clear' && (
+                  <span
+                    className="px-1.5 py-px rounded bg-[#070B14]/88 border text-[8px] font-bold"
+                    style={{
+                      borderColor: `${ROOM_WEATHER_META[hudState.weatherKind].accent}66`,
+                      color: ROOM_WEATHER_META[hudState.weatherKind].accent,
+                    }}
+                  >
+                    {ROOM_WEATHER_META[hudState.weatherKind].icon}{' '}
+                    {ROOM_WEATHER_META[hudState.weatherKind].label}
+                  </span>
+                )}
+                {(hudState.almostPerfectStreak || 0) >= 2 && (
+                  <span className="px-1.5 py-px rounded bg-teal-950/90 border border-teal-400/60 text-[8px] font-black text-teal-200 tabular-nums">
+                    🛡️ Racha ×{hudState.almostPerfectStreak}
+                  </span>
+                )}
+                {(hudState.goldenChestTimeLeft || 0) > 0 && (
+                  <span className="px-1.5 py-px rounded bg-amber-950/90 border border-amber-300 text-[8px] font-black text-amber-200 tabular-nums animate-pulse">
+                    💰 Dorado {hudState.goldenChestTimeLeft}s
+                  </span>
+                )}
+                {hudState.flashChallenge && (
+                  <span
+                    className={`px-1.5 py-px rounded border text-[8px] font-black tabular-nums truncate max-w-[210px] ${
+                      hudState.flashChallenge.status === 'completed'
+                        ? 'bg-emerald-950/90 border-emerald-400/70 text-emerald-200'
+                        : hudState.flashChallenge.status === 'failed'
+                        ? 'bg-rose-950/85 border-rose-500/50 text-rose-300'
+                        : 'bg-[#090E19]/92 border-amber-400/60 text-amber-200'
+                    }`}
+                  >
+                    {hudState.flashChallenge.icon}{' '}
+                    {hudState.flashChallenge.status === 'completed'
+                      ? `${hudState.flashChallenge.title} ✓`
+                      : hudState.flashChallenge.status === 'failed'
+                      ? `${hudState.flashChallenge.title} ✕`
+                      : hudState.flashChallenge.id === 'flash_speed'
+                      ? `${hudState.flashChallenge.title} ${Math.max(
+                          0,
+                          Math.ceil(
+                            hudState.flashChallenge.timeLimitSec -
+                              hudState.flashChallenge.elapsedSec
+                          )
+                        )}s`
+                      : hudState.flashChallenge.id === 'flash_combo'
+                      ? `Combo ${hudState.flashChallenge.progressValue}/${hudState.flashChallenge.targetValue}`
+                      : hudState.flashChallenge.title}
+                  </span>
+                )}
+                {hudState.spotModifier && (
+                  <span
+                    className="px-1.5 py-px rounded bg-[#070B14]/90 border text-[8px] font-black truncate max-w-[140px]"
+                    style={{
+                      borderColor: `${hudState.spotModifier.color}88`,
+                      color: hudState.spotModifier.color,
+                    }}
+                    title={hudState.spotModifier.shortRule}
+                  >
+                    {hudState.spotModifier.label}
+                  </span>
+                )}
+                {hudState.dailyTrainingBadge && (
+                  <span className="px-1.5 py-px rounded bg-[#0B1715]/90 border border-emerald-400/50 text-[8px] font-black text-emerald-200 truncate max-w-[140px]">
+                    {hudState.dailyTrainingBadge}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Top-Right: Secondary Fruits + Circular Pause / Audio / Fullscreen */}
@@ -425,6 +573,12 @@ export function RoomTowerCombatHud({
                   <VolumeX className="w-3.5 h-3.5 portrait:w-3 portrait:h-3 text-slate-400" />
                 )}
               </button>
+
+              <HudSettingsButton
+                compact
+                showCameraSlider={false}
+                className="pointer-events-auto h-8 w-8 portrait:h-7 portrait:w-7 sm:h-9 sm:w-9 rounded-full bg-[#090D16]/90 border border-[#475569] hover:border-[#2DD4BF] text-slate-100 flex items-center justify-center shadow-md active:scale-90 transition"
+              />
 
               {canShowFullscreen && (
                 <button
@@ -553,7 +707,14 @@ export function RoomTowerCombatHud({
       {screen === 'PLAYING' && (
         <div className="pointer-events-none fixed bottom-[max(12px,env(safe-area-inset-bottom))] portrait:bottom-[max(10px,env(safe-area-inset-bottom))] landscape:bottom-[max(8px,env(safe-area-inset-bottom))] portrait:left-[max(10px,env(safe-area-inset-left))] portrait:right-[max(10px,env(safe-area-inset-right))] landscape:left-[max(14px,env(safe-area-inset-left))] landscape:right-[max(14px,env(safe-area-inset-right))] landscape:sm:left-5 landscape:sm:right-5 z-20 flex items-end justify-between gap-2 portrait:gap-1.5">
           {/* Bottom-Left Cluster: Companion Chip + Dynamic Floating Joystick Hint */}
-          <div className="pointer-events-none flex flex-col items-start gap-2 portrait:gap-1 landscape:gap-1 shrink-0 pb-1 portrait:pb-0.5 portrait:max-w-[82px]">
+          <div
+            style={
+              hudScale === 1
+                ? undefined
+                : { transform: `scale(${hudScale})`, transformOrigin: 'bottom left' }
+            }
+            className="pointer-events-none flex flex-col items-start gap-2 portrait:gap-1 landscape:gap-1 shrink-0 pb-1 portrait:pb-0.5 portrait:max-w-[82px]"
+          >
             {equippedPet && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
@@ -595,6 +756,11 @@ export function RoomTowerCombatHud({
           {/* Bottom-Right Cluster: Preserved single-row arch in Landscape; compact 2-row corner grid in Portrait */}
           <div
             onPointerDown={(e) => e.stopPropagation()}
+            style={
+              hudScale === 1
+                ? undefined
+                : { transform: `scale(${hudScale})`, transformOrigin: 'bottom right' }
+            }
             className="pointer-events-auto shrink-0 flex items-end gap-2 sm:gap-2.5 portrait:grid portrait:grid-cols-[auto_auto] portrait:items-start portrait:justify-items-end portrait:gap-x-1.5 portrait:gap-y-1 touch-none"
           >
             {/* CARGAR KI */}

@@ -282,6 +282,7 @@ export interface EquippedCosmetics {
   frameId?: string | null;
   streakAuraId?: string | null;
   streakTitleId?: string | null;
+  streakImpactId?: string | null;
 }
 
 export interface DailyShopPurchaseTracker {

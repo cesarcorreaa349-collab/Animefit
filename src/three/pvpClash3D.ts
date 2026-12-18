@@ -168,10 +168,12 @@ export interface PvpFighterVisualSpec {
   stageName: string;
   profile: ChibiVisualProfile;
   auraColor: string;
+  streakImpactColor?: string;
   equippedAccessories?: AnimeAccessoryDef[];
   hpPct: number;
   auraPct: number;
   guarding: boolean;
+  awakeningActive?: boolean;
 }
 
 export interface PvpClashActionTrigger {
@@ -240,6 +242,7 @@ export interface PvpClash3DInitConfig {
   arenaId: PvpArenaThemeId;
   initialState: PvpClashSyncState;
   cameraPreset?: PvpCameraPresetId;
+  cameraSensitivity?: number;
   highPerformance?: boolean;
   onMeteorImpact?: (
     variant: 'normal' | 'critical',
@@ -666,6 +669,7 @@ export class PvpClash3DController {
   }> = [];
 
   private cameraPreset: PvpCameraPresetId = 'elevated_wide';
+  private cameraSensitivity = 1.0;
 
   // Breakable 9x9 tile floor state (begins cracking after 60s)
   private floorTiles: FloorTileRuntime[] = [];
@@ -842,6 +846,12 @@ export class PvpClash3DController {
     this.matchStartMs = config.initialState.startedAt || Date.now();
     this.floorSeed = config.initialState.floorSeed || 20261213;
     this.meteorRng = createSeededRng(this.floorSeed ^ 0x9e3779b9);
+    this.cameraPreset = config.cameraPreset || 'elevated_wide';
+    this.cameraSensitivity = THREE.MathUtils.clamp(
+      Number(config.cameraSensitivity || 1),
+      0.75,
+      1.4
+    );
     this.highPerformance = Boolean(config.highPerformance);
 
     let renderer: THREE.WebGLRenderer;
@@ -2590,6 +2600,11 @@ export class PvpClash3DController {
     return this.cameraPreset;
   }
 
+  public setCameraSensitivity(sens: number): void {
+    if (this.disposed) return;
+    this.cameraSensitivity = THREE.MathUtils.clamp(Number(sens || 1), 0.75, 1.4);
+  }
+
   public setHighPerformance(enabled: boolean): void {
     if (this.disposed || this.highPerformance === enabled) return;
     this.highPerformance = enabled;
@@ -3024,11 +3039,10 @@ export class PvpClash3DController {
       this.triggerDomainSigil(target.posX, target.posZ, colorHex, isUlt ? 0.72 : 0.48);
     }
 
-    this.triggerHitSparks(
-      target.posX,
-      target.posZ,
-      actor.pendingBlocked ? '#FACC15' : colorHex
-    );
+    const sparkColor = actor.pendingBlocked
+      ? '#FACC15'
+      : actor.spec.streakImpactColor || colorHex;
+    this.triggerHitSparks(target.posX, target.posZ, sparkColor);
 
     if (isUlt || actor.pendingCrit) {
       this.camZoomSide = isUlt ? 'center' : actor.pendingTargetSide;
@@ -4216,12 +4230,16 @@ export class PvpClash3DController {
       sMat.opacity = Math.max(0.32, 0.64 - elev * 0.34);
     }
 
-    // Stage/Low-HP Aura Tension Cues + Team Ring Clarity
+    // Stage/Low-HP/Awakening Aura Tension Cues + Team Ring Clarity
     const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
-    const highTension = f.spec.hpPct <= 30 || f.spec.stageIndex >= 2;
+    const isAwakened = Boolean(f.spec.awakeningActive);
+    const highTension = f.spec.hpPct <= 30 || f.spec.stageIndex >= 2 || isAwakened;
     if (f.afterimageTimer > 0) {
       ringMat.color.set(f.afterimageColor);
       ringMat.opacity = 0.85;
+    } else if (isAwakened && matchStatus === 'active' && !isDefeated) {
+      ringMat.color.set('#FACC15');
+      ringMat.opacity = 0.78 + Math.sin(this.animTime * 11) * 0.14;
     } else {
       ringMat.color.copy(f.side === 'me' ? _meTeamColor : _rivalTeamColor);
       ringMat.opacity = f.chargingKi
@@ -4235,16 +4253,24 @@ export class PvpClash3DController {
 
     if (
       !f.chargingKi &&
-      f.spec.stageIndex >= 2 &&
+      (isAwakened || f.spec.stageIndex >= 2) &&
       matchStatus === 'active' &&
       !isDefeated &&
       !rig.auraShell.visible
     ) {
       rig.auraShell.visible = true;
       const auraMat = rig.auraShell.material as THREE.MeshBasicMaterial;
-      auraMat.color.set(f.spec.auraColor || '#FACC15');
-      auraMat.opacity = f.spec.hpPct <= 30 ? 0.18 + Math.sin(this.animTime * 10) * 0.05 : 0.11;
-      rig.auraShell.scale.setScalar(0.96 + Math.sin(this.animTime * 6) * 0.03);
+      auraMat.color.set(isAwakened ? '#FACC15' : f.spec.auraColor || '#FACC15');
+      auraMat.opacity = isAwakened
+        ? 0.25 + Math.sin(this.animTime * 12) * 0.07
+        : f.spec.hpPct <= 30
+        ? 0.18 + Math.sin(this.animTime * 10) * 0.05
+        : 0.11;
+      rig.auraShell.scale.setScalar(
+        isAwakened
+          ? 1.04 + Math.sin(this.animTime * 10) * 0.05
+          : 0.96 + Math.sin(this.animTime * 6) * 0.03
+      );
     }
 
     f.shieldDome.visible = isGuarding && !f.falling;
@@ -4386,8 +4412,9 @@ export class PvpClash3DController {
     }
 
     // Soft camera follow basis toward opponent without snapping when strafing closely
-    this.camForwardX = THREE.MathUtils.damp(this.camForwardX, dirX, 3.6, dt);
-    this.camForwardZ = THREE.MathUtils.damp(this.camForwardZ, dirZ, 3.6, dt);
+    const camSens = this.cameraSensitivity;
+    this.camForwardX = THREE.MathUtils.damp(this.camForwardX, dirX, 3.6 * camSens, dt);
+    this.camForwardZ = THREE.MathUtils.damp(this.camForwardZ, dirZ, 3.6 * camSens, dt);
     const fMag = Math.hypot(this.camForwardX, this.camForwardZ) || 1;
     this.camForwardX /= fMag;
     this.camForwardZ /= fMag;
@@ -4503,13 +4530,15 @@ export class PvpClash3DController {
     this.camTargetPos.set(goalPosX, goalPosY, goalPosZ);
     this.camTargetLook.set(goalLookX, goalLookY, goalLookZ);
 
-    this.camCurrentPos.x = THREE.MathUtils.damp(this.camCurrentPos.x, this.camTargetPos.x, 7.0, dt);
-    this.camCurrentPos.y = THREE.MathUtils.damp(this.camCurrentPos.y, this.camTargetPos.y, 7.0, dt);
-    this.camCurrentPos.z = THREE.MathUtils.damp(this.camCurrentPos.z, this.camTargetPos.z, 7.0, dt);
+    const posDamp = 7.0 * camSens;
+    const lookDamp = 8.2 * camSens;
+    this.camCurrentPos.x = THREE.MathUtils.damp(this.camCurrentPos.x, this.camTargetPos.x, posDamp, dt);
+    this.camCurrentPos.y = THREE.MathUtils.damp(this.camCurrentPos.y, this.camTargetPos.y, posDamp, dt);
+    this.camCurrentPos.z = THREE.MathUtils.damp(this.camCurrentPos.z, this.camTargetPos.z, posDamp, dt);
 
-    this.camCurrentLook.x = THREE.MathUtils.damp(this.camCurrentLook.x, this.camTargetLook.x, 8.2, dt);
-    this.camCurrentLook.y = THREE.MathUtils.damp(this.camCurrentLook.y, this.camTargetLook.y, 8.2, dt);
-    this.camCurrentLook.z = THREE.MathUtils.damp(this.camCurrentLook.z, this.camTargetLook.z, 8.2, dt);
+    this.camCurrentLook.x = THREE.MathUtils.damp(this.camCurrentLook.x, this.camTargetLook.x, lookDamp, dt);
+    this.camCurrentLook.y = THREE.MathUtils.damp(this.camCurrentLook.y, this.camTargetLook.y, lookDamp, dt);
+    this.camCurrentLook.z = THREE.MathUtils.damp(this.camCurrentLook.z, this.camTargetLook.z, lookDamp, dt);
 
     _scratchV3A.copy(this.camCurrentPos);
     if (this.camShakeTimer > 0) {

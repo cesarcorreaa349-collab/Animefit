@@ -69,6 +69,7 @@ import {
   buildUserBackupJson,
   validateUserBackupJson,
 } from '../utils/backupJson';
+import { getTodayTrainingSessionBonus } from '../utils/trainingDailyBonus';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
 import { PetPackOpenerSection } from './PetPackOpenerSection';
@@ -91,7 +92,7 @@ interface CharacterTabProps {
   ) => void;
   onEquipBestAccessories?: (targetSlot?: AccessorySlot) => void;
   onEquipStreakCosmetic?: (
-    slot: 'frameId' | 'streakAuraId' | 'streakTitleId',
+    slot: 'frameId' | 'streakAuraId' | 'streakTitleId' | 'streakImpactId',
     rewardId: string | null
   ) => void;
   onRestoreBackup?: (payload: AnimeFitUserBackupPayload) => boolean | void;
@@ -242,8 +243,10 @@ export function CharacterTab({
   const equippedFrame = getStreakRewardById(user.equippedCosmetics?.frameId);
   const equippedStreakAura = getStreakRewardById(user.equippedCosmetics?.streakAuraId);
   const equippedStreakTitle = getStreakRewardById(user.equippedCosmetics?.streakTitleId);
+  const equippedStreakImpact = getStreakRewardById(user.equippedCosmetics?.streakImpactId);
   const heroFrameVisual = getProfileFrameVisual(user.equippedCosmetics?.frameId);
   const streakStats = getStreakProgressStats(user);
+  const todaySessionBonus = useMemo(() => getTodayTrainingSessionBonus(user), [user]);
   const unlockedStreakRewardsCount = STREAK_REWARDS_CATALOG.filter((r) =>
     isStreakRewardUnlocked(r, user)
   ).length;
@@ -640,6 +643,35 @@ export function CharacterTab({
               <div className="text-[10px] text-[#8A92A2]">PRs activos</div>
             </div>
           </div>
+
+          <div
+            className={`mt-2.5 rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+              todaySessionBonus.active
+                ? 'bg-[#0B1715] border-emerald-500/45 text-emerald-200'
+                : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8]'
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <span className="font-black">
+                {todaySessionBonus.active ? todaySessionBonus.shortBadge : '⚡ Bonus diario de entreno'}
+              </span>
+              <span className="block text-[10px] opacity-85 mt-0.5">
+                {todaySessionBonus.detailLabel}
+              </span>
+            </div>
+            {equippedStreakImpact && (
+              <span
+                className="px-2 py-0.5 rounded-lg border text-[10px] font-black shrink-0"
+                style={{
+                  borderColor: `${equippedStreakImpact.accentColor}66`,
+                  color: equippedStreakImpact.accentColor,
+                  backgroundColor: '#0A0D14',
+                }}
+              >
+                {equippedStreakImpact.icon} {equippedStreakImpact.label}
+              </span>
+            )}
+          </div>
         </div>
       </section>
 
@@ -910,11 +942,15 @@ export function CharacterTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold text-[#F1F5F9]">
-                  🏅 Recompensas por Constancia (Racha y Entrenos)
+                  🏅 Recompensas por Constancia (Racha, Semana y PRs)
                 </h3>
                 <p className="text-xs text-[#8A92A2] tabular-nums">
                   Mejor racha:{' '}
                   <strong className="text-[#F97316]">{streakStats.bestStreak}d</strong> ·
+                  Semana:{' '}
+                  <strong className="text-[#2DD4BF]">{streakStats.weeklyWorkouts}</strong> ·
+                  PRs:{' '}
+                  <strong className="text-[#FACC15]">{streakStats.prCount}</strong> ·
                   Entrenos:{' '}
                   <strong className="text-[#FCA5A5]">{streakStats.workoutsDone}</strong> ·
                   Desbloqueadas:{' '}
@@ -925,20 +961,21 @@ export function CharacterTab({
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-5 gap-1.5">
               {(
                 [
                   { id: 'all', label: 'Todas' },
                   { id: 'frame', label: 'Marcos' },
                   { id: 'aura', label: 'Auras' },
                   { id: 'title', label: 'Títulos' },
+                  { id: 'impact', label: 'Impactos' },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => setStreakRewardFilter(tab.id)}
-                  className={`min-h-[34px] px-2 rounded-lg border text-[11px] font-bold transition-colors ${
+                  className={`min-h-[34px] px-1.5 rounded-lg border text-[10.5px] font-bold transition-colors truncate ${
                     streakRewardFilter === tab.id
                       ? 'bg-[#E62129] border-[#E62129] text-white'
                       : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:text-white'
@@ -955,19 +992,23 @@ export function CharacterTab({
                   streakRewardFilter === 'all' || r.category === streakRewardFilter
               ).map((reward) => {
                 const unlocked = isStreakRewardUnlocked(reward, user);
-                const slot: 'frameId' | 'streakAuraId' | 'streakTitleId' =
+                const slot: 'frameId' | 'streakAuraId' | 'streakTitleId' | 'streakImpactId' =
                   reward.category === 'frame'
                     ? 'frameId'
                     : reward.category === 'aura'
                       ? 'streakAuraId'
-                      : 'streakTitleId';
+                      : reward.category === 'impact'
+                        ? 'streakImpactId'
+                        : 'streakTitleId';
                 const isEquipped = user.equippedCosmetics?.[slot] === reward.id;
                 const catLabel =
                   reward.category === 'frame'
                     ? 'Marco'
                     : reward.category === 'aura'
                       ? 'Aura'
-                      : 'Título';
+                      : reward.category === 'impact'
+                        ? 'Impacto'
+                        : 'Título';
 
                 return (
                   <div

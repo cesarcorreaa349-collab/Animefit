@@ -85,6 +85,9 @@ export interface SyncEnemyInput {
   punishWindow?: boolean;
   frozen?: boolean;
   staggerTimer?: number;
+  isGoldenChest?: boolean;
+  isBossClone?: boolean;
+  bossShieldHits?: number;
 }
 
 export interface SyncTerrainContactInput {
@@ -238,6 +241,7 @@ export interface ArenaFrameSyncPayload {
     techCastPhase?: 'none' | 'windup' | 'release';
     techCastProgress?: number;
     techAccentColor?: string;
+    awakeningActive?: boolean;
   };
   pet: {
     x: number;
@@ -5467,6 +5471,9 @@ export class ArenaScene3DController {
     if (isTransforming) {
       this.playerAuraLight.color.set(transformColor);
       this.playerAuraLight.intensity = 2.6 + Math.sin(transformProg * Math.PI) * 2.4;
+    } else if (payload.player.awakeningActive) {
+      this.playerAuraLight.color.set('#FACC15');
+      this.playerAuraLight.intensity = 2.5 + Math.sin(payload.animTime * 16) * 0.65;
     } else if (payload.player.burning) {
       this.playerAuraLight.color.set('#F97316');
       this.playerAuraLight.intensity = 1.75 + Math.sin(payload.animTime * 20) * 0.45;
