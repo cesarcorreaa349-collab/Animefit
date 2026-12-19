@@ -3615,7 +3615,7 @@ export default function App() {
             </div>
           )}
 
-        <div key={mainTab} className="af-view-enter">
+        <div key={mainTab} className={hideNavForPvp3D ? undefined : 'af-view-enter'}>
         {mainTab === 'entrenar' && (
           <TrainTab
             user={currentUser}

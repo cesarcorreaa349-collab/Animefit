@@ -258,7 +258,10 @@ export interface PvpClash3DInitConfig {
   onPerfectDodge?: (source: 'attack' | 'meteor', counterColor: string) => void;
   onVoidFall?: () => void;
   onTelemetry?: (telemetry: Pvp3DHudTelemetry) => void;
-  onWebGlFallback?: () => void;
+  onWebGlFallback?: (reason?: string) => void;
+  onContextLost?: () => void;
+  onContextRestored?: () => void;
+  onRenderError?: (stage: string, message: string) => void;
 }
 
 type AttackVfxStyle = PvpVfxStyle;
@@ -853,6 +856,8 @@ export class PvpClash3DController {
   private perfOverBudgetSec = 0;
   private perfUnderBudgetSec = 0;
   private railingBounceCooldown = 0;
+  private onRenderError?: (stage: string, message: string) => void;
+  private reportedRenderError = false;
 
   private syncState: PvpClashSyncState;
   private scratchSlideOut = { x: 0, z: 0 };
@@ -867,6 +872,7 @@ export class PvpClash3DController {
     this.onPerfectDodge = config.onPerfectDodge;
     this.onVoidFall = config.onVoidFall;
     this.onTelemetry = config.onTelemetry;
+    this.onRenderError = config.onRenderError;
     this.matchStartMs = config.initialState.startedAt || Date.now();
     this.floorSeed = config.initialState.floorSeed || 20261213;
     this.meteorRng = createSeededRng(this.floorSeed ^ 0x9e3779b9);
@@ -878,6 +884,11 @@ export class PvpClash3DController {
     );
     this.highPerformance = Boolean(config.highPerformance);
 
+    // Clear any stale orphaned canvas nodes left inside the mount element
+    while (this.mountEl.firstChild) {
+      this.mountEl.removeChild(this.mountEl.firstChild);
+    }
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -886,9 +897,10 @@ export class PvpClash3DController {
         alpha: false,
         preserveDrawingBuffer: true,
       });
-    } catch {
-      config.onWebGlFallback?.();
-      throw new Error('WebGL unavailable');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err || 'WebGL unavailable');
+      config.onWebGlFallback?.(reason);
+      throw new Error(`No se pudo inicializar WebGL: ${reason}`);
     }
 
     this.renderer = renderer;
@@ -905,6 +917,8 @@ export class PvpClash3DController {
     renderer.shadowMap.enabled = enableShadows;
     renderer.shadowMap.autoUpdate = enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.inset = '0';
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.opacity = '1';
     renderer.domElement.style.visibility = 'visible';
@@ -914,10 +928,13 @@ export class PvpClash3DController {
 
     this.contextLostHandler = (ev: Event) => {
       ev.preventDefault();
+      config.onContextLost?.();
     };
     this.contextRestoredHandler = () => {
       if (this.disposed) return;
-      this.syncViewportSize();
+      this.reportedRenderError = false;
+      this.syncViewportSize(0);
+      config.onContextRestored?.();
     };
     renderer.domElement.addEventListener('webglcontextlost', this.contextLostHandler);
     renderer.domElement.addEventListener('webglcontextrestored', this.contextRestoredHandler);
@@ -935,8 +952,9 @@ export class PvpClash3DController {
       this.envRT = null;
     }
 
-    const w = Math.max(1, this.mountEl.clientWidth || 640);
-    const h = Math.max(1, this.mountEl.clientHeight || 360);
+    const initRect = this.mountEl.getBoundingClientRect();
+    const w = Math.max(2, Math.round(initRect.width || this.mountEl.clientWidth || window.innerWidth || 640));
+    const h = Math.max(2, Math.round(initRect.height || this.mountEl.clientHeight || window.innerHeight || 360));
     const aspect = w / h;
     this.isPortrait = aspect < 1;
     renderer.setSize(w, h, false);
@@ -3778,17 +3796,43 @@ export class PvpClash3DController {
       }
     }
 
+    const glCtx = this.renderer.getContext();
+    if (glCtx && typeof glCtx.isContextLost === 'function' && glCtx.isContextLost()) {
+      this.scheduleNextTick();
+      return;
+    }
+
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
-      this.updateCamera(dt * 0.25);
-      this.renderer.render(this.scene, this.camera);
+      try {
+        this.updateCamera(dt * 0.25);
+        this.renderer.render(this.scene, this.camera);
+      } catch (err) {
+        if (!this.reportedRenderError) {
+          this.reportedRenderError = true;
+          this.onRenderError?.(
+            'loop_render_hitstop',
+            err instanceof Error ? err.message : String(err)
+          );
+        }
+      }
       this.scheduleNextTick();
       return;
     }
 
     this.animTime += dt;
-    this.updateScene(dt);
-    this.renderer.render(this.scene, this.camera);
+    try {
+      this.updateScene(dt);
+      this.renderer.render(this.scene, this.camera);
+    } catch (err) {
+      if (!this.reportedRenderError) {
+        this.reportedRenderError = true;
+        this.onRenderError?.(
+          'loop_render',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
     this.scheduleNextTick();
   }
 
@@ -5183,11 +5227,16 @@ export class PvpClash3DController {
       cancelAnimationFrame(this.resizeRetryRafId);
       this.resizeRetryRafId = 0;
     }
+    const glCtx = this.renderer.getContext();
+    if (glCtx && typeof glCtx.isContextLost === 'function' && glCtx.isContextLost()) {
+      return;
+    }
+
     const iw = window.innerWidth || 0;
     const ih = window.innerHeight || 0;
     const rect = this.mountEl.getBoundingClientRect();
-    const rawW = rect.width || this.mountEl.clientWidth || iw;
-    const rawH = rect.height || this.mountEl.clientHeight || ih;
+    const rawW = rect.width >= 2 ? rect.width : this.mountEl.clientWidth >= 2 ? this.mountEl.clientWidth : iw;
+    const rawH = rect.height >= 2 ? rect.height : this.mountEl.clientHeight >= 2 ? this.mountEl.clientHeight : ih;
 
     if (iw === 0 || ih === 0 || rawW < 2 || rawH < 2) {
       if (retryCount < 24) {
@@ -5212,6 +5261,8 @@ export class PvpClash3DController {
 
     // Guarantee canvas remains visible and above background after screen rotation
     const canvasStyle = this.renderer.domElement.style;
+    canvasStyle.position = 'absolute';
+    canvasStyle.inset = '0';
     canvasStyle.display = 'block';
     canvasStyle.opacity = '1';
     canvasStyle.visibility = 'visible';
@@ -5221,7 +5272,17 @@ export class PvpClash3DController {
     this.camera.aspect = aspect;
     this.camera.fov = this.computeResponsiveFov(aspect);
     this.camera.updateProjectionMatrix();
-    this.renderer.render(this.scene, this.camera);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } catch (err) {
+      if (!this.reportedRenderError) {
+        this.reportedRenderError = true;
+        this.onRenderError?.(
+          'sync_viewport_render',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    }
   }
 
   private setupResizeObserver(): void {

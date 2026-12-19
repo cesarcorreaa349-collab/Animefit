@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  AlertTriangle,
   Award,
   Camera,
   Check,
@@ -56,6 +58,7 @@ import {
   type PvpFighterVisualSpec,
 } from '../three/pvpClash3D';
 import { resolvePvpEnergyProfile } from '../utils/pvpEnergyProfiles';
+import { Pvp3DErrorBoundary } from './Pvp3DErrorBoundary';
 import {
   CommunityGroup,
   PvpEmoteEvent,
@@ -663,6 +666,12 @@ export function PvpTab({
     loadSavedCameraPreset()
   );
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [clash3dError, setClash3dError] = useState<{
+    stage: string;
+    message: string;
+  } | null>(null);
+  const [clash3dContextLost, setClash3dContextLost] = useState(false);
+  const [clash3dRetryNonce, setClash3dRetryNonce] = useState(0);
   const [evolutionBanner, setEvolutionBanner] = useState<{
     id: string;
     username: string;
@@ -1631,20 +1640,46 @@ export function PvpTab({
     [currentUser, dailyTrainingBonus.active, dailyTrainingBonus.pvpStartAuraBonus, dailyTrainingBonus.shortBadge, lv.level, myBaseAtk, myMaxHp]
   );
 
+  const retryClash3DMount = useCallback(() => {
+    setClash3dError(null);
+    setClash3dContextLost(false);
+    setWebglUnavailable(false);
+    setClash3dRetryNonce((n) => n + 1);
+  }, []);
+
+  const exit3DToLobby = useCallback(() => {
+    cleanupTransientClashState();
+    setClash3dError(null);
+    setClash3dContextLost(false);
+    if (isPracticeMatch) {
+      setPracticeMatch(null);
+    } else if (currentMatch) {
+      changePvpMode('spirits');
+    }
+  }, [changePvpMode, cleanupTransientClashState, currentMatch, isPracticeMatch]);
+
   const startPracticeMatch = useCallback(
     (pChar = practicePlayerCharId, rChar = practiceRivalCharId) => {
-      if (webglUnavailable) {
-        onToast('Tu dispositivo no tiene WebGL disponible para el modo 3D.');
-        return;
-      }
       if (practiceClashTimerRef.current) {
         window.clearTimeout(practiceClashTimerRef.current);
         practiceClashTimerRef.current = null;
       }
       cleanupTransientClashState();
+      setClash3dError(null);
+      setClash3dContextLost(false);
+      if (webglUnavailable) {
+        setWebglUnavailable(false);
+      }
+      setClash3dRetryNonce((n) => n + 1);
       setPracticePlayerCharId(pChar);
       setPracticeRivalCharId(rChar);
-      setPracticeMatch(buildPracticeMatchState(pChar, rChar));
+      try {
+        setPracticeMatch(buildPracticeMatchState(pChar, rChar));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setClash3dError({ stage: 'crear_partida_practica', message: msg });
+        onToast(`No se pudo iniciar Práctica 3D: ${msg}`);
+      }
     },
     [buildPracticeMatchState, cleanupTransientClashState, onToast, practicePlayerCharId, practiceRivalCharId, webglUnavailable]
   );
@@ -1944,18 +1979,38 @@ export function PvpTab({
       return;
     }
 
-    const initialPayload = buildClashSyncPayload(mountTarget);
-    if (!initialPayload) return;
-
-    prevStageIdxRef.current = {
-      me: initialPayload.me.stageIndex,
-      rival: initialPayload.rival.stageIndex,
-      matchId: mountTarget.id,
-    };
-
+    let stage = 'dispose_previous';
     try {
+      if (clash3dCtrlRef.current) {
+        clash3dCtrlRef.current.dispose();
+        clash3dCtrlRef.current = null;
+      }
+      const mountNode = clash3dMountRef.current;
+      while (mountNode.firstChild) {
+        mountNode.removeChild(mountNode.firstChild);
+      }
+
+      stage = 'build_payload';
+      const initialPayload = buildClashSyncPayload(mountTarget);
+      if (!initialPayload) {
+        setClash3dError({
+          stage,
+          message: 'Faltan datos de los guerreros o del estado inicial del combate.',
+        });
+        return;
+      }
+
+      prevStageIdxRef.current = {
+        me: initialPayload.me.stageIndex,
+        rival: initialPayload.rival.stageIndex,
+        matchId: mountTarget.id,
+      };
+
+      setClash3dError(null);
+      setClash3dContextLost(false);
+      stage = 'create_controller';
       const ctrl = new PvpClash3DController({
-        mountEl: clash3dMountRef.current,
+        mountEl: mountNode,
         arenaId: resolvedArenaId,
         initialState: initialPayload,
         cameraPreset,
@@ -2046,13 +2101,34 @@ export function PvpTab({
             return next;
           });
         },
-        onWebGlFallback: () => {
+        onWebGlFallback: (reason) => {
           setWebglUnavailable(true);
+          setClash3dError({
+            stage: 'webgl_init',
+            message: reason || 'Tu dispositivo o navegador no tiene un contexto WebGL disponible.',
+          });
+        },
+        onContextLost: () => {
+          setClash3dContextLost(true);
+        },
+        onContextRestored: () => {
+          setClash3dContextLost(false);
+          setClash3dError(null);
+        },
+        onRenderError: (renderStage, message) => {
+          setClash3dError({ stage: renderStage, message });
         },
       });
       clash3dCtrlRef.current = ctrl;
-    } catch {
-      setWebglUnavailable(true);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : String(err || 'Error desconocido al inicializar la escena 3D.');
+      setClash3dError({ stage, message });
+      if (/webgl/i.test(message)) {
+        setWebglUnavailable(true);
+      }
     }
 
     return () => {
@@ -2061,9 +2137,9 @@ export function PvpTab({
         clash3dCtrlRef.current = null;
       }
     };
-    // Mount once per match/mode toggle; dynamic state updates flow through syncStateSnapshot & setArenaTheme
+    // Mount once per match/mode/retry toggle; dynamic state updates flow through syncStateSnapshot & setArenaTheme
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeMatchId, isClash3DActive]);
+  }, [activeMatchId, isClash3DActive, clash3dRetryNonce]);
 
   useEffect(() => {
     const ctrl = clash3dCtrlRef.current;
@@ -2972,17 +3048,89 @@ export function PvpTab({
           : currentMatch.clash.defenderSkill || rivalMoveset.ultimate.name
         : rivalMoveset.ultimate.name;
 
-      return (
+      const arenaOverlay = (
+        <Pvp3DErrorBoundary
+          stage="Arena Choque Dimensional 3D"
+          onRetry={retryClash3DMount}
+          onExit={exit3DToLobby}
+        >
         <div
           data-pvp3d-arena="true"
-          className="fixed inset-0 z-50 bg-[#04060B] text-[#F8FAFC] flex flex-col overflow-hidden select-none"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            width: '100vw',
+            height: '100dvh',
+            minHeight: '100vh',
+            zIndex: 60,
+          }}
+          className="fixed inset-0 bg-[#04060B] text-[#F8FAFC] flex flex-col overflow-hidden select-none"
         >
           {/* Full-Area Edge-to-Edge 3D Arena Stage (always visible & unoccluded after screen rotation) */}
           <div
             ref={clash3dMountRef}
-            style={{ opacity: 1, display: 'block', visibility: 'visible' }}
+            data-pvp3d-mount="true"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              opacity: 1,
+              display: 'block',
+              visibility: 'visible',
+            }}
             className="pointer-events-none absolute inset-0 z-0 w-full h-full bg-[#04060B]"
           />
+
+          {(clash3dError || clash3dContextLost) && (
+            <div
+              role="alert"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-[80] bg-[#04060B]/92 flex items-center justify-center p-4"
+            >
+              <div className="w-full max-w-md rounded-2xl border border-[#E62129]/65 bg-[#0A0D14] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#E62129]/20 border border-[#E62129]/55 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5 text-[#FF4D54]" />
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base font-black text-white">
+                      {clash3dContextLost && !clash3dError
+                        ? 'Contexto WebGL perdido temporalmente'
+                        : 'Error al renderizar la arena 3D'}
+                    </h2>
+                    <p className="text-xs text-[#94A3B8] mt-0.5 break-words">
+                      Etapa:{' '}
+                      <strong className="text-[#FDE68A]">
+                        {clash3dError?.stage || 'webgl_context_lost'}
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#05070C] border border-[#1E2534] p-3 text-xs font-mono text-rose-200 break-words">
+                  {clash3dError?.message ||
+                    'El navegador liberó el contexto gráfico WebGL. Puedes reintentar la carga o volver al lobby PvP.'}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={retryClash3DMount}
+                    className="af-crimson-btn flex-1 min-h-[44px] px-4 rounded-xl text-xs font-black text-white inline-flex items-center justify-center gap-1.5"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Reintentar</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exit3DToLobby}
+                    className="af-energy-btn flex-1 min-h-[44px] px-4 rounded-xl text-xs font-black text-slate-200 inline-flex items-center justify-center gap-1.5"
+                  >
+                    <span>Volver a PvP</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Compact Slim Top HUD Strip (z-30 so utility buttons work during screen-wide clash taps) */}
           <header
@@ -4511,7 +4659,13 @@ export function PvpTab({
             </div>
           )}
         </div>
+        </Pvp3DErrorBoundary>
       );
+
+      if (typeof document !== 'undefined') {
+        return createPortal(arenaOverlay, document.body);
+      }
+      return arenaOverlay;
     }
 
     return (
@@ -5627,6 +5781,35 @@ export function PvpTab({
             </div>
           </div>
         </div>
+
+        {(webglUnavailable || clash3dError) && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#E62129]/60 bg-[#140A0E] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-[#FF4D54] shrink-0 mt-0.5" />
+              <div className="min-w-0 text-xs">
+                <div className="font-black text-white">
+                  No se pudo iniciar la arena 3D{' '}
+                  {clash3dError?.stage ? `(${clash3dError.stage})` : '(webgl_init)'}
+                </div>
+                <div className="text-rose-200/90 font-mono text-[11px] break-words mt-0.5">
+                  {clash3dError?.message ||
+                    'WebGL no estuvo disponible en el último intento. Puedes reintentar o jugar en modo Duelo de Espíritus.'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={retryClash3DMount}
+              className="af-crimson-btn min-h-[40px] px-3.5 rounded-xl text-xs font-black text-white shrink-0 inline-flex items-center justify-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reintentar 3D</span>
+            </button>
+          </div>
+        )}
 
         {/* Mode Switcher (Choque Dimensional 3D vs Duelo de Espíritus) + 4-Arena Selector + Audio Controls */}
         <div className="rounded-xl bg-[#07090F] border border-[#1C2232] p-2.5 flex flex-col gap-2">
