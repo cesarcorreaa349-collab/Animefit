@@ -498,57 +498,58 @@ export function WellnessTrackerSection({
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h3 className="text-base font-extrabold text-[#F1F5F9]">
-          Actividad y Descanso Hoy
+        <h3 className="text-sm sm:text-base font-black uppercase tracking-wide text-[#F8FAFC] flex items-center gap-2">
+          <Footprints className="w-4 h-4 text-[#38BDF8] shrink-0" />
+          <span>ACTIVIDAD Y DESCANSO HOY</span>
         </h3>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setReminderModalOpen(true)}
             className={`${
-              reminderEnabled ? 'af-gold-btn' : 'af-energy-btn'
-            } min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap`}
+              reminderEnabled ? 'af-gold-btn' : 'af-gold-btn'
+            } min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap`}
           >
             {reminderEnabled ? (
-              <Bell className="w-3.5 h-3.5 text-[#22C55E]" />
+              <Bell className="w-3.5 h-3.5 text-[#4ADE80]" />
             ) : (
-              <BellOff className="w-3.5 h-3.5 text-[#FACC15]" />
+              <BellOff className="w-3.5 h-3.5 text-[#FDE047]" />
             )}
             <span>Recordatorio 24h</span>
           </button>
           <button
             type="button"
             onClick={() => setHistoryModalOpen(true)}
-            className="af-energy-btn min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
-            <BarChart3 className="w-3.5 h-3.5 text-[#FCA5A5]" />
-            <span>Últimos 7 días</span>
+            <BarChart3 className="w-3.5 h-3.5 text-[#CBD5E1]" />
+            <span>Historial 7 días</span>
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Step Counter Card */}
-        <article className="af-card rounded-2xl p-4 flex flex-col justify-between gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        {/* Step Counter Card — Sky/Teal Reference */}
+        <article className="af-steps-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#141925] border border-[#232B3E] flex items-center justify-center text-[#38BDF8] shrink-0">
-                <Footprints className="w-4 h-4" />
+              <div className="w-7 h-7 rounded-lg bg-[#0F273B] border border-[#38BDF8]/55 flex items-center justify-center text-[#7DD3FC] shrink-0 shadow-[0_0_12px_rgba(56,189,248,0.28)]">
+                <Footprints className="w-3.5 h-3.5" />
               </div>
-              <h4 className="text-sm font-extrabold text-[#F1F5F9] truncate">
-                Pasos
+              <h4 className="text-xs font-black uppercase tracking-wider text-[#F1F5F9] truncate">
+                CONTADOR DE PASOS
               </h4>
             </div>
             <span
-              className={`text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2 py-0.5 rounded-md border bg-[#07080B] ${
+              className={`text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full border ${
                 pedometerStatus === 'active'
-                  ? 'text-[#22C55E] border-[#22C55E]/35'
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-400/45'
                   : pedometerStatus === 'needs_permission'
-                  ? 'text-[#FCA5A5] border-[#E62129]/40'
+                  ? 'bg-amber-950/65 text-[#FDE68A] border-[#F59E0B]/55'
                   : pedometerStatus === 'denied' ||
                     pedometerStatus === 'iframe_blocked'
-                  ? 'text-[#F59E0B] border-[#F59E0B]/35'
-                  : 'text-[#94A3B8] border-[#1B1E26]'
+                  ? 'bg-amber-950/60 text-[#FCD34D] border-[#F59E0B]/45'
+                  : 'bg-[#0C1522] text-[#CBD5E1] border-[#38BDF8]/30'
               }`}
             >
               {pedometerStatus === 'unsupported' ? (
@@ -558,7 +559,7 @@ export function WellnessTrackerSection({
                 </>
               ) : pedometerStatus === 'needs_permission' ? (
                 <>
-                  <Activity className="w-3 h-3" />
+                  <Lock className="w-3 h-3 text-[#FACC15]" />
                   Permiso pendiente
                 </>
               ) : pedometerStatus === 'iframe_blocked' ? (
@@ -580,406 +581,366 @@ export function WellnessTrackerSection({
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="relative w-[72px] h-[72px] shrink-0 flex items-center justify-center">
-              <svg className="w-[72px] h-[72px] -rotate-90" viewBox="0 0 72 72">
-                <circle
-                  cx="36"
-                  cy="36"
-                  r={radius}
-                  fill="none"
-                  stroke="#1B1E26"
-                  strokeWidth="6"
-                />
-                <circle
-                  cx="36"
-                  cy="36"
-                  r={radius}
-                  fill="none"
-                  stroke={stepsDone ? '#22C55E' : '#38BDF8'}
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={stepsDashOffset}
-                  className="transition-all duration-300"
-                />
-              </svg>
-              <span className="absolute text-xs font-black text-[#F1F5F9] tabular-nums">
-                {stepsPct}%
-              </span>
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                <span className="text-2xl font-black text-[#F1F5F9]">
-                  {todayLog.steps.toLocaleString('es-ES')}
-                </span>
-                <span className="text-xs text-[#8A92A2] font-semibold">
-                  / {state.stepGoal.toLocaleString('es-ES')} pasos
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative w-[62px] h-[62px] shrink-0 flex items-center justify-center rounded-full shadow-[0_0_20px_rgba(56,189,248,0.28)]">
+                <svg className="w-[62px] h-[62px] -rotate-90" viewBox="0 0 72 72">
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={radius}
+                    fill="none"
+                    stroke="rgba(56,189,248,0.22)"
+                    strokeWidth="5.5"
+                  />
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={radius}
+                    fill="none"
+                    stroke={stepsDone ? '#4ADE80' : '#38BDF8'}
+                    strokeWidth="5.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={stepsDashOffset}
+                    style={{
+                      filter: `drop-shadow(0 0 6px ${stepsDone ? '#4ADE80' : '#38BDF8'})`,
+                    }}
+                    className="transition-all duration-300"
+                  />
+                </svg>
+                <span className="absolute text-[10px] font-black text-[#BAE6FD] tabular-nums">
+                  {stepsPct}%
                 </span>
               </div>
-              <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
-                ~{estKm} km · ~{estKcal} kcal
-                {stepsDone ? (
-                  <span className="text-[#22C55E] font-bold"> · Meta +20 XP</span>
-                ) : null}
+
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-1 flex-wrap tabular-nums leading-none">
+                  <span className="text-2xl font-black text-[#FFFFFF]">
+                    {todayLog.steps.toLocaleString('es-ES')}
+                  </span>
+                  <span className="text-[11px] text-[#94A3B8] font-semibold">
+                    / {state.stepGoal.toLocaleString('es-ES')} pasos
+                  </span>
+                </div>
+                <div className="text-[10.5px] text-[#94A3B8] mt-1 tabular-nums">
+                  {stepsPct}% · ~{estKm} km · ~{estKcal} kcal
+                  {stepsDone ? (
+                    <span className="text-[#4ADE80] font-bold"> · +20 XP</span>
+                  ) : null}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Sensor Status & Permission Controls */}
-          {pedometerStatus === 'needs_permission' ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-[11px] text-[#94A3B8] leading-snug">
-                Activa el sensor de movimiento para contar automático o suma tus pasos manualmente abajo.
-              </p>
-              <div className="flex items-center gap-2">
+            {pedometerStatus === 'needs_permission' ? (
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="af-gold-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap"
+                  className="af-fire-btn-sm min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap"
                 >
                   <span>Activar sensor</span>
                 </button>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
                   <span>Meta</span>
                 </button>
               </div>
-            </div>
-          ) : pedometerStatus === 'iframe_blocked' ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-[11px] text-[#94A3B8] leading-snug">
-                El sensor automático está bloqueado en vista previa; puedes sumar tus pasos manualmente abajo o abrir la app en pestaña propia.
-              </p>
-              <div className="flex items-center gap-2">
+            ) : pedometerStatus === 'denied' ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onRequestPedometerPermission}
+                  className="af-fire-btn-sm min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap"
+                >
+                  <span>Reintentar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openStepGoalModal}
+                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
+                  <span>Meta</span>
+                </button>
+              </div>
+            ) : pedometerStatus === 'iframe_blocked' ? (
+              <div className="flex items-center gap-1.5 shrink-0">
                 <a
                   href={typeof window !== 'undefined' ? window.location.href : '/'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="af-energy-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                  <span>Abrir en pestaña</span>
+                  <ExternalLink className="w-3 h-3 text-[#7DD3FC]" />
+                  <span>Abrir</span>
                 </a>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
                   <span>Meta</span>
                 </button>
               </div>
-            </div>
-          ) : pedometerStatus === 'denied' ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-[11px] text-[#94A3B8] leading-snug">
-                Permiso de sensor bloqueado en tu navegador. Habilítalo en ajustes del sitio o suma tus pasos manualmente abajo.
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onRequestPedometerPermission}
-                  className="af-gold-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap"
-                >
-                  <span>Reintentar permiso</span>
-                </button>
+            ) : (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {pedometerStatus === 'active' && hasMotionEvents && (
+                  <button
+                    type="button"
+                    data-active={manualStepsOpen ? 'true' : 'false'}
+                    onClick={() => setManualStepsOpen((v) => !v)}
+                    className="af-chip-btn min-h-[32px] px-2.5 rounded-xl text-[10.5px] font-bold whitespace-nowrap"
+                  >
+                    <span>+ Manual</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
                   <span>Meta</span>
                 </button>
               </div>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 min-h-[38px] px-3 rounded-xl bg-[#0F131C] border border-[#1E2534]">
-                <div className="flex items-center gap-2 min-w-0">
-                  {pedometerStatus === 'active' ? (
-                    <Activity className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
-                  ) : (
-                    <Footprints className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
-                  )}
-                  <span className="text-[11px] font-semibold text-[#94A3B8] truncate">
-                    {pedometerStatus === 'active'
-                      ? wakeLockActive
-                        ? 'No se suspende'
-                        : hasMotionEvents
-                        ? 'Conteo automático'
-                        : 'Camina para sumar'
-                      : 'Carga manual abajo'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {pedometerStatus === 'active' && hasMotionEvents && (
-                    <button
-                      type="button"
-                      data-active={manualStepsOpen ? 'true' : 'false'}
-                      onClick={() => setManualStepsOpen((v) => !v)}
-                      className="af-chip-btn min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap"
-                    >
-                      <span>+ Manual</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={openStepGoalModal}
-                    className="af-chip-btn min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                  >
-                    <SlidersHorizontal className="w-3 h-3 text-[#FACC15]" />
-                    <span>Meta</span>
-                  </button>
-                </div>
-              </div>
+            )}
+          </div>
 
-              {pedometerStatus === 'active' && (
-                <div className="flex items-center gap-2">
-                  {wakeLockSupported && (
-                    <button
-                      type="button"
-                      data-active={keepAliveEnabled ? 'true' : 'false'}
-                      onClick={onToggleKeepAlive}
-                      className={`${
-                        keepAliveEnabled ? 'af-gold-btn' : 'af-energy-btn'
-                      } min-h-[34px] flex-1 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5`}
-                    >
-                      <Smartphone className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />
-                      <span>
-                        {keepAliveEnabled
-                          ? 'Modo caminata: Encendido'
-                          : 'Mantener activo'}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPedometerInfoOpen(true)}
-                    aria-label="Información sobre conteo en segundo plano"
-                    className={`af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
-                      wakeLockSupported ? 'shrink-0' : 'flex-1'
-                    }`}
-                  >
-                    <Info className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                    <span>¿Al cerrar?</span>
-                  </button>
-                </div>
+          {pedometerStatus === 'active' && (
+            <div className="flex items-center gap-2">
+              {wakeLockSupported && (
+                <button
+                  type="button"
+                  data-active={keepAliveEnabled ? 'true' : 'false'}
+                  onClick={onToggleKeepAlive}
+                  className={`${
+                    keepAliveEnabled ? 'af-gold-btn' : 'af-energy-btn'
+                  } min-h-[32px] flex-1 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5`}
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-[#7DD3FC] shrink-0" />
+                  <span>
+                    {keepAliveEnabled
+                      ? 'Modo caminata: Encendido'
+                      : 'Mantener activo'}
+                  </span>
+                </button>
               )}
+              <button
+                type="button"
+                onClick={() => setPedometerInfoOpen(true)}
+                aria-label="Información sobre conteo en segundo plano"
+                className={`af-energy-btn min-h-[32px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  wakeLockSupported ? 'shrink-0' : 'flex-1'
+                }`}
+              >
+                <Info className="w-3.5 h-3.5 text-[#FCA5A5]" />
+                <span>¿Al cerrar?</span>
+              </button>
             </div>
           )}
 
-          {/* Quick Manual Step Logging Fallback (shown when sensor unavailable, idle, or toggled) */}
+          {/* Quick Manual Step Logging Row */}
           {(pedometerStatus !== 'active' ||
             !hasMotionEvents ||
             manualStepsOpen) && (
-            <div className="rounded-xl bg-[#0F131C] border border-[#243047] p-2.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#CBD5E1]">
-                  Sumar pasos
+            <div className="flex flex-col gap-1.5 pt-2 border-t border-[#38BDF8]/18">
+              <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                <span className="font-bold text-[#CBD5E1]">
+                  Registro manual rápido
                 </span>
-                <span className="text-[10.5px] text-[#94A3B8] tabular-nums">
+                <span className="text-[#7DD3FC]/90 font-semibold tabular-nums">
                   {todayLog.steps >= state.stepGoal
                     ? 'Meta cumplida'
                     : `Faltan ${(state.stepGoal - todayLog.steps).toLocaleString('es-ES')}`}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {[500, 1000, 2500].map((qty) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {[500, 1000, 2500].map((qty) => (
+                    <button
+                      key={qty}
+                      type="button"
+                      onClick={() => addManualSteps(qty)}
+                      className="af-sleep-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold tabular-nums whitespace-nowrap"
+                    >
+                      <span>+{qty}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5 flex-1 min-w-[160px]">
+                  <input
+                    type="number"
+                    min={50}
+                    max={30000}
+                    step={100}
+                    inputMode="numeric"
+                    aria-label="Cantidad de pasos manuales"
+                    value={manualStepsInput}
+                    onChange={(e) => setManualStepsInput(e.target.value)}
+                    placeholder="Ej. 1000"
+                    className="af-input flex-1 min-w-0 min-h-[34px] rounded-xl px-2.5 text-xs font-bold text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums"
+                  />
                   <button
-                    key={qty}
                     type="button"
-                    onClick={() => addManualSteps(qty)}
-                    className="af-chip-btn min-h-[34px] rounded-lg text-xs font-extrabold tabular-nums"
+                    onClick={() => addManualSteps(Number(manualStepsInput) || 0)}
+                    className="af-fire-btn-sm min-h-[34px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                   >
-                    <span>+{qty.toLocaleString('es-ES')}</span>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Sumar</span>
                   </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  min={50}
-                  max={30000}
-                  step={100}
-                  inputMode="numeric"
-                  aria-label="Cantidad de pasos manuales"
-                  value={manualStepsInput}
-                  onChange={(e) => setManualStepsInput(e.target.value)}
-                  placeholder="Ej: 1000"
-                  className="flex-1 min-w-0 min-h-[36px] rounded-lg bg-[#0B0E15] border border-[#222B3D] px-2.5 text-xs font-bold text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums focus:outline-none focus:border-[#38BDF8]"
-                />
-                <button
-                  type="button"
-                  onClick={() => addManualSteps(Number(manualStepsInput) || 0)}
-                  className="af-energy-btn min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Sumar</span>
-                </button>
+                </div>
               </div>
             </div>
           )}
         </article>
 
-        {/* Sleep Meter Card */}
-        <article className="af-card rounded-2xl p-4 flex flex-col justify-between gap-3.5">
+        {/* Sleep Meter Card — Indigo/Violet Reference */}
+        <article className="af-sleep-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#141925] border border-[#232B3E] flex items-center justify-center text-[#FACC15] shrink-0">
-                <Moon className="w-4 h-4" />
+              <div className="w-7 h-7 rounded-lg bg-[#231D46] border border-[#8B5CF6]/55 flex items-center justify-center text-[#C4B5FD] shrink-0 shadow-[0_0_12px_rgba(139,92,246,0.3)]">
+                <Moon className="w-3.5 h-3.5" />
               </div>
-              <h4 className="text-sm font-extrabold text-[#F1F5F9] truncate">
-                Sueño
+              <h4 className="text-xs font-black uppercase tracking-wider text-[#F1F5F9] truncate">
+                MEDIDOR DE SUEÑO
               </h4>
             </div>
-            <span className={`text-xs font-bold whitespace-nowrap ${sleepStatus.color}`}>
+            <span className={`text-[10.5px] font-bold whitespace-nowrap ${sleepStatus.color}`}>
               {sleepStatus.label}
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="relative w-[72px] h-[72px] shrink-0 flex items-center justify-center">
-              <svg className="w-[72px] h-[72px] -rotate-90" viewBox="0 0 72 72">
-                <circle
-                  cx="36"
-                  cy="36"
-                  r={radius}
-                  fill="none"
-                  stroke="#1B1E26"
-                  strokeWidth="6"
-                />
-                <circle
-                  cx="36"
-                  cy="36"
-                  r={radius}
-                  fill="none"
-                  stroke={
-                    todayLog.sleepHours >= state.sleepGoal
-                      ? '#22C55E'
-                      : todayLog.sleepHours >= 6.5
-                      ? '#FACC15'
-                      : todayLog.sleepHours > 0
-                      ? '#F59E0B'
-                      : '#1B1E26'
-                  }
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={sleepDashOffset}
-                  className="transition-all duration-300"
-                />
-              </svg>
-              <span className="absolute text-xs font-black text-[#F1F5F9] tabular-nums">
-                {sleepPct}%
-              </span>
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-1.5 flex-wrap tabular-nums">
-                <span className="text-2xl font-black text-[#F1F5F9]">
-                  {todayLog.sleepHours} h
-                </span>
-                <span className="text-xs text-[#8A92A2] font-semibold">
-                  / {state.sleepGoal} h meta
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="relative w-[62px] h-[62px] shrink-0 flex items-center justify-center rounded-full shadow-[0_0_24px_rgba(139,92,246,0.38)]">
+                <svg className="w-[62px] h-[62px] -rotate-90" viewBox="0 0 72 72">
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={radius}
+                    fill="none"
+                    stroke="rgba(139,92,246,0.28)"
+                    strokeWidth="5.5"
+                  />
+                  <circle
+                    cx="36"
+                    cy="36"
+                    r={radius}
+                    fill="none"
+                    stroke={
+                      todayLog.sleepHours >= state.sleepGoal
+                        ? '#4ADE80'
+                        : todayLog.sleepHours >= 6.5
+                        ? '#A78BFA'
+                        : todayLog.sleepHours > 0
+                        ? '#818CF8'
+                        : 'rgba(139,92,246,0.45)'
+                    }
+                    strokeWidth="5.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={sleepDashOffset}
+                    style={{
+                      filter: 'drop-shadow(0 0 6px #8B5CF6)',
+                    }}
+                    className="transition-all duration-300"
+                  />
+                </svg>
+                <span className="absolute text-base text-[#DDD6FE] drop-shadow-[0_0_8px_rgba(167,139,250,0.8)]">
+                  🌙
                 </span>
               </div>
-              <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
-                {todayLog.bedTime && todayLog.wakeTime
-                  ? `${todayLog.bedTime} → ${todayLog.wakeTime}`
-                  : 'Sin horario guardado'}
-                {todayLog.sleepQuality
-                  ? ` · ${todayLog.sleepQuality}`
-                  : ''}
+
+              <div>
+                <div className="flex items-baseline gap-1 tabular-nums leading-none">
+                  <span className="text-2xl font-black text-[#FFFFFF]">
+                    {todayLog.sleepHours}h
+                  </span>
+                  <span className="text-[11px] text-[#A5B4FC] font-semibold">
+                    / {state.sleepGoal}h meta
+                  </span>
+                </div>
+                <div className="text-[10.5px] text-[#94A3B8] mt-1 tabular-nums">
+                  Recomendado: {sleepRirReadiness.recommendedRangeLabel}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex-1 min-w-0 flex flex-col gap-2">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap">
+                {[5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((presetH) => {
+                  const isSelected = Math.abs(todayLog.sleepHours - presetH) < 0.05;
+                  return (
+                    <button
+                      key={presetH}
+                      type="button"
+                      data-active={isSelected ? 'true' : 'false'}
+                      aria-label={`Marcar ${presetH} horas de sueño hoy`}
+                      onClick={() => commitTodayUpdate({ sleepHours: presetH })}
+                      className="af-sleep-chip min-h-[30px] px-2 rounded-lg text-[10.5px] font-extrabold tabular-nums whitespace-nowrap shrink-0"
+                    >
+                      {presetH}h
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => adjustSleepHours(-0.5)}
+                  aria-label="Restar media hora de sueño"
+                  className="af-sleep-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-0.5 tabular-nums whitespace-nowrap shrink-0"
+                >
+                  <Minus className="w-3 h-3" />
+                  <span>0.5h</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => adjustSleepHours(0.5)}
+                  aria-label="Sumar media hora de sueño"
+                  className="af-sleep-chip min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-0.5 tabular-nums whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>0.5h</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openSleepModal}
+                  className="af-fire-btn-sm min-h-[34px] flex-1 px-3 rounded-xl text-[11px] font-extrabold whitespace-nowrap"
+                >
+                  <span>Registrar sueño</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Semáforo Sueño / RIR strip */}
+          <div className="rounded-xl bg-[#101428]/88 border border-[#6366F1]/32 px-3 py-2 flex items-center gap-2.5">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{
+                backgroundColor: sleepRirReadiness.color,
+                boxShadow: `0 0 10px ${sleepRirReadiness.color}`,
+              }}
+            />
+            <div className="min-w-0 flex-1 leading-snug">
+              <div className="text-[11px] font-extrabold text-[#F1F5F9] truncate">
+                Semáforo Sueño / RIR: {sleepRirReadiness.badge}
+              </div>
+              <div className="text-[10px] text-[#A5B4FC] tabular-nums">
+                RIR sugerido: {sleepRirReadiness.targetRirLabel}
                 {todayLog.sleepXpAwarded ? (
-                  <span className="text-[#22C55E] font-bold"> · +20 XP</span>
+                  <span className="text-[#4ADE80] font-bold"> · +20 XP</span>
                 ) : null}
               </div>
-              <div className="text-[11px] text-[#94A3B8] mt-1 tabular-nums">
-                Óptimo:{' '}
-                <strong className="text-[#E2E8F0]">
-                  {sleepRirReadiness.recommendedRangeLabel}
-                </strong>
-              </div>
             </div>
-          </div>
-
-          {/* Semáforo Sueño vs RIR */}
-          <div className="rounded-xl bg-[#0F131C] border border-[#1E2534] px-3 py-2.5 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: sleepRirReadiness.color,
-                    boxShadow: `0 0 8px ${sleepRirReadiness.color}`,
-                  }}
-                />
-                <span className="text-[11px] font-extrabold text-[#F1F5F9] truncate">
-                  RIR · {sleepRirReadiness.badge}
-                </span>
-              </div>
-              <span
-                className="text-[11px] font-black tabular-nums whitespace-nowrap shrink-0"
-                style={{ color: sleepRirReadiness.color }}
-              >
-                Sugerido: {sleepRirReadiness.targetRirLabel}
-              </span>
-            </div>
-            <p className="text-[11px] text-[#94A3B8] leading-snug">
-              {sleepRirReadiness.advice}
-            </p>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap pt-2 border-t border-[#1E2534]">
-              {[5, 6, 6.5, 7, 7.5, 8, 9].map((presetH) => {
-                const isSelected = Math.abs(todayLog.sleepHours - presetH) < 0.05;
-                return (
-                  <button
-                    key={presetH}
-                    type="button"
-                    data-active={isSelected ? 'true' : 'false'}
-                    aria-label={`Marcar ${presetH} horas de sueño hoy`}
-                    onClick={() => commitTodayUpdate({ sleepHours: presetH })}
-                    className="af-chip-btn min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0"
-                  >
-                    {presetH}h
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => adjustSleepHours(-0.5)}
-              aria-label="Restar media hora de sueño"
-              className="af-energy-btn min-h-[38px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-0.5 tabular-nums"
-            >
-              <Minus className="w-3.5 h-3.5" />
-              <span>0.5h</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => adjustSleepHours(0.5)}
-              aria-label="Sumar media hora de sueño"
-              className="af-energy-btn min-h-[38px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-0.5 tabular-nums"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>0.5h</span>
-            </button>
-            <button
-              type="button"
-              onClick={openSleepModal}
-              className="af-gold-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap"
-            >
-              <span>Registrar sueño</span>
-            </button>
           </div>
         </article>
       </div>

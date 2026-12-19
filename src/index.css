@@ -101,22 +101,24 @@
 }
 
 /* Dedicated forge-glow card for Método Bilbo */
-.af-card-forge {
+.af-card-forge,
+.af-forge-strip {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(circle at 0% 0%, rgba(245, 158, 11, 0.2), transparent 56%),
-    radial-gradient(circle at 100% 100%, rgba(230, 33, 41, 0.14), transparent 54%),
-    linear-gradient(180deg, rgba(24, 19, 26, 0.96) 0%, rgba(12, 13, 20, 0.98) 100%);
-  border: 1px solid rgba(250, 204, 21, 0.44);
+    radial-gradient(circle at 0% 50%, rgba(249, 115, 22, 0.28), transparent 44%),
+    radial-gradient(circle at 100% 20%, rgba(245, 158, 11, 0.14), transparent 48%),
+    linear-gradient(180deg, rgba(28, 16, 20, 0.96) 0%, rgba(14, 11, 16, 0.98) 100%);
+  border: 1.25px solid rgba(249, 115, 22, 0.62);
   box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.18),
-    inset 0 0 24px rgba(245, 158, 11, 0.08),
-    0 10px 26px rgba(0, 0, 0, 0.44),
-    0 0 22px rgba(245, 158, 11, 0.14);
+    inset 0 1px 0 rgba(254, 215, 170, 0.22),
+    inset 0 0 28px rgba(230, 33, 41, 0.14),
+    0 10px 26px rgba(0, 0, 0, 0.48),
+    0 0 20px rgba(249, 115, 22, 0.18);
 }
 
-.af-card-forge::before {
+.af-card-forge::before,
+.af-forge-strip::before {
   content: "";
   position: absolute;
   inset-inline: 0;
@@ -125,11 +127,273 @@
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    transparent 0%,
-    rgba(250, 204, 21, 0.92) 38%,
-    rgba(249, 115, 22, 0.92) 68%,
-    transparent 100%
+    rgba(239, 68, 68, 0.1) 0%,
+    rgba(250, 204, 21, 0.95) 35%,
+    rgba(249, 115, 22, 0.9) 65%,
+    rgba(239, 68, 68, 0.1) 100%
   );
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.65);
+}
+
+/* Reference-exact sky/teal Contador de Pasos card */
+.af-steps-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 24%, rgba(56, 189, 248, 0.16), transparent 52%),
+    radial-gradient(circle at 92% 10%, rgba(249, 115, 22, 0.09), transparent 44%),
+    linear-gradient(180deg, rgba(16, 26, 38, 0.96) 0%, rgba(10, 15, 24, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(186, 230, 253, 0.16),
+    inset 0 0 28px rgba(56, 189, 248, 0.05),
+    0 14px 32px rgba(0, 0, 0, 0.5),
+    0 0 22px rgba(56, 189, 248, 0.09);
+}
+
+/* Reference-exact indigo/violet Medidor de Sueño card */
+.af-sleep-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 28%, rgba(139, 92, 246, 0.2), transparent 54%),
+    radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.08), transparent 44%),
+    linear-gradient(180deg, rgba(20, 22, 42, 0.96) 0%, rgba(11, 13, 25, 0.98) 100%);
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  box-shadow:
+    inset 0 1px 0 rgba(221, 214, 254, 0.18),
+    inset 0 0 28px rgba(139, 92, 246, 0.07),
+    0 14px 32px rgba(0, 0, 0, 0.5),
+    0 0 24px rgba(124, 58, 237, 0.12);
+}
+
+/* Flagship Fire / Lightning CTA (ENTRENAMIENTO LIBRE) */
+.af-fire-cta {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 12% 50%, rgba(250, 204, 21, 0.34), transparent 36%),
+    radial-gradient(circle at 88% 50%, rgba(249, 115, 22, 0.36), transparent 36%),
+    linear-gradient(180deg, rgba(168, 38, 28, 0.96) 0%, rgba(112, 20, 18, 0.98) 54%, rgba(140, 26, 20, 0.96) 100%);
+  color: #FFFFFF;
+  border: 1.5px solid rgba(254, 215, 120, 0.9);
+  box-shadow:
+    0 0 0 1px rgba(249, 115, 22, 0.55),
+    0 0 26px rgba(249, 115, 22, 0.48),
+    0 12px 30px rgba(230, 33, 41, 0.38),
+    inset 0 1px 0 rgba(255, 245, 200, 0.65),
+    inset 0 -1px 14px rgba(245, 158, 11, 0.35);
+}
+
+.af-fire-cta::after {
+  content: "";
+  position: absolute;
+  inset: -40% -65%;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(255, 244, 196, 0.38) 50%,
+    transparent 62%
+  );
+  transform: translateX(-85%) skewX(-16deg);
+  transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .af-fire-cta:not(:disabled):hover::after {
+    transform: translateX(85%) skewX(-16deg);
+  }
+  .af-fire-cta:not(:disabled):hover {
+    border-color: #FEF08A;
+    box-shadow:
+      0 0 0 1px rgba(253, 224, 71, 0.72),
+      0 0 36px rgba(249, 115, 22, 0.66),
+      0 14px 36px rgba(230, 33, 41, 0.48),
+      inset 0 1px 0 rgba(255, 250, 220, 0.8),
+      inset 0 -1px 18px rgba(250, 204, 21, 0.42);
+  }
+}
+
+.af-fire-cta:not(:disabled):active::after {
+  transform: translateX(85%) skewX(-16deg);
+  transition-duration: 200ms;
+}
+
+.af-fire-cta > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Golden Lightning Button (Rutina Automática) */
+.af-lightning-gold-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 14% 50%, rgba(250, 204, 21, 0.28), transparent 44%),
+    radial-gradient(circle at 86% 50%, rgba(245, 158, 11, 0.22), transparent 44%),
+    linear-gradient(180deg, rgba(66, 46, 18, 0.94) 0%, rgba(34, 24, 12, 0.98) 100%);
+  color: #FEF3C7;
+  border: 1.4px solid rgba(251, 191, 36, 0.85);
+  box-shadow:
+    0 0 20px rgba(245, 158, 11, 0.34),
+    0 8px 20px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(254, 240, 138, 0.48),
+    inset 0 -1px 10px rgba(217, 119, 6, 0.34);
+}
+
+.af-lightning-gold-btn::after {
+  content: "";
+  position: absolute;
+  inset: -40% -65%;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(254, 240, 138, 0.34) 50%,
+    transparent 62%
+  );
+  transform: translateX(-85%) skewX(-16deg);
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .af-lightning-gold-btn:not(:disabled):hover::after {
+    transform: translateX(85%) skewX(-16deg);
+  }
+  .af-lightning-gold-btn:not(:disabled):hover {
+    border-color: #FEF08A;
+    color: #FFFFFF;
+    box-shadow:
+      0 0 28px rgba(250, 204, 21, 0.48),
+      0 10px 24px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(254, 249, 195, 0.65);
+  }
+}
+
+.af-lightning-gold-btn > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Compact Fiery Red-Orange Action Button (Activar sensor, + Sumar, Registrar sueño, Entrenar) */
+.af-fire-btn-sm {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(251, 146, 60, 0.35), transparent 55%),
+    linear-gradient(135deg, #D93829 0%, #B82422 58%, #911A1B 100%);
+  color: #FFFFFF;
+  border: 1.25px solid rgba(253, 186, 116, 0.8);
+  box-shadow:
+    0 0 16px rgba(234, 88, 12, 0.4),
+    0 4px 14px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(254, 215, 170, 0.42),
+    inset 0 -1px 6px rgba(127, 29, 29, 0.5);
+}
+
+.af-fire-btn-sm::after {
+  content: "";
+  position: absolute;
+  inset: -40% -65%;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(255, 240, 200, 0.34) 50%,
+    transparent 62%
+  );
+  transform: translateX(-85%) skewX(-16deg);
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .af-fire-btn-sm:not(:disabled):hover::after {
+    transform: translateX(85%) skewX(-16deg);
+  }
+  .af-fire-btn-sm:not(:disabled):hover {
+    border-color: #FEF08A;
+    box-shadow:
+      0 0 22px rgba(249, 115, 22, 0.56),
+      0 6px 18px rgba(0, 0, 0, 0.48),
+      inset 0 1px 0 rgba(255, 247, 214, 0.55);
+  }
+}
+
+.af-fire-btn-sm > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Catalog full-width dark row */
+.af-catalog-row {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(22, 24, 34, 0.96) 0%, rgba(12, 14, 21, 0.98) 100%);
+  border: 1px solid rgba(90, 98, 122, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+.af-catalog-row:not(:disabled):hover {
+  border-color: rgba(250, 204, 21, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.2),
+    0 0 18px rgba(245, 158, 11, 0.18),
+    0 8px 20px rgba(0, 0, 0, 0.46);
+}
+
+/* Header Gold Pills (chests & coins) */
+.af-header-gold-pill {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.24), transparent 72%),
+    linear-gradient(180deg, rgba(38, 28, 14, 0.96) 0%, rgba(20, 15, 9, 0.98) 100%);
+  border: 1px solid rgba(250, 204, 21, 0.68);
+  color: #FEF08A;
+  box-shadow:
+    0 0 14px rgba(245, 158, 11, 0.22),
+    inset 0 1px 0 rgba(254, 240, 138, 0.36);
+}
+
+/* Avatar golden solar-flare halo */
+.af-avatar-aura {
+  position: relative;
+  border-radius: 9999px;
+  padding: 2px;
+  background: conic-gradient(from 0deg, #FACC15, #F97316, #EF4444, #FACC15);
+  box-shadow:
+    0 0 14px rgba(250, 204, 21, 0.58),
+    0 0 24px rgba(249, 115, 22, 0.35);
+}
+
+/* Sleep hour square chip matching indigo/cyan reference */
+.af-sleep-chip {
+  position: relative;
+  background: linear-gradient(180deg, rgba(32, 39, 68, 0.92) 0%, rgba(16, 20, 40, 0.96) 100%);
+  border: 1px solid rgba(116, 142, 224, 0.52);
+  color: #E2E8F0;
+  box-shadow:
+    inset 0 1px 0 rgba(219, 234, 254, 0.22),
+    0 3px 10px rgba(0, 0, 0, 0.38);
+}
+
+.af-sleep-chip[data-active="true"] {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.55) 0%, rgba(56, 189, 248, 0.38) 100%);
+  border-color: rgba(165, 243, 252, 0.92);
+  color: #FFFFFF;
+  box-shadow:
+    0 0 16px rgba(99, 102, 241, 0.55),
+    0 0 10px rgba(56, 189, 248, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .af-card-interactive {
@@ -1223,7 +1487,7 @@ button {
 
 /* Baseline luminous bevel + outer depth on EVERY non-variant button */
 button:where(
-  :not(:disabled):not([class*="bg-transparent"]):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn)
+  :not(:disabled):not([class*="bg-transparent"]):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-catalog-row):not(.af-header-gold-pill):not(.af-sleep-chip)
 ) {
   border-color: rgba(92, 108, 140, 0.58);
   box-shadow:
@@ -1234,7 +1498,7 @@ button:where(
 }
 
 /* Auto-elevate any flat primary crimson button across legacy components */
-button:where(:not(:disabled)[class*="bg-[#E62129]"]:not([class*="bg-[#E62129]/"]):not(.af-crimson-btn):not(.af-tab-btn)) {
+button:where(:not(:disabled)[class*="bg-[#E62129]"]:not([class*="bg-[#E62129]/"]):not(.af-crimson-btn):not(.af-tab-btn):not(.af-fire-cta):not(.af-fire-btn-sm)) {
   background-image: linear-gradient(135deg, #FF3B30 0%, #E62129 48%, #EA580C 100%);
   border-color: rgba(254, 215, 170, 0.72);
   color: #FFFFFF;
@@ -1246,7 +1510,7 @@ button:where(:not(:disabled)[class*="bg-[#E62129]"]:not([class*="bg-[#E62129]/"]
 
 /* Auto-elevate flat dark secondary buttons into layered forge depth */
 button:where(
-  :not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn)
+  :not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-catalog-row):not(.af-header-gold-pill):not(.af-sleep-chip)
 ):where(
   [class*="bg-[#101218]"],
   [class*="bg-[#0A0B0F]"],
@@ -1267,7 +1531,7 @@ button:where(
 
 /* Controlled hover glow on pointer devices (never stuck on touch screens) */
 @media (hover: hover) and (pointer: fine) {
-  button:where(:not(:disabled):not(.af-crimson-btn):not(.af-gold-btn)):hover {
+  button:where(:not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-sleep-chip)):hover {
     border-color: rgba(250, 204, 21, 0.72);
     filter: brightness(1.07);
     box-shadow:
@@ -1341,7 +1605,10 @@ button:disabled {
   .af-crimson-btn::after,
   .af-gold-btn::after,
   .af-energy-btn::after,
-  .af-tab-btn::after {
+  .af-tab-btn::after,
+  .af-fire-cta::after,
+  .af-lightning-gold-btn::after,
+  .af-fire-btn-sm::after {
     display: none;
   }
 

@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Dumbbell,
   Eye,
   Flame,
   Folder,
@@ -18,6 +19,7 @@ import {
   Link2,
   Minus,
   Moon,
+  MoreVertical,
   Pause,
   Pencil,
   Play,
@@ -29,6 +31,7 @@ import {
   Timer,
   Trash2,
   TrendingUp,
+  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -4247,79 +4250,114 @@ export function TrainTab({
         </section>
       )}
 
-      <section className="af-card-hero rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="min-w-0 flex flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-[#F87171]">
-                Entrenamiento
-              </span>
-              <span className="text-[#2E3950]">•</span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#F97316] tabular-nums">
-                <Flame className="w-3 h-3 shrink-0 drop-shadow-[0_0_6px_rgba(249,115,22,0.65)]" />
-                {idleStreak.currentStreak}{' '}
-                {idleStreak.currentStreak === 1 ? 'día' : 'días'}
-                {idleStreak.pausedOnSunday ? ' (dom.)' : ''}
-              </span>
-              <span className="text-[#2E3950]">•</span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4ADE80] tabular-nums">
-                <Gift className="w-3 h-3 shrink-0" />
-                1 cofre/sesión
-              </span>
-            </div>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <h2 className="text-xl sm:text-2xl font-black text-[#F8FAFC] tracking-tight leading-none">
-                Forja tu Fuerza
-              </h2>
-              {idleStreakAdvantage.bonusLabel && (
-                <span className="text-[11px] font-bold text-[#CBD5E1] tabular-nums">
-                  {idleStreakAdvantage.bonusLabel}
-                </span>
-              )}
-              {furyRemainingMs > 0 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#FDA4AF] tabular-nums">
-                  <Flame className="w-3 h-3 text-[#FB7185] shrink-0" />
-                  Furia +{FURY_MODE_ATK_BONUS_PCT}% · {formatFuryCountdown(furyRemainingMs)}
-                </span>
-              )}
-            </div>
-            <p className="text-[11.5px] text-[#94A3B8] leading-snug">
-              20 kg = 1 XP · 6h de Modo Furia y 1 cofre al cerrar sesión.
-            </p>
+      <section className="af-card-hero rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3">
+        {/* Top Row: Title + Streak Impulse Pill */}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex flex-col gap-0.5">
+            <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[#FB7185]">
+              CENTRO DE ENTRENAMIENTO ·
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black text-[#FFF7ED] tracking-tight leading-tight drop-shadow-[0_2px_10px_rgba(249,115,22,0.28)]">
+              Forja tu Fuerza
+            </h2>
           </div>
 
-          <button
-            type="button"
-            onClick={onStartFreeWorkout}
-            className="af-crimson-btn min-h-[46px] w-full sm:w-auto px-5 rounded-xl text-sm font-black whitespace-nowrap inline-flex items-center justify-center gap-2 shrink-0"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>Entrenamiento Libre</span>
-          </button>
+          <div className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 bg-[linear-gradient(180deg,rgba(68,36,14,0.92)_0%,rgba(32,18,10,0.96)_100%)] border border-[#F59E0B]/65 text-[11px] font-extrabold text-[#FDE68A] tabular-nums shadow-[0_0_16px_rgba(245,158,11,0.26),inset_0_1px_0_rgba(254,240,138,0.28)] shrink-0">
+            <Flame className="w-3.5 h-3.5 text-[#FB923C] shrink-0 drop-shadow-[0_0_6px_rgba(249,115,22,0.85)]" />
+            <span>
+              Racha: {idleStreak.currentStreak}{' '}
+              {idleStreak.currentStreak === 1 ? 'día' : 'días'}
+              {idleStreak.pausedOnSunday ? ' (dom.)' : ''}
+              {idleStreakAdvantage.bonusLabel
+                ? ` · ${idleStreakAdvantage.bonusLabel}`
+                : ''}
+            </span>
+          </div>
         </div>
 
-        {/* Atajo Método Bilbo con barra de progreso + Tus marcas / 1RM con medallas */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
-          {(() => {
-            const startW = Math.max(1, bilboState.rmKg * 0.5);
-            const span = Math.max(1, bilboState.rmKg - startW);
-            const bilboPct = bilboState.cycleCompleted
-              ? 100
-              : Math.max(
-                  6,
-                  Math.min(
-                    100,
-                    Math.round(((bilboState.currentWeightKg - startW) / span) * 100)
-                  )
-                );
-            return (
-              <div className="lg:col-span-5 af-card-forge rounded-xl px-3.5 py-3 flex flex-col justify-between gap-2.5">
-                <div className="flex items-center justify-between gap-2.5">
+        {/* Reward Sub-pill */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 bg-[linear-gradient(90deg,rgba(88,24,26,0.78)_0%,rgba(44,18,22,0.86)_100%)] border border-[#F87171]/40 text-[10.5px] sm:text-[11px] font-bold text-[#FECACA] tabular-nums shadow-[inset_0_1px_0_rgba(255,220,220,0.14)]">
+            <Gift className="w-3 h-3 text-[#FCA5A5] shrink-0" />
+            <span>1 Cofre al cerrar sesión · Sumá 20kg = 1 XP + 6h Modo Furia</span>
+          </span>
+          {furyRemainingMs > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#E62129]/22 border border-[#FB7185]/55 text-[10.5px] font-extrabold text-[#FFE4E6] tabular-nums shadow-[0_0_12px_rgba(230,33,41,0.3)]">
+              <Flame className="w-3 h-3 text-[#FACC15] shrink-0" />
+              <span>
+                Furia +{FURY_MODE_ATK_BONUS_PCT}% · {formatFuryCountdown(furyRemainingMs)}
+              </span>
+            </span>
+          )}
+        </div>
+
+        {/* Flagship Fire/Lightning CTA: ENTRENAMIENTO LIBRE */}
+        <button
+          type="button"
+          onClick={onStartFreeWorkout}
+          className="af-fire-cta w-full min-h-[60px] rounded-xl px-4 py-2.5 flex flex-col items-center justify-center gap-0.5 text-center"
+        >
+          {/* Decorative inline SVG electric flame arcs (pure code, zero external assets) */}
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 w-full h-full opacity-55"
+            viewBox="0 0 400 72"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M4 54 L26 38 L18 30 L52 14 L42 26 L78 12"
+              fill="none"
+              stroke="#FEF08A"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M396 18 L368 34 L378 44 L342 60 L352 46 L318 62"
+              fill="none"
+              stroke="#FDBA74"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="inline-flex items-center justify-center gap-2 text-sm sm:text-base font-black tracking-wide uppercase text-white drop-shadow-[0_0_10px_rgba(255,240,180,0.45)]">
+            <Play className="w-4 h-4 fill-current text-[#FEF08A]" />
+            <span>ENTRENAMIENTO LIBRE</span>
+          </span>
+          <span className="text-[10px] sm:text-[10.5px] font-bold tracking-wider uppercase text-[#FED7AA]/95">
+            ¡INICIAR SESIÓN DE FUERZA LIBRE! (1 XP + Modo Furia)
+          </span>
+        </button>
+
+        {/* Atajo Método Bilbo (Banca) — Forge Strip */}
+        {(() => {
+          const startW = Math.max(1, bilboState.rmKg * 0.5);
+          const span = Math.max(1, bilboState.rmKg - startW);
+          const bilboPct = bilboState.cycleCompleted
+            ? 100
+            : Math.max(
+                6,
+                Math.min(
+                  100,
+                  Math.round(((bilboState.currentWeightKg - startW) / span) * 100)
+                )
+              );
+          const ratioPct = Math.min(
+            100,
+            Math.max(0, Math.round((bilboState.currentWeightKg / Math.max(1, bilboState.rmKg)) * 100))
+          );
+          return (
+            <div className="af-forge-strip rounded-xl px-3 py-2.5 flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-[radial-gradient(circle,rgba(250,204,21,0.28)_0%,rgba(153,27,27,0.42)_70%,transparent_100%)] border border-[#F59E0B]/55 flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(249,115,22,0.36)]">
+                <Dumbbell className="w-6 h-6 text-[#FDE047] -rotate-12 drop-shadow-[0_0_8px_rgba(250,204,21,0.75)]" />
+              </div>
+
+              <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.45)]">
-                      ⚡ Método Bilbo · Banca
+                    <div className="text-[10px] font-black uppercase tracking-wider text-[#FDBA74] drop-shadow-[0_0_8px_rgba(251,146,60,0.45)]">
+                      ⚡ ATAJO MÉTODO BILBO (BANCA)
                     </div>
-                    <div className="text-xs font-extrabold text-[#F8FAFC] tabular-nums mt-0.5 leading-snug">
+                    <div className="text-xs sm:text-[13px] font-extrabold text-[#FFF7ED] tabular-nums mt-0.5 leading-snug">
                       Ciclo {bilboState.cycleNumber} · Obj. {bilboState.currentWeightKg} kg{' '}
                       <span className="text-[#CBD5E1] font-semibold">
                         (1RM {bilboState.rmKg} kg)
@@ -4333,178 +4371,179 @@ export function TrainTab({
                       setBilboError(null);
                       setBilboQuickModalOpen(true);
                     }}
-                    className="af-gold-btn min-h-[36px] px-3 rounded-lg text-[11px] font-extrabold whitespace-nowrap shrink-0"
+                    className="af-gold-btn min-h-[30px] px-2.5 rounded-lg text-[10.5px] sm:text-[11px] font-extrabold whitespace-nowrap shrink-0"
                   >
                     <span>Ajustar RM</span>
                   </button>
                 </div>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-[#CBD5E1] tabular-nums">
-                    <span>Progreso del ciclo</span>
-                    <span className={bilboState.cycleCompleted ? 'text-emerald-300' : 'text-[#FACC15]'}>
-                      {bilboState.cycleCompleted ? 'Completado' : `${bilboPct}%`}
-                    </span>
-                  </div>
-                  <div className="af-progress-bar h-2.5">
+
+                <div className="flex items-center gap-2">
+                  <div className="af-progress-bar h-2 flex-1">
                     <div
                       className="af-progress-fill"
                       style={{
                         width: `${bilboPct}%`,
-                        color: bilboState.cycleCompleted ? '#22C55E' : '#F59E0B',
+                        color: bilboState.cycleCompleted ? '#22C55E' : '#FACC15',
                         background: bilboState.cycleCompleted
                           ? 'linear-gradient(90deg,#16A34A,#4ADE80)'
-                          : 'linear-gradient(90deg,#E62129,#F97316,#FACC15)',
+                          : 'linear-gradient(90deg,#EA580C,#F97316,#FACC15,#FEF08A)',
                       }}
                     />
                   </div>
+                  <span className="text-[10px] font-bold text-[#FDE68A] tabular-nums whitespace-nowrap shrink-0">
+                    {bilboState.currentWeightKg} / {bilboState.rmKg} kg ({ratioPct}%)
+                  </span>
                 </div>
               </div>
-            );
-          })()}
-
-          <div className="lg:col-span-7 af-card rounded-xl px-3.5 py-3 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#FACC15]">
-                <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                <span>Tus marcas / 1RM</span>
-              </div>
-              <button
-                type="button"
-                onClick={onNavigateToCharacter}
-                className="af-chip-btn text-[10.5px] font-bold inline-flex items-center gap-1 rounded-lg px-2.5 py-1 whitespace-nowrap"
-              >
-                <span>Ver historial</span>
-                <ChevronRight className="w-3 h-3 shrink-0 text-[#FACC15]" />
-              </button>
             </div>
-            {idleQuickRecords.length > 0 ? (
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-2 tabular-nums">
-                {idleQuickRecords.map((rec, idx) => {
-                  const medalTone =
-                    idx === 0
-                      ? 'bg-[#FACC15]/22 border-[#FACC15]/75 text-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.34)]'
-                      : idx === 1
-                      ? 'bg-slate-200/18 border-slate-200/60 text-slate-100 shadow-[0_0_10px_rgba(226,232,240,0.22)]'
-                      : 'bg-amber-500/20 border-amber-400/65 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.26)]';
-                  return (
-                    <div
-                      key={rec.key}
-                      className="rounded-xl bg-[linear-gradient(180deg,rgba(25,33,52,0.92)_0%,rgba(13,17,27,0.96)_100%)] border border-[#2F3D5A] px-2.5 py-2.5 min-w-0 flex items-center gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_4px_12px_rgba(0,0,0,0.34)]"
+          );
+        })()}
+
+        {/* Tus marcas / 1RM (Récords Personales) — 3-col medal cards */}
+        <div className="rounded-xl bg-[linear-gradient(180deg,rgba(26,20,18,0.88)_0%,rgba(14,12,16,0.94)_100%)] border border-[#F59E0B]/30 px-3 py-2.5 flex flex-col gap-2 shadow-[inset_0_1px_0_rgba(254,240,138,0.08)]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[10.5px] font-black uppercase tracking-wider text-[#FACC15]">
+              <Trophy className="w-3.5 h-3.5 shrink-0 drop-shadow-[0_0_6px_rgba(250,204,21,0.6)]" />
+              <span>TUS MARCAS / 1RM (RÉCORDS PERSONALES)</span>
+            </div>
+          </div>
+
+          {idleQuickRecords.length > 0 ? (
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 tabular-nums">
+              {idleQuickRecords.map((rec, idx) => {
+                const cardTone =
+                  idx === 0
+                    ? 'bg-[radial-gradient(circle_at_85%_50%,rgba(250,204,21,0.22),transparent_60%),linear-gradient(180deg,rgba(46,35,20,0.94)_0%,rgba(22,17,12,0.96)_100%)] border-[#FACC15]/55'
+                    : idx === 1
+                    ? 'bg-[radial-gradient(circle_at_85%_50%,rgba(203,213,225,0.2),transparent_60%),linear-gradient(180deg,rgba(32,38,52,0.94)_0%,rgba(16,19,28,0.96)_100%)] border-slate-300/45'
+                    : 'bg-[radial-gradient(circle_at_85%_50%,rgba(217,119,6,0.24),transparent_60%),linear-gradient(180deg,rgba(46,28,18,0.94)_0%,rgba(22,14,12,0.96)_100%)] border-amber-500/50';
+                const medalBadge =
+                  idx === 0
+                    ? 'bg-[#FACC15]/25 border-[#FACC15]/85 text-[#FEF08A] shadow-[0_0_12px_rgba(250,204,21,0.45)]'
+                    : idx === 1
+                    ? 'bg-slate-200/20 border-slate-200/70 text-slate-100 shadow-[0_0_10px_rgba(226,232,240,0.3)]'
+                    : 'bg-amber-500/22 border-amber-400/75 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.35)]';
+                return (
+                  <div
+                    key={rec.key}
+                    className={`rounded-xl border px-2 py-2 min-w-0 flex items-center gap-1.5 sm:gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] ${cardTone}`}
+                  >
+                    <span
+                      className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border flex items-center justify-center shrink-0 ${medalBadge}`}
                     >
-                      <span
-                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${medalTone}`}
-                      >
-                        <Award className="w-4 h-4" />
+                      <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </span>
+                    <div className="min-w-0 flex flex-col gap-0.5">
+                      <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase tracking-tight text-[#E2E8F0] leading-tight line-clamp-2 break-words">
+                        {rec.name}
                       </span>
-                      <div className="min-w-0 flex flex-col gap-0.5">
-                        <span className="text-[10.5px] font-bold text-[#CBD5E1] leading-tight line-clamp-2 break-words">
-                          {rec.name}
-                        </span>
-                        <span className="text-xs font-black text-[#FACC15] leading-snug whitespace-nowrap drop-shadow-[0_0_8px_rgba(250,204,21,0.25)]">
-                          {rec.oneRm > 0
-                            ? `${Math.round(rec.oneRm)} kg 1RM`
-                            : rec.isCardio
-                            ? `${rec.pr} min`
-                            : `${rec.pr} ${rec.isBodyweight ? 'reps' : 'kg'}`}
-                        </span>
-                      </div>
+                      <span className="text-[10.5px] sm:text-xs font-black text-[#FFFFFF] leading-tight whitespace-nowrap drop-shadow-[0_0_6px_rgba(250,204,21,0.28)]">
+                        {rec.oneRm > 0
+                          ? `${Math.round(rec.oneRm)} kg 1RM`
+                          : rec.isCardio
+                          ? `${rec.pr} min`
+                          : `${rec.pr} ${rec.isBodyweight ? 'reps' : 'kg'}`}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <span className="text-[11px] text-[#8A92A2]">
-                Registra tu primera serie para fijar tu 1RM y comparativas.
-              </span>
-            )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <span className="text-[11px] text-[#94A3B8]">
+              Registra tu primera serie para fijar tu 1RM y comparativas.
+            </span>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onNavigateToCharacter}
+              className="af-chip-btn text-[10px] font-bold inline-flex items-center gap-1 rounded-lg px-2 py-0.5 whitespace-nowrap !text-[#FDE68A]"
+            >
+              <span>↗ Ver historial completo de PRs</span>
+            </button>
           </div>
         </div>
 
-        {/* Misiones del Día en 3 columnas compactas con barras luminosas */}
+        {/* Misiones del Día — 3 compact glowing columns */}
         {(() => {
           const completedMissions = dailyMissionsSnapshot.missions.filter(
             (m) => m.completed
           ).length;
           const totalMissions = dailyMissionsSnapshot.missions.length;
+          const activeCount = Math.max(0, totalMissions - completedMissions);
           return (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2 px-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-[#E2E8F0]">
-                    Misiones del día
-                  </span>
-                  <span
-                    className={`text-[11px] font-black tabular-nums ${
-                      completedMissions === totalMissions && totalMissions > 0
-                        ? 'text-emerald-400'
-                        : 'text-[#FACC15]'
-                    }`}
-                  >
-                    {completedMissions}/{totalMissions}
-                  </span>
-                </div>
+                <span className="text-[10.5px] font-black uppercase tracking-wider text-[#F1F5F9]">
+                  🎯 MISIONES DEL DÍA
+                </span>
                 <button
                   type="button"
                   onClick={() => setMissionsExpanded((prev) => !prev)}
-                  className="af-chip-btn text-[10.5px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
+                  className="text-[10px] font-bold text-[#CBD5E1] hover:text-[#FACC15] px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <span>{missionsExpanded ? 'Ocultar extra' : 'Detalles'}</span>
-                  <ChevronRight
-                    className={`w-3 h-3 transition-transform duration-200 ${
-                      missionsExpanded ? 'rotate-90' : ''
-                    }`}
-                  />
+                  <span className="tabular-nums">
+                    {activeCount > 0 ? `${activeCount} ACTIVAS` : `${completedMissions}/${totalMissions} LISTAS`} · Recompensas Especiales
+                  </span>
                 </button>
               </div>
-              <div className="flex overflow-x-auto no-scrollbar snap-x gap-2.5 pb-0.5 sm:grid sm:grid-cols-3">
-                {dailyMissionsSnapshot.missions.map((m) => {
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-1.5 sm:gap-2">
+                {dailyMissionsSnapshot.missions.map((m, idx) => {
                   const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+                  const missionTheme = m.completed
+                    ? 'bg-[linear-gradient(180deg,rgba(16,58,38,0.62)_0%,rgba(8,22,18,0.92)_100%)] border-emerald-400/65 shadow-[0_0_16px_rgba(34,197,94,0.22)]'
+                    : idx === 0
+                    ? 'bg-[linear-gradient(180deg,rgba(46,34,76,0.72)_0%,rgba(16,14,28,0.94)_100%)] border-violet-400/50 shadow-[0_0_14px_rgba(139,92,246,0.16)]'
+                    : idx === 1
+                    ? 'bg-[linear-gradient(180deg,rgba(22,52,72,0.74)_0%,rgba(11,20,30,0.94)_100%)] border-sky-400/50 shadow-[0_0_14px_rgba(56,189,248,0.16)]'
+                    : 'bg-[linear-gradient(180deg,rgba(56,42,22,0.72)_0%,rgba(22,16,12,0.94)_100%)] border-amber-400/50 shadow-[0_0_14px_rgba(245,158,11,0.16)]';
+                  const barGrad = m.completed
+                    ? 'linear-gradient(90deg,#16A34A,#4ADE80)'
+                    : idx === 0
+                    ? 'linear-gradient(90deg,#7C3AED,#C084FC)'
+                    : idx === 1
+                    ? 'linear-gradient(90deg,#0284C7,#38BDF8)'
+                    : 'linear-gradient(90deg,#EA580C,#FACC15)';
                   return (
                     <div
                       key={m.id}
-                      className={`min-w-[238px] sm:min-w-0 shrink-0 snap-start rounded-xl border px-3 py-2.5 flex flex-col justify-between gap-2 ${
-                        m.completed
-                          ? 'bg-[linear-gradient(180deg,rgba(16,52,36,0.52)_0%,rgba(8,22,18,0.88)_100%)] border-emerald-400/55 shadow-[0_0_18px_rgba(34,197,94,0.18),inset_0_1px_0_rgba(134,239,172,0.2)]'
-                          : 'bg-[linear-gradient(180deg,rgba(24,31,48,0.92)_0%,rgba(12,16,26,0.96)_100%)] border-[#2E3C59] shadow-[0_6px_16px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.08)]'
-                      }`}
+                      className={`rounded-xl border px-2 sm:px-2.5 py-2 min-w-0 flex flex-col justify-between gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] ${missionTheme}`}
                     >
-                      <div className="flex items-start justify-between gap-2 text-[11px] font-extrabold leading-tight">
-                        <span className="text-[#F8FAFC] break-words">
-                          {m.icon} {m.title}
-                        </span>
+                      <div className="text-[10px] sm:text-[10.5px] font-extrabold text-[#F8FAFC] leading-tight break-words">
+                        {m.title}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <div className="af-progress-bar h-1.5 flex-1">
+                          <div
+                            className="af-progress-fill"
+                            style={{
+                              width: `${pct}%`,
+                              color: m.completed ? '#34D399' : idx === 0 ? '#A78BFA' : idx === 1 ? '#38BDF8' : '#FACC15',
+                              background: barGrad,
+                            }}
+                          />
+                        </div>
                         <span
-                          className={`tabular-nums shrink-0 ${
-                            m.completed ? 'text-emerald-300' : 'text-[#FACC15]'
+                          className={`text-[9.5px] font-black tabular-nums shrink-0 ${
+                            m.completed ? 'text-emerald-300' : 'text-[#F8FAFC]'
                           }`}
                         >
                           {m.progress}/{m.target}
                         </span>
                       </div>
-                      <div className="af-progress-bar h-2">
-                        <div
-                          className="af-progress-fill"
-                          style={{
-                            width: `${pct}%`,
-                            color: m.completed ? '#34D399' : '#F59E0B',
-                            background: m.completed
-                              ? 'linear-gradient(90deg,#16A34A,#4ADE80)'
-                              : 'linear-gradient(90deg,#E62129,#F97316,#FACC15)',
-                          }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#CBD5E1] tabular-nums">
-                        <span className="font-semibold">
-                          {SECONDARY_CURRENCY_ICON} +{m.rewardSecondary} · 🪙 +{m.rewardCoins} · +{m.rewardXp} XP
+                      <div className="flex items-center justify-between gap-1 text-[9px] text-[#CBD5E1] tabular-nums leading-tight">
+                        <span className="truncate font-semibold">
+                          +{m.rewardSecondary} {SECONDARY_CURRENCY_ICON} · +{m.rewardXp} XP · 🪙{m.rewardCoins}
                         </span>
-                        {missionsExpanded && (
-                          <span
-                            className={
-                              m.completed ? 'text-emerald-300 font-extrabold shrink-0' : 'text-[#94A3B8] font-bold shrink-0'
-                            }
-                          >
-                            {m.completed ? '✓ Lista' : 'Hoy'}
-                          </span>
-                        )}
+                        <span
+                          className={`shrink-0 font-bold ${
+                            m.completed ? 'text-emerald-300' : 'text-[#94A3B8]'
+                          }`}
+                        >
+                          {m.completed ? '✓' : missionsExpanded ? 'Activa' : 'Hoy'}
+                        </span>
                       </div>
                     </div>
                   );
@@ -4514,33 +4553,45 @@ export function TrainTab({
           );
         })()}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        {/* Action pair: Rutina Automática (Golden Lightning) + Crear Rutina */}
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
               setAiFolderId(activeFolder ? activeFolder.id : '');
               setAiOpen(true);
             }}
-            className="af-gold-btn min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-extrabold text-center whitespace-nowrap"
+            className="af-lightning-gold-btn min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <span>⚡ Rutina Automática</span>
+            <span className="text-[#FACC15]">⚡</span>
+            <span>Rutina Automática</span>
           </button>
           <button
             type="button"
             onClick={() => openBuilder()}
-            className="af-energy-btn min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-bold text-center whitespace-nowrap"
+            className="af-energy-btn min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap !border-[#E62129]/45 !bg-[linear-gradient(180deg,rgba(54,24,28,0.92)_0%,rgba(24,14,18,0.96)_100%)]"
           >
             <span>✏️ Crear Rutina</span>
           </button>
-          <button
-            type="button"
-            onClick={() => openSelector('catalog')}
-            className="af-energy-btn min-h-[42px] px-3.5 rounded-xl text-xs font-bold flex items-center justify-between gap-2 whitespace-nowrap"
-          >
-            <span className="truncate">📚 Catálogo ({allExercises.length})</span>
-            <ChevronRight className="w-4 h-4 shrink-0 text-[#FACC15]" />
-          </button>
         </div>
+
+        {/* Full-width Catálogo de Ejercicios */}
+        <button
+          type="button"
+          onClick={() => openSelector('catalog')}
+          className="af-catalog-row min-h-[42px] w-full px-3.5 rounded-xl text-xs sm:text-[13px] font-bold text-[#F1F5F9] flex items-center justify-between gap-2 whitespace-nowrap"
+        >
+          <span className="truncate flex items-center gap-2">
+            <span>📚</span>
+            <span>Catálogo de Ejercicios ({allExercises.length})</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-[#1C2130] border border-[#F59E0B]/40 text-[10px] font-black text-[#FDE68A] tabular-nums">
+              +{allExercises.length}
+            </span>
+            <ChevronRight className="w-4 h-4 text-[#FACC15]" />
+          </span>
+        </button>
       </section>
 
       <WellnessTrackerSection
@@ -4617,61 +4668,65 @@ export function TrainTab({
             </div>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-col gap-2">
             <div>
-              <h3 className="text-base font-extrabold text-[#F1F5F9]">
-                Mis Rutinas ({routines.length})
+              <h3 className="text-sm sm:text-base font-black uppercase tracking-wide text-[#F8FAFC] flex items-center gap-2">
+                <span>📁</span>
+                <span>MIS RUTINAS ({routines.length})</span>
               </h3>
-              <span className="text-xs text-[#8A92A2]">
-                Inicia en 1 toque o abre una carpeta para ver sus días
+              <span className="text-xs text-[#94A3B8]">
+                Organiza por carpetas o entrena en 1 toque
               </span>
             </div>
-            <button
-              type="button"
-              onClick={openCreateFolderModal}
-              className="af-energy-btn min-h-[38px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <FolderPlus className="w-4 h-4 text-[#FACC15]" />
-              <span>Nueva carpeta</span>
-            </button>
+            <div>
+              <button
+                type="button"
+                onClick={openCreateFolderModal}
+                className="af-energy-btn min-h-[36px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap !border-[#E62129]/55 !bg-[linear-gradient(180deg,rgba(56,22,26,0.92)_0%,rgba(24,13,17,0.96)_100%)]"
+              >
+                <FolderPlus className="w-3.5 h-3.5 text-[#FCA5A5]" />
+                <span>+ Nueva carpeta</span>
+              </button>
+            </div>
           </div>
         )}
 
         {!activeFolder && folders.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {folders.map((folder) => {
               const inside = routines.filter((r) => r.folderId === folder.id);
               const storyId = user.storyRoutineId || user.routines[0]?.id;
               const quickTarget =
                 inside.find((r) => r.id === storyId) || inside[0] || null;
               const previewNames = inside
-                .slice(0, 3)
+                .slice(0, 4)
                 .map((r) => r.name)
                 .join(' · ');
               return (
                 <div
                   key={folder.id}
-                  className="af-card af-card-interactive rounded-2xl p-3.5 flex items-center gap-2.5"
+                  className="af-card af-card-interactive rounded-2xl px-3.5 py-3 flex items-center gap-2.5"
                 >
                   <button
                     type="button"
                     onClick={() => setActiveFolderId(folder.id)}
                     className="flex-1 min-w-0 text-left flex items-center gap-3"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-[#141925] border border-[#2A354C] flex items-center justify-center text-[#FACC15] shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+                    <div className="w-10 h-10 rounded-xl bg-[linear-gradient(180deg,rgba(48,24,28,0.9)_0%,rgba(20,14,18,0.95)_100%)] border border-[#E62129]/45 flex items-center justify-center text-[#FCA5A5] shrink-0 shadow-[0_0_12px_rgba(230,33,41,0.18)]">
                       <Folder className="w-5 h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-[15px] font-extrabold text-[#F8FAFC] leading-snug break-words">
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="text-[14px] sm:text-[15px] font-extrabold text-[#F8FAFC] leading-snug break-words">
                           {folder.name}
                         </span>
+                        <span className="text-[11px] font-bold text-[#FCA5A5] tabular-nums shrink-0">
+                          ({inside.length} {inside.length === 1 ? 'rutina' : 'rutinas'})
+                        </span>
                       </div>
-                      <p className="text-[11.5px] text-[#8A92A2] leading-snug line-clamp-1 mt-0.5 tabular-nums">
+                      <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-1 mt-0.5 tabular-nums">
                         {inside.length > 0
-                          ? `${inside.length} ${inside.length === 1 ? 'rutina' : 'rutinas'} · ${previewNames}${
-                              inside.length > 3 ? ` +${inside.length - 3}` : ''
-                            }`
+                          ? `${previewNames}${inside.length > 4 ? ` +${inside.length - 4}` : ''}`
                           : 'Vacía · Toca para agregar'}
                       </p>
                     </div>
@@ -4681,22 +4736,30 @@ export function TrainTab({
                     {quickTarget && (
                       <button
                         type="button"
-                        aria-label={`Iniciar ${quickTarget.name} en 1 toque`}
-                        title={`Iniciar ${quickTarget.name}`}
+                        aria-label={`Entrenar ${quickTarget.name} en 1 toque`}
+                        title={`Entrenar ${quickTarget.name}`}
                         onClick={() => onStartRoutineWorkout(quickTarget.id)}
-                        className="af-energy-btn min-h-[36px] px-2.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                        className="af-fire-btn-sm min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <Play className="w-3 h-3 fill-current" />
-                        <span>Iniciar</span>
+                        <span>Entrenar</span>
                       </button>
                     )}
                     <button
                       type="button"
                       aria-label={`Editar carpeta ${folder.name}`}
                       onClick={() => openEditFolderModal(folder)}
-                      className="af-icon-btn min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center shrink-0"
+                      className="af-icon-btn min-h-[34px] min-w-[34px] rounded-full flex items-center justify-center shrink-0"
                     >
                       <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Abrir menú de ${folder.name}`}
+                      onClick={() => setActiveFolderId(folder.id)}
+                      className="af-icon-btn min-h-[34px] min-w-[30px] rounded-full flex items-center justify-center shrink-0"
+                    >
+                      <MoreVertical className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>

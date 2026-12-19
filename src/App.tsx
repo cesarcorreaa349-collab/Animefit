@@ -3371,10 +3371,12 @@ export default function App() {
       {!hideNavForPvp3D && (
       <header className="sticky top-0 z-40 bg-[#05070D]/95 backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.62),0_1px_16px_rgba(230,33,41,0.12)] af-safe-top">
         <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-1.5 sm:gap-3">
-          <div className="text-[13px] sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(230,33,41,0.45)]">
-            <span className="text-[#FF3B43]">⚡</span>
-            <span className="text-[#F8FAFC]">ANIME</span>
-            <span className="text-[#FACC15]">FIT</span>
+          <div className="text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_14px_rgba(249,115,22,0.55)]">
+            <span className="text-[#FACC15] not-italic drop-shadow-[0_0_8px_rgba(250,204,21,0.85)]">⚡</span>
+            <span className="text-[#FFF7ED]">ANIME</span>
+            <span className="bg-gradient-to-r from-[#FACC15] via-[#F97316] to-[#EF4444] bg-clip-text text-transparent pr-0.5">
+              FIT
+            </span>
           </div>
 
           <nav className="hidden md:flex items-center gap-4 text-sm font-semibold">
@@ -3470,58 +3472,67 @@ export default function App() {
               onClick={() => setMainTab('bodega')}
               aria-label="Abrir Bodega de Cofres"
               title="Abrir Bodega de Cofres"
-              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0 ${
-                mainTab === 'bodega' || (currentUser.bodegaChests?.length || 0) > 0
-                  ? 'af-gold-btn'
-                  : 'af-icon-btn'
-              }`}
+              className="af-header-gold-pill min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0"
             >
-              <PackageOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span className="hidden lg:inline">Bodega</span>
-              {(currentUser.bodegaChests?.length || 0) > 0 && (
-                <span className="px-1 rounded bg-amber-400 text-slate-950 text-[10px] font-black leading-tight">
-                  {currentUser.bodegaChests?.length}
-                </span>
-              )}
+              <PackageOpen className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
+              <span className="hidden lg:inline text-[#FEF08A]">Bodega</span>
+              <span className="text-[#FEF08A] text-[11px] font-black leading-none">
+                {currentUser.bodegaChests?.length || 0}
+              </span>
             </button>
             <button
               type="button"
               onClick={() => setMainTab('tienda')}
               title="Abrir Tienda e Inventario"
-              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0 ${
-                mainTab === 'tienda' ? 'af-gold-btn' : 'af-icon-btn !text-[#FACC15]'
-              }`}
+              className="af-header-gold-pill min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0"
             >
-              <Coins className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
-              <span>{userCoins}</span>
+              <Coins className="w-3.5 h-3.5 text-[#FACC15] shrink-0 drop-shadow-[0_0_6px_rgba(250,204,21,0.65)]" />
+              <span className="text-[#FEF08A]">{userCoins}</span>
             </button>
             <button
               type="button"
               onClick={() => setTutorialOpen(true)}
               aria-label="Tutorial de bienvenida"
               title="Guía de pestañas"
-              className="af-icon-btn min-h-[32px] min-w-[30px] sm:min-h-[36px] sm:min-w-[36px] px-1.5 sm:px-2 rounded-xl inline-flex items-center justify-center shrink-0"
+              className="af-icon-btn min-h-[32px] min-w-[28px] sm:min-h-[36px] sm:min-w-[36px] px-1 sm:px-2 rounded-full inline-flex items-center justify-center shrink-0"
             >
-              <HelpCircle className="w-4 h-4" />
+              <HelpCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>
             <button
               type="button"
               onClick={() => setEditingProfileOpen(true)}
-              className="af-energy-btn min-h-[32px] sm:min-h-[36px] pl-1 pr-2 sm:pl-1.5 sm:pr-2.5 rounded-xl flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[34px] sm:min-h-[38px] pl-0.5 pr-2 sm:pr-2.5 rounded-full bg-[linear-gradient(180deg,rgba(32,26,22,0.92)_0%,rgba(14,12,14,0.96)_100%)] border border-[#F59E0B]/55 flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-[0_0_16px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(254,240,138,0.24)]"
               title={`Editar perfil de ${currentUser.username}`}
             >
-              <CharacterAvatar
-                charId={st.char.id}
-                stageName={st.stageName}
-                level={st.effectiveLevel}
-                frameId={currentUser.equippedCosmetics?.frameId}
-                size="xs"
-              />
-              <span className="text-[11px] sm:text-xs font-extrabold text-[#F8FAFC] max-w-[116px] sm:max-w-[180px] truncate">
-                {currentUser.username}
+              <span className="af-avatar-aura shrink-0 flex items-center justify-center">
+                <CharacterAvatar
+                  charId={st.char.id}
+                  stageName={st.stageName}
+                  level={st.effectiveLevel}
+                  frameId={currentUser.equippedCosmetics?.frameId}
+                  size="xs"
+                />
               </span>
-              <span className="text-[10.5px] sm:text-[11px] font-black text-[#FACC15] tabular-nums shrink-0">
-                Nv.{lv.level}
+              <span className="flex flex-col items-start leading-none gap-0.5 min-w-0">
+                <span className="flex items-baseline gap-1">
+                  <span className="text-[11px] sm:text-xs font-extrabold text-[#F8FAFC] max-w-[116px] sm:max-w-[180px] truncate">
+                    {currentUser.username}
+                  </span>
+                  <span className="text-[10px] sm:text-[11px] font-black text-[#FACC15] tabular-nums shrink-0">
+                    Nv.{lv.level}
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 w-full">
+                  <span className="w-11 sm:w-14 h-1 rounded-full bg-[#07080D] border border-[#3B2E1E] overflow-hidden shrink-0">
+                    <span
+                      className="block h-full rounded-full bg-gradient-to-r from-[#E62129] via-[#F97316] to-[#FACC15] shadow-[0_0_6px_rgba(250,204,21,0.7)]"
+                      style={{ width: `${Math.max(4, lv.pct)}%` }}
+                    />
+                  </span>
+                  <span className="text-[8.5px] font-black text-[#FDE68A] tabular-nums">
+                    +XP
+                  </span>
+                </span>
               </span>
             </button>
             <button
@@ -3529,7 +3540,7 @@ export default function App() {
               onClick={() => setConfirmLogoutOpen(true)}
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
-              className="af-icon-btn min-h-[32px] min-w-[30px] sm:min-h-[36px] sm:px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:!text-[#FCA5A5] hover:!border-[#E62129]/60"
+              className="af-icon-btn min-h-[32px] min-w-[28px] sm:min-h-[36px] sm:px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:!text-[#FCA5A5] hover:!border-[#E62129]/60"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">Salir</span>
@@ -3538,7 +3549,7 @@ export default function App() {
         </div>
         <div
           aria-hidden="true"
-          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/85 to-[#FACC15]/75 opacity-95 shadow-[0_0_12px_rgba(230,33,41,0.45)]"
+          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#F97316]/90 to-[#FACC15]/80 opacity-95 shadow-[0_0_12px_rgba(249,115,22,0.5)]"
         />
       </header>
       )}
