@@ -268,7 +268,7 @@ export function ShopTab({
   return (
     <div className="space-y-4">
       {/* Cabecera unificada de Tienda con Monedas + Berries + 4 Pestañas */}
-      <div className="rounded-2xl bg-[#0A0B0F] border border-[#E62129]/35 p-4 bg-[radial-gradient(circle_at_12%_10%,rgba(230,33,41,0.14),transparent_48%),linear-gradient(180deg,#110B0E_0%,#0A0B0F_100%)] space-y-3">
+      <div className="af-card-hero rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#F87171]">
@@ -353,12 +353,9 @@ export function ShopTab({
               <button
                 key={tab.id}
                 type="button"
+                data-active={active ? 'true' : 'false'}
                 onClick={() => selectSubTab(tab.id)}
-                className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 border ${
-                  active
-                    ? 'af-crimson-btn border-[#E62129] text-white'
-                    : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-[#E62129]/40'
-                }`}
+                className="af-tab-btn min-h-[42px] px-3 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5"
               >
                 <span>{tab.icon}</span>
                 <span className="truncate">{tab.label}</span>

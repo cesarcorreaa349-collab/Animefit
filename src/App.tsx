@@ -3369,22 +3369,26 @@ export default function App() {
 
       {/* Top Navigation Bar */}
       {!hideNavForPvp3D && (
-      <header className="sticky top-0 z-30 bg-[#04060A]/94 backdrop-blur-md border-b border-[#1B2130]">
-        <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="text-sm sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1">
-            <span className="text-[#E62129]">⚡</span>
-            <span>ANIME</span>
+      <header className="sticky top-0 z-30 bg-[#05070D]/92 backdrop-blur-xl border-b border-[#1E2534] shadow-[0_6px_24px_rgba(0,0,0,0.45)] af-safe-top">
+        <div
+          aria-hidden="true"
+          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/75 to-[#FACC15]/60 opacity-85"
+        />
+        <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-1.5 sm:gap-3">
+          <div className="text-[13px] sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(230,33,41,0.35)]">
+            <span className="text-[#FF3B43]">⚡</span>
+            <span className="text-[#F8FAFC]">ANIME</span>
             <span className="text-[#FACC15]">FIT</span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-5 text-sm font-semibold">
+          <nav className="hidden md:flex items-center gap-4 text-sm font-semibold">
             <button
               type="button"
               onClick={() => setMainTab('entrenar')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all ${
                 mainTab === 'entrenar'
-                  ? 'text-white border-[#E62129]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
+                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
               Entrenar
@@ -3392,10 +3396,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('historia')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all ${
                 mainTab === 'historia'
-                  ? 'text-white border-[#E62129]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
+                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
               Historia · Torre · Salas
@@ -3403,15 +3407,15 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('pvp')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors relative inline-flex items-center gap-1.5 ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all relative inline-flex items-center gap-1.5 ${
                 mainTab === 'pvp' || mainTab === 'ranking'
-                  ? 'text-white border-[#E62129]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
+                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
               <span>PvP</span>
               {pvp.incomingInvites.length > 0 && (
-                <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+                <span className="w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
               )}
               {(currentUser.friendNotifications || []).some((n) => !n.read) && (
                 <span className="px-1.5 py-0.2 rounded bg-[#E62129] text-white text-[10px] font-black tabular-nums leading-tight">
@@ -3425,10 +3429,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => openShopAt(shopSubTab)}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1 ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all inline-flex items-center gap-1 ${
                 mainTab === 'tienda'
-                  ? 'text-white border-[#E62129]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
+                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
               <Store className="w-3.5 h-3.5" />
@@ -3437,10 +3441,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('bodega')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all inline-flex items-center gap-1.5 ${
                 mainTab === 'bodega'
-                  ? 'text-[#FACC15] border-[#FACC15]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+                  ? 'text-[#FACC15] bg-[#FACC15]/14 border-[#FACC15]/45 shadow-[0_0_14px_rgba(250,204,21,0.2)]'
+                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
               <PackageOpen className="w-3.5 h-3.5" />
@@ -3454,28 +3458,26 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('personaje')}
-              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all ${
                 mainTab === 'personaje'
-                  ? 'text-white border-[#E62129]'
-                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
+                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
               }`}
             >
               Guerrero
             </button>
           </nav>
 
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0 min-w-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 min-w-0">
             <button
               type="button"
               onClick={() => setMainTab('bodega')}
               aria-label="Abrir Bodega de Cofres"
               title="Abrir Bodega de Cofres"
-              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-lg border inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums transition-colors shrink-0 ${
-                mainTab === 'bodega'
-                  ? 'bg-amber-400/20 border-amber-400 text-amber-300'
-                  : (currentUser.bodegaChests?.length || 0) > 0
-                  ? 'bg-[#171207] border-amber-400/55 text-amber-300 hover:border-amber-300'
-                  : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-amber-400/60'
+              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0 ${
+                mainTab === 'bodega' || (currentUser.bodegaChests?.length || 0) > 0
+                  ? 'af-gold-btn'
+                  : 'af-icon-btn'
               }`}
             >
               <PackageOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -3490,10 +3492,8 @@ export default function App() {
               type="button"
               onClick={() => setMainTab('tienda')}
               title="Abrir Tienda e Inventario"
-              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-lg border inline-flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-black tabular-nums transition-colors shrink-0 ${
-                mainTab === 'tienda'
-                  ? 'bg-[#FACC15]/15 border-[#FACC15] text-[#FACC15]'
-                  : 'bg-[#101218] border-[#1B1E26] text-[#FACC15] hover:border-[#FACC15]/70'
+              className={`min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0 ${
+                mainTab === 'tienda' ? 'af-gold-btn' : 'af-icon-btn !text-[#FACC15]'
               }`}
             >
               <Coins className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
@@ -3504,14 +3504,14 @@ export default function App() {
               onClick={() => setTutorialOpen(true)}
               aria-label="Tutorial de bienvenida"
               title="Guía de pestañas"
-              className="min-h-[32px] min-w-[30px] sm:min-h-[36px] sm:min-w-[36px] px-1.5 sm:px-2 rounded-lg bg-[#101218] border border-[#1B1E26] text-[#8A92A2] hover:text-[#FACC15] hover:border-[#FACC15]/70 inline-flex items-center justify-center transition-colors shrink-0"
+              className="af-icon-btn min-h-[32px] min-w-[30px] sm:min-h-[36px] sm:min-w-[36px] px-1.5 sm:px-2 rounded-xl inline-flex items-center justify-center shrink-0"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => setEditingProfileOpen(true)}
-              className="min-h-[32px] sm:min-h-[36px] pl-1 pr-2 sm:pl-1.5 sm:pr-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#FACC15] flex items-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0"
+              className="af-energy-btn min-h-[32px] sm:min-h-[36px] pl-1 pr-2 sm:pl-1.5 sm:pr-2.5 rounded-xl flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0"
               title={`Editar perfil de ${currentUser.username}`}
             >
               <CharacterAvatar
@@ -3521,10 +3521,10 @@ export default function App() {
                 frameId={currentUser.equippedCosmetics?.frameId}
                 size="xs"
               />
-              <span className="text-[11px] sm:text-xs font-extrabold text-[#F1F5F9] truncate max-w-[56px] sm:max-w-[140px]">
+              <span className="text-[11px] sm:text-xs font-extrabold text-[#F8FAFC] max-w-[96px] sm:max-w-[160px] truncate">
                 {currentUser.username}
               </span>
-              <span className="text-[11px] font-extrabold text-[#FACC15] tabular-nums shrink-0">
+              <span className="text-[10.5px] sm:text-[11px] font-black text-[#FACC15] tabular-nums shrink-0">
                 Nv.{lv.level}
               </span>
             </button>
@@ -3533,10 +3533,10 @@ export default function App() {
               onClick={() => setConfirmLogoutOpen(true)}
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
-              className="min-h-[32px] min-w-[30px] sm:min-h-[36px] px-1.5 sm:px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] hover:border-[#E62129] inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="af-icon-btn min-h-[32px] min-w-[30px] sm:min-h-[36px] sm:px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hover:!text-[#FCA5A5] hover:!border-[#E62129]/60"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Cerrar sesión</span>
+              <span className="hidden lg:inline">Salir</span>
             </button>
           </div>
         </div>
@@ -3805,21 +3805,21 @@ export default function App() {
       {!hideNavForPvp3D && (
       <nav
         aria-label="Navegación principal"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#04060A]/96 backdrop-blur-md border-t border-[#1B2130]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#05070D]/95 backdrop-blur-xl border-t border-[#1E2534] shadow-[0_-10px_28px_rgba(0,0,0,0.55)] af-safe-bottom"
       >
         <div className="grid grid-cols-5 h-16">
           <button
             type="button"
             onClick={() => setMainTab('entrenar')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'entrenar'
-                ? 'text-white border-[#E62129] bg-[#E62129]/12'
+                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
             <Dumbbell
               className={`w-5 h-5 ${
-                mainTab === 'entrenar' ? 'text-[#E62129]' : ''
+                mainTab === 'entrenar' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
               }`}
             />
             <span>Entrenar</span>
@@ -3827,15 +3827,15 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMainTab('historia')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'historia'
-                ? 'text-white border-[#E62129] bg-[#E62129]/12'
+                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
             <BookOpen
               className={`w-5 h-5 ${
-                mainTab === 'historia' ? 'text-[#E62129]' : ''
+                mainTab === 'historia' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
               }`}
             />
             <span>Historia</span>
@@ -3843,20 +3843,20 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMainTab('pvp')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'pvp' || mainTab === 'ranking'
-                ? 'text-white border-[#E62129] bg-[#E62129]/12'
+                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
             <Swords
               className={`w-5 h-5 ${
-                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#E62129]' : ''
+                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
               }`}
             />
             <span>PvP</span>
             {pvp.incomingInvites.length > 0 && (
-              <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-[#22C55E]" />
+              <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
             )}
             {(currentUser.friendNotifications || []).some((n) => !n.read) && (
               <span className="absolute top-1.5 right-2 px-1 rounded bg-[#E62129] text-[9px] font-black text-white tabular-nums leading-tight">
@@ -3867,15 +3867,15 @@ export default function App() {
           <button
             type="button"
             onClick={() => openShopAt(shopSubTab)}
-            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'tienda'
-                ? 'text-white border-[#E62129] bg-[#E62129]/12'
+                ? 'text-white border-[#FACC15] bg-[linear-gradient(180deg,rgba(250,204,21,0.16),transparent)] shadow-[inset_0_2px_12px_rgba(250,204,21,0.18)]'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
             <Store
               className={`w-5 h-5 ${
-                mainTab === 'tienda' ? 'text-[#E62129]' : ''
+                mainTab === 'tienda' ? 'text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.65)]' : ''
               }`}
             />
             <span>Tienda</span>
@@ -3883,15 +3883,15 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMainTab('personaje')}
-            className={`flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-colors ${
+            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'personaje'
-                ? 'text-white border-[#E62129] bg-[#E62129]/12'
+                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
                 : 'text-[#8A92A2] border-transparent'
             }`}
           >
             <Zap
               className={`w-5 h-5 ${
-                mainTab === 'personaje' ? 'text-[#E62129]' : ''
+                mainTab === 'personaje' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
               }`}
             />
             <span>Guerrero</span>
@@ -3949,7 +3949,7 @@ export default function App() {
                     setAssignedCharId(null);
                     setMainTab('personaje');
                   }}
-                  className="min-h-[44px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9]"
+                  className="af-energy-btn min-h-[44px] rounded-xl text-xs font-bold text-[#F1F5F9]"
                 >
                   Ver Evoluciones
                 </button>
@@ -3992,7 +3992,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setConfirmLogoutOpen(false)}
-            className="min-h-[42px] px-4 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9]"
+            className="af-energy-btn min-h-[42px] px-4 rounded-xl text-xs font-bold text-[#F1F5F9]"
           >
             Seguir conectado
           </button>

@@ -271,7 +271,7 @@ export function WellnessTrackerSection({
   const [stepGoalModalOpen, setStepGoalModalOpen] = useState(false);
   const [stepGoalInput, setStepGoalInput] = useState('');
   const [manualStepsOpen, setManualStepsOpen] = useState(false);
-  const [manualStepsInput, setManualStepsInput] = useState('1000');
+  const [manualStepsInput, setManualStepsInput] = useState('');
 
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
   const [sleepHoursInput, setSleepHoursInput] = useState('');
@@ -377,6 +377,7 @@ export function WellnessTrackerSection({
       return;
     }
     commitTodayUpdate({ steps: nextSteps });
+    setManualStepsInput('');
     onToast(
       `👟 +${added.toLocaleString('es-ES')} pasos registrados (Hoy: ${nextSteps.toLocaleString('es-ES')})`
     );
@@ -530,14 +531,14 @@ export function WellnessTrackerSection({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Step Counter Card */}
-        <article className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 flex flex-col justify-between gap-3.5">
+        <article className="af-card rounded-2xl p-4 flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#E62129] shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#141925] border border-[#232B3E] flex items-center justify-center text-[#38BDF8] shrink-0">
                 <Footprints className="w-4 h-4" />
               </div>
               <h4 className="text-sm font-extrabold text-[#F1F5F9] truncate">
-                Contador de Pasos
+                Pasos
               </h4>
             </div>
             <span
@@ -597,7 +598,7 @@ export function WellnessTrackerSection({
                   cy="36"
                   r={radius}
                   fill="none"
-                  stroke={stepsDone ? '#22C55E' : '#E62129'}
+                  stroke={stepsDone ? '#22C55E' : '#38BDF8'}
                   strokeWidth="6"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
@@ -638,7 +639,7 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="af-crimson-btn min-h-[38px] flex-1 px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#161C2A] border border-[#2A354C] hover:border-[#38BDF8]/60 text-[#F1F5F9] text-xs font-bold whitespace-nowrap transition-colors"
                 >
                   Activar sensor
                 </button>
@@ -686,7 +687,7 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="af-crimson-btn min-h-[38px] flex-1 px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#161C2A] border border-[#2A354C] hover:border-[#38BDF8]/60 text-[#F1F5F9] text-xs font-bold whitespace-nowrap transition-colors"
                 >
                   Reintentar permiso
                 </button>
@@ -702,21 +703,21 @@ export function WellnessTrackerSection({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between gap-2 min-h-[38px] px-3 rounded-xl bg-[#07080B] border border-[#1B1E26]">
+              <div className="flex items-center justify-between gap-2 min-h-[38px] px-3 rounded-xl bg-[#0F131C] border border-[#1E2534]">
                 <div className="flex items-center gap-2 min-w-0">
                   {pedometerStatus === 'active' ? (
-                    <Activity className="w-4 h-4 text-[#22C55E] shrink-0" />
+                    <Activity className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
                   ) : (
-                    <Footprints className="w-4 h-4 text-[#FCA5A5] shrink-0" />
+                    <Footprints className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
                   )}
                   <span className="text-[11px] font-semibold text-[#94A3B8] truncate">
                     {pedometerStatus === 'active'
                       ? wakeLockActive
-                        ? 'Modo caminata activo · No se suspende'
+                        ? 'No se suspende'
                         : hasMotionEvents
-                        ? 'Sumando pasos automáticamente'
-                        : 'Sensor listo · Camina o suma manual'
-                      : 'Sin sensor automático · Usa carga manual'}
+                        ? 'Conteo automático'
+                        : 'Camina para sumar'
+                      : 'Carga manual abajo'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -726,8 +727,8 @@ export function WellnessTrackerSection({
                       onClick={() => setManualStepsOpen((v) => !v)}
                       className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
                         manualStepsOpen
-                          ? 'bg-[#E62129]/15 border-[#E62129] text-[#FCA5A5]'
-                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1]'
+                          ? 'bg-[#1D2537] border-[#38BDF8]/60 text-[#BAE6FD]'
+                          : 'bg-[#141925] border-[#222B3D] text-[#CBD5E1]'
                       }`}
                     >
                       + Manual
@@ -736,9 +737,9 @@ export function WellnessTrackerSection({
                   <button
                     type="button"
                     onClick={openStepGoalModal}
-                    className="af-crimson-btn min-h-[28px] px-2.5 rounded-lg text-[#F1F5F9] text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                    className="min-h-[28px] px-2.5 rounded-lg bg-[#161C2A] border border-[#2A354C] hover:border-[#475569] text-[#E2E8F0] text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                   >
-                    <SlidersHorizontal className="w-3 h-3" />
+                    <SlidersHorizontal className="w-3 h-3 text-[#94A3B8]" />
                     Meta
                   </button>
                 </div>
@@ -782,14 +783,14 @@ export function WellnessTrackerSection({
           {(pedometerStatus !== 'active' ||
             !hasMotionEvents ||
             manualStepsOpen) && (
-            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5 flex flex-col gap-2">
+            <div className="rounded-xl bg-[#0F131C] border border-[#1E2534] p-2.5 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[#CBD5E1]">
-                  Registro manual rápido
+                  Sumar pasos
                 </span>
-                <span className="text-[10px] text-[#8A92A2]">
+                <span className="text-[10.5px] text-[#8A92A2] tabular-nums">
                   {todayLog.steps >= state.stepGoal
-                    ? 'Meta completada'
+                    ? 'Meta cumplida'
                     : `Faltan ${(state.stepGoal - todayLog.steps).toLocaleString('es-ES')}`}
                 </span>
               </div>
@@ -799,7 +800,7 @@ export function WellnessTrackerSection({
                     key={qty}
                     type="button"
                     onClick={() => addManualSteps(qty)}
-                    className="min-h-[34px] rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-extrabold text-[#FCA5A5] tabular-nums"
+                    className="min-h-[34px] rounded-lg bg-[#151A26] border border-[#222B3D] hover:border-[#38BDF8]/55 text-xs font-extrabold text-[#E2E8F0] tabular-nums transition-colors"
                   >
                     +{qty.toLocaleString('es-ES')}
                   </button>
@@ -815,16 +816,16 @@ export function WellnessTrackerSection({
                   aria-label="Cantidad de pasos manuales"
                   value={manualStepsInput}
                   onChange={(e) => setManualStepsInput(e.target.value)}
-                  placeholder="Ej: 1500"
-                  className="flex-1 min-w-0 min-h-[34px] rounded-lg bg-[#0A0B0F] border border-[#1B1E26] px-2.5 text-xs font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
+                  placeholder="Ej: 1000"
+                  className="flex-1 min-w-0 min-h-[36px] rounded-lg bg-[#0B0E15] border border-[#222B3D] px-2.5 text-xs font-bold text-[#F1F5F9] placeholder:text-[#64748B] tabular-nums focus:outline-none focus:border-[#38BDF8]"
                 />
                 <button
                   type="button"
                   onClick={() => addManualSteps(Number(manualStepsInput) || 0)}
-                  className="af-crimson-btn min-h-[34px] px-3 rounded-lg text-[#F1F5F9] text-xs font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                  className="af-energy-btn min-h-[36px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Sumar
+                  <span>Sumar</span>
                 </button>
               </div>
             </div>
@@ -832,14 +833,14 @@ export function WellnessTrackerSection({
         </article>
 
         {/* Sleep Meter Card */}
-        <article className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 flex flex-col justify-between gap-3.5">
+        <article className="af-card rounded-2xl p-4 flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#101218] border border-[#1B1E26] flex items-center justify-center text-[#FACC15] shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[#141925] border border-[#232B3E] flex items-center justify-center text-[#FACC15] shrink-0">
                 <Moon className="w-4 h-4" />
               </div>
               <h4 className="text-sm font-extrabold text-[#F1F5F9] truncate">
-                Medidor de Sueño
+                Sueño
               </h4>
             </div>
             <span className={`text-xs font-bold whitespace-nowrap ${sleepStatus.color}`}>
@@ -880,7 +881,7 @@ export function WellnessTrackerSection({
                 />
               </svg>
               <span className="absolute text-xs font-black text-[#F1F5F9] tabular-nums">
-                {todayLog.sleepHours}h
+                {sleepPct}%
               </span>
             </div>
 
@@ -896,27 +897,26 @@ export function WellnessTrackerSection({
               <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
                 {todayLog.bedTime && todayLog.wakeTime
                   ? `${todayLog.bedTime} → ${todayLog.wakeTime}`
-                  : 'Registra tus horas de descanso'}
+                  : 'Sin horario guardado'}
                 {todayLog.sleepQuality
-                  ? ` · Calidad ${todayLog.sleepQuality}`
+                  ? ` · ${todayLog.sleepQuality}`
                   : ''}
                 {todayLog.sleepXpAwarded ? (
                   <span className="text-[#22C55E] font-bold"> · +20 XP</span>
                 ) : null}
               </div>
               <div className="text-[11px] text-[#94A3B8] mt-1 tabular-nums">
-                Recomendado:{' '}
-                <strong className="text-[#F1F5F9]">
+                Óptimo:{' '}
+                <strong className="text-[#E2E8F0]">
                   {sleepRirReadiness.recommendedRangeLabel}
-                </strong>{' '}
-                por noche
+                </strong>
               </div>
             </div>
           </div>
 
           {/* Semáforo Sueño vs RIR */}
-          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2.5 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="rounded-xl bg-[#0F131C] border border-[#1E2534] px-3 py-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -925,37 +925,31 @@ export function WellnessTrackerSection({
                     boxShadow: `0 0 8px ${sleepRirReadiness.color}`,
                   }}
                 />
-                <span className="text-[11px] font-extrabold text-[#F1F5F9]">
-                  Semáforo Sueño / RIR · {sleepRirReadiness.badge}
+                <span className="text-[11px] font-extrabold text-[#F1F5F9] truncate">
+                  RIR · {sleepRirReadiness.badge}
                 </span>
               </div>
               <span
-                className="text-[11px] font-black tabular-nums whitespace-nowrap"
+                className="text-[11px] font-black tabular-nums whitespace-nowrap shrink-0"
                 style={{ color: sleepRirReadiness.color }}
               >
-                RIR sugerido: {sleepRirReadiness.targetRirLabel}
+                Sugerido: {sleepRirReadiness.targetRirLabel}
               </span>
             </div>
             <p className="text-[11px] text-[#94A3B8] leading-snug">
               {sleepRirReadiness.advice}
             </p>
-            <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[#1B1E26]/70">
-              <span className="text-[10.5px] font-bold text-[#8A92A2] mr-1">
-                Sueño hoy:
-              </span>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap pt-2 border-t border-[#1E2534]">
               {[5, 6, 6.5, 7, 7.5, 8, 9].map((presetH) => {
                 const isSelected = Math.abs(todayLog.sleepHours - presetH) < 0.05;
                 return (
                   <button
                     key={presetH}
                     type="button"
+                    data-active={isSelected ? 'true' : 'false'}
                     aria-label={`Marcar ${presetH} horas de sueño hoy`}
                     onClick={() => commitTodayUpdate({ sleepHours: presetH })}
-                    className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-extrabold tabular-nums whitespace-nowrap transition-colors ${
-                      isSelected
-                        ? 'bg-[#E62129]/18 border-[#E62129] text-[#FCA5A5]'
-                        : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]/60'
-                    }`}
+                    className="af-chip-btn min-h-[30px] px-2.5 rounded-lg text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0"
                   >
                     {presetH}h
                   </button>
@@ -969,26 +963,26 @@ export function WellnessTrackerSection({
               type="button"
               onClick={() => adjustSleepHours(-0.5)}
               aria-label="Restar media hora de sueño"
-              className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center justify-center gap-0.5 tabular-nums"
+              className="af-energy-btn min-h-[38px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-0.5 tabular-nums"
             >
               <Minus className="w-3.5 h-3.5" />
-              0.5h
+              <span>0.5h</span>
             </button>
             <button
               type="button"
               onClick={() => adjustSleepHours(0.5)}
               aria-label="Sumar media hora de sueño"
-              className="min-h-[40px] min-w-[44px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center justify-center gap-0.5 tabular-nums"
+              className="af-energy-btn min-h-[38px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-0.5 tabular-nums"
             >
               <Plus className="w-3.5 h-3.5" />
-              0.5h
+              <span>0.5h</span>
             </button>
             <button
               type="button"
               onClick={openSleepModal}
-              className="af-crimson-btn min-h-[40px] flex-1 px-3 rounded-xl text-[#F1F5F9] text-xs font-extrabold whitespace-nowrap"
+              className="af-gold-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap"
             >
-              Registrar sueño
+              <span>Registrar sueño</span>
             </button>
           </div>
         </article>

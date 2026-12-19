@@ -741,6 +741,33 @@ export function PvpTab({
 
   const [myAwakeningUntilMs, setMyAwakeningUntilMs] = useState<number>(0);
   const [myAwakeningUsedMatchId, setMyAwakeningUsedMatchId] = useState<string | null>(null);
+  const [clashCountdown, setClashCountdown] = useState<number | null>(null);
+  const clashCountdownTimerRef = useRef<number | null>(null);
+  const clashCountdownKeyRef = useRef<number | null>(null);
+  const [clashResultStamp, setClashResultStamp] = useState<{
+    id: number;
+    text: string;
+    won: boolean;
+  } | null>(null);
+  const clashStampTimerRef = useRef<number | null>(null);
+  const lastClashSnapshotRef = useRef<{
+    endsAt: number;
+    myTaps: number;
+    rivalTaps: number;
+  } | null>(null);
+  // Fixed-size pool (4 slots) for high-contrast floating combat labels (zero unbounded DOM churn)
+  const [floatingLabels, setFloatingLabels] = useState<
+    Array<{
+      slot: number;
+      seq: number;
+      text: string;
+      color: string;
+      leftPct: number;
+      topPct: number;
+    }>
+  >([]);
+  const floatLabelSeqRef = useRef(0);
+  const floatLabelTimersRef = useRef<Record<number, number>>({});
 
   const cleanupTransientClashState = useCallback(() => {
     stopAllCombatAudio();
@@ -756,8 +783,15 @@ export function PvpTab({
     lastSentPoseRef.current = null;
     btnTapGuardRef.current = {};
     perfectDodgeUntilRef.current = 0;
+    clashCountdownKeyRef.current = null;
+    lastClashSnapshotRef.current = null;
+    setClashCountdown(null);
+    setClashResultStamp(null);
+    setFloatingLabels([]);
     clash3dCtrlRef.current?.setLocalChargingKi(false);
     clash3dCtrlRef.current?.setLocalMoveInput(0, 0);
+    clash3dCtrlRef.current?.setClashCountdownActive(false);
+    clash3dCtrlRef.current?.setClashClimax(0);
     setEmotesTrayOpen(false);
     setArenaMenuOpen(false);
     setEvoInfoOpen(false);
@@ -780,6 +814,18 @@ export function PvpTab({
       window.clearTimeout(emoteBannerTimerRef.current);
       emoteBannerTimerRef.current = null;
     }
+    if (clashCountdownTimerRef.current) {
+      window.clearInterval(clashCountdownTimerRef.current);
+      clashCountdownTimerRef.current = null;
+    }
+    if (clashStampTimerRef.current) {
+      window.clearTimeout(clashStampTimerRef.current);
+      clashStampTimerRef.current = null;
+    }
+    Object.values(floatLabelTimersRef.current).forEach((tId) => {
+      window.clearTimeout(tId);
+    });
+    floatLabelTimersRef.current = {};
   }, []);
 
   useEffect(() => subscribeCombatSound(setSoundEnabled), []);
@@ -816,6 +862,30 @@ export function PvpTab({
       impactBannerTimerRef.current = window.setTimeout(() => {
         setFloatingImpact(null);
       }, 1700);
+    },
+    []
+  );
+
+  // Push a high-contrast floating combat callout into a fixed 4-slot pool
+  const pushFloatingCombatLabel = useCallback(
+    (text: string, color: string, side: 'me' | 'rival' | 'center' = 'center') => {
+      const seq = (floatLabelSeqRef.current += 1);
+      const slot = seq % 4;
+      const leftPct = side === 'me' ? 30 : side === 'rival' ? 70 : 50;
+      const topPct = 34 + (slot % 2) * 9;
+      if (floatLabelTimersRef.current[slot]) {
+        window.clearTimeout(floatLabelTimersRef.current[slot]);
+      }
+      setFloatingLabels((prev) => {
+        const filtered = prev.filter((item) => item.slot !== slot);
+        return [...filtered, { slot, seq, text, color, leftPct, topPct }];
+      });
+      floatLabelTimersRef.current[slot] = window.setTimeout(() => {
+        setFloatingLabels((prev) =>
+          prev.filter((item) => !(item.slot === slot && item.seq === seq))
+        );
+        delete floatLabelTimersRef.current[slot];
+      }, 1050);
     },
     []
   );
@@ -1112,7 +1182,9 @@ export function PvpTab({
           eventKey: `pvp_ev:${currentMatch.id}:${lastEventId}`,
         });
       } else if (action === 'charge_ki') {
-        if (lastEvObj.actor !== currentUser.username) {
+        if (lastEvObj.actor === currentUser.username) {
+          pushFloatingCombatLabel(`+${Math.max(5, Math.round(lastEvObj.auraGain || 9))} KI`, '#7DD3FC', 'me');
+        } else {
           playTechniqueCombatSound({
             slot: 'charge',
             skillName: lastEvObj.skillName,
@@ -1137,19 +1209,97 @@ export function PvpTab({
           'void'
         );
       }
+
+      if (lastEvObj.skillName && (action === 'special' || action === 'ultimate' || action === 'strike')) {
+        const isMeActor = lastEvObj.actor === currentUser.username;
+        if (action !== 'strike' || lastEvObj.crit) {
+          pushFloatingCombatLabel(
+            lastEvObj.skillName.toUpperCase(),
+            isMeActor ? '#7DD3FC' : '#E879F9',
+            isMeActor ? 'me' : 'rival'
+          );
+        }
+      } else if (action === 'guard' && lastEvObj.actor === currentUser.username) {
+        pushFloatingCombatLabel('Esquiva', '#E9D5FF', 'me');
+      }
     }
 
     const t = window.setTimeout(() => setFlashEventId(null), 700);
     return () => window.clearTimeout(t);
-  }, [lastEventId, lastEvObj, currentMatch, currentUser.username, showImpactPopup]);
+  }, [lastEventId, lastEvObj, currentMatch, currentUser.username, showImpactPopup, pushFloatingCombatLabel]);
 
-  // Play clash onset cue strictly once when a live clash begins
+  // Play clash onset cue & run mandatory 3-2-1 pre-clash countdown strictly once per clash
   const activeClashEndsAt = currentMatch?.clash?.endsAt || null;
   const activeClashInitiator = currentMatch?.clash?.initiator || null;
   useEffect(() => {
     if (!activeMatchId || !activeClashEndsAt || !activeClashInitiator || !currentMatch) {
+      if (clashCountdownTimerRef.current) {
+        window.clearInterval(clashCountdownTimerRef.current);
+        clashCountdownTimerRef.current = null;
+      }
+      if (clashCountdown !== null) {
+        setClashCountdown(null);
+      }
+      clash3dCtrlRef.current?.setClashCountdownActive(false);
+      clash3dCtrlRef.current?.setClashClimax(0);
+      // Display brief clash result stamp right after a clash ends
+      const snap = lastClashSnapshotRef.current;
+      if (snap) {
+        lastClashSnapshotRef.current = null;
+        const margin = snap.myTaps - snap.rivalTaps;
+        const won = margin >= 0;
+        setClashResultStamp({
+          id: Date.now(),
+          text: won
+            ? `⚡ ¡CHOQUE GANADO! (${snap.myTaps} vs ${snap.rivalTaps})`
+            : `💥 CHOQUE PERDIDO (${snap.myTaps} vs ${snap.rivalTaps})`,
+          won,
+        });
+        if (clashStampTimerRef.current) window.clearTimeout(clashStampTimerRef.current);
+        clashStampTimerRef.current = window.setTimeout(() => {
+          setClashResultStamp(null);
+        }, 2100);
+      }
       return;
     }
+
+    // Track latest clash tap counts for the post-clash result stamp
+    const rName =
+      currentMatch.playerOrder.find((n) => n !== currentUser.username) ||
+      currentMatch.playerOrder[1];
+    lastClashSnapshotRef.current = {
+      endsAt: activeClashEndsAt,
+      myTaps: currentMatch.clash?.taps[currentUser.username] || 0,
+      rivalTaps: currentMatch.clash?.taps[rName] || 0,
+    };
+
+    // Update 3D climax intensity as clash nears its final 2.4s
+    const msLeft = Math.max(0, activeClashEndsAt - Date.now());
+    const climax = msLeft <= 2400 ? Math.min(1, Math.max(0, 1 - msLeft / 2400)) : 0;
+    clash3dCtrlRef.current?.setClashClimax(climax);
+
+    if (clashCountdownKeyRef.current === activeClashEndsAt) return;
+    clashCountdownKeyRef.current = activeClashEndsAt;
+
+    pushFloatingCombatLabel('¡CHOQUE DIMENSIONAL!', '#FACC15', 'center');
+    setClashCountdown(3);
+    clash3dCtrlRef.current?.setClashCountdownActive(true);
+    let step = 3;
+    if (clashCountdownTimerRef.current) window.clearInterval(clashCountdownTimerRef.current);
+    clashCountdownTimerRef.current = window.setInterval(() => {
+      step -= 1;
+      if (step <= 0) {
+        if (clashCountdownTimerRef.current) {
+          window.clearInterval(clashCountdownTimerRef.current);
+          clashCountdownTimerRef.current = null;
+        }
+        setClashCountdown(null);
+        clash3dCtrlRef.current?.setClashCountdownActive(false);
+      } else {
+        setClashCountdown(step);
+      }
+    }, 620);
+
     if (lastClashEndsAtRef.current === activeClashEndsAt) return;
     lastClashEndsAtRef.current = activeClashEndsAt;
     const initFighter = currentMatch.players[activeClashInitiator];
@@ -1172,7 +1322,7 @@ export function PvpTab({
         : undefined,
       eventKey: `pvp_clash:${activeMatchId}:${activeClashEndsAt}`,
     });
-  }, [activeMatchId, activeClashEndsAt, activeClashInitiator, currentMatch]);
+  }, [activeMatchId, activeClashEndsAt, activeClashInitiator, currentMatch, currentUser.username, pushFloatingCombatLabel, nowMs]);
 
   // Trigger victory quote + voice + fanfare (or defeat SFX) strictly once per finished match
   const activeMatchStatus = currentMatch?.status || null;
@@ -1483,18 +1633,91 @@ export function PvpTab({
           guarding: false,
         };
       }
-      return {
+      const nextMatch: PvpMatchState = {
         ...prev,
         status: 'active',
         winner: null,
         clash: null,
         round: 1,
+        startedAt: Date.now(),
         players: nextPlayers,
         lastEvent: null,
-        log: ['HP y Ki reiniciados en Modo Práctica 3D.', ...prev.log.slice(0, 6)],
+        log: ['Revancha Exprés lista · Arena y guerreros reposicionados.', ...prev.log.slice(0, 6)],
       };
+      const payload = buildClashSyncPayload(nextMatch);
+      if (payload) {
+        clash3dCtrlRef.current?.resetForRematch(payload, resolvedArenaId);
+      }
+      return nextMatch;
     });
-  }, [currentUser.username, dailyTrainingBonus.pvpStartAuraBonus]);
+  }, [buildClashSyncPayload, currentUser.username, dailyTrainingBonus.pvpStartAuraBonus, resolvedArenaId]);
+
+  const handleInstantRematch = useCallback(
+    (mode: 'same' | 'mirror' | 'rotate') => {
+      cleanupTransientClashState();
+      if (practiceClashTimerRef.current) {
+        window.clearTimeout(practiceClashTimerRef.current);
+        practiceClashTimerRef.current = null;
+      }
+      let nextArenaId: PvpArenaThemeId = resolvedArenaId;
+      if (mode === 'rotate') {
+        const idx = PVP_ARENA_THEME_IDS.indexOf(resolvedArenaId);
+        nextArenaId = PVP_ARENA_THEME_IDS[(idx + 1) % PVP_ARENA_THEME_IDS.length];
+        changeArenaPref(nextArenaId);
+      }
+      if (isPracticeMatch && currentMatch) {
+        const meF = currentMatch.players[currentUser.username];
+        const rivName =
+          currentMatch.playerOrder.find((n) => n !== currentUser.username) ||
+          PRACTICE_RIVAL_NAME;
+        const rivF = currentMatch.players[rivName];
+        const pChar = meF?.charId || practicePlayerCharId;
+        const rChar = mode === 'mirror' ? pChar : rivF?.charId || practiceRivalCharId;
+        const nextMatch = buildPracticeMatchState(pChar, rChar);
+        setPracticePlayerCharId(pChar);
+        setPracticeRivalCharId(rChar);
+        setPracticeMatch(nextMatch);
+        const payload = buildClashSyncPayload(nextMatch);
+        if (payload) {
+          clash3dCtrlRef.current?.resetForRematch(payload, nextArenaId);
+        }
+        pushFloatingCombatLabel(
+          mode === 'mirror'
+            ? 'REVANCHA ESPEJO'
+            : mode === 'rotate'
+            ? PVP_ARENA_THEMES[nextArenaId].shortName.toUpperCase()
+            : '¡REVANCHA EXPRÉS!',
+          '#38BDF8',
+          'center'
+        );
+      } else if (currentMatch) {
+        if (mode === 'rotate') {
+          clash3dCtrlRef.current?.setArenaTheme(nextArenaId);
+          showImpactPopup(`🏟️ Arena rotada: ${PVP_ARENA_THEMES[nextArenaId].shortName}`, 'dodge');
+        } else if (onRequestRematch) {
+          onRequestRematch(currentMatch.id);
+        } else {
+          const rivName = currentMatch.playerOrder.find((n) => n !== currentUser.username);
+          if (rivName) onSendChallenge(rivName);
+        }
+      }
+    },
+    [
+      buildClashSyncPayload,
+      buildPracticeMatchState,
+      cleanupTransientClashState,
+      currentMatch,
+      currentUser.username,
+      isPracticeMatch,
+      onRequestRematch,
+      onSendChallenge,
+      practicePlayerCharId,
+      practiceRivalCharId,
+      pushFloatingCombatLabel,
+      resolvedArenaId,
+      showImpactPopup,
+    ]
+  );
 
   const applyPracticeCombatAction = useCallback(
     (
@@ -1994,7 +2217,7 @@ export function PvpTab({
               },
             };
           });
-        } else if (practiceBotMode === 'sparring') {
+        } else if (practiceBotMode === 'sparring' && clashCountdown === null) {
           setPracticeMatch((prev) => {
             if (!prev || !prev.clash) return prev;
             return {
@@ -2050,7 +2273,7 @@ export function PvpTab({
       }
     }, 750);
     return () => window.clearInterval(id);
-  }, [applyPracticeCombatAction, currentUser.username, isClash3DActive, isPracticeMatch, practiceBotMode, practiceMatch]);
+  }, [applyPracticeCombatAction, clashCountdown, currentUser.username, isClash3DActive, isPracticeMatch, practiceBotMode, practiceMatch]);
 
   // Merge touch joystick + WASD/Arrow keys and forward into 3D controller
   const flushCombinedMoveInput = useCallback(() => {
@@ -2622,7 +2845,10 @@ export function PvpTab({
         : rivalMoveset.ultimate.name;
 
       return (
-        <div className="fixed inset-0 z-50 bg-[#04060B] text-[#F8FAFC] flex flex-col overflow-hidden select-none">
+        <div
+          data-pvp3d-arena="true"
+          className="fixed inset-0 z-50 bg-[#04060B] text-[#F8FAFC] flex flex-col overflow-hidden select-none"
+        >
           {/* Full-Area Edge-to-Edge 3D Arena Stage (zero backdrop-filter over WebGL) */}
           <div
             ref={clash3dMountRef}
@@ -2632,11 +2858,11 @@ export function PvpTab({
           {/* Compact Slim Top HUD Strip (z-30 so utility buttons work during screen-wide clash taps) */}
           <header
             onPointerDown={(e) => e.stopPropagation()}
-            className="relative z-30 px-2 py-1.5 sm:px-3 sm:py-2 bg-[#070910]/92 border-b border-[#E62129]/45"
+            className="relative z-30 pt-[max(6px,env(safe-area-inset-top))] pb-1.5 pl-[max(8px,env(safe-area-inset-left))] pr-[max(8px,env(safe-area-inset-right))] sm:px-3 sm:py-2 bg-[#070910]/92 border-b border-[#E62129]/45"
           >
             <div className="max-w-6xl mx-auto flex flex-col gap-1">
               <div className="grid grid-cols-2 md:grid-cols-[1fr_auto_1fr] items-center gap-2">
-                {/* Player Status Compact */}
+                {/* Player Status Compact (Block 3: red/orange HP bar + light-blue Ki bar) */}
                 <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                   <CharacterAvatar
                     charId={me.charId}
@@ -2651,33 +2877,36 @@ export function PvpTab({
                         {me.cosmetics?.emblemIcon ? `${me.cosmetics.emblemIcon} ` : ''}
                         {me.username}
                       </span>
-                      <span className="text-[#E2E8F0] tabular-nums shrink-0">
+                      <span className="text-[#F8FAFC] tabular-nums shrink-0">
                         {me.hp}/{me.maxHp}
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[#030407] border border-[#26161B] overflow-hidden mt-0.5">
+                    <div className="h-2 rounded-full bg-[#030407] border border-[#3B1D14] overflow-hidden mt-0.5">
                       <div
-                        className="h-full bg-[#22C55E] transition-all duration-150"
-                        style={{ width: `${myPct}%` }}
+                        className="h-full transition-all duration-150"
+                        style={{
+                          width: `${myPct}%`,
+                          background: 'linear-gradient(90deg, #DC2626 0%, #F97316 100%)',
+                        }}
                       />
                     </div>
                     <div className="flex items-center justify-between gap-1 mt-0.5 text-[9.5px] font-black leading-none">
                       <span
                         className="truncate"
-                        style={{ color: meBattleStage?.auraColor || '#FACC15' }}
+                        style={{ color: meBattleStage?.auraColor || '#FDE047' }}
                       >
                         {meBattleStage?.stageName || me.stageName}
                       </span>
-                      <span className="text-[#FACC15] tabular-nums shrink-0">
+                      <span className="text-[#7DD3FC] tabular-nums shrink-0">
                         {myEnergy.shortName} {me.aura}%
                       </span>
                     </div>
-                    <div className="h-1 rounded-full bg-[#030407] overflow-hidden mt-0.5">
+                    <div className="h-1.5 rounded-full bg-[#030407] border border-[#1E3A5F] overflow-hidden mt-0.5">
                       <div
                         className="h-full transition-all duration-150"
                         style={{
                           width: `${me.aura}%`,
-                          background: 'linear-gradient(90deg, #E62129, #FACC15)',
+                          background: 'linear-gradient(90deg, #0284C7, #7DD3FC)',
                         }}
                       />
                     </div>
@@ -2734,6 +2963,15 @@ export function PvpTab({
                           🃏 Clásico
                         </button>
                       )}
+                      {isPracticeMatch && (
+                        <button
+                          type="button"
+                          onClick={() => handleInstantRematch('same')}
+                          className="min-h-[26px] px-2 rounded-lg bg-[#0B2234] border border-[#38BDF8]/65 text-[10px] font-black text-[#7DD3FC]"
+                        >
+                          ↻ Revancha Exprés
+                        </button>
+                      )}
                       {isPracticeMatch ? (
                         <button
                           type="button"
@@ -2743,7 +2981,7 @@ export function PvpTab({
                           }}
                           className="min-h-[26px] px-2 rounded-lg bg-[#2A0A0E] border border-[#E62129]/65 text-[10px] font-black text-[#FCA5A5]"
                         >
-                          🚪 Salir
+                          Volver al Lobby
                         </button>
                       ) : currentMatch.status === 'active' ? (
                         <button
@@ -2754,7 +2992,7 @@ export function PvpTab({
                           }}
                           className="min-h-[26px] px-2 rounded-lg bg-[#2A0A0E] border border-[#E62129]/65 text-[10px] font-black text-[#FCA5A5]"
                         >
-                          Salir
+                          Volver al Lobby
                         </button>
                       ) : (
                         <button
@@ -2765,7 +3003,7 @@ export function PvpTab({
                           }}
                           className="min-h-[26px] px-2 rounded-lg bg-[#E62129] text-[10px] font-black text-white"
                         >
-                          Lobby
+                          Volver al Lobby
                         </button>
                       )}
                   </div>
@@ -2909,7 +3147,19 @@ export function PvpTab({
                     )}
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-1 ml-auto">
-                    <span className="text-[#94A3B8] mr-0.5">Rival:</span>
+                    <span className="text-[#94A3B8] mr-0.5">
+                      {rivalConnected ? '🟢 En línea' : '🟡 Reconect.'} · Rival:
+                    </span>
+                    {hudTelemetry?.rivalChargingKi && (
+                      <span className="rounded border border-[#38BDF8]/70 bg-[#0A192B] px-1.5 py-px text-[#7DD3FC]">
+                        ⚡ Cargando Ki
+                      </span>
+                    )}
+                    {hudTelemetry?.rivalDashing && (
+                      <span className="rounded border border-[#2DD4BF]/70 bg-[#071D1E] px-1.5 py-px text-[#5EEAD4]">
+                        💨 Dash
+                      </span>
+                    )}
                     {rival.aura >= 100 ? (
                       <span className="rounded border border-[#FACC15]/70 bg-[#271C06] px-1.5 py-px text-[#FDE047]">
                         🔥 Ult READY
@@ -3156,22 +3406,27 @@ export function PvpTab({
 
             {currentMatch.status === 'active' && currentMatch.clash && (
               <div className="w-full max-w-md flex flex-col items-center gap-1">
-                <div className="w-full rounded-xl bg-[#0B0908]/92 border border-[#FACC15]/85 px-3 py-1.5 shadow-[0_0_20px_rgba(250,204,21,0.28)]">
+                <div
+                  className={`w-full rounded-xl bg-[#0B0908]/94 border border-[#FACC15]/90 px-3 py-1.5 shadow-[0_0_22px_rgba(250,204,21,0.3)] ${
+                    clashSecondsLeft <= 2400 && clashCountdown === null ? 'pvp-clash3d-climax' : ''
+                  }`}
+                >
                   <div className="text-[10.5px] sm:text-xs font-black uppercase tracking-wide text-[#FDE047] text-center tabular-nums">
-                    ⚡ ¡{currentMatch.clash.clashKind === 'beam_clash' ? 'CHOQUE DE TÉCNICAS' : clashEnergy.clashLabel}! · {myTaps} vs {rivalTaps} toques · {(clashSecondsLeft / 1000).toFixed(1)}s
+                    ⚡ ¡{currentMatch.clash.clashKind === 'beam_clash' ? 'CHOQUE DIMENSIONAL' : clashEnergy.clashLabel}! · {myTaps} vs {rivalTaps} toques · {(clashSecondsLeft / 1000).toFixed(1)}s
                   </div>
-                  <div className="relative h-2.5 rounded-full bg-[#1C1115] border border-[#3B1E25] overflow-hidden mt-1">
+                  {/* Bicolor Push Bar: Red/Orange (left) vs White/Light-Blue (right) */}
+                  <div className="relative h-3 rounded-full bg-gradient-to-r from-[#E0F2FE] via-[#FFFFFF] to-[#38BDF8] border border-[#FACC15]/60 overflow-hidden mt-1">
                     <div
                       className="h-full transition-all duration-75"
                       style={{
                         width: `${clashBalancePct}%`,
-                        background: 'linear-gradient(90deg, #E62129 0%, #22C55E 65%, #38BDF8 100%)',
+                        background: 'linear-gradient(90deg, #DC2626 0%, #F97316 100%)',
                       }}
                     />
                     <div
                       aria-hidden="true"
-                      className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_6px_#fff]"
-                      style={{ left: `${clashBalancePct}%` }}
+                      className="absolute inset-y-0 w-1 bg-white shadow-[0_0_8px_#fff]"
+                      style={{ left: `${clashBalancePct}%`, transform: 'translateX(-50%)' }}
                     />
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-[9px] sm:text-[9.5px] font-black uppercase">
@@ -3179,9 +3434,24 @@ export function PvpTab({
                     <span className="text-[#E879F9] truncate text-right">{rivalClashSkill}</span>
                   </div>
                 </div>
-                <div className="px-2.5 py-0.5 rounded-full bg-[#090B10]/90 border border-[#E2E8F0]/35 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-[#F8FAFC]">
-                  ¡TOCA EN CUALQUIER PARTE DE LA PANTALLA PARA EMPUJAR!
+                <div className="px-2.5 py-0.5 rounded-full bg-[#090B10]/92 border border-[#E2E8F0]/45 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-[#F8FAFC]">
+                  {clashCountdown !== null
+                    ? `¡PREPÁRATE! ${clashCountdown}...`
+                    : '¡TOCA EN CUALQUIER PARTE DE LA PANTALLA PARA EMPUJAR!'}
                 </div>
+              </div>
+            )}
+
+            {clashResultStamp && !currentMatch.clash && (
+              <div
+                key={clashResultStamp.id}
+                className={`pvp-clash3d-countdown px-3.5 py-1 rounded-xl border text-xs font-black shadow-xl ${
+                  clashResultStamp.won
+                    ? 'bg-[#082436]/95 border-[#38BDF8] text-[#BAE6FD]'
+                    : 'bg-[#2C090D]/95 border-[#E62129] text-[#FCA5A5]'
+                }`}
+              >
+                {clashResultStamp.text}
               </div>
             )}
 
@@ -3242,8 +3512,50 @@ export function PvpTab({
             )}
           </div>
 
+          {/* Pooled High-Contrast Floating Combat Labels (zero unbounded DOM churn) */}
+          {floatingLabels.length > 0 && (
+            <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden="true">
+              {floatingLabels.map((lbl) => (
+                <div
+                  key={`${lbl.slot}-${lbl.seq}`}
+                  className="pvp-clash3d-float-label absolute px-2.5 py-0.5 rounded-md bg-[#04060B]/88 border text-[10px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap shadow-lg"
+                  style={{
+                    left: `${lbl.leftPct}%`,
+                    top: `${lbl.topPct}%`,
+                    color: lbl.color,
+                    borderColor: lbl.color,
+                    textShadow: '0 1px 4px rgba(0,0,0,0.95)',
+                  }}
+                >
+                  {lbl.text}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Mandatory Pre-Clash Countdown Overlay (locks accidental push taps) */}
+          {currentMatch.status === 'active' && currentMatch.clash && clashCountdown !== null && (
+            <div
+              className="pointer-events-auto absolute inset-0 z-[28] flex flex-col items-center justify-center bg-[#04060B]/32"
+              onPointerDown={(e) => e.preventDefault()}
+            >
+              <div className="px-5 py-2.5 rounded-2xl bg-[#070A12]/94 border-2 border-[#FACC15] shadow-[0_0_32px_rgba(250,204,21,0.45)] text-center">
+                <div className="text-[11px] sm:text-xs font-black uppercase tracking-[0.2em] text-[#7DD3FC]">
+                  ¡PREPÁRATE!
+                </div>
+                <div
+                  key={clashCountdown}
+                  className="pvp-clash3d-countdown text-5xl sm:text-6xl font-black text-[#FACC15] leading-none mt-1 tabular-nums"
+                  style={{ textShadow: '0 0 22px rgba(250,204,21,0.75)' }}
+                >
+                  {clashCountdown}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Screen-Wide Tap Overlay during active Dimensional / Beam Clash */}
-          {currentMatch.status === 'active' && currentMatch.clash && (
+          {currentMatch.status === 'active' && currentMatch.clash && clashCountdown === null && (
             <div
               role="button"
               tabIndex={0}
@@ -3259,6 +3571,8 @@ export function PvpTab({
                     : undefined,
                 });
                 if (isPracticeMatch) {
+                  // Slight push bonus if player preserved Ki reserve (>= 50%)
+                  const kiReserveBonus = me && me.aura >= 50 ? 2 : 1;
                   setPracticeMatch((prev) =>
                     prev && prev.clash
                       ? {
@@ -3267,7 +3581,7 @@ export function PvpTab({
                             ...prev.clash,
                             taps: {
                               ...prev.clash.taps,
-                              [currentUser.username]: (prev.clash.taps[currentUser.username] || 0) + 1,
+                              [currentUser.username]: (prev.clash.taps[currentUser.username] || 0) + kiReserveBonus,
                             },
                           },
                         }
@@ -3439,9 +3753,9 @@ export function PvpTab({
                 </div>
               )}
 
-              {/* Bottom Controls Row: Left Joystick + Emotes | Right CARGAR KI + Curved Attack Arch + Dash & Esquiva */}
-              <div className="flex items-end justify-between gap-2 w-full">
-                {/* Left Corner: Floating Mobile Joystick + Compact Emotes Button */}
+              {/* Bottom Controls Row: Block 3 — Left Joystick + CARGAR KI | Center Emotes | Right Attack Arch + Utilities */}
+              <div className="relative flex items-end justify-between gap-2 w-full">
+                {/* Left Corner: Floating Mobile Joystick + Glowing Cyan CARGAR KI */}
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   className="pointer-events-auto flex items-end gap-1.5 sm:gap-2.5 shrink-0"
@@ -3511,7 +3825,7 @@ export function PvpTab({
                         if (joyPointerIdRef.current !== null) resetJoystick();
                       }}
                       style={{ touchAction: 'none' }}
-                      className="relative w-[108px] h-[108px] sm:w-36 sm:h-36 landscape:w-[96px] landscape:h-[96px]"
+                      className="relative w-[96px] h-[96px] sm:w-36 sm:h-36 landscape:w-[92px] landscape:h-[92px]"
                     >
                       <div
                         ref={joyPadRef}
@@ -3524,10 +3838,10 @@ export function PvpTab({
                               }
                             : undefined
                         }
-                        className={`w-[86px] h-[86px] sm:w-28 sm:h-28 landscape:w-[76px] landscape:h-[76px] rounded-full bg-[#090B12]/72 border-2 transition-opacity ${
+                        className={`w-[78px] h-[78px] sm:w-28 sm:h-28 landscape:w-[74px] landscape:h-[74px] rounded-full bg-[#090B12]/72 border-2 transition-opacity ${
                           joyFloatingPos.active
                             ? 'absolute border-[#38BDF8]/85 shadow-[0_0_20px_rgba(56,189,248,0.35)]'
-                            : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-[#E2E8F0]/40 shadow-[0_0_14px_rgba(0,0,0,0.45)]'
+                            : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-[#E2E8F0]/45 shadow-[0_0_14px_rgba(0,0,0,0.45)]'
                         }`}
                       >
                         <div className="absolute inset-2 rounded-full border border-white/15 pointer-events-none" />
@@ -3538,57 +3852,22 @@ export function PvpTab({
                         <div
                           ref={joyKnobRef}
                           style={{ transform: 'translate(-50%, -50%)' }}
-                          className="absolute left-1/2 top-1/2 w-9 h-9 sm:w-11 sm:h-11 landscape:w-8 landscape:h-8 rounded-full bg-gradient-to-br from-[#64748B] via-[#334155] to-[#0F172A] border-2 border-[#E2E8F0]/80 shadow-[0_0_12px_rgba(0,0,0,0.65)] pointer-events-none"
+                          className="absolute left-1/2 top-1/2 w-8 h-8 sm:w-11 sm:h-11 landscape:w-8 landscape:h-8 rounded-full bg-gradient-to-br from-[#64748B] via-[#334155] to-[#0F172A] border-2 border-[#E2E8F0]/80 shadow-[0_0_12px_rgba(0,0,0,0.65)] pointer-events-none"
                         />
                       </div>
                     </div>
                     <span
-                      className="text-[8.5px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-[#F1F5F9] whitespace-nowrap leading-tight text-center"
+                      className="text-[8px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-[#F1F5F9] whitespace-nowrap leading-tight text-center"
                       style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
                     >
                       Joystick Móvil
-                      <span className="block text-[7.5px] sm:text-[8px] font-bold text-[#CBD5E1]">
+                      <span className="block text-[7px] sm:text-[8px] font-bold text-[#CBD5E1]">
                         Desplazar
                       </span>
                     </span>
                   </div>
 
-                  {/* Emotes Trigger right beside Joystick (matches 1797377306442.jpg) */}
-                  <button
-                    type="button"
-                    disabled={Boolean(currentMatch.clash)}
-                    onPointerDown={(e) => {
-                      if (currentMatch.clash) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setEmotesTrayOpen((v) => !v);
-                    }}
-                    style={{ touchAction: 'none' }}
-                    className="flex flex-col items-center gap-0.5 pb-1 disabled:opacity-45"
-                    aria-label="Abrir emotes rápidos"
-                  >
-                    <span className="w-9 h-9 sm:w-10 sm:h-10 landscape:w-8 landscape:h-8 rounded-full bg-[#090B12]/88 border border-white/25 hover:border-[#FACC15]/60 flex items-center justify-center shadow-lg">
-                      <span className="text-sm leading-none" aria-hidden="true">💬</span>
-                    </span>
-                    <span
-                      className="text-[8px] sm:text-[9px] landscape:text-[7px] font-black text-[#E2E8F0]"
-                      style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
-                    >
-                      Emotes
-                    </span>
-                  </button>
-                </div>
-
-                {/* Right Corner Cluster: Concentric CARGAR KI + Arched ATAQUE 1/2/3 + Dash & Esquiva Justa */}
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="pointer-events-auto flex items-end gap-1.5 sm:gap-3 landscape:gap-1.5 shrink-0 pr-0.5"
-                  style={{
-                    transform: hudScaleFactor !== 1 ? `scale(${hudScaleFactor})` : undefined,
-                    transformOrigin: 'bottom right',
-                  }}
-                >
-                  {/* Concentric Glowing CARGAR KI Orb (left of ATAQUE 1) */}
+                  {/* Glowing Cyan CARGAR KI Orb beside Joystick (Block 3) */}
                   <div className="flex flex-col items-center gap-0.5 pb-0.5">
                     <button
                       type="button"
@@ -3603,15 +3882,15 @@ export function PvpTab({
                       onPointerLeave={() => stopChargingKi()}
                       onLostPointerCapture={() => stopChargingKi()}
                       style={{ touchAction: 'none' }}
-                      className={`relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[42px] landscape:h-[42px] rounded-full border-2 flex items-center justify-center text-center transition-transform active:scale-90 disabled:opacity-45 ${
+                      className={`relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center text-center transition-transform active:scale-90 disabled:opacity-45 ${
                         isChargingKi
-                          ? 'bg-[radial-gradient(circle_at_50%_45%,#BAE6FD_0%,#2563EB_65%,#1E3A8A_100%)] border-[#FFFFFF] text-white shadow-[0_0_26px_rgba(56,189,248,0.9)] scale-105'
-                          : 'bg-[radial-gradient(circle_at_50%_45%,#38BDF8_0%,#1D4ED8_68%,#0F172A_100%)] border-[#E0F2FE]/90 text-[#F0F9FF] shadow-[0_0_18px_rgba(56,189,248,0.52)]'
+                          ? 'bg-[radial-gradient(circle_at_50%_45%,#BAE6FD_0%,#2563EB_65%,#1E3A8A_100%)] border-[#FFFFFF] text-white shadow-[0_0_26px_rgba(56,189,248,0.95)] scale-105'
+                          : 'bg-[radial-gradient(circle_at_50%_45%,#38BDF8_0%,#1D4ED8_68%,#0F172A_100%)] border-[#7DD3FC] text-[#F0F9FF] shadow-[0_0_18px_rgba(56,189,248,0.58)]'
                       }`}
                     >
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute -inset-[5px] rounded-full border border-[#7DD3FC]/55"
+                        className="pointer-events-none absolute -inset-[5px] rounded-full border border-[#38BDF8]/65"
                       />
                       <span className="text-[8.5px] sm:text-[10px] landscape:text-[7.5px] font-black uppercase leading-tight tracking-tight drop-shadow">
                         CARGAR
@@ -3623,19 +3902,52 @@ export function PvpTab({
                       className="text-center leading-tight"
                       style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
                     >
-                      <div className="text-[8.5px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white">
+                      <div className="text-[8px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white">
                         Cargar Ki
                       </div>
-                      <div className="text-[7px] sm:text-[8px] landscape:text-[6.5px] font-bold text-[#CBD5E1]">
+                      <div className="text-[6.5px] sm:text-[8px] landscape:text-[6.5px] font-bold text-[#BAE6FD]">
                         (Mantén)
                       </div>
                     </div>
                   </div>
+                </div>
 
-                  {/* Stepped Staggered Arch: ATAQUE 1 - BÁSICO, ATAQUE 2 - ESPECIAL, ATAQUE 3 - DEFINITIVA + Dash/Esquiva */}
+                {/* Bottom-Center Emotes Pill (does not obstruct arena center) */}
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="pointer-events-auto self-end mb-0.5 sm:mb-1 flex flex-col items-center shrink-0"
+                >
+                  <button
+                    type="button"
+                    disabled={Boolean(currentMatch.clash)}
+                    onPointerDown={(e) => {
+                      if (currentMatch.clash) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setEmotesTrayOpen((v) => !v);
+                    }}
+                    style={{ touchAction: 'none' }}
+                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 rounded-full bg-[#090B12]/90 border border-white/25 hover:border-[#FACC15]/70 text-[9px] sm:text-[10px] font-black text-[#F1F5F9] shadow-lg disabled:opacity-45"
+                    aria-label="Abrir emotes rápidos"
+                  >
+                    <span aria-hidden="true">💬</span>
+                    <span>Emotes</span>
+                  </button>
+                </div>
+
+                {/* Right Corner Cluster: Arched ATAQUE 1/2/3 + Real Orbe Counter + Dash & Esquiva Justa */}
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="pointer-events-auto flex items-end gap-1 sm:gap-2.5 shrink-0 pr-0.5"
+                  style={{
+                    transform: hudScaleFactor !== 1 ? `scale(${hudScaleFactor})` : undefined,
+                    transformOrigin: 'bottom right',
+                  }}
+                >
+                  {/* Stepped Staggered Arch: ATAQUE 1 - BÁSICO, ATAQUE 2 - ESPECIAL, ATAQUE 3 - DEFINITIVA + Utilities */}
                   <div className="flex flex-col items-end gap-1 landscape:gap-0.5">
                     {/* Upper Arch Row: ATAQUE 2 & ATAQUE 3 */}
-                    <div className="flex items-end justify-end gap-2 sm:gap-3.5 landscape:gap-2 pr-1">
+                    <div className="flex items-end justify-end gap-1.5 sm:gap-3.5 landscape:gap-2 pr-0.5">
                       <div className="translate-y-1 sm:translate-y-2">
                         <PvpCurvedOrbButton
                           idSuffix="special"
@@ -3653,12 +3965,12 @@ export function PvpTab({
                           variant="special"
                           ready={me.aura >= 40 && specialLeftMs <= 0}
                           disabled={!canOperateControls || Boolean(currentMatch.clash) || me.aura < 40 || specialLeftMs > 0}
-                          sizeClass="w-[46px] h-[46px] sm:w-[56px] sm:h-[56px] landscape:w-[40px] landscape:h-[40px]"
+                          sizeClass="w-[44px] h-[44px] sm:w-[56px] sm:h-[56px] landscape:w-[40px] landscape:h-[40px]"
                           onTrigger={() => triggerRealtimeMoveAction('special')}
                         />
                       </div>
 
-                      <div className="-translate-y-2 sm:-translate-y-3 landscape:-translate-y-1.5">
+                      <div className="-translate-y-1.5 sm:-translate-y-3 landscape:-translate-y-1.5">
                         <PvpCurvedOrbButton
                           idSuffix="ultimate"
                           arcLabel="ATAQUE 3 - DEFINITIVA"
@@ -3670,14 +3982,14 @@ export function PvpTab({
                           progressPct={me.aura}
                           ready={me.aura >= 100}
                           disabled={!canOperateControls || Boolean(currentMatch.clash) || me.aura < 100}
-                          sizeClass="w-[50px] h-[50px] sm:w-[62px] sm:h-[62px] landscape:w-[44px] landscape:h-[44px]"
+                          sizeClass="w-[48px] h-[48px] sm:w-[62px] sm:h-[62px] landscape:w-[44px] landscape:h-[44px]"
                           onTrigger={() => triggerRealtimeMoveAction('ultimate')}
                         />
                       </div>
                     </div>
 
-                    {/* Lower Arch Row: ATAQUE 1 - BÁSICO + Dash + Esquiva Justa */}
-                    <div className="flex items-end justify-end gap-1.5 sm:gap-2.5 landscape:gap-1.5">
+                    {/* Lower Arch Row: ATAQUE 1 - BÁSICO + Orbe (real accessories count) + Dash + Esquiva Justa */}
+                    <div className="flex items-end justify-end gap-1 sm:gap-2 landscape:gap-1.5">
                       <PvpCurvedOrbButton
                         idSuffix="basic"
                         arcLabel="ATAQUE 1 - BÁSICO"
@@ -3692,12 +4004,27 @@ export function PvpTab({
                         variant="basic"
                         ready={strikeLeftMs <= 0}
                         disabled={!canOperateControls || Boolean(currentMatch.clash) || strikeLeftMs > 0}
-                        sizeClass="w-[50px] h-[50px] sm:w-[62px] sm:h-[62px] landscape:w-[44px] landscape:h-[44px]"
+                        sizeClass="w-[48px] h-[48px] sm:w-[62px] sm:h-[62px] landscape:w-[44px] landscape:h-[44px]"
                         onTrigger={() => triggerRealtimeMoveAction('strike')}
                       />
 
+                      {/* Real Equipped Orbe / Accessory Counter Indicator */}
+                      {equippedAccessories.length > 0 && (
+                        <div className="hidden sm:flex flex-col items-center gap-0.5 w-[44px]">
+                          <div className="w-[36px] h-[36px] rounded-full bg-gradient-to-br from-[#38BDF8]/40 to-[#0C4A6E]/80 border border-[#7DD3FC]/70 flex items-center justify-center shadow-[0_0_12px_rgba(56,189,248,0.4)]">
+                            <span className="text-xs leading-none" aria-hidden="true">🔮</span>
+                          </div>
+                          <span
+                            className="text-[7.5px] font-black text-[#BAE6FD] whitespace-nowrap"
+                            style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
+                          >
+                            Orbe ({equippedAccessories.length})
+                          </span>
+                        </div>
+                      )}
+
                       {/* Dash — Turquoise Circle */}
-                      <div className="flex flex-col items-center gap-0.5 w-[44px] sm:w-[54px] landscape:w-[38px]">
+                      <div className="flex flex-col items-center gap-0.5 w-[40px] sm:w-[52px] landscape:w-[36px]">
                         <button
                           type="button"
                           disabled={!canOperateControls || Boolean(currentMatch.clash) || dashLeftMs > 0}
@@ -3708,7 +4035,7 @@ export function PvpTab({
                             triggerRealtimeMoveAction('dash');
                           }}
                           style={{ touchAction: 'none' }}
-                          className={`relative w-[42px] h-[42px] sm:w-[50px] sm:h-[50px] landscape:w-[36px] landscape:h-[36px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
+                          className={`relative w-[38px] h-[38px] sm:w-[50px] sm:h-[50px] landscape:w-[35px] landscape:h-[35px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
                             dashLeftMs <= 0
                               ? 'bg-gradient-to-br from-[#2DD4BF] via-[#06B6D4] to-[#0284C7] border-[#A5F3FC] text-white shadow-[0_0_16px_rgba(6,182,212,0.62)]'
                               : 'bg-[#07131A]/92 border-[#155E75]/75 text-cyan-200/55'
@@ -3743,10 +4070,10 @@ export function PvpTab({
                               }
                             />
                           </svg>
-                          <Wind className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 relative z-10" />
+                          <Wind className="w-3.5 h-3.5 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 relative z-10" />
                         </button>
                         <span
-                          className={`text-[8px] sm:text-[8.5px] landscape:text-[7px] font-black leading-tight text-center tabular-nums ${
+                          className={`text-[7.5px] sm:text-[8.5px] landscape:text-[6.5px] font-black leading-tight text-center tabular-nums ${
                             dashLeftMs <= 0 ? 'text-[#5EEAD4]' : 'text-slate-300'
                           }`}
                           style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
@@ -3758,7 +4085,7 @@ export function PvpTab({
                       </div>
 
                       {/* Esquiva Justa — Violet/Gold Shield Circle */}
-                      <div className="flex flex-col items-center gap-0.5 w-[48px] sm:w-[58px] landscape:w-[40px]">
+                      <div className="flex flex-col items-center gap-0.5 w-[44px] sm:w-[58px] landscape:w-[40px]">
                         <button
                           type="button"
                           disabled={!canOperateControls || Boolean(currentMatch.clash) || guardLeftMs > 0}
@@ -3769,16 +4096,16 @@ export function PvpTab({
                             triggerRealtimeMoveAction('guard');
                           }}
                           style={{ touchAction: 'none' }}
-                          className={`relative w-[42px] h-[42px] sm:w-[50px] sm:h-[50px] landscape:w-[36px] landscape:h-[36px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
+                          className={`relative w-[38px] h-[38px] sm:w-[50px] sm:h-[50px] landscape:w-[35px] landscape:h-[35px] rounded-full border-2 flex items-center justify-center transition-transform active:scale-90 disabled:opacity-55 ${
                             me.guarding
-                              ? 'bg-gradient-to-br from-[#A855F7] to-[#6D28D9] border-[#E9D5FF] text-white shadow-[0_0_20px_rgba(168,85,247,0.72)]'
-                              : 'bg-gradient-to-br from-[#7E22CE]/92 via-[#581C87]/92 to-[#3B0764]/92 border-[#C084FC]/85 text-[#F3E8FF] shadow-[0_0_14px_rgba(168,85,247,0.4)]'
+                              ? 'bg-gradient-to-br from-[#A855F7] to-[#6D28D9] border-[#FACC15] text-white shadow-[0_0_20px_rgba(168,85,247,0.72)]'
+                              : 'bg-gradient-to-br from-[#7E22CE]/92 via-[#581C87]/92 to-[#3B0764]/92 border-[#FACC15]/75 text-[#F3E8FF] shadow-[0_0_14px_rgba(168,85,247,0.45)]'
                           }`}
                         >
-                          <Shield className="w-4 h-4 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 text-[#F3E8FF] relative z-10" />
+                          <Shield className="w-3.5 h-3.5 sm:w-5 sm:h-5 landscape:w-3.5 landscape:h-3.5 text-[#FEF08A] relative z-10" />
                         </button>
                         <span
-                          className="text-[7.5px] sm:text-[8.5px] landscape:text-[6.5px] font-black leading-tight text-center text-[#D8B4FE] tabular-nums whitespace-nowrap"
+                          className="text-[7px] sm:text-[8.5px] landscape:text-[6.5px] font-black leading-tight text-center text-[#FDE047] tabular-nums whitespace-nowrap"
                           style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
                         >
                           Esquiva Justa
@@ -3889,21 +4216,28 @@ export function PvpTab({
                 )}
 
                 {isPracticeMatch ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button
                       type="button"
-                      onClick={() => startPracticeMatch(me.charId, rival.charId)}
-                      className="min-h-[44px] px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black inline-flex items-center justify-center gap-1.5"
+                      onClick={() => handleInstantRematch('same')}
+                      className="min-h-[44px] px-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black inline-flex items-center justify-center gap-1"
                     >
-                      <RotateCcw className="w-4 h-4" />
+                      <RotateCcw className="w-3.5 h-3.5" />
                       Revancha Exprés
                     </button>
                     <button
                       type="button"
-                      onClick={() => startPracticeMatch(me.charId, me.charId)}
-                      className="min-h-[44px] px-3 rounded-xl bg-[#101827] border border-cyan-400/55 text-cyan-200 text-xs font-black inline-flex items-center justify-center gap-1.5"
+                      onClick={() => handleInstantRematch('mirror')}
+                      className="min-h-[44px] px-2.5 rounded-xl bg-[#101827] border border-cyan-400/55 text-cyan-200 text-xs font-black inline-flex items-center justify-center gap-1"
                     >
                       🪞 Revancha Espejo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInstantRematch('rotate')}
+                      className="min-h-[44px] px-2.5 rounded-xl bg-[#1F1706] border border-[#FACC15]/55 text-[#FDE047] text-xs font-black inline-flex items-center justify-center gap-1"
+                    >
+                      🏟️ Rotar Arena
                     </button>
                     <button
                       type="button"
@@ -3911,24 +4245,17 @@ export function PvpTab({
                         cleanupTransientClashState();
                         setPracticeMatch(null);
                       }}
-                      className="min-h-[44px] px-3 rounded-xl af-crimson-btn text-white text-xs font-black"
+                      className="min-h-[44px] px-2.5 rounded-xl af-crimson-btn text-white text-xs font-black"
                     >
                       Volver al Lobby
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button
                       type="button"
                       disabled={iRequestedRematch || !connected}
-                      onClick={() => {
-                        cleanupTransientClashState();
-                        if (onRequestRematch) {
-                          onRequestRematch(currentMatch.id);
-                        } else {
-                          onSendChallenge(rivalName);
-                        }
-                      }}
+                      onClick={() => handleInstantRematch('same')}
                       className="min-h-[44px] px-3 rounded-xl bg-[#180B0E] border border-[#E62129]/70 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                     >
                       <RotateCcw className="w-4 h-4" />
@@ -3936,7 +4263,14 @@ export function PvpTab({
                         ? `Esperando a ${rivalName}...`
                         : rivalRequestedRematch
                         ? '¡Aceptar Revancha!'
-                        : 'Revancha'}
+                        : 'Revancha Exprés'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInstantRematch('rotate')}
+                      className="min-h-[44px] px-3 rounded-xl bg-[#1F1706] border border-[#FACC15]/55 text-[#FDE047] text-xs font-black inline-flex items-center justify-center gap-1.5"
+                    >
+                      🏟️ Rotar Arena
                     </button>
                     <button
                       type="button"
@@ -4981,8 +5315,8 @@ export function PvpTab({
     <div className="flex flex-col gap-4">
       {/* Competitive PvP Arena Hero */}
       <section
-        className="rounded-2xl border p-4 sm:p-5 bg-[radial-gradient(circle_at_90%_12%,rgba(230,33,41,0.16),#080B12_62%)] flex flex-col gap-3.5 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
-        style={{ borderColor: 'rgba(230, 33, 41, 0.45)' }}
+        className="af-card-hero rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5"
+        style={{ borderColor: 'rgba(230, 33, 41, 0.42)' }}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -5186,7 +5520,7 @@ export function PvpTab({
       {/* PvP Sub-Navigation (Combate, Ranking, Historial, Torneos, Sobres) */}
       <nav
         aria-label="Secciones de Arena PvP"
-        className="flex gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl bg-[#080B12] border border-[#1C2230]"
+        className="af-card flex gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl"
       >
         {(
           [
@@ -5213,12 +5547,9 @@ export function PvpTab({
             <button
               key={tab.id}
               type="button"
+              data-active={active ? 'true' : 'false'}
               onClick={() => setSubTab(tab.id)}
-              className={`min-h-[42px] flex-1 px-3 rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                active
-                  ? 'bg-[#E62129] border-[#FF4D54] text-white shadow-[0_0_16px_rgba(230,33,41,0.3)]'
-                  : 'bg-[#0C101A] border-[#1B2230] text-[#94A3B8] hover:text-white hover:border-[#E62129]/45'
-              }`}
+              className="af-tab-btn min-h-[42px] flex-1 px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
               <span>{tab.label}</span>

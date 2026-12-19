@@ -1996,7 +1996,7 @@ export function StoryTab({
         <>
           {/* Hero Warrior Combat Status + Daily Limit Card */}
           <section
-            className="rounded-2xl border p-5 bg-[radial-gradient(circle_at_15%_15%,rgba(230,33,41,0.09),#0A0B0F_72%)]"
+            className="af-card-hero rounded-2xl p-5"
             style={{ borderColor: `${warrior.auraColor}55` }}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -2026,7 +2026,7 @@ export function StoryTab({
                 </div>
               </div>
 
-          <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl px-4 py-2.5 text-center shrink-0">
+          <div className="af-card rounded-xl px-4 py-2.5 text-center shrink-0">
             <div className="text-lg font-black text-[#FACC15] tabular-nums">
               {completedCount} / {STORY_CHAPTERS.length}
             </div>
@@ -2036,10 +2036,10 @@ export function StoryTab({
           </div>
         </div>
 
-        <div className="mt-4 h-2.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
+        <div className="mt-4 af-progress-bar h-2.5">
           <div
-            className="h-full bg-gradient-to-r from-[#E62129] to-[#FACC15] transition-all duration-300"
-            style={{ width: `${pct}%` }}
+            className="af-progress-fill bg-gradient-to-r from-[#E62129] via-[#F59E0B] to-[#FACC15]"
+            style={{ width: `${pct}%`, color: '#F59E0B' }}
           />
         </div>
 
@@ -2129,14 +2129,11 @@ export function StoryTab({
             <button
               key={sagaNum}
               type="button"
+              data-active={active ? 'true' : 'false'}
               onClick={() => setSelectedSaga(sagaNum)}
-              className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                active
-                  ? 'bg-[#E62129] text-white border-[#FB7185]/60'
-                  : 'bg-[#0A0B0F] text-[#8A92A2] border-[#1B1E26] hover:text-[#F1F5F9]'
-              }`}
+              className="af-tab-btn min-h-[40px] px-3.5 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0 tabular-nums"
             >
-              Saga {sagaNum} ({doneInSaga}/10)
+              <span>Saga {sagaNum} ({doneInSaga}/10)</span>
             </button>
           );
         })}
@@ -2161,12 +2158,12 @@ export function StoryTab({
           return (
             <div
               key={ch.id}
-              className={`rounded-2xl border p-4 transition-colors ${
+              className={`af-card rounded-2xl border p-4 transition-colors ${
                 completed
-                  ? 'bg-[#0A0B0F] border-[#22C55E]/40'
+                  ? 'af-card-interactive !border-[#22C55E]/45'
                   : canPlayNew
-                  ? 'bg-[#0A0B0F] border-[#FACC15]/70'
-                  : 'bg-[#050608] border-[#13161E] opacity-80'
+                  ? 'af-card-interactive !border-[#FACC15]/75 shadow-[0_0_20px_rgba(250,204,21,0.12)]'
+                  : 'opacity-75'
               }`}
             >
               <div className="flex items-start justify-between gap-3">

@@ -235,6 +235,9 @@ export interface Pvp3DHudTelemetry {
   standingOnCrackingTile: boolean;
   isFalling: boolean;
   rivalIndicator: Pvp3DRivalIndicator;
+  rivalChargingKi?: boolean;
+  rivalDashing?: boolean;
+  perfSavingsActive?: boolean;
 }
 
 export interface PvpClash3DInitConfig {
@@ -294,10 +297,10 @@ const FLOOR_BREAK_START_SEC = 60;
 const MAX_OPEN_HOLES = 16;
 const METEOR_START_SEC = 30;
 
-// Separated opposing corner spawns (~14.34m apart)
-const ME_HOME_X = -3.6;
+// Separated opposing corner spawns (~14.56m apart) for strict anti-overlap
+const ME_HOME_X = -3.8;
 const ME_HOME_Z = 6.2;
-const RIVAL_HOME_X = 3.6;
+const RIVAL_HOME_X = 3.8;
 const RIVAL_HOME_Z = -6.2;
 
 function createSeededRng(seedInput: number): () => number {
@@ -829,6 +832,15 @@ export class PvpClash3DController {
   private camShakeStrength = 0;
   private camMicroShiftTimer = 0;
   private camMicroShiftDir = 1;
+  private hitStopTimer = 0;
+  private finisherZoomTimer = 0;
+  private clashClimaxIntensity = 0;
+  private clashCountdownActive = false;
+  private autoPerfSavings = false;
+  private perfFrameAvgMs = 16.6;
+  private perfOverBudgetSec = 0;
+  private perfUnderBudgetSec = 0;
+  private railingBounceCooldown = 0;
 
   private syncState: PvpClashSyncState;
   private scratchSlideOut = { x: 0, z: 0 };
@@ -875,7 +887,7 @@ export class PvpClash3DController {
     renderer.setPixelRatio(
       this.isSoftwareGl || this.highPerformance
         ? 1
-        : Math.min(window.devicePixelRatio || 1, 2)
+        : Math.min(window.devicePixelRatio || 1, 1.75)
     );
     const enableShadows = !this.isSoftwareGl && !this.highPerformance;
     renderer.shadowMap.enabled = enableShadows;
@@ -1624,7 +1636,97 @@ export class PvpClash3DController {
     rig.shadowMesh.scale.setScalar(1.08);
     const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
     ringMat.color.copy(isPlayer ? _meTeamColor : _rivalTeamColor);
-    ringMat.opacity = isPlayer ? 0.56 : 0.48;
+    ringMat.opacity = isPlayer ? 0.62 : 0.56;
+
+    // PvP-only enveloping stylized aura layers (keeps semiChibiAnime3D.ts untouched for Torre/Salas)
+    if (isPlayer) {
+      const outerHaloRing = new THREE.Mesh(
+        createSculptedRingGeo(0.76, 0.036, 28, 0.35),
+        new THREE.MeshBasicMaterial({
+          color: '#7DD3FC',
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      outerHaloRing.position.y = 0.04;
+      rig.root.add(outerHaloRing);
+      rig.root.userData.pvpPlayerOuterRing = outerHaloRing;
+
+      // Pooled rising sparks orbiting player body
+      const sparkGeo = createSculptedSpireGeo(0.036, 0.036, 0.19, 4, 0);
+      const sparks: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; angle: number; speed: number; radius: number; phase: number }> = [];
+      for (let i = 0; i < 6; i += 1) {
+        const sMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? '#FEF08A' : '#7DD3FC',
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const sMesh = new THREE.Mesh(sparkGeo, sMat);
+        rig.root.add(sMesh);
+        sparks.push({
+          mesh: sMesh,
+          mat: sMat,
+          angle: (i / 6) * Math.PI * 2,
+          speed: 0.95 + (i % 3) * 0.28,
+          radius: 0.48 + (i % 2) * 0.16,
+          phase: i / 6,
+        });
+      }
+      rig.root.userData.pvpPlayerSparks = sparks;
+    } else {
+      // Rival dark/violet ground aura + upper halo ring for instant silhouette read
+      const darkGroundMat = new THREE.MeshBasicMaterial({
+        color: '#7E22CE',
+        transparent: true,
+        opacity: 0.46,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const darkGroundRing = new THREE.Mesh(
+        createSculptedRingGeo(0.74, 0.065, 28, 0.35),
+        darkGroundMat
+      );
+      darkGroundRing.position.y = 0.035;
+      rig.root.add(darkGroundRing);
+      rig.root.userData.pvpRivalDarkRing = darkGroundRing;
+
+      const upperHaloMat = new THREE.MeshBasicMaterial({
+        color: '#C084FC',
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const upperHalo = new THREE.Mesh(
+        createSculptedRingGeo(0.46, 0.03, 24, 0.35),
+        upperHaloMat
+      );
+      upperHalo.position.y = 2.02;
+      rig.root.add(upperHalo);
+      rig.root.userData.pvpRivalHalo = upperHalo;
+
+      const shadowEnvelopeMat = new THREE.MeshBasicMaterial({
+        color: '#3B0764',
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const shadowEnvelope = new THREE.Mesh(
+        createSculptedOrbGeo(0.62, 0.88, 0.56, 12, 8),
+        shadowEnvelopeMat
+      );
+      shadowEnvelope.position.y = 0.92;
+      rig.root.add(shadowEnvelope);
+      rig.root.userData.pvpRivalEnvelope = shadowEnvelope;
+    }
+
     return rig;
   }
 
@@ -1957,37 +2059,61 @@ export class PvpClash3DController {
       }
     }
 
-    // Center Tournament Medallion Rings scaled for 9x9 arena
+    // Center Clash Zone Concentric Circular Markings scaled for 9x9 arena
     const outerMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(2.65, 0.05, 32, 0.3),
+      createSculptedRingGeo(3.25, 0.06, 36, 0.3),
       new THREE.MeshBasicMaterial({
-        color: '#E62129',
+        color: '#FACC15',
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.46,
         depthWrite: false,
       })
     );
     outerMedallionRing.position.y = 0.012;
     this.centerMedallionGroup.add(outerMedallionRing);
 
-    const innerMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(1.58, 0.04, 28, 0.3),
+    const midMedallionRing = new THREE.Mesh(
+      createSculptedRingGeo(2.35, 0.048, 32, 0.3),
       new THREE.MeshBasicMaterial({
-        color: theme.trimAccent,
+        color: theme.id === 'volcanic_crater' ? '#E62129' : '#38BDF8',
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    midMedallionRing.position.y = 0.013;
+    this.centerMedallionGroup.add(midMedallionRing);
+
+    const innerMedallionRing = new THREE.Mesh(
+      createSculptedRingGeo(1.42, 0.042, 28, 0.3),
+      new THREE.MeshBasicMaterial({
+        color: '#F8FAFC',
+        transparent: true,
+        opacity: 0.52,
         depthWrite: false,
       })
     );
     innerMedallionRing.position.y = 0.014;
     this.centerMedallionGroup.add(innerMedallionRing);
 
-    const centerLine = new THREE.Mesh(
-      createSculptedSlabGeo(PLAY_WIDTH - 0.65, 0.01, 0.065, 0.002, 0.01),
+    const coreDiscRing = new THREE.Mesh(
+      createSculptedRingGeo(0.62, 0.055, 24, 0.3),
       new THREE.MeshBasicMaterial({
         color: theme.trimAccent,
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.62,
+        depthWrite: false,
+      })
+    );
+    coreDiscRing.position.y = 0.015;
+    this.centerMedallionGroup.add(coreDiscRing);
+
+    const centerLine = new THREE.Mesh(
+      createSculptedSlabGeo(PLAY_WIDTH - 0.65, 0.01, 0.075, 0.002, 0.01),
+      new THREE.MeshBasicMaterial({
+        color: theme.trimAccent,
+        transparent: true,
+        opacity: 0.42,
         depthWrite: false,
       })
     );
@@ -2293,50 +2419,113 @@ export class PvpClash3DController {
     eastBorder.receiveShadow = true;
     this.arenaGroup.add(eastBorder);
 
-    // Outer perimeter luminous boundary rail strips on top of the curb
-    const hTrimGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.16, 0.075, 0.14, 0.015, 0.03);
-    const vTrimGeo = createSculptedSlabGeo(0.14, 0.075, PLAY_DEPTH + 0.16, 0.015, 0.03);
-    const nTrim = new THREE.Mesh(hTrimGeo, trimMat);
-    nTrim.position.set(0, 0.14, -(PLAY_HALF_Z + 0.08));
+    // Outer perimeter yellow/gold luminous border trim strips on top of the curb
+    const goldTrimMat = new THREE.MeshToonMaterial({
+      color: '#FACC15',
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.36,
+      gradientMap: toonRamp,
+    });
+    const hTrimGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.24, 0.085, 0.18, 0.015, 0.03);
+    const vTrimGeo = createSculptedSlabGeo(0.18, 0.085, PLAY_DEPTH + 0.24, 0.015, 0.03);
+    const nTrim = new THREE.Mesh(hTrimGeo, goldTrimMat);
+    nTrim.position.set(0, 0.145, -(PLAY_HALF_Z + 0.09));
     this.arenaGroup.add(nTrim);
-    const sTrim = new THREE.Mesh(hTrimGeo, trimMat);
-    sTrim.position.set(0, 0.14, PLAY_HALF_Z + 0.08);
+    const sTrim = new THREE.Mesh(hTrimGeo, goldTrimMat);
+    sTrim.position.set(0, 0.145, PLAY_HALF_Z + 0.09);
     this.arenaGroup.add(sTrim);
-    const wTrim = new THREE.Mesh(vTrimGeo, trimMat);
-    wTrim.position.set(-(PLAY_HALF_X + 0.08), 0.14, 0);
+    const wTrim = new THREE.Mesh(vTrimGeo, goldTrimMat);
+    wTrim.position.set(-(PLAY_HALF_X + 0.09), 0.145, 0);
     this.arenaGroup.add(wTrim);
-    const eTrim = new THREE.Mesh(vTrimGeo, trimMat);
-    eTrim.position.set(PLAY_HALF_X + 0.08, 0.14, 0);
+    const eTrim = new THREE.Mesh(vTrimGeo, goldTrimMat);
+    eTrim.position.set(PLAY_HALF_X + 0.09, 0.145, 0);
     this.arenaGroup.add(eTrim);
 
-    // Corner sculpted pedestals & floating beacons marking outer boundaries
-    const cornerBaseGeo = createSculptedLoftGeo(
+    // Low white perimeter railings with evenly spaced white pillars (matches arena visual reference)
+    const whiteRailMat = new THREE.MeshToonMaterial({
+      color: '#F1F5F9',
+      gradientMap: toonRamp,
+    });
+    const railPillarGeo = createSculptedLoftGeo(
       [
-        { y: -0.31, rx: 0.44, rz: 0.44 },
-        { y: 0.31, rx: 0.32, rz: 0.32 },
+        { y: -0.46, rx: 0.2, rz: 0.2 },
+        { y: 0.46, rx: 0.16, rz: 0.16 },
       ],
       8
     );
-    const cornerOrbGeo = createSculptedSpireGeo(0.22, 0.22, 0.44, 6, 0);
+    const railCapGeo = createSculptedOrbGeo(0.19, 0.11, 0.19, 8, 6);
+    const railSpanHGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.56, 0.1, 0.12, 0.02, 0.02);
+    const railSpanVGeo = createSculptedSlabGeo(0.12, 0.1, PLAY_DEPTH + 0.56, 0.02, 0.02);
+
+    const railZOff = PLAY_HALF_Z + 0.34;
+    const railXOff = PLAY_HALF_X + 0.34;
+    const railHeights = [0.46, 0.78];
+    for (let r = 0; r < railHeights.length; r += 1) {
+      const ry = railHeights[r];
+      const nRail = new THREE.Mesh(railSpanHGeo, whiteRailMat);
+      nRail.position.set(0, ry, -railZOff);
+      this.arenaGroup.add(nRail);
+      const sRail = new THREE.Mesh(railSpanHGeo, whiteRailMat);
+      sRail.position.set(0, ry, railZOff);
+      this.arenaGroup.add(sRail);
+      const wRail = new THREE.Mesh(railSpanVGeo, whiteRailMat);
+      wRail.position.set(-railXOff, ry, 0);
+      this.arenaGroup.add(wRail);
+      const eRail = new THREE.Mesh(railSpanVGeo, whiteRailMat);
+      eRail.position.set(railXOff, ry, 0);
+      this.arenaGroup.add(eRail);
+    }
+
+    const sidePillarCount = 5;
+    for (let i = 1; i <= sidePillarCount; i += 1) {
+      const frac = -1 + (i / (sidePillarCount + 1)) * 2;
+      const px = frac * PLAY_HALF_X;
+      const pz = frac * PLAY_HALF_Z;
+      const coords: Array<[number, number]> = [
+        [px, -railZOff],
+        [px, railZOff],
+        [-railXOff, pz],
+        [railXOff, pz],
+      ];
+      for (let c = 0; c < coords.length; c += 1) {
+        const [ox, oz] = coords[c];
+        const post = new THREE.Mesh(railPillarGeo, whiteRailMat);
+        post.position.set(ox, 0.52, oz);
+        this.arenaGroup.add(post);
+        const cap = new THREE.Mesh(railCapGeo, goldTrimMat);
+        cap.position.set(ox, 1.0, oz);
+        this.arenaGroup.add(cap);
+      }
+    }
+
+    // Corner sculpted white pedestals & floating beacons marking outer boundaries
+    const cornerBaseGeo = createSculptedLoftGeo(
+      [
+        { y: -0.45, rx: 0.48, rz: 0.48 },
+        { y: 0.45, rx: 0.34, rz: 0.34 },
+      ],
+      8
+    );
+    const cornerOrbGeo = createSculptedSpireGeo(0.24, 0.24, 0.48, 6, 0);
     const corners: Array<[number, number]> = [
-      [-PLAY_HALF_X - 0.18, -PLAY_HALF_Z - 0.18],
-      [PLAY_HALF_X + 0.18, -PLAY_HALF_Z - 0.18],
-      [-PLAY_HALF_X - 0.18, PLAY_HALF_Z + 0.18],
-      [PLAY_HALF_X + 0.18, PLAY_HALF_Z + 0.18],
+      [-railXOff, -railZOff],
+      [railXOff, -railZOff],
+      [-railXOff, railZOff],
+      [railXOff, railZOff],
     ];
     for (let i = 0; i < corners.length; i += 1) {
       const [cx, cz] = corners[i];
-      const pedestal = new THREE.Mesh(cornerBaseGeo, curbMat);
-      pedestal.position.set(cx, 0.34, cz);
+      const pedestal = new THREE.Mesh(cornerBaseGeo, whiteRailMat);
+      pedestal.position.set(cx, 0.52, cz);
       pedestal.castShadow = !this.isSoftwareGl;
       this.arenaGroup.add(pedestal);
 
       const orb = new THREE.Mesh(cornerOrbGeo, trimMat);
-      orb.position.set(cx, 0.72, cz);
+      orb.position.set(cx, 1.24, cz);
       this.arenaGroup.add(orb);
       this.ambientFloaters.push({
         mesh: orb,
-        baseY: 0.72,
+        baseY: 1.24,
         speed: 2.4,
         phase: i * 1.4,
         spin: 1.6,
@@ -2587,6 +2776,147 @@ export class PvpClash3DController {
     this.buildBreakableFloorGrid(next);
   }
 
+  public setClashClimax(intensity: number): void {
+    if (this.disposed) return;
+    this.clashClimaxIntensity = THREE.MathUtils.clamp(Number(intensity || 0), 0, 1);
+  }
+
+  public setClashCountdownActive(active: boolean): void {
+    if (this.disposed) return;
+    this.clashCountdownActive = Boolean(active);
+  }
+
+  public resetForRematch(nextState: PvpClashSyncState, nextArenaId?: PvpArenaThemeId): void {
+    if (this.disposed) return;
+    this.clearActiveCombatVfx();
+    this.hitStopTimer = 0;
+    this.finisherZoomTimer = 0;
+    this.camZoomTimer = 0;
+    this.camShakeTimer = 0;
+    this.camShakeStrength = 0;
+    this.camMicroShiftTimer = 0;
+    this.clashClimaxIntensity = 0;
+    this.clashCountdownActive = false;
+    this.railingBounceCooldown = 0;
+    this.syncState = nextState;
+    this.matchStartMs = nextState.startedAt || Date.now();
+    this.floorSeed = nextState.floorSeed || this.floorSeed;
+    this.nextFloorBreakAtSec = FLOOR_BREAK_START_SEC;
+
+    if (nextArenaId && PVP_ARENA_THEMES[nextArenaId] && nextArenaId !== this.arenaTheme.id) {
+      this.buildArenaEnvironment(PVP_ARENA_THEMES[nextArenaId]);
+    }
+    // Reset all floor tiles cleanly back to intact
+    for (let i = 0; i < this.floorTiles.length; i += 1) {
+      const t = this.floorTiles[i];
+      t.status = 'intact';
+      t.timer = 0;
+      t.mesh.visible = true;
+      t.mesh.position.set(t.x, -0.22, t.z);
+      t.mesh.rotation.set(0, 0, 0);
+      t.crackGroup.visible = false;
+      t.rimGroup.visible = false;
+    }
+    this.computeDeterministicBreakOrder();
+
+    // Reset fighters to strict separated opposing spawns facing each other
+    const initMeYaw = Math.atan2(RIVAL_HOME_X - ME_HOME_X, RIVAL_HOME_Z - ME_HOME_Z);
+    const initRivalYaw = Math.atan2(ME_HOME_X - RIVAL_HOME_X, ME_HOME_Z - RIVAL_HOME_Z);
+
+    const resetFighter = (
+      f: FighterRuntimeState,
+      spec: PvpFighterVisualSpec,
+      hx: number,
+      hz: number,
+      yaw: number
+    ) => {
+      f.spec = spec;
+      f.homeX = hx;
+      f.homeZ = hz;
+      f.baseYaw = yaw;
+      f.posX = hx;
+      f.posY = 0;
+      f.posZ = hz;
+      f.velX = 0;
+      f.velZ = 0;
+      f.knockVelX = 0;
+      f.knockVelZ = 0;
+      f.yaw = yaw;
+      f.moving = false;
+      f.dashTimer = 0;
+      f.esquivaTimer = 0;
+      f.chargingKi = false;
+      f.falling = false;
+      f.fallVelY = 0;
+      f.holeGraceTimer = 0;
+      f.fallReportSent = false;
+      f.targetNetX = hx;
+      f.targetNetZ = hz;
+      f.targetNetYaw = yaw;
+      f.netMoving = false;
+      f.netDashing = false;
+      f.netFalling = false;
+      f.netFallY = 0;
+      f.hasNetPose = false;
+      f.attackTimer = 0;
+      f.attackReleaseFired = true;
+      f.activeChoreography = null;
+      f.overheadOrbTimer = 0;
+      f.hitTimer = 0;
+      f.staggerTimer = 0;
+      f.guardFlashTimer = 0;
+      f.evoTimer = 0;
+      f.afterimageTimer = 0;
+      f.rig.root.position.set(hx, 0, hz);
+      f.shieldDome.visible = false;
+      f.shieldRing.visible = false;
+    };
+
+    resetFighter(this.meState, nextState.me, ME_HOME_X, ME_HOME_Z, initMeYaw);
+    resetFighter(this.rivalState, nextState.rival, RIVAL_HOME_X, RIVAL_HOME_Z, initRivalYaw);
+
+    // Rebuild character rigs cleanly if charId changed (e.g. Mirror Mode)
+    const rebuildIfNeeded = (f: FighterRuntimeState, spec: PvpFighterVisualSpec, isPlayer: boolean) => {
+      this.scene.remove(f.rig.root);
+      disposeSemiChibiGroup3D(f.rig.root);
+      const rebuilt = this.createFighterRig(spec, isPlayer);
+      rebuilt.root.position.set(f.posX, 0, f.posZ);
+      this.attachShieldToRig(rebuilt, spec.auraColor);
+      this.scene.add(rebuilt.root);
+      f.rig = rebuilt;
+      f.shieldDome = rebuilt.root.userData.pvpShieldDome as THREE.Mesh;
+      f.shieldDomeMat = rebuilt.root.userData.pvpShieldDomeMat as THREE.MeshBasicMaterial;
+      f.shieldRing = rebuilt.root.userData.pvpShieldRing as THREE.Mesh;
+      f.shieldRingMat = rebuilt.root.userData.pvpShieldRingMat as THREE.MeshBasicMaterial;
+    };
+    rebuildIfNeeded(this.meState, nextState.me, true);
+    rebuildIfNeeded(this.rivalState, nextState.rival, false);
+
+    // Snap camera immediately back to wide separated framing
+    const initDx = RIVAL_HOME_X - ME_HOME_X;
+    const initDz = RIVAL_HOME_Z - ME_HOME_Z;
+    const initDist = Math.hypot(initDx, initDz) || 1;
+    this.camForwardX = initDx / initDist;
+    this.camForwardZ = initDz / initDist;
+    this.camRightX = -this.camForwardZ;
+    this.camRightZ = this.camForwardX;
+
+    const isWide = this.cameraPreset === 'elevated_wide';
+    const back = isWide ? (this.isPortrait ? 8.2 : 6.75) : this.isPortrait ? 6.95 : 5.75;
+    const height = isWide ? (this.isPortrait ? 9.6 : 7.8) : this.isPortrait ? 5.65 : 4.5;
+    this.camCurrentPos.set(
+      ME_HOME_X - this.camForwardX * back + this.camRightX * 0.45,
+      height,
+      ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.45
+    );
+    this.camCurrentLook.set(0, 0.65, 0);
+    this.camTargetPos.copy(this.camCurrentPos);
+    this.camTargetLook.copy(this.camCurrentLook);
+    this.camera.position.copy(this.camCurrentPos);
+    this.camera.lookAt(this.camCurrentLook);
+    this.camera.updateMatrixWorld();
+  }
+
   public setCameraPreset(preset: PvpCameraPresetId): void {
     if (this.disposed || this.cameraPreset === preset) return;
     this.cameraPreset = preset;
@@ -2605,22 +2935,25 @@ export class PvpClash3DController {
     this.cameraSensitivity = THREE.MathUtils.clamp(Number(sens || 1), 0.75, 1.4);
   }
 
-  public setHighPerformance(enabled: boolean): void {
-    if (this.disposed || this.highPerformance === enabled) return;
-    this.highPerformance = enabled;
-    const enableShadows = !this.isSoftwareGl && !enabled;
+  private applyEffectiveQuality(): void {
+    const lowMode = this.isSoftwareGl || this.highPerformance || this.autoPerfSavings;
+    const enableShadows = !lowMode;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl || enabled
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, 2)
+      lowMode ? 1 : Math.min(window.devicePixelRatio || 1, 1.75)
     );
     this.renderer.shadowMap.enabled = enableShadows;
     this.renderer.shadowMap.autoUpdate = enableShadows;
     this.keyLight.castShadow = enableShadows;
-    this.scene.environment = enabled ? null : (this.envRT?.texture || null);
+    this.scene.environment = lowMode ? null : (this.envRT?.texture || null);
     const w = Math.max(1, this.mountEl.clientWidth || 640);
     const h = Math.max(1, this.mountEl.clientHeight || 360);
     this.renderer.setSize(w, h, false);
+  }
+
+  public setHighPerformance(enabled: boolean): void {
+    if (this.disposed || this.highPerformance === enabled) return;
+    this.highPerformance = enabled;
+    this.applyEffectiveQuality();
   }
 
   public setLocalMoveInput(moveX: number, moveY: number): void {
@@ -3049,6 +3382,11 @@ export class PvpClash3DController {
       this.camZoomTimer = isUlt ? 0.72 : 0.45;
       this.camShakeTimer = isUlt ? 0.36 : 0.22;
       this.camShakeStrength = choreo?.screenShake || (isUlt ? 0.22 : 0.14);
+      // Micro-hitstop + finisher zoom for anime impact feel
+      this.hitStopTimer = Math.max(this.hitStopTimer, isUlt ? 0.06 : 0.038);
+      if (isUlt) {
+        this.finisherZoomTimer = 0.58;
+      }
     } else if (isSpecial) {
       this.camShakeTimer = Math.max(this.camShakeTimer, 0.14);
       this.camShakeStrength = Math.max(this.camShakeStrength, 0.09);
@@ -3361,10 +3699,45 @@ export class PvpClash3DController {
   private tick(): void {
     if (this.disposed) return;
     const now = performance.now();
-    const dt = Math.min(0.06, Math.max(0.001, (now - this.lastTickMs) / 1000));
+    const rawMs = now - this.lastTickMs;
+    const dt = Math.min(0.05, Math.max(0.001, rawMs / 1000));
     this.lastTickMs = now;
-    this.animTime += dt;
 
+    // Dynamic FPS auto-savings scaler for low-end mobile GPUs
+    if (!this.isSoftwareGl && !this.highPerformance) {
+      this.perfFrameAvgMs = this.perfFrameAvgMs * 0.92 + Math.min(100, rawMs) * 0.08;
+      if (!this.autoPerfSavings) {
+        if (this.perfFrameAvgMs > 28) {
+          this.perfOverBudgetSec += dt;
+          if (this.perfOverBudgetSec >= 2.2) {
+            this.autoPerfSavings = true;
+            this.perfOverBudgetSec = 0;
+            this.applyEffectiveQuality();
+          }
+        } else {
+          this.perfOverBudgetSec = Math.max(0, this.perfOverBudgetSec - dt * 0.8);
+        }
+      } else if (this.perfFrameAvgMs < 19) {
+        this.perfUnderBudgetSec += dt;
+        if (this.perfUnderBudgetSec >= 4.0) {
+          this.autoPerfSavings = false;
+          this.perfUnderBudgetSec = 0;
+          this.applyEffectiveQuality();
+        }
+      } else {
+        this.perfUnderBudgetSec = 0;
+      }
+    }
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      this.updateCamera(dt * 0.25);
+      this.renderer.render(this.scene, this.camera);
+      this.scheduleNextTick();
+      return;
+    }
+
+    this.animTime += dt;
     this.updateScene(dt);
     this.renderer.render(this.scene, this.camera);
     this.scheduleNextTick();
@@ -3773,42 +4146,44 @@ export class PvpClash3DController {
       this.clashRivalBeam.quaternion.copy(_scratchQuat);
       this.clashRivalBeam.scale.set(0.92 + Math.cos(this.animTime * 35) * 0.14, rivLen, 0.92 + Math.cos(this.animTime * 35) * 0.14);
 
-      const sphereScale = 0.85 + Math.abs(Math.sin(this.animTime * 22)) * 0.28;
+      const climaxBoost = this.clashCountdownActive ? 0.25 : 1 + this.clashClimaxIntensity * 0.95;
+      const sphereScale = (0.85 + Math.abs(Math.sin(this.animTime * 22 * climaxBoost)) * 0.3) * (1 + this.clashClimaxIntensity * 0.22);
       this.clashSphere.position.set(centerX, 0.94, centerZ);
       this.clashSphere.scale.setScalar(sphereScale);
       this.clashRingA.position.set(centerX, 0.94, centerZ);
-      this.clashRingA.rotation.set(this.animTime * 6.5, this.animTime * 4.2, 0);
+      this.clashRingA.rotation.set(this.animTime * 6.5 * climaxBoost, this.animTime * 4.2 * climaxBoost, 0);
       this.clashRingAMat.color.set(st.me.auraColor || st.clashColor || '#38BDF8');
       this.clashRingB.position.set(centerX, 0.94, centerZ);
-      this.clashRingB.rotation.set(-this.animTime * 5.2, 0, this.animTime * 7.1);
+      this.clashRingB.rotation.set(-this.animTime * 5.2 * climaxBoost, 0, this.animTime * 7.1 * climaxBoost);
       this.clashRingBMat.color.set(st.rival.auraColor || '#EC4899');
 
       // 3D Ground Dimensional Crack Rift tracks collision point inside arena bounds
       this.clashRiftGroup.position.set(centerX, 0.032, centerZ);
-      const riftPulse = 0.92 + Math.sin(this.animTime * 18) * 0.1;
+      const riftPulse = 0.92 + Math.sin(this.animTime * 18 * climaxBoost) * (0.1 + this.clashClimaxIntensity * 0.08);
       this.clashRiftGroup.scale.set(riftPulse, 1, riftPulse);
-      this.clashRiftCoreMat.opacity = 0.65 + Math.abs(Math.sin(this.animTime * 24)) * 0.35;
+      this.clashRiftCoreMat.opacity = 0.65 + Math.abs(Math.sin(this.animTime * 24 * climaxBoost)) * 0.35;
 
       for (let i = 0; i < this.clashRiftBolts.length; i += 1) {
         const b = this.clashRiftBolts[i];
-        const ang = b.baseAngle + this.animTime * (i % 2 === 0 ? 4.2 : -3.6);
-        const rad = b.radius * (0.85 + Math.abs(Math.sin(this.animTime * 16 + i)) * 0.28);
+        const ang = b.baseAngle + this.animTime * (i % 2 === 0 ? 4.2 : -3.6) * climaxBoost;
+        const rad = b.radius * (0.85 + Math.abs(Math.sin(this.animTime * 16 * climaxBoost + i)) * (0.28 + this.clashClimaxIntensity * 0.25));
         b.mesh.position.set(
           centerX + Math.cos(ang) * rad,
-          0.56 + Math.sin(this.animTime * 20 + i) * 0.3,
+          0.56 + Math.sin(this.animTime * 20 * climaxBoost + i) * 0.34,
           centerZ + Math.sin(ang) * rad
         );
         b.mesh.rotation.set(
-          Math.sin(this.animTime * 19 + i) * 0.6,
+          Math.sin(this.animTime * 19 * climaxBoost + i) * 0.65,
           ang,
-          Math.cos(this.animTime * 15 + i) * 0.55
+          Math.cos(this.animTime * 15 * climaxBoost + i) * 0.6
         );
-        b.mat.opacity = 0.55 + Math.abs(Math.sin(this.animTime * 26 + i * 2)) * 0.45;
+        b.mesh.scale.setScalar(1 + this.clashClimaxIntensity * 0.45);
+        b.mat.opacity = 0.58 + Math.abs(Math.sin(this.animTime * 28 * climaxBoost + i * 2)) * 0.42;
       }
 
       this.clashPointLight.position.set(centerX, 1.3, centerZ);
-      this.clashPointLight.color.set(st.clashColor || '#FACC15');
-      this.clashPointLight.intensity = 3.4 + Math.sin(this.animTime * 26) * 0.95;
+      this.clashPointLight.color.set(this.clashClimaxIntensity > 0.5 ? '#FEF08A' : st.clashColor || '#FACC15');
+      this.clashPointLight.intensity = 3.4 + this.clashClimaxIntensity * 1.8 + Math.sin(this.animTime * 26 * climaxBoost) * 0.95;
     } else {
       this.clashGroup.visible = false;
       this.clashPointLight.intensity = THREE.MathUtils.damp(
@@ -3949,16 +4324,34 @@ export class PvpClash3DController {
       lungeZ = (toRivZ / distToRiv) * rush;
     }
 
+    if (this.railingBounceCooldown > 0) {
+      this.railingBounceCooldown = Math.max(0, this.railingBounceCooldown - dt);
+    }
     const nextX = f.posX + (f.velX + f.knockVelX + lungeX) * dt;
     const nextZ = f.posZ + (f.velZ + f.knockVelZ + lungeZ) * dt;
     clampOuterArenaPos(nextX, nextZ, this.scratchSlideOut);
-    // Subtle outer curb contact dust when dashing/strafing right up against the perimeter curb
-    if (
-      f.landDustCooldown <= 0 &&
-      (Math.abs(nextX - this.scratchSlideOut.x) > 0.08 || Math.abs(nextZ - this.scratchSlideOut.z) > 0.08)
-    ) {
-      f.landDustCooldown = 0.28;
-      this.spawnSkidDust(this.scratchSlideOut.x, this.scratchSlideOut.z, 0, 0, this.arenaTheme.trimAccent);
+    const hitX = nextX - this.scratchSlideOut.x;
+    const hitZ = nextZ - this.scratchSlideOut.z;
+    // Railing/pillar bounce physics with sparks without locking movement or escaping camera
+    if (Math.abs(hitX) > 0.05 || Math.abs(hitZ) > 0.05) {
+      const impactSpeed = Math.hypot(f.velX + f.knockVelX, f.velZ + f.knockVelZ);
+      if (Math.abs(hitX) > 0.05) {
+        f.knockVelX = -Math.sign(hitX) * Math.max(2.6, Math.min(5.5, impactSpeed * 0.48));
+        f.velX = 0;
+      }
+      if (Math.abs(hitZ) > 0.05) {
+        f.knockVelZ = -Math.sign(hitZ) * Math.max(2.6, Math.min(5.5, impactSpeed * 0.48));
+        f.velZ = 0;
+      }
+      if (this.railingBounceCooldown <= 0 && impactSpeed > 3.5) {
+        this.railingBounceCooldown = 0.24;
+        this.triggerHitSparks(this.scratchSlideOut.x, this.scratchSlideOut.z, '#FACC15');
+        this.camShakeTimer = Math.max(this.camShakeTimer, 0.08);
+        this.camShakeStrength = Math.max(this.camShakeStrength, 0.06);
+      } else if (f.landDustCooldown <= 0) {
+        f.landDustCooldown = 0.26;
+        this.spawnSkidDust(this.scratchSlideOut.x, this.scratchSlideOut.z, 0, 0, '#FACC15');
+      }
     }
     f.posX = this.scratchSlideOut.x;
     f.posZ = this.scratchSlideOut.z;
@@ -4273,6 +4666,58 @@ export class PvpClash3DController {
       );
     }
 
+    // Animate PvP-only player rising aura sparks / rival dark halo
+    const skipHeavySparks = this.highPerformance || this.autoPerfSavings;
+    if (f.side === 'me') {
+      const outerRing = rig.root.userData.pvpPlayerOuterRing as THREE.Mesh | undefined;
+      if (outerRing) {
+        outerRing.visible = !f.falling && !isDefeated;
+        outerRing.rotation.z = this.animTime * 1.1;
+        const pScale = 0.96 + Math.sin(this.animTime * (f.chargingKi || isAwakened ? 10 : 4.2)) * 0.06;
+        outerRing.scale.setScalar(pScale);
+      }
+      const sparks = rig.root.userData.pvpPlayerSparks as
+        | Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; angle: number; speed: number; radius: number; phase: number }>
+        | undefined;
+      if (sparks) {
+        const showSparks = !skipHeavySparks && !f.falling && !isDefeated && (f.chargingKi || isAwakened || f.spec.stageIndex >= 1 || isClashPose);
+        for (let i = 0; i < sparks.length; i += 1) {
+          const sp = sparks[i];
+          if (!showSparks) {
+            sp.mesh.visible = false;
+            continue;
+          }
+          sp.phase = (sp.phase + dt * sp.speed * (f.chargingKi || isClashPose ? 1.85 : 1.0)) % 1;
+          const ang = sp.angle + this.animTime * 1.6;
+          sp.mesh.visible = true;
+          sp.mesh.position.set(
+            Math.cos(ang) * sp.radius,
+            0.2 + sp.phase * 1.75,
+            Math.sin(ang) * sp.radius
+          );
+          sp.mat.opacity = Math.sin(sp.phase * Math.PI) * (f.chargingKi || isAwakened ? 0.9 : 0.65);
+        }
+      }
+    } else {
+      const darkRing = rig.root.userData.pvpRivalDarkRing as THREE.Mesh | undefined;
+      if (darkRing) {
+        darkRing.visible = !f.falling && !isDefeated;
+        darkRing.rotation.z = -this.animTime * 1.25;
+      }
+      const upperHalo = rig.root.userData.pvpRivalHalo as THREE.Mesh | undefined;
+      if (upperHalo) {
+        upperHalo.visible = !f.falling && !isDefeated;
+        upperHalo.position.y = 2.02 + Math.sin(this.animTime * 3.4) * 0.06;
+        upperHalo.rotation.z = this.animTime * 1.8;
+      }
+      const shadowEnv = rig.root.userData.pvpRivalEnvelope as THREE.Mesh | undefined;
+      if (shadowEnv) {
+        shadowEnv.visible = !skipHeavySparks && !f.falling && !isDefeated;
+        const eScale = 0.98 + Math.sin(this.animTime * 6.5) * 0.06;
+        shadowEnv.scale.setScalar(eScale);
+      }
+    }
+
     f.shieldDome.visible = isGuarding && !f.falling;
     f.shieldRing.visible = isGuarding && !f.falling;
     if (f.shieldDome.visible) {
@@ -4497,6 +4942,20 @@ export class PvpClash3DController {
       goalLookX = centerX;
       goalLookY = 0.92;
       goalLookZ = centerZ;
+    }
+    if (this.finisherZoomTimer > 0) this.finisherZoomTimer = Math.max(0, this.finisherZoomTimer - dt);
+
+    if (this.finisherZoomTimer > 0 && st.matchStatus === 'active') {
+      const midX = THREE.MathUtils.lerp(me.posX, rival.posX, 0.5);
+      const midZ = THREE.MathUtils.lerp(me.posZ, rival.posZ, 0.5);
+      const zoomFrac = Math.sin(Math.min(1, this.finisherZoomTimer / 0.58) * Math.PI);
+      const zBack = THREE.MathUtils.lerp(backDist, Math.max(4.4, backDist * 0.72), zoomFrac);
+      goalPosX = midX - this.camForwardX * zBack + this.camRightX * 0.35;
+      goalPosY = THREE.MathUtils.lerp(camHeight, Math.max(3.6, camHeight * 0.68), zoomFrac);
+      goalPosZ = midZ - this.camForwardZ * zBack + this.camRightZ * 0.35;
+      goalLookX = midX;
+      goalLookY = 0.92;
+      goalLookZ = midZ;
     } else if (this.camZoomTimer > 0) {
       const focus =
         this.camZoomSide === 'me'
@@ -4609,6 +5068,9 @@ export class PvpClash3DController {
         angleDeg,
         distanceM,
       },
+      rivalChargingKi: Boolean(r.chargingKi),
+      rivalDashing: Boolean(r.dashTimer > 0.02 || r.netDashing),
+      perfSavingsActive: this.autoPerfSavings,
     });
   }
 

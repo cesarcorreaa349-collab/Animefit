@@ -676,7 +676,7 @@ export function CharacterTab({
       </section>
 
       {/* Navegación clara por sub-secciones */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#080A10] border border-[#1E2432]">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl af-card">
         {(
           [
             { id: 'all', label: 'Vista completa' },
@@ -688,14 +688,11 @@ export function CharacterTab({
           <button
             key={tab.id}
             type="button"
+            data-active={activeSection === tab.id ? 'true' : 'false'}
             onClick={() => setActiveSection(tab.id)}
-            className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-black transition-all text-center truncate ${
-              activeSection === tab.id
-                ? 'bg-[#E62129] text-white shadow-[0_0_12px_rgba(230,33,41,0.3)]'
-                : 'text-[#8A92A2] hover:text-[#F1F5F9] hover:bg-[#10141E]'
-            }`}
+            className="af-tab-btn min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-black text-center truncate"
           >
-            {tab.label}
+            <span>{tab.label}</span>
           </button>
         ))}
       </div>
@@ -703,7 +700,7 @@ export function CharacterTab({
       {/* SECCIÓN FASES Y TRANSFORMACIONES */}
       {(activeSection === 'all' || activeSection === 'phases') && (
         <div id="guerrero-fases" className="space-y-4">
-          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
+          <section className="af-card rounded-2xl p-4 sm:p-5">
             <PhaseMovesetPreview moveset={activeMoveset} stageIndex={st.stageIndex} />
             {trainingBonus.badgeLabel && (
               <div className="mt-2.5 text-[11px] font-bold text-[#FACC15] text-center tabular-nums">

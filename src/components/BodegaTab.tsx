@@ -306,7 +306,7 @@ export function BodegaTab({
   return (
     <div className="flex flex-col gap-5">
       {/* Bodega Header */}
-      <section className="rounded-2xl border border-[#FACC15]/40 bg-[radial-gradient(circle_at_15%_10%,rgba(250,204,21,0.08),#0A0B0F_70%)] p-4 sm:p-5">
+      <section className="af-card-hero rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#FACC15]">
@@ -359,7 +359,7 @@ export function BodegaTab({
 
       {/* Available Chests Grid */}
       {groupedChests.length === 0 ? (
-        <section className="rounded-2xl border border-[#1B1E26] bg-[#0A0B0F] p-6 text-center space-y-3">
+        <section className="af-card rounded-2xl p-6 text-center space-y-3">
           <div className="text-4xl">🧰</div>
           <h3 className="text-base font-black text-[#F1F5F9]">
             Tu Bodega está vacía por ahora
@@ -373,14 +373,14 @@ export function BodegaTab({
               onClick={() => onNavigateTab('entrenar')}
               className="min-h-[40px] px-4 rounded-xl af-crimson-btn text-xs font-black text-white"
             >
-              Ir a Entrenar
+              <span>Ir a Entrenar</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigateTab('historia')}
-              className="min-h-[40px] px-4 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-black text-[#FACC15]"
+              className="af-gold-btn min-h-[40px] px-4 rounded-xl text-xs font-black"
             >
-              Ir a Salas / Historia
+              <span>Ir a Salas / Historia</span>
             </button>
           </div>
         </section>
