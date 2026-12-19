@@ -814,6 +814,8 @@ export class PvpClash3DController {
   private clashRingAMat: THREE.MeshBasicMaterial;
   private clashRingB: THREE.Mesh;
   private clashRingBMat: THREE.MeshBasicMaterial;
+  private clashMeSpiralRings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; frac: number }> = [];
+  private clashRivalSpiralRings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; frac: number }> = [];
   private clashRiftGroup = new THREE.Group();
   private clashRiftCoreMat: THREE.MeshBasicMaterial;
   private clashRiftBolts: Array<{
@@ -1528,6 +1530,34 @@ export class PvpClash3DController {
     );
     this.clashGroup.add(this.clashRingB);
 
+    // Spiral vortex rings wrapped along both clash beams (signature 1000175847.png clash feel)
+    const beamSpiralGeo = createSculptedRingGeo(0.46, 0.048, 18, 0.72);
+    for (let i = 0; i < 3; i += 1) {
+      const mMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? '#BAE6FD' : '#38BDF8',
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mMesh = new THREE.Mesh(beamSpiralGeo, mMat);
+      this.clashGroup.add(mMesh);
+      this.clashMeSpiralRings.push({ mesh: mMesh, mat: mMat, frac: 0.22 + i * 0.28 });
+
+      const rMat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? '#F472B6' : '#A855F7',
+        transparent: true,
+        opacity: 0.86,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const rMesh = new THREE.Mesh(beamSpiralGeo, rMat);
+      this.clashGroup.add(rMesh);
+      this.clashRivalSpiralRings.push({ mesh: rMesh, mat: rMat, frac: 0.22 + i * 0.28 });
+    }
+
     // 3D Ground Dimensional Crack / Fissure + Lightning Arcs (compact proportional scale)
     const obsidianCrackMat = new THREE.MeshBasicMaterial({
       color: '#09070F',
@@ -1734,6 +1764,76 @@ export class PvpClash3DController {
     const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
     ringMat.color.copy(isPlayer ? _meTeamColor : _rivalTeamColor);
     ringMat.opacity = isPlayer ? 0.68 : 0.62;
+
+    // PvP-only crisp anime cel-shaded dark ink outline hull on primary body/head/hair meshes
+    if (!this.isSoftwareGl && !this.highPerformance) {
+      const outlineTargets: THREE.Mesh[] = [];
+      rig.bodyGroup.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (
+          mesh.isMesh &&
+          mesh.geometry &&
+          mesh !== rig.auraShell &&
+          mesh !== rig.chargeOrb &&
+          mesh !== rig.shadowMesh &&
+          mesh !== rig.auraRing
+        ) {
+          outlineTargets.push(mesh);
+        }
+      });
+      for (let i = 0; i < outlineTargets.length; i += 1) {
+        const src = outlineTargets[i];
+        const m = src.material as THREE.MeshToonMaterial;
+        if (m && m.isMeshToonMaterial) {
+          const outlineMat = new THREE.MeshBasicMaterial({
+            color: '#070A12',
+            side: THREE.BackSide,
+          });
+          const hull = new THREE.Mesh(src.geometry, outlineMat);
+          hull.scale.setScalar(1.045);
+          hull.userData.isPvpInkOutline = true;
+          src.add(hull);
+        }
+      }
+    }
+
+    // PvP-only spiky flame aura crown orbiting fighters during charge / clash / awakening
+    const flameSpikeGeo = createSculptedSpireGeo(0.11, 0.04, 0.68, 5, 0.04);
+    const flameSpikes: Array<{
+      mesh: THREE.Mesh;
+      mat: THREE.MeshBasicMaterial;
+      angle: number;
+      radius: number;
+      speed: number;
+      phase: number;
+    }> = [];
+    for (let i = 0; i < 8; i += 1) {
+      const fMat = new THREE.MeshBasicMaterial({
+        color: isPlayer
+          ? i % 2 === 0
+            ? '#FEF08A'
+            : '#FACC15'
+          : i % 2 === 0
+          ? '#E879F9'
+          : '#7E22CE',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const fMesh = new THREE.Mesh(flameSpikeGeo, fMat);
+      fMesh.visible = false;
+      rig.root.add(fMesh);
+      flameSpikes.push({
+        mesh: fMesh,
+        mat: fMat,
+        angle: (i / 8) * Math.PI * 2,
+        radius: 0.44 + (i % 2) * 0.14,
+        speed: 1.5 + (i % 3) * 0.35,
+        phase: i / 8,
+      });
+    }
+    rig.root.userData.pvpFlameSpikes = flameSpikes;
 
     // PvP-only enveloping stylized aura layers (keeps semiChibiAnime3D.ts untouched for Torre/Salas)
     if (isPlayer) {
@@ -2156,13 +2256,13 @@ export class PvpClash3DController {
       }
     }
 
-    // Center Clash Zone Concentric Circular Markings scaled for 9x9 arena
+    // Center Clash Zone Concentric Crimson/White Target Markings matching 1000175847.png
     const outerMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(3.25, 0.06, 36, 0.3),
+      createSculptedRingGeo(3.25, 0.068, 36, 0.3),
       new THREE.MeshBasicMaterial({
-        color: '#FACC15',
+        color: theme.id === 'sky_temple' ? '#DC2626' : '#E62129',
         transparent: true,
-        opacity: 0.46,
+        opacity: 0.54,
         depthWrite: false,
       })
     );
@@ -2170,11 +2270,11 @@ export class PvpClash3DController {
     this.centerMedallionGroup.add(outerMedallionRing);
 
     const midMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(2.35, 0.048, 32, 0.3),
+      createSculptedRingGeo(2.35, 0.056, 32, 0.3),
       new THREE.MeshBasicMaterial({
-        color: theme.id === 'volcanic_crater' ? '#E62129' : '#38BDF8',
+        color: '#F8FAFC',
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.5,
         depthWrite: false,
       })
     );
@@ -2182,11 +2282,11 @@ export class PvpClash3DController {
     this.centerMedallionGroup.add(midMedallionRing);
 
     const innerMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(1.42, 0.042, 28, 0.3),
+      createSculptedRingGeo(1.42, 0.052, 28, 0.3),
       new THREE.MeshBasicMaterial({
-        color: '#F8FAFC',
+        color: '#DC2626',
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.62,
         depthWrite: false,
       })
     );
@@ -2194,11 +2294,11 @@ export class PvpClash3DController {
     this.centerMedallionGroup.add(innerMedallionRing);
 
     const coreDiscRing = new THREE.Mesh(
-      createSculptedRingGeo(0.62, 0.055, 24, 0.3),
+      createSculptedRingGeo(0.62, 0.06, 24, 0.3),
       new THREE.MeshBasicMaterial({
-        color: theme.trimAccent,
+        color: '#F8FAFC',
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.68,
         depthWrite: false,
       })
     );
@@ -2208,9 +2308,9 @@ export class PvpClash3DController {
     const centerLine = new THREE.Mesh(
       createSculptedSlabGeo(PLAY_WIDTH - 0.65, 0.01, 0.075, 0.002, 0.01),
       new THREE.MeshBasicMaterial({
-        color: theme.trimAccent,
+        color: '#DC2626',
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.38,
         depthWrite: false,
       })
     );
@@ -4477,6 +4577,45 @@ export class PvpClash3DController {
       this.clashRingB.rotation.set(-this.animTime * 5.2 * climaxBoost, 0, this.animTime * 7.1 * climaxBoost);
       this.clashRingBMat.color.set(st.rival.auraColor || '#EC4899');
 
+      // Spiral vortex rings sliding along both player and rival clash beams
+      _scratchV3C.set(meDx, 0, meDz);
+      if (_scratchV3C.lengthSq() < 0.0001) _scratchV3C.set(0, 0, -1);
+      else _scratchV3C.normalize();
+      _scratchQuat.setFromUnitVectors(_scratchV3B.set(0, 1, 0), _scratchV3C);
+      for (let i = 0; i < this.clashMeSpiralRings.length; i += 1) {
+        const sr = this.clashMeSpiralRings[i];
+        const tSlide = (sr.frac + this.animTime * 1.35 * climaxBoost) % 0.86 + 0.08;
+        sr.mesh.position.set(
+          THREE.MathUtils.lerp(this.meState.posX, centerX, tSlide),
+          0.92,
+          THREE.MathUtils.lerp(this.meState.posZ, centerZ, tSlide)
+        );
+        sr.mesh.quaternion.copy(_scratchQuat);
+        sr.mesh.rotateY(this.animTime * 7 + i);
+        const sRing = 0.72 + Math.sin(tSlide * Math.PI) * 0.56 + this.clashClimaxIntensity * 0.2;
+        sr.mesh.scale.setScalar(sRing);
+        sr.mat.opacity = 0.6 + Math.sin(tSlide * Math.PI) * 0.34;
+      }
+
+      _scratchV3C.set(rivDx, 0, rivDz);
+      if (_scratchV3C.lengthSq() < 0.0001) _scratchV3C.set(0, 0, 1);
+      else _scratchV3C.normalize();
+      _scratchQuat.setFromUnitVectors(_scratchV3B.set(0, 1, 0), _scratchV3C);
+      for (let i = 0; i < this.clashRivalSpiralRings.length; i += 1) {
+        const sr = this.clashRivalSpiralRings[i];
+        const tSlide = (sr.frac + this.animTime * 1.35 * climaxBoost) % 0.86 + 0.08;
+        sr.mesh.position.set(
+          THREE.MathUtils.lerp(this.rivalState.posX, centerX, tSlide),
+          0.92,
+          THREE.MathUtils.lerp(this.rivalState.posZ, centerZ, tSlide)
+        );
+        sr.mesh.quaternion.copy(_scratchQuat);
+        sr.mesh.rotateY(-this.animTime * 7 + i);
+        const sRing = 0.72 + Math.sin(tSlide * Math.PI) * 0.56 + this.clashClimaxIntensity * 0.2;
+        sr.mesh.scale.setScalar(sRing);
+        sr.mat.opacity = 0.6 + Math.sin(tSlide * Math.PI) * 0.34;
+      }
+
       // 3D Ground Dimensional Crack Rift tracks collision point inside arena bounds
       this.clashRiftGroup.position.set(centerX, 0.032, centerZ);
       const riftPulse = 0.92 + Math.sin(this.animTime * 18 * climaxBoost) * (0.1 + this.clashClimaxIntensity * 0.08);
@@ -5042,6 +5181,44 @@ export class PvpClash3DController {
         shadowEnv.visible = !skipHeavySparks && !f.falling && !isDefeated;
         const eScale = 0.98 + Math.sin(this.animTime * 6.5) * 0.06;
         shadowEnv.scale.setScalar(eScale);
+      }
+    }
+
+    // Spiky vertical flame aura crown around charging / evolved / awakened / clashing fighters
+    const flameSpikes = rig.root.userData.pvpFlameSpikes as
+      | Array<{
+          mesh: THREE.Mesh;
+          mat: THREE.MeshBasicMaterial;
+          angle: number;
+          radius: number;
+          speed: number;
+          phase: number;
+        }>
+      | undefined;
+    if (flameSpikes) {
+      const showFlames =
+        !skipHeavySparks &&
+        !f.falling &&
+        !isDefeated &&
+        (f.chargingKi || isAwakened || isClashPose || f.spec.stageIndex >= 2);
+      for (let i = 0; i < flameSpikes.length; i += 1) {
+        const fs = flameSpikes[i];
+        if (!showFlames) {
+          fs.mesh.visible = false;
+          continue;
+        }
+        fs.phase = (fs.phase + dt * fs.speed * (f.chargingKi || isClashPose ? 2.1 : 1.15)) % 1;
+        const ang = fs.angle + Math.sin(this.animTime * 3.5 + i) * 0.16;
+        fs.mesh.visible = true;
+        fs.mesh.position.set(
+          Math.cos(ang) * fs.radius,
+          0.18 + fs.phase * 0.85,
+          Math.sin(ang) * fs.radius
+        );
+        const hScale = (f.chargingKi || isClashPose ? 1.25 : 0.85) * (0.75 + Math.sin(fs.phase * Math.PI) * 0.65);
+        fs.mesh.scale.set(0.95, hScale, 0.95);
+        fs.mesh.rotation.set(0, -ang, Math.cos(ang) * -0.18);
+        fs.mat.opacity = Math.sin(fs.phase * Math.PI) * (f.chargingKi || isClashPose ? 0.86 : 0.56);
       }
     }
 

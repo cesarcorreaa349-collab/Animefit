@@ -252,12 +252,12 @@ function PvpCurvedOrbButton({
           className={`relative w-full h-full rounded-full border-2 flex items-center justify-center overflow-hidden transition-transform active:scale-90 disabled:opacity-50 ${
             isUlt
               ? ready
-                ? 'bg-[radial-gradient(circle_at_50%_45%,#FEF08A_0%,#FACC15_42%,#EA580C_82%,#451A03_100%)] border-[#FEF08A] shadow-[0_0_24px_rgba(250,204,21,0.78)]'
-                : 'bg-[radial-gradient(circle_at_50%_45%,#38BDF8_0%,#0369A1_55%,#0B111E_100%)] border-[#FACC15]/75 shadow-[0_0_14px_rgba(250,204,21,0.3)]'
+                ? 'bg-[radial-gradient(circle_at_35%_30%,#FEF9C3_0%,#FACC15_38%,#EA580C_78%,#451A03_100%)] border-[#FEF08A] shadow-[0_0_26px_rgba(250,204,21,0.82),inset_0_2px_6px_rgba(255,255,255,0.45)]'
+                : 'bg-[radial-gradient(circle_at_35%_30%,#7DD3FC_0%,#0284C7_50%,#0B111E_100%)] border-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.34),inset_0_2px_4px_rgba(255,255,255,0.28)]'
               : isBasic
-              ? 'bg-[radial-gradient(circle_at_50%_45%,#7DD3FC_0%,#2563EB_55%,#0F172A_100%)] border-[#BAE6FD] shadow-[0_0_20px_rgba(56,189,248,0.62)]'
+              ? 'bg-[radial-gradient(circle_at_35%_30%,#BAE6FD_0%,#2563EB_52%,#0F172A_100%)] border-[#E0F2FE] shadow-[0_0_22px_rgba(56,189,248,0.68),inset_0_2px_5px_rgba(255,255,255,0.4)]'
               : ready
-              ? 'bg-[radial-gradient(circle_at_50%_45%,#7DD3FC_0%,#0284C7_52%,#0F172A_100%)] border-[#BAE6FD] shadow-[0_0_20px_rgba(56,189,248,0.6)]'
+              ? 'bg-[radial-gradient(circle_at_35%_30%,#BAE6FD_0%,#0284C7_50%,#0F172A_100%)] border-[#E0F2FE] shadow-[0_0_22px_rgba(56,189,248,0.65),inset_0_2px_5px_rgba(255,255,255,0.35)]'
               : 'bg-[#0B111B]/92 border-[#334155] text-[#64748B]'
           }`}
         >
@@ -3978,8 +3978,18 @@ export function PvpTab({
                         if (joyPointerIdRef.current !== null) resetJoystick();
                       }}
                       style={{ touchAction: 'none' }}
-                      className="relative w-[96px] h-[96px] sm:w-36 sm:h-36 landscape:w-[92px] landscape:h-[92px]"
+                      className="relative w-[108px] h-[108px] sm:w-40 sm:h-40 landscape:w-[100px] landscape:h-[100px]"
                     >
+                      {!joyFloatingPos.active && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[72px] h-[72px] sm:w-24 sm:h-24 landscape:w-[68px] landscape:h-[68px] rounded-full border border-dashed border-[#E2E8F0]/35 bg-[#060912]/28 flex items-center justify-center"
+                        >
+                          <span className="text-[8px] font-black uppercase tracking-wider text-[#E2E8F0]/55">
+                            Mover
+                          </span>
+                        </div>
+                      )}
                       <div
                         ref={joyPadRef}
                         style={
@@ -3991,33 +4001,24 @@ export function PvpTab({
                               }
                             : undefined
                         }
-                        className={`w-[78px] h-[78px] sm:w-28 sm:h-28 landscape:w-[74px] landscape:h-[74px] rounded-full bg-[#090B12]/72 border-2 transition-opacity ${
+                        className={`w-[78px] h-[78px] sm:w-28 sm:h-28 landscape:w-[74px] landscape:h-[74px] rounded-full bg-[#090B12]/78 border-2 transition-opacity duration-100 ${
                           joyFloatingPos.active
-                            ? 'absolute border-[#38BDF8]/85 shadow-[0_0_20px_rgba(56,189,248,0.35)]'
-                            : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 border-[#E2E8F0]/45 shadow-[0_0_14px_rgba(0,0,0,0.45)]'
+                            ? 'absolute opacity-100 border-[#38BDF8]/90 shadow-[0_0_22px_rgba(56,189,248,0.45)]'
+                            : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 pointer-events-none border-[#E2E8F0]/45'
                         }`}
                       >
                         <div className="absolute inset-2 rounded-full border border-white/15 pointer-events-none" />
-                        <span className="absolute top-1 left-1/2 -translate-x-1/2 text-[7.5px] text-[#E2E8F0]/65 pointer-events-none">▲</span>
-                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[7.5px] text-[#E2E8F0]/65 pointer-events-none">▼</span>
-                        <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[7.5px] text-[#E2E8F0]/65 pointer-events-none">◀</span>
-                        <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[7.5px] text-[#E2E8F0]/65 pointer-events-none">▶</span>
+                        <span className="absolute top-1 left-1/2 -translate-x-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">▲</span>
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">▼</span>
+                        <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">◀</span>
+                        <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">▶</span>
                         <div
                           ref={joyKnobRef}
                           style={{ transform: 'translate(-50%, -50%)' }}
-                          className="absolute left-1/2 top-1/2 w-8 h-8 sm:w-11 sm:h-11 landscape:w-8 landscape:h-8 rounded-full bg-gradient-to-br from-[#64748B] via-[#334155] to-[#0F172A] border-2 border-[#E2E8F0]/80 shadow-[0_0_12px_rgba(0,0,0,0.65)] pointer-events-none"
+                          className="absolute left-1/2 top-1/2 w-8 h-8 sm:w-11 sm:h-11 landscape:w-8 landscape:h-8 rounded-full bg-gradient-to-br from-[#94A3B8] via-[#334155] to-[#0F172A] border-2 border-[#BAE6FD]/90 shadow-[0_0_14px_rgba(56,189,248,0.4)] pointer-events-none"
                         />
                       </div>
                     </div>
-                    <span
-                      className="text-[8px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-[#F1F5F9] whitespace-nowrap leading-tight text-center"
-                      style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
-                    >
-                      Joystick Móvil
-                      <span className="block text-[7px] sm:text-[8px] font-bold text-[#CBD5E1]">
-                        Desplazar
-                      </span>
-                    </span>
                   </div>
 
                   {/* Anime-Themed Energy Charge / Alternate Focus-or-Reload Orb beside Joystick */}
