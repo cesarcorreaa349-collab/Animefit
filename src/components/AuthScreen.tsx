@@ -19,87 +19,100 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
     <div className="min-h-screen relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.06),transparent_38%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_38%)]"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.09),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(245,158,11,0.06),transparent_40%)]"
       />
 
-      <header className="sticky top-0 z-30 bg-[#030406]/92 backdrop-blur-md border-b border-[#1B1E26]">
+      <header className="sticky top-0 z-40 bg-[#05070D]/95 backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.62),0_1px_16px_rgba(230,33,41,0.12)] af-safe-top">
         <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)]">
-            ⚡ ANIME<span className="text-[#FACC15]">FIT</span>
+          <div className="text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] drop-shadow-[0_0_12px_rgba(230,33,41,0.45)]">
+            <span className="text-[#FF3B43]">⚡</span>{' '}
+            <span className="text-[#F8FAFC]">ANIME</span>
+            <span className="text-[#FACC15]">FIT</span>
           </div>
           <div className="flex items-center gap-2.5">
-            <span className="text-xs font-medium text-[#8A92A2] whitespace-nowrap">
+            <span className="text-xs font-bold text-[#94A3B8] whitespace-nowrap">
               Ki Workout Tracker
             </span>
           </div>
         </div>
+        <div
+          aria-hidden="true"
+          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/85 to-[#FACC15]/75 opacity-95 shadow-[0_0_12px_rgba(230,33,41,0.45)]"
+        />
       </header>
 
       <main className="relative z-10 max-w-5xl mx-auto px-4 py-6 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-5 bg-[#0A0B0F] border border-[#FACC15]/35 rounded-2xl p-6 text-center bg-[radial-gradient(circle_at_50%_20%,rgba(230,33,41,0.08),#0A0B0F_75%)]">
+        <section className="lg:col-span-5 af-card-hero rounded-2xl p-6 text-center">
           <div className="text-4xl mb-3" aria-hidden="true">
             🔥⚡🥋
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-[#F1F5F9] text-balance leading-tight">
+          <h1 className="text-2xl sm:text-3xl font-black text-[#F8FAFC] text-balance leading-tight">
             Entrena y Evoluciona tu Guerrero Anime
           </h1>
-          <p className="text-sm text-[#8A92A2] mt-3 leading-relaxed">
+          <p className="text-sm text-[#94A3B8] mt-3 leading-relaxed">
             Al registrarte con tu correo recibirás un guerrero asignado automáticamente entre{' '}
-            <strong className="text-[#F1F5F9]">{CHARACTERS.length} personajes</strong>{' '}
+            <strong className="text-[#F8FAFC]">{CHARACTERS.length} personajes</strong>{' '}
             con retrato propio. Sube de nivel con cada serie y récord personal para desbloquear sus transformaciones.
           </p>
 
-          <div className="mt-6 pt-5 border-t border-[#1B1E26] grid grid-cols-3 gap-3 text-center">
-            <div>
+          <div className="mt-6 pt-5 border-t border-[#1E2534] grid grid-cols-3 gap-3 text-center">
+            <div className="rounded-xl bg-[#0E131D]/90 border border-[#222C40] py-2.5 px-1">
               <div className="text-xl font-black text-[#FACC15] tabular-nums">
                 {CHARACTERS.length}
               </div>
-              <div className="text-xs text-[#8A92A2]">Guerreros</div>
+              <div className="text-[11px] font-semibold text-[#94A3B8]">Guerreros</div>
             </div>
-            <div>
-              <div className="text-xl font-black text-[#E62129] tabular-nums">
+            <div className="rounded-xl bg-[#0E131D]/90 border border-[#222C40] py-2.5 px-1">
+              <div className="text-xl font-black text-[#FF4D54] tabular-nums">
                 125+
               </div>
-              <div className="text-xs text-[#8A92A2]">Ejercicios</div>
+              <div className="text-[11px] font-semibold text-[#94A3B8]">Ejercicios</div>
             </div>
-            <div>
-              <div className="text-xl font-black text-[#22C55E] tabular-nums">
+            <div className="rounded-xl bg-[#0E131D]/90 border border-[#222C40] py-2.5 px-1">
+              <div className="text-xl font-black text-[#4ADE80] tabular-nums">
                 100%
               </div>
-              <div className="text-xs text-[#8A92A2]">Autoguardado</div>
+              <div className="text-[11px] font-semibold text-[#94A3B8]">Autoguardado</div>
             </div>
           </div>
 
-          <div className="mt-5 text-xs text-[#8A92A2]">
-            Cuenta demo para comunidad:{' '}
-            <strong className="text-[#F1F5F9]">vegeta_gym</strong> · clave{' '}
-            <strong className="text-[#F1F5F9]">123</strong>
+          <div className="mt-5 flex flex-col items-center gap-2">
+            <div className="text-xs text-[#94A3B8]">
+              Cuenta demo:{' '}
+              <strong className="text-[#F8FAFC]">vegeta_gym</strong> · clave{' '}
+              <strong className="text-[#F8FAFC]">123</strong>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setLoginIdentifier('vegeta_gym');
+                setLoginPass('123');
+              }}
+              className="af-gold-btn min-h-[34px] px-3.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap"
+            >
+              <span>⚡ Usar cuenta demo</span>
+            </button>
           </div>
         </section>
 
-        <section className="lg:col-span-7 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-5 sm:p-6">
-          <div className="grid grid-cols-2 gap-2 p-1 bg-[#07080B] border border-[#1B1E26] rounded-xl mb-5">
+        <section className="lg:col-span-7 af-card rounded-2xl p-5 sm:p-6">
+          <div className="grid grid-cols-2 gap-2 p-1.5 bg-[#080B12] border border-[#1E2534] rounded-2xl mb-5 shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)]">
             <button
               type="button"
+              data-active={mode === 'login' ? 'true' : 'false'}
               onClick={() => setMode('login')}
-              className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
-                mode === 'login'
-                  ? 'bg-[#E62129] text-white'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
-              }`}
+              className="af-tab-btn min-h-[44px] rounded-xl text-sm font-extrabold whitespace-nowrap"
             >
-              Iniciar Sesión
+              <span>Iniciar Sesión</span>
             </button>
             <button
               type="button"
+              data-active={mode === 'register' ? 'true' : 'false'}
               onClick={() => setMode('register')}
-              className={`min-h-[44px] rounded-lg text-sm font-bold transition-colors whitespace-nowrap ${
-                mode === 'register'
-                  ? 'bg-[#E62129] text-white'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
-              }`}
+              className="af-tab-btn min-h-[44px] rounded-xl text-sm font-extrabold whitespace-nowrap"
             >
-              Crear Cuenta
+              <span>Crear Cuenta</span>
             </button>
           </div>
 
@@ -112,18 +125,18 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
               className="flex flex-col gap-4"
             >
               <div>
-                <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
+                <label className="block text-xs font-bold text-[#94A3B8] mb-1.5">
                   Usuario o correo electrónico
                 </label>
                 <input
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
                   placeholder="Ej: Saiyajin99 o tu@correo.com"
-                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                  className="af-input w-full min-h-[46px] rounded-xl px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-[#64748B]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
+                <label className="block text-xs font-bold text-[#94A3B8] mb-1.5">
                   Contraseña
                 </label>
                 <input
@@ -131,16 +144,16 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                   value={loginPass}
                   onChange={(e) => setLoginPass(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                  className="af-input w-full min-h-[46px] rounded-xl px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-[#64748B]"
                 />
               </div>
               <button
                 type="submit"
-                className="min-h-[48px] w-full rounded-xl font-bold text-sm af-crimson-btn text-white active:scale-[0.98] transition-transform"
+                className="af-crimson-btn min-h-[50px] w-full rounded-xl font-black text-sm text-white tracking-wide"
               >
-                ⚡ Entrar al Dojo
+                <span>⚡ Entrar al Dojo</span>
               </button>
-              <p className="text-xs text-[#8A92A2] text-center">
+              <p className="text-xs text-[#94A3B8] text-center">
                 Tus rutinas, récords personales y evolución se guardan automáticamente en este dispositivo.
               </p>
             </form>
@@ -154,18 +167,18 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
+                  <label className="block text-xs font-bold text-[#94A3B8] mb-1.5">
                     Nombre de usuario único
                   </label>
                   <input
                     value={regUser}
                     onChange={(e) => setRegUser(e.target.value)}
                     placeholder="Tu alias guerrero"
-                    className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                    className="af-input w-full min-h-[46px] rounded-xl px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-[#64748B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
+                  <label className="block text-xs font-bold text-[#94A3B8] mb-1.5">
                     Contraseña
                   </label>
                   <input
@@ -173,13 +186,13 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                     value={regPass}
                     onChange={(e) => setRegPass(e.target.value)}
                     placeholder="Mín. 3 caracteres"
-                    className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                    className="af-input w-full min-h-[46px] rounded-xl px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-[#64748B]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
+                <label className="block text-xs font-bold text-[#94A3B8] mb-1.5">
                   Correo electrónico (opcional — puedes agregarlo luego en Mi usuario)
                 </label>
                 <input
@@ -187,19 +200,19 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
                   placeholder="Opcional: ejemplo@gmail.com"
-                  className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] focus:outline-none focus:border-[#E62129]"
+                  className="af-input w-full min-h-[46px] rounded-xl px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-[#64748B]"
                 />
               </div>
 
-              <div className="rounded-xl bg-[#07080B] border border-[#E62129]/40 p-4 flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-full bg-[#0A0B0F] border border-[#FACC15]/50 flex items-center justify-center text-2xl shrink-0">
+              <div className="rounded-xl bg-[#0D121D] border border-[#E62129]/45 p-4 flex items-center gap-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+                <div className="w-12 h-12 rounded-full bg-[#131926] border border-[#FACC15]/55 flex items-center justify-center text-2xl shrink-0 shadow-[0_0_16px_rgba(250,204,21,0.18)]">
                   🎲
                 </div>
                 <div>
-                  <div className="text-sm font-extrabold text-[#F1F5F9]">
+                  <div className="text-sm font-extrabold text-[#F8FAFC]">
                     Asignación Automática de Guerrero
                   </div>
-                  <p className="text-xs text-[#8A92A2] mt-1 leading-relaxed">
+                  <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
                     El sistema asignará tu personaje automáticamente al crear la cuenta (Nivel 1 · 0 XP). Los nombres de usuario son únicos y puedes vincular tu correo ahora o después en Mi usuario.
                   </p>
                 </div>
@@ -207,9 +220,9 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
 
               <button
                 type="submit"
-                className="min-h-[48px] w-full rounded-xl font-bold text-sm af-crimson-btn text-white active:scale-[0.98] transition-transform"
+                className="af-crimson-btn min-h-[50px] w-full rounded-xl font-black text-sm text-white tracking-wide"
               >
-                🚀 Crear Cuenta y Descubrir Mi Guerrero
+                <span>🚀 Crear Cuenta y Descubrir Mi Guerrero</span>
               </button>
             </form>
           )}

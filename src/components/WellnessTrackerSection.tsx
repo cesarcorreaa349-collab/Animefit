@@ -505,26 +505,24 @@ export function WellnessTrackerSection({
           <button
             type="button"
             onClick={() => setReminderModalOpen(true)}
-            className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap ${
-              reminderEnabled
-                ? 'bg-[#180B0E] border-[#E62129]/60 text-[#F1F5F9]'
-                : 'bg-[#101218] border-[#1B1E26] hover:border-[#E62129] text-[#8A92A2] hover:text-[#F1F5F9]'
-            }`}
+            className={`${
+              reminderEnabled ? 'af-gold-btn' : 'af-energy-btn'
+            } min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap`}
           >
             {reminderEnabled ? (
               <Bell className="w-3.5 h-3.5 text-[#22C55E]" />
             ) : (
-              <BellOff className="w-3.5 h-3.5 text-[#8A92A2]" />
+              <BellOff className="w-3.5 h-3.5 text-[#FACC15]" />
             )}
-            Recordatorio 24h
+            <span>Recordatorio 24h</span>
           </button>
           <button
             type="button"
             onClick={() => setHistoryModalOpen(true)}
-            className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="af-energy-btn min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <BarChart3 className="w-3.5 h-3.5 text-[#FCA5A5]" />
-            Últimos 7 días
+            <span>Últimos 7 días</span>
           </button>
         </div>
       </div>
@@ -639,17 +637,17 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#161C2A] border border-[#2A354C] hover:border-[#38BDF8]/60 text-[#F1F5F9] text-xs font-bold whitespace-nowrap transition-colors"
+                  className="af-gold-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap"
                 >
-                  Activar sensor
+                  <span>Activar sensor</span>
                 </button>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                  Meta
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <span>Meta</span>
                 </button>
               </div>
             </div>
@@ -663,18 +661,18 @@ export function WellnessTrackerSection({
                   href={typeof window !== 'undefined' ? window.location.href : '/'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#101218] border border-[#E62129]/45 text-[#FCA5A5] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Abrir en pestaña
+                  <ExternalLink className="w-3.5 h-3.5 text-[#FCA5A5]" />
+                  <span>Abrir en pestaña</span>
                 </a>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                  Meta
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <span>Meta</span>
                 </button>
               </div>
             </div>
@@ -687,17 +685,17 @@ export function WellnessTrackerSection({
                 <button
                   type="button"
                   onClick={onRequestPedometerPermission}
-                  className="min-h-[38px] flex-1 px-3 rounded-xl bg-[#161C2A] border border-[#2A354C] hover:border-[#38BDF8]/60 text-[#F1F5F9] text-xs font-bold whitespace-nowrap transition-colors"
+                  className="af-gold-btn min-h-[38px] flex-1 px-3 rounded-xl text-xs font-extrabold whitespace-nowrap"
                 >
-                  Reintentar permiso
+                  <span>Reintentar permiso</span>
                 </button>
                 <button
                   type="button"
                   onClick={openStepGoalModal}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                  Meta
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <span>Meta</span>
                 </button>
               </div>
             </div>
@@ -724,23 +722,20 @@ export function WellnessTrackerSection({
                   {pedometerStatus === 'active' && hasMotionEvents && (
                     <button
                       type="button"
+                      data-active={manualStepsOpen ? 'true' : 'false'}
                       onClick={() => setManualStepsOpen((v) => !v)}
-                      className={`min-h-[28px] px-2 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
-                        manualStepsOpen
-                          ? 'bg-[#1D2537] border-[#38BDF8]/60 text-[#BAE6FD]'
-                          : 'bg-[#141925] border-[#222B3D] text-[#CBD5E1]'
-                      }`}
+                      className="af-chip-btn min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap"
                     >
-                      + Manual
+                      <span>+ Manual</span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={openStepGoalModal}
-                    className="min-h-[28px] px-2.5 rounded-lg bg-[#161C2A] border border-[#2A354C] hover:border-[#475569] text-[#E2E8F0] text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                    className="af-chip-btn min-h-[28px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
                   >
-                    <SlidersHorizontal className="w-3 h-3 text-[#94A3B8]" />
-                    Meta
+                    <SlidersHorizontal className="w-3 h-3 text-[#FACC15]" />
+                    <span>Meta</span>
                   </button>
                 </div>
               </div>
@@ -750,29 +745,30 @@ export function WellnessTrackerSection({
                   {wakeLockSupported && (
                     <button
                       type="button"
+                      data-active={keepAliveEnabled ? 'true' : 'false'}
                       onClick={onToggleKeepAlive}
-                      className={`min-h-[34px] flex-1 px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                        keepAliveEnabled
-                          ? 'bg-[#180B0E] border-[#E62129]/65 text-[#F1F5F9]'
-                          : 'bg-[#101218] border-[#1B1E26] hover:border-[#E62129] text-[#8A92A2] hover:text-[#F1F5F9]'
-                      }`}
+                      className={`${
+                        keepAliveEnabled ? 'af-gold-btn' : 'af-energy-btn'
+                      } min-h-[34px] flex-1 px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5`}
                     >
                       <Smartphone className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />
-                      {keepAliveEnabled
-                        ? 'Modo caminata: Encendido'
-                        : 'Mantener activo'}
+                      <span>
+                        {keepAliveEnabled
+                          ? 'Modo caminata: Encendido'
+                          : 'Mantener activo'}
+                      </span>
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => setPedometerInfoOpen(true)}
                     aria-label="Información sobre conteo en segundo plano"
-                    className={`min-h-[34px] px-2.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                    className={`af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                       wakeLockSupported ? 'shrink-0' : 'flex-1'
                     }`}
                   >
                     <Info className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                    ¿Al cerrar?
+                    <span>¿Al cerrar?</span>
                   </button>
                 </div>
               )}
@@ -783,12 +779,12 @@ export function WellnessTrackerSection({
           {(pedometerStatus !== 'active' ||
             !hasMotionEvents ||
             manualStepsOpen) && (
-            <div className="rounded-xl bg-[#0F131C] border border-[#1E2534] p-2.5 flex flex-col gap-2">
+            <div className="rounded-xl bg-[#0F131C] border border-[#243047] p-2.5 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[#CBD5E1]">
                   Sumar pasos
                 </span>
-                <span className="text-[10.5px] text-[#8A92A2] tabular-nums">
+                <span className="text-[10.5px] text-[#94A3B8] tabular-nums">
                   {todayLog.steps >= state.stepGoal
                     ? 'Meta cumplida'
                     : `Faltan ${(state.stepGoal - todayLog.steps).toLocaleString('es-ES')}`}
@@ -800,9 +796,9 @@ export function WellnessTrackerSection({
                     key={qty}
                     type="button"
                     onClick={() => addManualSteps(qty)}
-                    className="min-h-[34px] rounded-lg bg-[#151A26] border border-[#222B3D] hover:border-[#38BDF8]/55 text-xs font-extrabold text-[#E2E8F0] tabular-nums transition-colors"
+                    className="af-chip-btn min-h-[34px] rounded-lg text-xs font-extrabold tabular-nums"
                   >
-                    +{qty.toLocaleString('es-ES')}
+                    <span>+{qty.toLocaleString('es-ES')}</span>
                   </button>
                 ))}
               </div>

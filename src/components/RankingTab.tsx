@@ -223,51 +223,39 @@ export function RankingTab({
         </section>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#080B12] border border-[#1C2230]">
+      <div className="af-card grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl">
         <button
           type="button"
+          data-active={subTab === 'pvp_season' ? 'true' : 'false'}
           onClick={() => setSubTab('pvp_season')}
-          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap ${
-            subTab === 'pvp_season'
-              ? 'bg-[#E62129]/18 text-white border-[#E62129]'
-              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
-          }`}
+          className="af-tab-btn min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
         >
-          <Swords className="w-3.5 h-3.5 text-[#E62129] shrink-0" />
+          <Swords className="w-3.5 h-3.5 shrink-0" />
           <span>Liga PvP</span>
         </button>
         <button
           type="button"
+          data-active={subTab === 'global' ? 'true' : 'false'}
           onClick={() => setSubTab('global')}
-          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap ${
-            subTab === 'global'
-              ? 'bg-[#FACC15]/16 text-[#FACC15] border-[#FACC15]'
-              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
-          }`}
+          className="af-tab-btn min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
         >
           <Trophy className="w-3.5 h-3.5 shrink-0" />
           <span>Global Ki</span>
         </button>
         <button
           type="button"
+          data-active={subTab === 'publicas' ? 'true' : 'false'}
           onClick={() => setSubTab('publicas')}
-          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap tabular-nums ${
-            subTab === 'publicas'
-              ? 'bg-[#E62129]/16 text-[#FCA5A5] border-[#E62129]'
-              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
-          }`}
+          className="af-tab-btn min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap tabular-nums"
         >
           <Flame className="w-3.5 h-3.5 shrink-0" />
           <span>Rutinas ({publicRoutines.length})</span>
         </button>
         <button
           type="button"
+          data-active={subTab === 'social' ? 'true' : 'false'}
           onClick={() => setSubTab('social')}
-          className={`min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 border transition-colors whitespace-nowrap ${
-            subTab === 'social'
-              ? 'bg-[#E62129]/16 text-[#FCA5A5] border-[#E62129]'
-              : 'bg-transparent text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
-          }`}
+          className="af-tab-btn min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
         >
           <Users className="w-3.5 h-3.5 shrink-0" />
           <span>Amigos & Clanes</span>

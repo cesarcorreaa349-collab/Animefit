@@ -4313,15 +4313,15 @@ export function TrainTab({
                   )
                 );
             return (
-              <div className="lg:col-span-5 af-card rounded-xl px-3.5 py-3 flex flex-col justify-between gap-2.5">
+              <div className="lg:col-span-5 af-card-forge rounded-xl px-3.5 py-3 flex flex-col justify-between gap-2.5">
                 <div className="flex items-center justify-between gap-2.5">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-[#FBBF24]">
+                    <div className="text-[10px] font-black uppercase tracking-wider text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.45)]">
                       ⚡ Método Bilbo · Banca
                     </div>
                     <div className="text-xs font-extrabold text-[#F8FAFC] tabular-nums mt-0.5 leading-snug">
                       Ciclo {bilboState.cycleNumber} · Obj. {bilboState.currentWeightKg} kg{' '}
-                      <span className="text-[#94A3B8] font-semibold">
+                      <span className="text-[#CBD5E1] font-semibold">
                         (1RM {bilboState.rmKg} kg)
                       </span>
                     </div>
@@ -4333,19 +4333,19 @@ export function TrainTab({
                       setBilboError(null);
                       setBilboQuickModalOpen(true);
                     }}
-                    className="af-gold-btn min-h-[34px] px-3 rounded-lg text-[11px] font-extrabold whitespace-nowrap shrink-0"
+                    className="af-gold-btn min-h-[36px] px-3 rounded-lg text-[11px] font-extrabold whitespace-nowrap shrink-0"
                   >
                     <span>Ajustar RM</span>
                   </button>
                 </div>
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-[#94A3B8] tabular-nums">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-[#CBD5E1] tabular-nums">
                     <span>Progreso del ciclo</span>
                     <span className={bilboState.cycleCompleted ? 'text-emerald-300' : 'text-[#FACC15]'}>
                       {bilboState.cycleCompleted ? 'Completado' : `${bilboPct}%`}
                     </span>
                   </div>
-                  <div className="af-progress-bar h-2">
+                  <div className="af-progress-bar h-2.5">
                     <div
                       className="af-progress-fill"
                       style={{
@@ -4353,7 +4353,7 @@ export function TrainTab({
                         color: bilboState.cycleCompleted ? '#22C55E' : '#F59E0B',
                         background: bilboState.cycleCompleted
                           ? 'linear-gradient(90deg,#16A34A,#4ADE80)'
-                          : 'linear-gradient(90deg,#E62129,#F59E0B,#FACC15)',
+                          : 'linear-gradient(90deg,#E62129,#F97316,#FACC15)',
                       }}
                     />
                   </div>
@@ -4371,36 +4371,36 @@ export function TrainTab({
               <button
                 type="button"
                 onClick={onNavigateToCharacter}
-                className="text-[10.5px] font-bold text-[#94A3B8] hover:text-[#FACC15] inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors whitespace-nowrap"
+                className="af-chip-btn text-[10.5px] font-bold inline-flex items-center gap-1 rounded-lg px-2.5 py-1 whitespace-nowrap"
               >
                 <span>Ver historial</span>
-                <ChevronRight className="w-3 h-3 shrink-0" />
+                <ChevronRight className="w-3 h-3 shrink-0 text-[#FACC15]" />
               </button>
             </div>
             {idleQuickRecords.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 tabular-nums">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 gap-2 tabular-nums">
                 {idleQuickRecords.map((rec, idx) => {
                   const medalTone =
                     idx === 0
-                      ? 'bg-[#FACC15]/16 border-[#FACC15]/55 text-[#FACC15]'
+                      ? 'bg-[#FACC15]/22 border-[#FACC15]/75 text-[#FACC15] shadow-[0_0_12px_rgba(250,204,21,0.34)]'
                       : idx === 1
-                      ? 'bg-slate-300/14 border-slate-300/40 text-slate-200'
-                      : 'bg-amber-600/16 border-amber-500/45 text-amber-300';
+                      ? 'bg-slate-200/18 border-slate-200/60 text-slate-100 shadow-[0_0_10px_rgba(226,232,240,0.22)]'
+                      : 'bg-amber-500/20 border-amber-400/65 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.26)]';
                   return (
                     <div
                       key={rec.key}
-                      className="rounded-lg bg-[#141A27] border border-[#242F44] px-2.5 py-2 min-w-0 flex items-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                      className="rounded-xl bg-[linear-gradient(180deg,rgba(25,33,52,0.92)_0%,rgba(13,17,27,0.96)_100%)] border border-[#2F3D5A] px-2.5 py-2.5 min-w-0 flex items-center gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_4px_12px_rgba(0,0,0,0.34)]"
                     >
                       <span
-                        className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${medalTone}`}
+                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${medalTone}`}
                       >
-                        <Award className="w-3.5 h-3.5" />
+                        <Award className="w-4 h-4" />
                       </span>
-                      <div className="min-w-0 flex flex-col">
-                        <span className="text-[10px] font-semibold text-[#94A3B8] leading-tight line-clamp-1">
+                      <div className="min-w-0 flex flex-col gap-0.5">
+                        <span className="text-[10.5px] font-bold text-[#CBD5E1] leading-tight line-clamp-2 break-words">
                           {rec.name}
                         </span>
-                        <span className="text-xs font-black text-[#FACC15] leading-snug whitespace-nowrap">
+                        <span className="text-xs font-black text-[#FACC15] leading-snug whitespace-nowrap drop-shadow-[0_0_8px_rgba(250,204,21,0.25)]">
                           {rec.oneRm > 0
                             ? `${Math.round(rec.oneRm)} kg 1RM`
                             : rec.isCardio
@@ -4446,9 +4446,9 @@ export function TrainTab({
                 <button
                   type="button"
                   onClick={() => setMissionsExpanded((prev) => !prev)}
-                  className="text-[10.5px] font-bold text-[#94A3B8] hover:text-[#F1F5F9] px-1.5 py-0.5 rounded-md inline-flex items-center gap-1"
+                  className="af-chip-btn text-[10.5px] font-bold px-2.5 py-1 rounded-lg inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <span>{missionsExpanded ? 'Compactar' : 'Detalles'}</span>
+                  <span>{missionsExpanded ? 'Ocultar extra' : 'Detalles'}</span>
                   <ChevronRight
                     className={`w-3 h-3 transition-transform duration-200 ${
                       missionsExpanded ? 'rotate-90' : ''
@@ -4456,20 +4456,20 @@ export function TrainTab({
                   />
                 </button>
               </div>
-              <div className="flex overflow-x-auto no-scrollbar snap-x gap-2 sm:grid sm:grid-cols-3">
+              <div className="flex overflow-x-auto no-scrollbar snap-x gap-2.5 pb-0.5 sm:grid sm:grid-cols-3">
                 {dailyMissionsSnapshot.missions.map((m) => {
                   const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
                   return (
                     <div
                       key={m.id}
-                      className={`min-w-[205px] sm:min-w-0 shrink-0 snap-start rounded-xl border px-3 py-2 space-y-1.5 ${
+                      className={`min-w-[238px] sm:min-w-0 shrink-0 snap-start rounded-xl border px-3 py-2.5 flex flex-col justify-between gap-2 ${
                         m.completed
-                          ? 'bg-emerald-950/24 border-emerald-500/45 shadow-[0_0_14px_rgba(34,197,94,0.12)]'
-                          : 'bg-[#121826] border-[#232D42]'
+                          ? 'bg-[linear-gradient(180deg,rgba(16,52,36,0.52)_0%,rgba(8,22,18,0.88)_100%)] border-emerald-400/55 shadow-[0_0_18px_rgba(34,197,94,0.18),inset_0_1px_0_rgba(134,239,172,0.2)]'
+                          : 'bg-[linear-gradient(180deg,rgba(24,31,48,0.92)_0%,rgba(12,16,26,0.96)_100%)] border-[#2E3C59] shadow-[0_6px_16px_rgba(0,0,0,0.34),inset_0_1px_0_rgba(255,255,255,0.08)]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold">
-                        <span className="text-[#F8FAFC] truncate">
+                      <div className="flex items-start justify-between gap-2 text-[11px] font-extrabold leading-tight">
+                        <span className="text-[#F8FAFC] break-words">
                           {m.icon} {m.title}
                         </span>
                         <span
@@ -4480,7 +4480,7 @@ export function TrainTab({
                           {m.progress}/{m.target}
                         </span>
                       </div>
-                      <div className="af-progress-bar h-1.5">
+                      <div className="af-progress-bar h-2">
                         <div
                           className="af-progress-fill"
                           style={{
@@ -4488,24 +4488,24 @@ export function TrainTab({
                             color: m.completed ? '#34D399' : '#F59E0B',
                             background: m.completed
                               ? 'linear-gradient(90deg,#16A34A,#4ADE80)'
-                              : 'linear-gradient(90deg,#E62129,#F59E0B)',
+                              : 'linear-gradient(90deg,#E62129,#F97316,#FACC15)',
                           }}
                         />
                       </div>
-                      {missionsExpanded && (
-                        <div className="flex items-center justify-between gap-2 text-[9.5px] text-[#94A3B8] tabular-nums pt-0.5">
-                          <span>
-                            {SECONDARY_CURRENCY_ICON} +{m.rewardSecondary} · 🪙 +{m.rewardCoins} · +{m.rewardXp} XP
-                          </span>
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#CBD5E1] tabular-nums">
+                        <span className="font-semibold">
+                          {SECONDARY_CURRENCY_ICON} +{m.rewardSecondary} · 🪙 +{m.rewardCoins} · +{m.rewardXp} XP
+                        </span>
+                        {missionsExpanded && (
                           <span
                             className={
-                              m.completed ? 'text-emerald-300 font-bold' : 'text-[#64748B]'
+                              m.completed ? 'text-emerald-300 font-extrabold shrink-0' : 'text-[#94A3B8] font-bold shrink-0'
                             }
                           >
                             {m.completed ? '✓ Lista' : 'Hoy'}
                           </span>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -4572,13 +4572,13 @@ export function TrainTab({
                 <button
                   type="button"
                   onClick={() => setActiveFolderId(null)}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 shrink-0"
+                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  Carpetas
+                  <span>Carpetas</span>
                 </button>
                 <div className="min-w-0 flex items-center gap-2">
-                  <FolderOpen className="w-4 h-4 text-[#E62129] shrink-0" />
+                  <FolderOpen className="w-4 h-4 text-[#FACC15] shrink-0" />
                   <h3 className="text-base font-extrabold text-[#F1F5F9] truncate">
                     {activeFolder.name}
                   </h3>
@@ -4592,24 +4592,24 @@ export function TrainTab({
                 <button
                   type="button"
                   onClick={() => openEditFolderModal(activeFolder)}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-xs font-bold text-[#F1F5F9] inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="af-energy-btn min-h-[38px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-[#FCA5A5]" />
-                  Editar / Rutinas
+                  <Pencil className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <span>Editar / Rutinas</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => openBuilder(undefined, activeFolder.id)}
-                  className="min-h-[38px] px-3 rounded-xl bg-[#161C2A] border border-[#2A354C] hover:border-[#E62129]/60 hover:bg-[#1C2334] text-[#F1F5F9] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  className="af-gold-btn min-h-[38px] px-3 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Nueva rutina
+                  <span>Nueva rutina</span>
                 </button>
                 <button
                   type="button"
                   aria-label={`Eliminar carpeta ${activeFolder.name}`}
                   onClick={() => setConfirmDeleteFolderId(activeFolder.id)}
-                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5]"
+                  className="af-icon-btn min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl !text-[#FCA5A5] !border-[#EF4444]/45"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -4629,10 +4629,10 @@ export function TrainTab({
             <button
               type="button"
               onClick={openCreateFolderModal}
-              className="min-h-[38px] px-3.5 rounded-xl bg-[#141925] border border-[#252E42] hover:border-[#475569] text-[#F1F5F9] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="af-energy-btn min-h-[38px] px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <FolderPlus className="w-4 h-4 text-[#94A3B8]" />
-              Nueva carpeta
+              <FolderPlus className="w-4 h-4 text-[#FACC15]" />
+              <span>Nueva carpeta</span>
             </button>
           </div>
         )}
@@ -4857,50 +4857,45 @@ export function TrainTab({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#1B1E26]">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#1E2534]">
                     <button
                       type="button"
                       onClick={() => openBuilder(r)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
                     >
                       <Pencil className="w-3 h-3" />
-                      Editar
+                      <span>Editar</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setMoveRoutineId(r.id)}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#E62129] text-[11px] font-bold text-[#F1F5F9] inline-flex items-center gap-1"
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
                     >
                       <FolderInput className="w-3 h-3 text-[#FCA5A5]" />
-                      Carpeta
+                      <span>Carpeta</span>
                     </button>
                     <button
                       type="button"
+                      data-active={isStoryRoutine ? 'true' : 'false'}
                       onClick={() => onSetStoryRoutine(r.id)}
-                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1 ${
-                        isStoryRoutine
-                          ? 'bg-[#FACC15]/15 border-[#FACC15] text-[#FACC15]'
-                          : 'bg-[#101218] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
-                      }`}
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
                     >
-                      {isStoryRoutine ? '⭐ Historia' : 'Historia'}
+                      <span>{isStoryRoutine ? '⭐ Historia' : 'Historia'}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => onTogglePublishRoutine(r.id)}
-                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold border ${
-                        r.published
-                          ? 'bg-[#E62129]/18 border-[#E62129]/60 text-[#FCA5A5]'
-                          : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]'
-                      }`}
+                      className={`${
+                        r.published ? 'af-crimson-btn' : 'af-chip-btn'
+                      } min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold`}
                     >
-                      {r.published ? '🌐 Pública' : 'Publicar'}
+                      <span>{r.published ? '🌐 Pública' : 'Publicar'}</span>
                     </button>
                     <button
                       type="button"
                       aria-label={`Eliminar ${r.name}`}
                       onClick={() => setConfirmDeleteRoutineId(r.id)}
-                      className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] ml-auto"
+                      className="af-icon-btn min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg !text-[#FCA5A5] !border-[#EF4444]/45 ml-auto"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

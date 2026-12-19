@@ -3369,13 +3369,9 @@ export default function App() {
 
       {/* Top Navigation Bar */}
       {!hideNavForPvp3D && (
-      <header className="sticky top-0 z-30 bg-[#05070D]/92 backdrop-blur-xl border-b border-[#1E2534] shadow-[0_6px_24px_rgba(0,0,0,0.45)] af-safe-top">
-        <div
-          aria-hidden="true"
-          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/75 to-[#FACC15]/60 opacity-85"
-        />
+      <header className="sticky top-0 z-40 bg-[#05070D]/95 backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.62),0_1px_16px_rgba(230,33,41,0.12)] af-safe-top">
         <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-1.5 sm:gap-3">
-          <div className="text-[13px] sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(230,33,41,0.35)]">
+          <div className="text-[13px] sm:text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(230,33,41,0.45)]">
             <span className="text-[#FF3B43]">⚡</span>
             <span className="text-[#F8FAFC]">ANIME</span>
             <span className="text-[#FACC15]">FIT</span>
@@ -3521,7 +3517,7 @@ export default function App() {
                 frameId={currentUser.equippedCosmetics?.frameId}
                 size="xs"
               />
-              <span className="text-[11px] sm:text-xs font-extrabold text-[#F8FAFC] max-w-[96px] sm:max-w-[160px] truncate">
+              <span className="text-[11px] sm:text-xs font-extrabold text-[#F8FAFC] max-w-[116px] sm:max-w-[180px] truncate">
                 {currentUser.username}
               </span>
               <span className="text-[10.5px] sm:text-[11px] font-black text-[#FACC15] tabular-nums shrink-0">
@@ -3540,6 +3536,10 @@ export default function App() {
             </button>
           </div>
         </div>
+        <div
+          aria-hidden="true"
+          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/85 to-[#FACC15]/75 opacity-95 shadow-[0_0_12px_rgba(230,33,41,0.45)]"
+        />
       </header>
       )}
 
@@ -3547,7 +3547,7 @@ export default function App() {
         className={
           hideNavForPvp3D
             ? 'w-full'
-            : 'relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-4 py-4 sm:py-5 overflow-x-hidden'
+            : 'relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip'
         }
       >
         {(mainTab === 'entrenar' || mainTab === 'personaje') &&
@@ -3805,7 +3805,7 @@ export default function App() {
       {!hideNavForPvp3D && (
       <nav
         aria-label="Navegación principal"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#05070D]/95 backdrop-blur-xl border-t border-[#1E2534] shadow-[0_-10px_28px_rgba(0,0,0,0.55)] af-safe-bottom"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#05070D]/96 backdrop-blur-xl border-t border-[#E62129]/30 shadow-[0_-10px_30px_rgba(0,0,0,0.68),0_-1px_14px_rgba(230,33,41,0.12)] af-safe-bottom"
       >
         <div className="grid grid-cols-5 h-16">
           <button
@@ -3813,8 +3813,8 @@ export default function App() {
             onClick={() => setMainTab('entrenar')}
             className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'entrenar'
-                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
-                : 'text-[#8A92A2] border-transparent'
+                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
+                : 'text-[#94A3B8] border-transparent hover:text-white'
             }`}
           >
             <Dumbbell
@@ -3829,13 +3829,13 @@ export default function App() {
             onClick={() => setMainTab('historia')}
             className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'historia'
-                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
-                : 'text-[#8A92A2] border-transparent'
+                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
+                : 'text-[#94A3B8] border-transparent hover:text-white'
             }`}
           >
             <BookOpen
               className={`w-5 h-5 ${
-                mainTab === 'historia' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
+                mainTab === 'historia' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.75)]' : ''
               }`}
             />
             <span>Historia</span>
@@ -3845,13 +3845,13 @@ export default function App() {
             onClick={() => setMainTab('pvp')}
             className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'pvp' || mainTab === 'ranking'
-                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
-                : 'text-[#8A92A2] border-transparent'
+                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
+                : 'text-[#94A3B8] border-transparent hover:text-white'
             }`}
           >
             <Swords
               className={`w-5 h-5 ${
-                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
+                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.75)]' : ''
               }`}
             />
             <span>PvP</span>
@@ -3869,13 +3869,13 @@ export default function App() {
             onClick={() => openShopAt(shopSubTab)}
             className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'tienda'
-                ? 'text-white border-[#FACC15] bg-[linear-gradient(180deg,rgba(250,204,21,0.16),transparent)] shadow-[inset_0_2px_12px_rgba(250,204,21,0.18)]'
-                : 'text-[#8A92A2] border-transparent'
+                ? 'text-white border-[#FACC15] bg-[linear-gradient(180deg,rgba(250,204,21,0.24),rgba(234,88,12,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(250,204,21,0.3)]'
+                : 'text-[#94A3B8] border-transparent hover:text-white'
             }`}
           >
             <Store
               className={`w-5 h-5 ${
-                mainTab === 'tienda' ? 'text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.65)]' : ''
+                mainTab === 'tienda' ? 'text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.75)]' : ''
               }`}
             />
             <span>Tienda</span>
@@ -3885,13 +3885,13 @@ export default function App() {
             onClick={() => setMainTab('personaje')}
             className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
               mainTab === 'personaje'
-                ? 'text-white border-[#E62129] bg-[linear-gradient(180deg,rgba(230,33,41,0.18),transparent)] shadow-[inset_0_2px_12px_rgba(230,33,41,0.22)]'
-                : 'text-[#8A92A2] border-transparent'
+                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
+                : 'text-[#94A3B8] border-transparent hover:text-white'
             }`}
           >
             <Zap
               className={`w-5 h-5 ${
-                mainTab === 'personaje' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
+                mainTab === 'personaje' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.75)]' : ''
               }`}
             />
             <span>Guerrero</span>

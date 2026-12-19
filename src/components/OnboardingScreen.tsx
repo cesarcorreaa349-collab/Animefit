@@ -103,10 +103,14 @@ export function OnboardingScreen({
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.06),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_40%)]"
       />
 
-      <header className="sticky top-0 z-30 bg-[#030406]/92 backdrop-blur-md border-b border-[#1B1E26]">
+      <header className="sticky top-0 z-30 bg-[#05070D]/92 backdrop-blur-xl border-b border-[#1E2534] af-safe-top">
+        <div
+          aria-hidden="true"
+          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/80 to-[#FACC15]/65 opacity-90"
+        />
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
           <div className="text-lg font-black tracking-tight whitespace-nowrap font-[family-name:var(--font-display)]">
-            ⚡ ANIME<span className="text-[#FACC15]">FIT</span>
+            <span className="text-[#FF3B43]">⚡</span> ANIME<span className="text-[#FACC15]">FIT</span>
           </div>
           <span className="text-xs font-bold text-[#FCA5A5] truncate">
             Perfil de {username}
@@ -117,7 +121,7 @@ export function OnboardingScreen({
       <main className="relative z-10 max-w-3xl mx-auto px-4 py-6">
         <form
           onSubmit={handleSubmit}
-          className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-5 sm:p-6 flex flex-col gap-5"
+          className="af-card-hero rounded-2xl p-5 sm:p-6 flex flex-col gap-5"
         >
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-[#FACC15] flex items-center gap-1.5">
@@ -255,28 +259,22 @@ export function OnboardingScreen({
                 placeholder="Ej: 6 (o 0 si empiezas hoy)"
                 className="col-span-6 sm:col-span-7 min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 py-2.5 text-sm text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#E62129]"
               />
-              <div className="col-span-6 sm:col-span-5 grid grid-cols-2 gap-1.5 p-1 bg-[#07080B] border border-[#1B1E26] rounded-xl">
+              <div className="col-span-6 sm:col-span-5 grid grid-cols-2 gap-1.5 p-1 bg-[#080B12] border border-[#1E2534] rounded-xl">
                 <button
                   type="button"
+                  data-active={expUnit === 'meses' ? 'true' : 'false'}
                   onClick={() => setExpUnit('meses')}
-                  className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
-                    expUnit === 'meses'
-                      ? 'bg-[#E62129] text-white'
-                      : 'text-[#8A92A2] hover:text-[#F1F5F9]'
-                  }`}
+                  className="af-tab-btn min-h-[36px] rounded-lg text-xs font-extrabold"
                 >
-                  Meses
+                  <span>Meses</span>
                 </button>
                 <button
                   type="button"
+                  data-active={expUnit === 'años' ? 'true' : 'false'}
                   onClick={() => setExpUnit('años')}
-                  className={`min-h-[36px] rounded-lg text-xs font-bold transition-colors ${
-                    expUnit === 'años'
-                      ? 'bg-[#E62129] text-white'
-                      : 'text-[#8A92A2] hover:text-[#F1F5F9]'
-                  }`}
+                  className="af-tab-btn min-h-[36px] rounded-lg text-xs font-extrabold"
                 >
-                  Años
+                  <span>Años</span>
                 </button>
               </div>
             </div>
@@ -299,21 +297,18 @@ export function OnboardingScreen({
                   <button
                     key={opt.id}
                     type="button"
+                    data-active={selected ? 'true' : 'false'}
                     onClick={() => toggleStyle(opt.id)}
-                    className={`min-h-[54px] px-3 py-2.5 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
-                      selected
-                        ? 'bg-[#FACC15]/12 border-[#FACC15] text-[#F1F5F9]'
-                        : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] hover:border-[#E62129]/50'
-                    }`}
+                    className="af-chip-btn min-h-[54px] px-3 py-2.5 rounded-xl text-left flex items-start gap-2.5"
                   >
                     <span className="text-base leading-none mt-0.5" aria-hidden="true">
                       {opt.icon}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs font-extrabold text-[#F1F5F9] truncate">
+                      <div className="text-xs font-extrabold text-[#F8FAFC] truncate">
                         {opt.label}
                       </div>
-                      <div className="text-[11px] text-[#8A92A2] leading-tight mt-0.5">
+                      <div className="text-[11px] text-[#94A3B8] leading-tight mt-0.5">
                         {opt.desc}
                       </div>
                     </div>
@@ -334,19 +329,21 @@ export function OnboardingScreen({
               <button
                 type="button"
                 onClick={onCancel}
-                className="min-h-[48px] px-5 rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#F1F5F9]"
+                className="af-energy-btn min-h-[48px] px-5 rounded-xl text-xs font-extrabold"
               >
-                Cancelar
+                <span>Cancelar</span>
               </button>
             )}
             <button
               type="submit"
-              className="min-h-[48px] flex-1 rounded-xl af-crimson-btn text-white font-black text-sm inline-flex items-center justify-center gap-2"
+              className="af-crimson-btn min-h-[48px] flex-1 rounded-xl text-white font-black text-sm inline-flex items-center justify-center gap-2"
             >
               <UserCheck className="w-4 h-4" />
-              {isEditing
-                ? 'Guardar Cambios'
-                : 'Guardar Perfil y Asignar Mi Guerrero'}
+              <span>
+                {isEditing
+                  ? 'Guardar Cambios'
+                  : 'Guardar Perfil y Asignar Mi Guerrero'}
+              </span>
             </button>
           </div>
         </form>

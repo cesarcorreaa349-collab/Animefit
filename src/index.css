@@ -27,67 +27,19 @@
   html, body {
     background-color: #040508;
     background-image:
-      radial-gradient(circle at 12% 0%, rgba(230, 33, 41, 0.08), transparent 34%),
-      radial-gradient(circle at 88% 8%, rgba(245, 158, 11, 0.06), transparent 32%),
-      radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.04), transparent 40%);
+      radial-gradient(circle at 12% 0%, rgba(230, 33, 41, 0.14), transparent 36%),
+      radial-gradient(circle at 88% 4%, rgba(245, 158, 11, 0.10), transparent 34%),
+      radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.05), transparent 42%);
     background-attachment: fixed;
     color: #F1F5F9;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
-  }
-
-  /* Global baseline tactile system for ALL interactive buttons outside the isolated 3D clash arena */
-  button:not([data-pvp3d-raw]):not(:disabled) {
-    transition:
-      transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 180ms ease,
-      background-color 180ms ease,
-      color 160ms ease,
-      opacity 160ms ease;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055);
-  }
-
-  [data-pvp3d-arena="true"] button {
-    box-shadow: none;
-    transition: transform 90ms ease, opacity 120ms ease;
-  }
-
-  button:not(:disabled):active {
-    transform: scale(0.968);
-  }
-
-  button:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 2px #05070C,
-      0 0 0 4px rgba(250, 204, 21, 0.72),
-      0 0 18px rgba(250, 204, 21, 0.22);
-  }
-
-  button:disabled {
-    cursor: not-allowed;
-    opacity: 0.48;
-    filter: saturate(0.6);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    button:not(:disabled):hover {
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.11),
-        0 6px 18px rgba(0, 0, 0, 0.32),
-        0 0 14px rgba(245, 158, 11, 0.12);
-    }
-
-    [data-pvp3d-arena="true"] button:not(:disabled):hover {
-      box-shadow: none;
-    }
   }
 }
 
@@ -100,31 +52,71 @@
   padding-top: max(0px, env(safe-area-inset-top));
 }
 
-/* Shared layered surface cards matching Entrenar reference */
+/* Shared layered surface cards with warm forge perimeter glow */
 .af-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(16, 21, 32, 0.96) 0%, rgba(10, 13, 20, 0.98) 100%);
-  border: 1px solid rgba(46, 57, 80, 0.58);
+  background:
+    radial-gradient(circle at 10% 0%, rgba(245, 158, 11, 0.055), transparent 42%),
+    linear-gradient(180deg, rgba(18, 23, 36, 0.96) 0%, rgba(10, 13, 21, 0.98) 100%);
+  border: 1px solid rgba(72, 86, 118, 0.56);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 12px 30px rgba(0, 0, 0, 0.4);
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 12px 30px rgba(0, 0, 0, 0.48),
+    0 0 18px rgba(245, 158, 11, 0.05);
 }
 
 .af-card-hero {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(circle at 8% 0%, rgba(230, 33, 41, 0.16), transparent 44%),
-    radial-gradient(circle at 92% 0%, rgba(245, 158, 11, 0.11), transparent 42%),
-    linear-gradient(180deg, #101521 0%, #0A0D14 100%);
-  border: 1px solid rgba(230, 33, 41, 0.32);
+    radial-gradient(circle at 10% 0%, rgba(239, 68, 68, 0.24), transparent 46%),
+    radial-gradient(circle at 88% 0%, rgba(245, 158, 11, 0.18), transparent 44%),
+    radial-gradient(circle at 50% 100%, rgba(230, 33, 41, 0.1), transparent 55%),
+    linear-gradient(180deg, #131826 0%, #090C14 100%);
+  border: 1px solid rgba(249, 115, 22, 0.42);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 16px 38px rgba(0, 0, 0, 0.48),
-    0 0 28px rgba(230, 33, 41, 0.08);
+    inset 0 1px 0 rgba(255, 230, 190, 0.14),
+    inset 0 0 36px rgba(230, 33, 41, 0.07),
+    0 18px 42px rgba(0, 0, 0, 0.56),
+    0 0 34px rgba(230, 33, 41, 0.16),
+    0 0 14px rgba(245, 158, 11, 0.12);
 }
 
 .af-card-hero::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(239, 68, 68, 0.95) 24%,
+    rgba(249, 115, 22, 0.95) 50%,
+    rgba(250, 204, 21, 0.95) 74%,
+    transparent 100%
+  );
+  box-shadow: 0 0 14px rgba(249, 115, 22, 0.72);
+}
+
+/* Dedicated forge-glow card for Método Bilbo */
+.af-card-forge {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(245, 158, 11, 0.2), transparent 56%),
+    radial-gradient(circle at 100% 100%, rgba(230, 33, 41, 0.14), transparent 54%),
+    linear-gradient(180deg, rgba(24, 19, 26, 0.96) 0%, rgba(12, 13, 20, 0.98) 100%);
+  border: 1px solid rgba(250, 204, 21, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.18),
+    inset 0 0 24px rgba(245, 158, 11, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.44),
+    0 0 22px rgba(245, 158, 11, 0.14);
+}
+
+.af-card-forge::before {
   content: "";
   position: absolute;
   inset-inline: 0;
@@ -134,8 +126,8 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(230, 33, 41, 0.85) 32%,
-    rgba(250, 204, 21, 0.78) 68%,
+    rgba(250, 204, 21, 0.92) 38%,
+    rgba(249, 115, 22, 0.92) 68%,
     transparent 100%
   );
 }
@@ -149,11 +141,11 @@
 
 @media (hover: hover) and (pointer: fine) {
   .af-card-interactive:hover {
-    border-color: rgba(245, 158, 11, 0.42);
+    border-color: rgba(250, 204, 21, 0.56);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      0 14px 32px rgba(0, 0, 0, 0.46),
-      0 0 18px rgba(245, 158, 11, 0.12);
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 14px 32px rgba(0, 0, 0, 0.52),
+      0 0 22px rgba(245, 158, 11, 0.16);
     transform: translateY(-1px);
   }
 }
@@ -163,7 +155,8 @@
 .af-gold-btn,
 .af-energy-btn,
 .af-chip-btn,
-.af-tab-btn {
+.af-tab-btn,
+.af-icon-btn {
   position: relative;
   overflow: hidden;
   isolation: isolate;
@@ -171,16 +164,17 @@
 
 .af-crimson-btn::after,
 .af-gold-btn::after,
-.af-energy-btn::after {
+.af-energy-btn::after,
+.af-tab-btn::after {
   content: "";
   position: absolute;
-  inset: -40% -60%;
+  inset: -40% -65%;
   pointer-events: none;
   z-index: 0;
   background: linear-gradient(
     112deg,
     transparent 38%,
-    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 245, 214, 0.28) 50%,
     transparent 62%
   );
   transform: translateX(-85%) skewX(-16deg);
@@ -190,141 +184,167 @@
 @media (hover: hover) and (pointer: fine) {
   .af-crimson-btn:not(:disabled):hover::after,
   .af-gold-btn:not(:disabled):hover::after,
-  .af-energy-btn:not(:disabled):hover::after {
+  .af-energy-btn:not(:disabled):hover::after,
+  .af-tab-btn:not(:disabled):hover::after {
     transform: translateX(85%) skewX(-16deg);
   }
 }
 
 .af-crimson-btn:not(:disabled):active::after,
 .af-gold-btn:not(:disabled):active::after,
-.af-energy-btn:not(:disabled):active::after {
+.af-energy-btn:not(:disabled):active::after,
+.af-tab-btn:not(:disabled):active::after {
   transform: translateX(85%) skewX(-16deg);
-  transition-duration: 240ms;
+  transition-duration: 220ms;
 }
 
 .af-crimson-btn > *,
 .af-gold-btn > *,
-.af-energy-btn > * {
+.af-energy-btn > *,
+.af-tab-btn > *,
+.af-chip-btn > * {
   position: relative;
   z-index: 1;
 }
 
-/* Primary Crimson CTA with aura */
+/* Primary Crimson / Fire / Gold CTA with real outer halo */
 .af-crimson-btn {
-  background: linear-gradient(135deg, #F02830 0%, #C5141C 58%, #9D0F16 100%);
+  background: linear-gradient(135deg, #FF3B30 0%, #E62129 44%, #EA580C 82%, #F59E0B 100%);
   color: #FFFFFF;
-  border: 1px solid rgba(255, 138, 142, 0.42);
+  border: 1px solid rgba(254, 215, 170, 0.72);
   box-shadow:
-    0 8px 24px rgba(230, 33, 41, 0.36),
-    0 0 18px rgba(230, 33, 41, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    0 10px 28px rgba(230, 33, 41, 0.46),
+    0 0 26px rgba(249, 115, 22, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -2px 8px rgba(127, 29, 29, 0.45);
 }
 
 .af-crimson-btn:not(:disabled):hover {
-  background: linear-gradient(135deg, #FF3B43 0%, #D61B23 58%, #AE131B 100%);
-  border-color: rgba(255, 196, 138, 0.62);
+  background: linear-gradient(135deg, #FF5147 0%, #F23139 42%, #F97316 80%, #FACC15 100%);
+  border-color: rgba(254, 240, 138, 0.9);
   box-shadow:
-    0 10px 28px rgba(230, 33, 41, 0.46),
-    0 0 26px rgba(245, 158, 11, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    0 12px 32px rgba(230, 33, 41, 0.56),
+    0 0 34px rgba(245, 158, 11, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.48);
 }
 
-/* Secondary Gold / Amber Action */
+/* Secondary Gold / Amber Action with warm forge glow */
 .af-gold-btn {
-  background: linear-gradient(135deg, rgba(250, 204, 21, 0.2) 0%, rgba(217, 119, 6, 0.14) 100%);
+  background:
+    linear-gradient(135deg, rgba(250, 204, 21, 0.28) 0%, rgba(234, 88, 12, 0.2) 100%),
+    #14110F;
   color: #FEF08A;
-  border: 1px solid rgba(250, 204, 21, 0.45);
+  border: 1px solid rgba(250, 204, 21, 0.68);
   box-shadow:
-    0 4px 16px rgba(245, 158, 11, 0.14),
-    inset 0 1px 0 rgba(254, 240, 138, 0.22);
+    0 6px 18px rgba(245, 158, 11, 0.24),
+    0 0 16px rgba(250, 204, 21, 0.16),
+    inset 0 1px 0 rgba(254, 240, 138, 0.34),
+    inset 0 -1px 0 rgba(180, 83, 9, 0.38);
 }
 
 .af-gold-btn:not(:disabled):hover {
-  border-color: rgba(253, 224, 71, 0.78);
+  border-color: rgba(253, 224, 71, 0.92);
   color: #FFFFFF;
   box-shadow:
-    0 6px 20px rgba(245, 158, 11, 0.28),
-    inset 0 1px 0 rgba(254, 240, 138, 0.34);
+    0 8px 24px rgba(245, 158, 11, 0.38),
+    0 0 22px rgba(250, 204, 21, 0.26),
+    inset 0 1px 0 rgba(254, 240, 138, 0.46);
 }
 
-/* Layered Slate Energy Button (secondary & tertiary CTAs across the app) */
+/* Layered Forge Slate Energy Button (secondary & tertiary CTAs across the app) */
 .af-energy-btn {
-  background: linear-gradient(180deg, #1A2233 0%, #121724 100%);
-  color: #F1F5F9;
-  border: 1px solid rgba(59, 73, 102, 0.72);
+  background: linear-gradient(180deg, #212A3E 0%, #131927 65%, #0F1420 100%);
+  color: #F8FAFC;
+  border: 1px solid rgba(100, 116, 139, 0.65);
   box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 6px 18px rgba(0, 0, 0, 0.42),
+    0 0 14px rgba(245, 158, 11, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.52);
 }
 
 .af-energy-btn:not(:disabled):hover {
-  background: linear-gradient(180deg, #212B40 0%, #161D2D 100%);
-  border-color: rgba(245, 158, 11, 0.55);
+  background: linear-gradient(180deg, #29354E 0%, #182032 100%);
+  border-color: rgba(250, 204, 21, 0.72);
   color: #FFFFFF;
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.4),
-    0 0 14px rgba(245, 158, 11, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    0 8px 22px rgba(0, 0, 0, 0.48),
+    0 0 18px rgba(245, 158, 11, 0.24),
+    inset 0 1px 0 rgba(254, 240, 138, 0.26);
 }
 
 /* Crisp compact icon button */
 .af-icon-btn {
-  background: linear-gradient(180deg, #141A27 0%, #0E121B 100%);
-  border: 1px solid rgba(46, 57, 80, 0.75);
-  color: #CBD5E1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, #1D2537 0%, #101522 100%);
+  border: 1px solid rgba(90, 106, 138, 0.66);
+  color: #E2E8F0;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.36),
+    0 0 10px rgba(245, 158, 11, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .af-icon-btn:not(:disabled):hover {
-  border-color: rgba(250, 204, 21, 0.52);
+  border-color: rgba(250, 204, 21, 0.72);
   color: #FACC15;
   box-shadow:
-    0 0 14px rgba(250, 204, 21, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    0 0 18px rgba(250, 204, 21, 0.26),
+    inset 0 1px 0 rgba(254, 240, 138, 0.22);
 }
 
 /* Shared tab pill with illuminated active edge */
 .af-tab-btn {
-  background: linear-gradient(180deg, #111622 0%, #0C1018 100%);
-  border: 1px solid rgba(36, 45, 64, 0.85);
-  color: #94A3B8;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background: linear-gradient(180deg, #171E2E 0%, #0E131E 100%);
+  border: 1px solid rgba(71, 85, 115, 0.62);
+  color: #CBD5E1;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .af-tab-btn:not(:disabled):hover {
-  color: #F8FAFC;
-  border-color: rgba(230, 33, 41, 0.45);
+  color: #FFFFFF;
+  border-color: rgba(249, 115, 22, 0.62);
+  box-shadow:
+    0 0 14px rgba(230, 33, 41, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
 .af-tab-btn[data-active="true"] {
-  background: linear-gradient(135deg, rgba(230, 33, 41, 0.96) 0%, rgba(185, 19, 27, 0.96) 100%);
-  border-color: rgba(251, 146, 60, 0.62);
+  background: linear-gradient(135deg, #F02830 0%, #D91E26 52%, #EA580C 100%);
+  border-color: rgba(254, 215, 170, 0.78);
   color: #FFFFFF;
   box-shadow:
-    0 4px 18px rgba(230, 33, 41, 0.34),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    0 6px 22px rgba(230, 33, 41, 0.44),
+    0 0 18px rgba(249, 115, 22, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 /* Compact interactive chips (presets, filters, quick tags) */
 .af-chip-btn {
-  background: linear-gradient(180deg, #161D2B 0%, #101520 100%);
-  border: 1px solid rgba(40, 50, 72, 0.9);
-  color: #CBD5E1;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: linear-gradient(180deg, #1C2436 0%, #111723 100%);
+  border: 1px solid rgba(82, 96, 126, 0.65);
+  color: #E2E8F0;
+  box-shadow:
+    0 3px 10px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .af-chip-btn:not(:disabled):hover {
-  border-color: rgba(250, 204, 21, 0.48);
+  border-color: rgba(250, 204, 21, 0.68);
   color: #FFFFFF;
+  box-shadow:
+    0 0 14px rgba(245, 158, 11, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .af-chip-btn[data-active="true"] {
-  background: linear-gradient(135deg, rgba(250, 204, 21, 0.18) 0%, rgba(245, 158, 11, 0.12) 100%);
-  border-color: rgba(250, 204, 21, 0.72);
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.26) 0%, rgba(234, 88, 12, 0.2) 100%);
+  border-color: rgba(250, 204, 21, 0.85);
   color: #FEF08A;
   box-shadow:
-    0 0 14px rgba(250, 204, 21, 0.18),
-    inset 0 1px 0 rgba(254, 240, 138, 0.2);
+    0 0 16px rgba(250, 204, 21, 0.28),
+    inset 0 1px 0 rgba(254, 240, 138, 0.32);
 }
 
 /* Glowing progress bars */
@@ -333,15 +353,15 @@
   overflow: hidden;
   border-radius: 9999px;
   background: #070A10;
-  border: 1px solid rgba(36, 45, 64, 0.75);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(64, 78, 108, 0.68);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.7);
 }
 
 .af-progress-fill {
   height: 100%;
   border-radius: 9999px;
   transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 0 10px currentColor;
+  box-shadow: 0 0 12px currentColor;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1183,6 +1203,152 @@
   .pvp-clash3d-climax,
   .pvp-clash3d-float-label {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   ANIMEFIT — Unlayered Global Button & Interactive Surface Contract
+   Uses :where() for baseline rules so explicit .af-*-btn classes ALWAYS win,
+   while still overriding Tailwind v4 @layer utilities on every legacy button.
+   Strictly excludes [data-pvp3d-arena="true"] to protect the 3D clash loop.
+   ========================================================================== */
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition-property: transform, box-shadow, border-color, background-color, background-position, filter, color, opacity;
+  transition-duration: 150ms, 190ms, 180ms, 180ms, 340ms, 160ms, 160ms, 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Baseline luminous bevel + outer depth on EVERY non-variant button */
+button:where(
+  :not(:disabled):not([class*="bg-transparent"]):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn)
+) {
+  border-color: rgba(92, 108, 140, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.48),
+    0 4px 14px rgba(0, 0, 0, 0.38),
+    0 0 12px rgba(245, 158, 11, 0.08);
+}
+
+/* Auto-elevate any flat primary crimson button across legacy components */
+button:where(:not(:disabled)[class*="bg-[#E62129]"]:not([class*="bg-[#E62129]/"]):not(.af-crimson-btn):not(.af-tab-btn)) {
+  background-image: linear-gradient(135deg, #FF3B30 0%, #E62129 48%, #EA580C 100%);
+  border-color: rgba(254, 215, 170, 0.72);
+  color: #FFFFFF;
+  box-shadow:
+    0 8px 24px rgba(230, 33, 41, 0.44),
+    0 0 22px rgba(249, 115, 22, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+/* Auto-elevate flat dark secondary buttons into layered forge depth */
+button:where(
+  :not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn)
+):where(
+  [class*="bg-[#101218]"],
+  [class*="bg-[#0A0B0F]"],
+  [class*="bg-[#07080B]"],
+  [class*="bg-[#0C101A]"],
+  [class*="bg-[#141925]"],
+  [class*="bg-[#151A26]"],
+  [class*="bg-[#161C2A]"]
+) {
+  background-image: linear-gradient(180deg, rgba(35, 45, 68, 0.92) 0%, rgba(16, 21, 33, 0.96) 100%);
+  border-color: rgba(96, 112, 146, 0.65);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.48),
+    0 5px 14px rgba(0, 0, 0, 0.38),
+    0 0 12px rgba(245, 158, 11, 0.08);
+}
+
+/* Controlled hover glow on pointer devices (never stuck on touch screens) */
+@media (hover: hover) and (pointer: fine) {
+  button:where(:not(:disabled):not(.af-crimson-btn):not(.af-gold-btn)):hover {
+    border-color: rgba(250, 204, 21, 0.72);
+    filter: brightness(1.07);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 8px 22px rgba(0, 0, 0, 0.46),
+      0 0 18px rgba(245, 158, 11, 0.24);
+  }
+}
+
+/* Immediate tactile mobile compression & energy rim flash on press for ALL buttons */
+button:not(:disabled):active {
+  transform: scale(0.97);
+  filter: brightness(1.12);
+  border-color: rgba(250, 204, 21, 0.88);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 190, 0.3),
+    0 0 22px rgba(230, 33, 41, 0.38),
+    0 0 14px rgba(250, 204, 21, 0.32);
+}
+
+/* Crisp accessible focus-visible ring */
+button:focus-visible {
+  outline: none;
+  border-color: rgba(250, 204, 21, 0.9);
+  box-shadow:
+    0 0 0 2px #05070C,
+    0 0 0 4px rgba(250, 204, 21, 0.8),
+    0 0 22px rgba(250, 204, 21, 0.32);
+}
+
+/* High-legibility disabled state with zero misleading glow */
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+  filter: saturate(0.42);
+  transform: none;
+  box-shadow: none;
+}
+
+/* Shared luminous form input styling */
+.af-input {
+  background: linear-gradient(180deg, #07090F 0%, #0B0F18 100%);
+  border: 1px solid rgba(72, 86, 118, 0.72);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: border-color 160ms ease, box-shadow 180ms ease;
+}
+
+.af-input:focus {
+  outline: none;
+  border-color: rgba(249, 115, 22, 0.88);
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.35),
+    0 0 0 3px rgba(230, 33, 41, 0.2),
+    0 0 18px rgba(245, 158, 11, 0.18);
+}
+
+/* Strictly protect PvP Choque Dimensional 3D clash tap loop performance */
+[data-pvp3d-arena="true"] button,
+[data-pvp3d-arena="true"] button:not(:disabled):hover,
+[data-pvp3d-arena="true"] button:not(:disabled):active {
+  box-shadow: none;
+  filter: none;
+  transition: transform 80ms ease, opacity 110ms ease;
+}
+
+[data-pvp3d-arena="true"] button:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-crimson-btn::after,
+  .af-gold-btn::after,
+  .af-energy-btn::after,
+  .af-tab-btn::after {
+    display: none;
+  }
+
+  button,
+  button:not(:disabled):active {
+    transform: none;
+    transition-duration: 0.01ms;
   }
 }
 

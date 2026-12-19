@@ -617,39 +617,30 @@ export function AccessoryShopPanel({
         </div>
 
         {/* Sub-view switcher */}
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#1B1E26]">
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#1E2534]">
           <button
             type="button"
+            data-active={viewMode === 'daily' ? 'true' : 'false'}
             onClick={() => setViewMode('daily')}
-            className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
-              viewMode === 'daily'
-                ? 'bg-[#E62129] text-white border-[#FF4D54] shadow-[0_0_12px_rgba(230,33,41,0.3)]'
-                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white hover:border-[#E62129]/45'
-            }`}
+            className="af-tab-btn min-h-[38px] px-3.5 rounded-xl text-xs font-black whitespace-nowrap"
           >
-            Rotación Diaria ({ACCESSORY_DAILY_SHOP_SIZE})
+            <span>Rotación Diaria ({ACCESSORY_DAILY_SHOP_SIZE})</span>
           </button>
           <button
             type="button"
+            data-active={viewMode === 'owned' ? 'true' : 'false'}
             onClick={() => setViewMode('owned')}
-            className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
-              viewMode === 'owned'
-                ? 'bg-[#E62129] text-white border-[#FF4D54] shadow-[0_0_12px_rgba(230,33,41,0.3)]'
-                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white hover:border-[#E62129]/45'
-            }`}
+            className="af-tab-btn min-h-[38px] px-3.5 rounded-xl text-xs font-black whitespace-nowrap"
           >
-            Mis Accesorios ({ownedIds.length})
+            <span>Mis Accesorios ({ownedIds.length})</span>
           </button>
           <button
             type="button"
+            data-active={viewMode === 'catalog' ? 'true' : 'false'}
             onClick={() => setViewMode('catalog')}
-            className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black border transition ${
-              viewMode === 'catalog'
-                ? 'bg-[#E62129] text-white border-[#FF4D54] shadow-[0_0_12px_rgba(230,33,41,0.3)]'
-                : 'bg-[#07080B] text-slate-300 border-[#1B1E26] hover:text-white hover:border-[#E62129]/45'
-            }`}
+            className="af-tab-btn min-h-[38px] px-3.5 rounded-xl text-xs font-black whitespace-nowrap"
           >
-            Catálogo Completo ({ANIME_ACCESSORIES.length})
+            <span>Catálogo Completo ({ANIME_ACCESSORIES.length})</span>
           </button>
         </div>
       </section>
