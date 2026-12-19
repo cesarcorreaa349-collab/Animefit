@@ -828,6 +828,9 @@ function buildStylizedHairGroup(
     );
     spike.position.set(px, py, pz);
     spike.rotation.set(rx, ry, rz);
+    spike.userData.baseRotX = rx;
+    spike.userData.baseRotY = ry;
+    spike.userData.baseRotZ = rz;
     spike.castShadow = true;
     hairPivot.add(spike);
     if (sway) {
@@ -923,6 +926,8 @@ function buildStylizedHairGroup(
       lock.position.set(frac * 0.19, 0.12, style === 'twintails' ? -0.08 : -0.2);
       lock.rotation.x = Math.PI - 0.18;
       lock.rotation.z = frac * 0.25;
+      lock.userData.baseRotX = lock.rotation.x;
+      lock.userData.baseRotZ = lock.rotation.z;
       hairPivot.add(lock);
       hairLocks.push(lock);
     }
@@ -935,6 +940,8 @@ function buildStylizedHairGroup(
     );
     tail.position.set(0, 0.19, -0.24);
     tail.rotation.x = -2.25;
+    tail.userData.baseRotX = tail.rotation.x;
+    tail.userData.baseRotZ = tail.rotation.z;
     hairPivot.add(tail);
     hairLocks.push(tail);
     addSpike(-0.08, 0.15, 0.2, 2.4, 0, 0.15, 0.048, 0.19, 0.03, true);
@@ -976,6 +983,26 @@ function buildStylizedHairGroup(
     if (style === 'sasuke_duckbutt') {
       addSpike(0, 0.19, -0.16, -0.82, 0, 0, 0.105, 0.36, 0.08, true);
     }
+  }
+
+  // Subtle anisotropic-feel rim highlight sheen locks along upper crown to break flat silhouettes
+  const sheenMat = makeToonMat(shadeColor(secondaryColor || hairColor, 0.24), {
+    steps: 4,
+    emissive: secondaryColor || hairColor,
+    emissiveIntensity: stageIndex > 0 ? 0.18 : 0.06,
+    trackFlash,
+  });
+  for (const s of [-1, 1] as const) {
+    const sheen = new THREE.Mesh(
+      createSculptedSpireGeo(0.032, 0.022, 0.18, 5, 0.035),
+      sheenMat
+    );
+    sheen.position.set(s * 0.085, 0.235, 0.115);
+    sheen.rotation.set(1.05, s * 0.22, -s * 0.48);
+    sheen.userData.baseRotX = sheen.rotation.x;
+    sheen.userData.baseRotZ = sheen.rotation.z;
+    hairPivot.add(sheen);
+    hairLocks.push(sheen);
   }
 
   return { hairPivot, hairLocks };
@@ -1040,9 +1067,13 @@ function buildExpressiveFace(
     pupil.position.set(-side * 0.004, -0.002, 0.022);
     eWrap.add(pupil);
 
-    const spec = new THREE.Mesh(createSculptedOrbGeo(0.012, 0.012, 0.008, 6, 4), specMat);
-    spec.position.set(side * 0.012, eyeHeight * 0.35, 0.026);
+    const spec = new THREE.Mesh(createSculptedOrbGeo(0.014, 0.014, 0.008, 6, 4), specMat);
+    spec.position.set(side * 0.013, eyeHeight * 0.34, 0.026);
     eWrap.add(spec);
+
+    const specLower = new THREE.Mesh(createSculptedOrbGeo(0.007, 0.007, 0.006, 6, 4), specMat);
+    specLower.position.set(-side * 0.011, -eyeHeight * 0.26, 0.025);
+    eWrap.add(specLower);
 
     // Upper anime lash line
     const lash = new THREE.Mesh(
@@ -1640,12 +1671,12 @@ export function buildSemiChibiRig3D(params: {
   pelvisMesh.castShadow = true;
   torsoGroup.add(pelvisMesh);
 
-  // Waist / Obi Belt wrap
+  // Waist / Obi Belt wrap + dimensional front buckle/knot
   const beltMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: -0.02, rx: 0.158 * buildFactor, rz: 0.132 },
-        { y: 0.07, rx: 0.164 * buildFactor, rz: 0.136 },
+        { y: -0.025, rx: 0.16 * buildFactor, rz: 0.135 },
+        { y: 0.072, rx: 0.168 * buildFactor, rz: 0.14 },
       ],
       14
     ),
@@ -1654,14 +1685,21 @@ export function buildSemiChibiRig3D(params: {
   beltMesh.castShadow = true;
   torsoGroup.add(beltMesh);
 
-  // Athletic Tapered Chest & Shoulders (Semi-Chibi proportions matching reference 1000174737.jpg)
+  const bucklePlate = new THREE.Mesh(
+    createSculptedSlabGeo(0.092 * buildFactor, 0.068, 0.036, 0.008, 0.014),
+    trimMat
+  );
+  bucklePlate.position.set(0, 0.024, 0.136);
+  torsoGroup.add(bucklePlate);
+
+  // Athletic Tapered V-Chest & Sculpted Pectoral Planes
   const chestMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: 0.05, rx: 0.155 * buildFactor, rz: 0.125 },
-        { y: 0.19, rx: 0.215 * buildFactor, rz: 0.152 },
-        { y: 0.34, rx: 0.242 * buildFactor, rz: 0.158 },
-        { y: 0.42, rx: 0.16 * buildFactor, rz: 0.118 },
+        { y: 0.05, rx: 0.152 * buildFactor, rz: 0.122 },
+        { y: 0.19, rx: 0.22 * buildFactor, rz: 0.154 },
+        { y: 0.34, rx: 0.252 * buildFactor, rz: 0.164 },
+        { y: 0.425, rx: 0.162 * buildFactor, rz: 0.12 },
       ],
       14
     ),
@@ -1670,12 +1708,22 @@ export function buildSemiChibiRig3D(params: {
   chestMesh.castShadow = true;
   torsoGroup.add(chestMesh);
 
+  for (const s of [-1, 1] as const) {
+    const pec = new THREE.Mesh(
+      createSculptedOrbGeo(0.092 * buildFactor, 0.066, 0.052, 8, 5),
+      profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
+    );
+    pec.position.set(s * 0.088 * buildFactor, 0.255, 0.126);
+    pec.rotation.y = s * -0.18;
+    torsoGroup.add(pec);
+  }
+
   // Undershirt / Gi collar V-neck & chest trim
   const collarMesh = new THREE.Mesh(
-    createSculptedRingGeo(0.118, 0.028, 14, 0.85),
+    createSculptedRingGeo(0.124 * buildFactor, 0.03, 14, 0.85),
     secondaryMat
   );
-  collarMesh.position.set(0, 0.39, 0.025);
+  collarMesh.position.set(0, 0.392, 0.026);
   collarMesh.rotation.x = 0.28;
   torsoGroup.add(collarMesh);
 
@@ -1752,18 +1800,26 @@ export function buildSemiChibiRig3D(params: {
     torsoGroup.add(shoulderPivot);
 
     const shoulderCap = new THREE.Mesh(
-      createSculptedOrbGeo(0.088 * buildFactor, 0.082, 0.082, 10, 6),
+      createSculptedOrbGeo(0.098 * buildFactor, 0.088, 0.09, 10, 6),
       profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
     );
     shoulderCap.castShadow = true;
     shoulderPivot.add(shoulderCap);
 
+    // Sculpted deltoid/bicep ridge for crisp shonen silhouette
+    const deltoidAccent = new THREE.Mesh(
+      createSculptedRingGeo(0.072 * buildFactor, 0.016, 10, 0.65),
+      secondaryMat
+    );
+    deltoidAccent.position.set(0, -0.055, 0);
+    shoulderPivot.add(deltoidAccent);
+
     const upperArm = new THREE.Mesh(
       createSculptedLoftGeo(
         [
           { y: -0.22, rx: 0.056 * buildFactor, rz: 0.056 * buildFactor },
-          { y: -0.1, rx: 0.068 * buildFactor, rz: 0.066 * buildFactor },
-          { y: 0, rx: 0.072 * buildFactor, rz: 0.07 * buildFactor },
+          { y: -0.1, rx: 0.074 * buildFactor, rz: 0.071 * buildFactor },
+          { y: 0, rx: 0.075 * buildFactor, rz: 0.072 * buildFactor },
         ],
         10
       ),
@@ -1777,7 +1833,7 @@ export function buildSemiChibiRig3D(params: {
     shoulderPivot.add(forearmPivot);
 
     const elbowJoint = new THREE.Mesh(
-      createSculptedOrbGeo(0.054 * buildFactor, 0.052, 0.054, 8, 5),
+      createSculptedOrbGeo(0.056 * buildFactor, 0.054, 0.056, 8, 5),
       skinMat
     );
     forearmPivot.add(elbowJoint);
@@ -1785,9 +1841,9 @@ export function buildSemiChibiRig3D(params: {
     const forearm = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.2, rx: 0.048 * buildFactor, rz: 0.048 * buildFactor },
-          { y: -0.09, rx: 0.058 * buildFactor, rz: 0.056 * buildFactor },
-          { y: 0, rx: 0.055 * buildFactor, rz: 0.054 * buildFactor },
+          { y: -0.2, rx: 0.049 * buildFactor, rz: 0.049 * buildFactor },
+          { y: -0.09, rx: 0.062 * buildFactor, rz: 0.059 * buildFactor },
+          { y: 0, rx: 0.056 * buildFactor, rz: 0.055 * buildFactor },
         ],
         10
       ),
@@ -1799,8 +1855,8 @@ export function buildSemiChibiRig3D(params: {
     const wristband = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.195, rx: 0.056 * buildFactor, rz: 0.056 * buildFactor },
-          { y: -0.105, rx: 0.06 * buildFactor, rz: 0.06 * buildFactor },
+          { y: -0.198, rx: 0.058 * buildFactor, rz: 0.058 * buildFactor },
+          { y: -0.102, rx: 0.063 * buildFactor, rz: 0.063 * buildFactor },
         ],
         10
       ),
@@ -1808,9 +1864,16 @@ export function buildSemiChibiRig3D(params: {
     );
     forearmPivot.add(wristband);
 
+    const wristRim = new THREE.Mesh(
+      createSculptedRingGeo(0.063 * buildFactor, 0.011, 10, 0.7),
+      trimMat
+    );
+    wristRim.position.y = -0.105;
+    forearmPivot.add(wristRim);
+
     const hand = new THREE.Mesh(
-      createSculptedOrbGeo(0.064 * buildFactor, 0.068, 0.068, 10, 6),
-      skinMat
+      createSculptedOrbGeo(0.066 * buildFactor, 0.07, 0.07, 10, 6),
+      profile.outfitStyle === 'saiyan_armor' ? bootMat : skinMat
     );
     hand.position.set(0, -0.235, 0.01);
     hand.castShadow = true;
@@ -1882,8 +1945,8 @@ export function buildSemiChibiRig3D(params: {
     const foot = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.315, rx: 0.078 * buildFactor, rz: 0.125, zOff: 0.042 },
-          { y: -0.255, rx: 0.072 * buildFactor, rz: 0.102, zOff: 0.032 },
+          { y: -0.315, rx: 0.08 * buildFactor, rz: 0.128, zOff: 0.044 },
+          { y: -0.255, rx: 0.072 * buildFactor, rz: 0.104, zOff: 0.032 },
           { y: -0.22, rx: 0.066 * buildFactor, rz: 0.076, zOff: 0.01 },
         ],
         12
@@ -1893,18 +1956,37 @@ export function buildSemiChibiRig3D(params: {
     foot.castShadow = true;
     shinPivot.add(foot);
 
+    // Distinct sole tread ledge anchoring boots visually to floorY
+    const soleLedge = new THREE.Mesh(
+      createSculptedSlabGeo(0.146 * buildFactor, 0.022, 0.235, 0.005, 0.026),
+      trimMat
+    );
+    soleLedge.position.set(0, -0.308, 0.044);
+    shinPivot.add(soleLedge);
+
     return { hipPivot, shinPivot };
   };
 
   const leftLeg = buildLeg(-1);
   const rightLeg = buildLeg(1);
 
-  // Back Gear & Swaying Cloth
+  // Back Gear & Swaying Cloth (plus subtle layered side tunic/jacket panels for inertia)
   const backGearPivot = new THREE.Group();
   backGearPivot.position.set(0, 0.24, 0);
   torsoGroup.add(backGearPivot);
 
   const clothPanels: THREE.Object3D[] = [];
+  for (const s of [-1, 1] as const) {
+    const hemPanel = new THREE.Mesh(
+      createSculptedSlabGeo(0.11 * buildFactor, 0.21, 0.026, 0.008, 0.015),
+      s === -1 ? secondaryMat : primaryMat
+    );
+    hemPanel.position.set(s * 0.155 * buildFactor, -0.095, -0.035);
+    hemPanel.rotation.z = s * 0.18;
+    hemPanel.castShadow = true;
+    torsoGroup.add(hemPanel);
+    clothPanels.push(hemPanel);
+  }
   addBackGearAndAccessories3D(
     backGearPivot,
     torsoGroup,
@@ -2624,20 +2706,26 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     }
   }
 
-  // Velocity & Ki-driven hair/cloth sway
+  // Velocity, Dash, Hitstun & Ki-driven non-drifting secondary motion for hair/cloth
   const energyFlutter =
     p.isChargingKi || overheadActive || Boolean(p.techCastPhase && p.techCastPhase !== 'none')
-      ? 1
-      : movingFactor * 0.55 + (p.isDashing || p.isJustDodging ? 0.9 : 0);
+      ? 1.15
+      : movingFactor * 0.65 + (p.isDashing || p.isJustDodging ? 1.0 : 0) + ((p.staggerTimer ?? 0) > 0.02 ? 0.9 : 0);
+  const dashLag = p.isDashing ? 0.16 : p.isJustDodging ? 0.12 : movingFactor * 0.07;
+  const hitJolt = (p.staggerTimer ?? 0) > 0.02 ? -0.14 : 0;
   for (let i = 0; i < rig.hairLocks.length; i += 1) {
     const lock = rig.hairLocks[i];
-    const wave = Math.sin(p.time * (p.isChargingKi || overheadActive ? 22 : 8.5) + i * 1.15);
-    lock.rotation.x += wave * 0.025 * (0.2 + energyFlutter);
+    const baseRx = typeof lock.userData.baseRotX === 'number' ? lock.userData.baseRotX : lock.rotation.x;
+    const baseRz = typeof lock.userData.baseRotZ === 'number' ? lock.userData.baseRotZ : lock.rotation.z;
+    const wave = Math.sin(p.time * (p.isChargingKi || overheadActive ? 24 : 9.2) + i * 1.15);
+    const waveZ = Math.cos(p.time * (p.isChargingKi || overheadActive ? 19 : 7.0) + i * 0.9);
+    lock.rotation.x = baseRx - dashLag + hitJolt + wave * (0.045 + energyFlutter * 0.075);
+    lock.rotation.z = baseRz + waveZ * (0.025 + energyFlutter * 0.045);
   }
   for (let i = 0; i < rig.clothPanels.length; i += 1) {
     const panel = rig.clothPanels[i];
-    const wave = Math.sin(p.time * (p.isChargingKi || overheadActive ? 20 : 7.5) + i * 1.4);
-    panel.rotation.x = 0.22 + movingFactor * 0.32 + wave * (0.08 + energyFlutter * 0.14);
+    const wave = Math.sin(p.time * (p.isChargingKi || overheadActive ? 22 : 8.2) + i * 1.45);
+    panel.rotation.x = 0.24 + movingFactor * 0.36 + dashLag * 1.4 + wave * (0.08 + energyFlutter * 0.16);
   }
 
   // Aura ring pulse

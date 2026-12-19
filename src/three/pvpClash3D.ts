@@ -431,6 +431,20 @@ function buildSkyBackdropDataTexture(theme: PvpArenaThemeMeta): THREE.DataTextur
       let g = cTmp.g;
       let b = cTmp.b;
 
+      // Subtle warm forge/amber horizon band + swirling atmospheric energy veil (avoids flat black void)
+      const horizonDist = Math.abs(tFromTop - 0.68);
+      const horizonGlow = Math.exp(-horizonDist * horizonDist * 28);
+      const veil = Math.sin(x * 0.14 + tFromTop * 6.5) * 0.5 + 0.5;
+      const glowMult =
+        theme.id === 'sky_temple'
+          ? 0.14
+          : theme.id === 'volcanic_crater'
+          ? 0.34
+          : 0.24;
+      r = Math.min(1, r + horizonGlow * glowMult * (theme.id === 'fractured_void' ? 0.65 : 1.0));
+      g = Math.min(1, g + horizonGlow * glowMult * (theme.id === 'volcanic_crater' ? 0.45 : theme.id === 'fractured_void' ? 0.35 : 0.68));
+      b = Math.min(1, b + horizonGlow * glowMult * (theme.id === 'fractured_void' ? 0.95 : 0.32) + veil * horizonGlow * 0.06);
+
       const starHash = ((x * 73856093) ^ (y * 19349663)) >>> 0;
       if (tFromTop < 0.72 && starHash % 197 === 0) {
         if (theme.id === 'volcanic_crater') {
@@ -697,6 +711,13 @@ export class PvpClash3DController {
   private matchStartMs: number;
   private floorSeed: number;
   private debrisPool: DebrisSlot[] = [];
+  private scorchDecalPool: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    timer: number;
+    maxTimer: number;
+  }> = [];
+  private scorchCursor = 0;
 
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
@@ -1045,6 +1066,22 @@ export class PvpClash3DController {
     this.buildBreakableFloorGrid(this.arenaTheme);
     this.computeDeterministicBreakOrder();
     this.initDebrisPool();
+
+    // Bounded persistent impact scorch marks on the stone arena (max 6 recycling slots)
+    const scorchGeo = createSculptedDiscPlateGeo(0.76, 0.76, 0.008, 16);
+    for (let i = 0; i < 6; i += 1) {
+      const sMat = new THREE.MeshBasicMaterial({
+        color: '#0B0807',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sMesh = new THREE.Mesh(scorchGeo, sMat);
+      sMesh.visible = false;
+      sMesh.position.y = 0.017;
+      this.scene.add(sMesh);
+      this.scorchDecalPool.push({ mesh: sMesh, mat: sMat, timer: 0, maxTimer: 9.0 });
+    }
 
     // Build Semi-Chibi Anime Fighter Rigs (opposing corner spawns facing each other)
     const initMeYaw = Math.atan2(RIVAL_HOME_X - ME_HOME_X, RIVAL_HOME_Z - ME_HOME_Z);
@@ -2826,6 +2863,64 @@ export class PvpClash3DController {
         });
       }
     }
+
+    // Shared distant dimensional horizon ring & ruined monolith silhouettes (depth framing without blocking play)
+    const monolithMat = new THREE.MeshToonMaterial({
+      color: theme.id === 'sky_temple' ? '#CBD5E1' : '#1E1B24',
+      gradientMap: toonRamp,
+    });
+    const monolithGeo = createSculptedLoftGeo(
+      [
+        { y: -4.2, rx: 1.45, rz: 1.1 },
+        { y: 1.8, rx: 0.96, rz: 0.78 },
+        { y: 4.0, rx: 0.65, rz: 0.52 },
+      ],
+      6
+    );
+    const monolithAngles = [-2.55, -1.9, -1.25, -0.62, 0.62, 1.25, 1.9, 2.55];
+    for (let i = 0; i < monolithAngles.length; i += 1) {
+      const ang = monolithAngles[i];
+      const dist = 21.5 + (i % 2) * 3.4;
+      const mono = new THREE.Mesh(monolithGeo, monolithMat);
+      mono.position.set(Math.sin(ang) * dist, -1.8 - (i % 3) * 0.6, Math.cos(ang) * -dist);
+      mono.rotation.set((i % 2 === 0 ? 1 : -1) * 0.08, ang * 0.6, (i % 3 - 1) * 0.09);
+      mono.scale.set(0.85 + (i % 3) * 0.25, 0.9 + (i % 2) * 0.45, 0.85);
+      this.arenaGroup.add(mono);
+    }
+
+    const horizonRing = new THREE.Mesh(
+      createSculptedRingGeo(18.8, 0.24, 48, 0.45),
+      new THREE.MeshBasicMaterial({
+        color: theme.trimAccent,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    horizonRing.position.set(0, -1.35, 0);
+    this.arenaGroup.add(horizonRing);
+
+    const upperArch = new THREE.Mesh(
+      createSculptedRingGeo(23.5, 0.16, 48, 0.45),
+      new THREE.MeshBasicMaterial({
+        color: theme.rimLightColor,
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    upperArch.position.set(0, 6.4, -14.5);
+    upperArch.rotation.set(Math.PI * 0.42, 0.12, 0);
+    this.arenaGroup.add(upperArch);
+    this.ambientFloaters.push({
+      mesh: upperArch,
+      baseY: 6.4,
+      speed: 0.35,
+      phase: 0.4,
+      spin: 0.06,
+    });
   }
 
   public setArenaTheme(arenaId: PvpArenaThemeId): void {
@@ -3465,6 +3560,7 @@ export class PvpClash3DController {
     this.triggerHitSparks(target.posX, target.posZ, sparkColor);
 
     if (isUlt || actor.pendingCrit) {
+      this.spawnScorchDecal(target.posX, target.posZ, isUlt ? 1.38 : 0.92);
       this.camZoomSide = isUlt ? 'center' : actor.pendingTargetSide;
       this.camZoomTimer = isUlt ? 0.72 : 0.45;
       this.camShakeTimer = isUlt ? 0.36 : 0.22;
@@ -3475,9 +3571,23 @@ export class PvpClash3DController {
         this.finisherZoomTimer = 0.58;
       }
     } else if (isSpecial) {
+      this.spawnScorchDecal(target.posX, target.posZ, 0.78);
       this.camShakeTimer = Math.max(this.camShakeTimer, 0.14);
       this.camShakeStrength = Math.max(this.camShakeStrength, 0.09);
     }
+  }
+
+  private spawnScorchDecal(x: number, z: number, scale: number): void {
+    if (this.scorchDecalPool.length === 0 || this.isPointOverBrokenTile(x, z)) return;
+    clampVfxArenaPoint(x, z, this.scratchSlideOut, 0.55);
+    const slot = this.scorchDecalPool[this.scorchCursor % this.scorchDecalPool.length];
+    this.scorchCursor += 1;
+    slot.maxTimer = 9.0;
+    slot.timer = slot.maxTimer;
+    slot.mesh.position.set(this.scratchSlideOut.x, 0.017, this.scratchSlideOut.z);
+    slot.mesh.scale.setScalar(scale);
+    slot.mat.opacity = 0.42;
+    slot.mesh.visible = true;
   }
 
   private triggerDomainSigil(x: number, z: number, colorHex: string, duration: number): void {
@@ -4296,6 +4406,17 @@ export class PvpClash3DController {
       }
     }
 
+    for (let i = 0; i < this.scorchDecalPool.length; i += 1) {
+      const sd = this.scorchDecalPool[i];
+      if (sd.timer <= 0) continue;
+      sd.timer = Math.max(0, sd.timer - dt);
+      if (sd.timer <= 0) {
+        sd.mesh.visible = false;
+      } else {
+        sd.mat.opacity = Math.min(0.42, (sd.timer / sd.maxTimer) * 0.56);
+      }
+    }
+
     // 9. Live Clash Dual-Beam Collision + 3D Ground Rift & Crackling Lightning Bolts
     if (st.clashActive && st.matchStatus === 'active') {
       this.clashGroup.visible = true;
@@ -5028,6 +5149,7 @@ export class PvpClash3DController {
               );
             }
 
+            this.spawnScorchDecal(m.x, m.z, m.variant === 'critical' ? 1.25 : 0.92);
             this.onMeteorImpact?.(m.variant, hitPlayer, dodgedClose);
           }
         }
@@ -5078,45 +5200,50 @@ export class PvpClash3DController {
       this.camMicroShiftTimer = Math.max(0, this.camMicroShiftTimer - dt);
 
     const isWide = this.cameraPreset === 'elevated_wide';
-    const backDist = isWide
-      ? this.isPortrait
-        ? 7.35
-        : 6.05
-      : this.isPortrait
-      ? 6.15
-      : 5.1;
-    const camHeight = isWide
-      ? this.isPortrait
-        ? 8.55
-        : 6.9
-      : this.isPortrait
-      ? 5.05
-      : 4.05;
+    const sepZoom = THREE.MathUtils.clamp((dist - 4.0) * 0.34, 0, isWide ? 2.6 : 2.1);
+    const backDist =
+      (isWide
+        ? this.isPortrait
+          ? 7.2
+          : 5.95
+        : this.isPortrait
+        ? 6.1
+        : 5.05) + sepZoom;
+    const camHeight =
+      (isWide
+        ? this.isPortrait
+          ? 8.2
+          : 6.7
+        : this.isPortrait
+        ? 4.95
+        : 4.0) +
+      sepZoom * 0.42;
     const shoulderOffset = isWide
       ? this.isPortrait
-        ? 0.35
-        : 0.48
+        ? 0.28
+        : 0.4
       : this.isPortrait
-      ? 0.45
-      : 0.65;
+      ? 0.4
+      : 0.56;
 
-    let goalPosX = isWide
-      ? me.posX * 0.65 - this.camForwardX * backDist + this.camRightX * shoulderOffset
-      : me.posX - this.camForwardX * backDist + this.camRightX * shoulderOffset;
+    const midX = (me.posX + rival.posX) * 0.5;
+    const midZ = (me.posZ + rival.posZ) * 0.5;
+    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.62 : 0.46);
+    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.62 : 0.46);
+
+    let goalPosX = anchorX - this.camForwardX * backDist + this.camRightX * shoulderOffset;
     let goalPosY = camHeight;
-    let goalPosZ = isWide
-      ? me.posZ * 0.65 - this.camForwardZ * backDist + this.camRightZ * shoulderOffset
-      : me.posZ - this.camForwardZ * backDist + this.camRightZ * shoulderOffset;
+    let goalPosZ = anchorZ - this.camForwardZ * backDist + this.camRightZ * shoulderOffset;
 
     const lookBlend = isWide
-      ? THREE.MathUtils.clamp(dist / 16, 0.45, 0.56)
-      : THREE.MathUtils.clamp(dist / 13, 0.4, 0.56);
+      ? THREE.MathUtils.clamp(dist / 14, 0.48, 0.58)
+      : THREE.MathUtils.clamp(dist / 12, 0.44, 0.56);
     let goalLookX = isWide
-      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend), 0, 0.25)
+      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend), 0, 0.16)
       : THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend);
-    let goalLookY = isWide ? (this.isPortrait ? 0.65 : 0.72) : this.isPortrait ? 0.78 : 0.85;
+    let goalLookY = isWide ? (this.isPortrait ? 0.68 : 0.74) : this.isPortrait ? 0.8 : 0.86;
     let goalLookZ = isWide
-      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend), 0, 0.25)
+      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend), 0, 0.16)
       : THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend);
 
     if (me.falling) {
@@ -5265,16 +5392,16 @@ export class PvpClash3DController {
 
     const lateralOrOffscreen =
       this.syncState.matchStatus === 'active' &&
-      (behindCam || Math.abs(ndcX) > 0.68 || Math.abs(ndcY) > 0.8);
+      (behindCam || Math.abs(ndcX) > 0.74 || Math.abs(ndcY) > 0.82);
 
     const screenDx = ndcX;
     const screenDy = -ndcY;
     const angleDeg = Math.round((Math.atan2(screenDy, screenDx) * 180) / Math.PI);
     const edgeX = Math.round(
-      THREE.MathUtils.clamp(50 + ndcX * 42, 10, 90)
+      THREE.MathUtils.clamp(50 + ndcX * 45, 7, 93)
     );
     const edgeY = Math.round(
-      THREE.MathUtils.clamp(50 - ndcY * 32, 20, 74)
+      THREE.MathUtils.clamp(50 - ndcY * 32, 18, 72)
     );
 
     this.onTelemetry({
@@ -5438,6 +5565,7 @@ export class PvpClash3DController {
     this.kiParticles = [];
     this.hitSparks = [];
     this.meteorPool = [];
+    this.scorchDecalPool = [];
     this.clashRiftBolts = [];
     this.barrageBolts = [];
     this.skidDustPool = [];
