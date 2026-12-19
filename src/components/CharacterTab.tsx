@@ -904,7 +904,7 @@ export function CharacterTab({
 
           <section
             id="guerrero-mascotas"
-            className="bg-[#0A0B0F] border border-[#E62129]/35 rounded-2xl p-4 sm:p-5 space-y-3"
+            className="af-forge-surface rounded-2xl p-4 sm:p-5 space-y-3"
           >
             {onOpenShop && (
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1B1E26]">
@@ -914,7 +914,7 @@ export function CharacterTab({
                 <button
                   type="button"
                   onClick={() => onOpenShop('sobres')}
-                  className="min-h-[34px] px-3.5 rounded-xl af-crimson-btn text-xs font-black text-white"
+                  className="min-h-[40px] px-3.5 rounded-xl af-crimson-btn af-cta-sheen text-xs font-black text-white"
                 >
                   Abrir Sobres en Tienda →
                 </button>

@@ -30,7 +30,7 @@ export function Modal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[80] bg-[#020305]/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[80] bg-[#020305]/88 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -39,20 +39,20 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${maxWidthClass} max-h-[88vh] af-card rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.78)] relative`}
+        className={`af-modal-enter w-full ${maxWidthClass} max-h-[88vh] af-card rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.82)] relative`}
       >
         <div
           aria-hidden="true"
-          className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#E62129] to-[#FACC15] opacity-90 shrink-0"
+          className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#F97316] to-[#FACC15] opacity-95 shrink-0"
         />
         <div className="sm:hidden w-10 h-1.5 bg-[#2A354A] rounded-full mx-auto mt-2 shrink-0" />
-        <div className="px-4 py-3.5 border-b border-[#1E2534] bg-[#0E131E] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-3 border-b border-[#1E2534] bg-[#0E131E] flex items-center justify-between gap-3 shrink-0">
           <h3 className="text-base font-extrabold text-[#F8FAFC] truncate">{title}</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="af-icon-btn min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl shrink-0"
+            className="af-icon-btn min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

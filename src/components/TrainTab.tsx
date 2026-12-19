@@ -4295,7 +4295,7 @@ export function TrainTab({
         <button
           type="button"
           onClick={onStartFreeWorkout}
-          className="af-fire-cta w-full min-h-[60px] rounded-xl px-4 py-2.5 flex flex-col items-center justify-center gap-0.5 text-center"
+          className="af-fire-cta af-cta-sheen w-full min-h-[60px] rounded-xl px-4 py-2.5 flex flex-col items-center justify-center gap-0.5 text-center"
         >
           {/* Decorative inline SVG electric flame arcs (pure code, zero external assets) */}
           <svg
@@ -4739,7 +4739,7 @@ export function TrainTab({
                         aria-label={`Entrenar ${quickTarget.name} en 1 toque`}
                         title={`Entrenar ${quickTarget.name}`}
                         onClick={() => onStartRoutineWorkout(quickTarget.id)}
-                        className="af-fire-btn-sm min-h-[34px] px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
+                        className="af-fire-btn-sm af-cta-sheen min-h-[38px] px-3.5 rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <Play className="w-3 h-3 fill-current" />
                         <span>Entrenar</span>

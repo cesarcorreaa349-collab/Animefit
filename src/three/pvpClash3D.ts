@@ -174,6 +174,9 @@ export interface PvpFighterVisualSpec {
   auraPct: number;
   guarding: boolean;
   awakeningActive?: boolean;
+  energyColor?: string;
+  energySecondaryColor?: string;
+  energyParticleStyle?: 'pillar' | 'sparks' | 'steam' | 'focus_ring' | 'slash_glint';
 }
 
 export interface PvpClashActionTrigger {
@@ -653,8 +656,17 @@ export class PvpClash3DController {
   private animTime = 0;
   private resizeObserver: ResizeObserver | null = null;
   private windowResizeHandler: (() => void) | null = null;
+  private orientationChangeHandler: (() => void) | null = null;
+  private viewportResizeHandler: (() => void) | null = null;
+  private resizeRetryRafId = 0;
   private contextLostHandler: ((ev: Event) => void) | null = null;
+  private contextRestoredHandler: (() => void) | null = null;
   private isPortrait = false;
+  private resourceBurstTimer = 0;
+  private resourceBurstSide: 'me' | 'rival' = 'me';
+  private resourceBurstColor = '#38BDF8';
+  private resourceBurstSecondary = '#FFFFFF';
+  private resourceBurstStyle: 'pillar' | 'sparks' | 'steam' | 'focus_ring' | 'slash_glint' = 'focus_ring';
 
   private arenaTheme: PvpArenaThemeMeta;
   private arenaGroup = new THREE.Group();
@@ -894,6 +906,8 @@ export class PvpClash3DController {
     renderer.shadowMap.autoUpdate = enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
+    renderer.domElement.style.opacity = '1';
+    renderer.domElement.style.visibility = 'visible';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     this.mountEl.appendChild(renderer.domElement);
@@ -901,7 +915,12 @@ export class PvpClash3DController {
     this.contextLostHandler = (ev: Event) => {
       ev.preventDefault();
     };
+    this.contextRestoredHandler = () => {
+      if (this.disposed) return;
+      this.syncViewportSize();
+    };
     renderer.domElement.addEventListener('webglcontextlost', this.contextLostHandler);
+    renderer.domElement.addEventListener('webglcontextrestored', this.contextRestoredHandler);
 
     this.scene = new THREE.Scene();
 
@@ -1629,6 +1648,9 @@ export class PvpClash3DController {
       equippedAccessories: spec.equippedAccessories || [],
     });
     rig.root.scale.setScalar(RIG_VISUAL_SCALE);
+    // Keep both fighters strictly grounded on the arena floor slabs (no flight/levitation in PvP 3D)
+    rig.hover = false;
+    rig.bobAmp = 0;
     rig.auraShell.geometry.scale(0.82, 0.82, 0.82);
     rig.chargeOrb.geometry.scale(0.76, 0.76, 0.76);
     const shadowMat = rig.shadowMesh.material as THREE.MeshBasicMaterial;
@@ -2997,11 +3019,14 @@ export class PvpClash3DController {
     this.meState.dashDirZ = dz / mag;
     this.meState.dashTimer = 0.26;
     this.meState.holeGraceTimer = 0;
-    this.spawnAfterimageGhost(this.meState.posX, this.meState.posZ, '#38BDF8');
-    this.spawnSkidDust(this.meState.posX, this.meState.posZ, -dx / mag, -dz / mag, '#7DD3FC');
+    const dashAccent = this.meState.spec.energyColor || '#38BDF8';
+    const dashDust = this.meState.spec.energySecondaryColor || '#7DD3FC';
+    this.meState.posY = 0;
+    this.spawnAfterimageGhost(this.meState.posX, this.meState.posZ, dashAccent);
+    this.spawnSkidDust(this.meState.posX, this.meState.posZ, -dx / mag, -dz / mag, dashDust);
     this.dashGlowRing.visible = true;
     this.dashGlowRing.position.set(this.meState.posX, 0.08, this.meState.posZ);
-    this.dashGlowMat.color.set('#38BDF8');
+    this.dashGlowMat.color.set(dashAccent);
     this.dashGlowMat.opacity = 0.92;
   }
 
@@ -3013,7 +3038,7 @@ export class PvpClash3DController {
     ) {
       return;
     }
-    // Agile evasive sidestep even mid-movement without locking joystick
+    // Agile evasive sidestep strictly parallel to arena floor
     let dx =
       this.camRightX * this.moveInputX + this.camForwardX * -this.moveInputY;
     let dz =
@@ -3027,13 +3052,37 @@ export class PvpClash3DController {
     }
     this.meState.esquivaTimer = 0.36;
     this.meState.guardFlashTimer = 0.72;
-    this.meState.knockVelX = (dx / mag) * 6.4;
-    this.meState.knockVelZ = (dz / mag) * 6.4;
+    this.meState.posY = 0;
+    this.meState.knockVelX = (dx / mag) * 5.8;
+    this.meState.knockVelZ = (dz / mag) * 5.8;
     this.spawnAfterimageGhost(this.meState.posX, this.meState.posZ, '#A855F7');
     this.spawnSkidDust(this.meState.posX, this.meState.posZ, -dx / mag, -dz / mag, '#C084FC');
     this.counterBurstSide = 'me';
     this.counterBurstTimer = 0.52;
     this.counterBurstMat.color.set('#A855F7');
+  }
+
+  public triggerResourceBurst(
+    side: 'me' | 'rival',
+    primaryColor: string,
+    secondaryColor: string,
+    style: 'pillar' | 'sparks' | 'steam' | 'focus_ring' | 'slash_glint' = 'focus_ring'
+  ): void {
+    if (this.disposed) return;
+    const f = side === 'me' ? this.meState : this.rivalState;
+    if (f.falling) return;
+    this.resourceBurstSide = side;
+    this.resourceBurstColor = primaryColor || f.spec.energyColor || f.spec.auraColor || '#38BDF8';
+    this.resourceBurstSecondary = secondaryColor || f.spec.energySecondaryColor || '#FFFFFF';
+    this.resourceBurstStyle = style;
+    this.resourceBurstTimer = 0.58;
+    this.spawnSkidDust(f.posX, f.posZ, 0, 0, this.resourceBurstSecondary);
+    if (style === 'sparks' || style === 'slash_glint') {
+      this.triggerHitSparks(f.posX, f.posZ, this.resourceBurstColor);
+    }
+    this.counterBurstSide = side;
+    this.counterBurstTimer = 0.46;
+    this.counterBurstMat.color.set(this.resourceBurstColor);
   }
 
   public applyRivalPose(pose: PvpRealtimePose): void {
@@ -3777,7 +3826,10 @@ export class PvpClash3DController {
       }
     }
 
-    // 5. Ki Charge Pillar & Pooled Rising Shards (compact & inside arena bounds)
+    // 5. Anime-Themed Energy Charge Pillar / Alternate Resource Burst & Pooled Rising Shards
+    if (this.resourceBurstTimer > 0) {
+      this.resourceBurstTimer = Math.max(0, this.resourceBurstTimer - dt);
+    }
     const chargingFighter =
       st.matchStatus === 'active'
         ? this.meState.chargingKi && !this.meState.falling
@@ -3786,38 +3838,82 @@ export class PvpClash3DController {
           ? this.rivalState
           : null
         : null;
-    if (chargingFighter) {
+    const burstFighter =
+      !chargingFighter && this.resourceBurstTimer > 0 && st.matchStatus === 'active'
+        ? this.resourceBurstSide === 'me'
+          ? this.meState
+          : this.rivalState
+        : null;
+    const energyActor = chargingFighter || burstFighter;
+    if (energyActor) {
+      const isBurst = !chargingFighter && Boolean(burstFighter);
+      const burstFrac = isBurst ? this.resourceBurstTimer / 0.58 : 1;
+      const pStyle = isBurst
+        ? this.resourceBurstStyle
+        : energyActor.spec.energyParticleStyle || 'pillar';
+      const primaryColor = isBurst
+        ? this.resourceBurstColor
+        : energyActor.spec.energyColor || energyActor.spec.auraColor || '#38BDF8';
+      const secondaryColor = isBurst
+        ? this.resourceBurstSecondary
+        : energyActor.spec.energySecondaryColor || '#FFFFFF';
+
       this.kiPillarGroup.visible = true;
-      clampVfxArenaPoint(chargingFighter.posX, chargingFighter.posZ, this.scratchSlideOut, 0.4);
+      clampVfxArenaPoint(energyActor.posX, energyActor.posZ, this.scratchSlideOut, 0.4);
       const kiX = this.scratchSlideOut.x;
       const kiZ = this.scratchSlideOut.z;
       this.kiPillarGroup.position.set(kiX, 0, kiZ);
-      const auraColor = chargingFighter.spec.auraColor || '#38BDF8';
-      this.kiPillarMat.color.set(auraColor);
-      this.kiBaseRingMat.color.set(auraColor);
-      this.kiPillarMat.opacity = 0.28 + Math.abs(Math.sin(this.animTime * 14)) * 0.18;
-      this.kiBaseRingMat.opacity = 0.62 + Math.sin(this.animTime * 12) * 0.18;
-      this.kiPillarMesh.rotation.y = this.animTime * 5.2;
-      this.kiPillarMesh.scale.set(
-        0.9 + Math.sin(this.animTime * 16) * 0.1,
-        1 + Math.sin(this.animTime * 10) * 0.06,
-        0.9 + Math.sin(this.animTime * 16) * 0.1
+      this.kiPillarMat.color.set(primaryColor);
+      this.kiBaseRingMat.color.set(pStyle === 'steam' ? secondaryColor : primaryColor);
+
+      const isFocusRing = pStyle === 'focus_ring';
+      const isSteam = pStyle === 'steam';
+      const baseOpacity = isFocusRing ? 0.14 : isSteam ? 0.24 : 0.28;
+      this.kiPillarMat.opacity =
+        (baseOpacity + Math.abs(Math.sin(this.animTime * 14)) * 0.18) * burstFrac;
+      this.kiBaseRingMat.opacity =
+        (0.66 + Math.sin(this.animTime * 12) * 0.18) * burstFrac;
+      this.kiPillarMesh.rotation.y =
+        this.animTime * (pStyle === 'sparks' || pStyle === 'slash_glint' ? 8.2 : 5.2);
+      const sx = isSteam
+        ? 1.18 + Math.sin(this.animTime * 14) * 0.14
+        : isFocusRing
+        ? 0.96 + (1 - burstFrac) * 0.35
+        : 0.9 + Math.sin(this.animTime * 16) * 0.1;
+      const sy = isFocusRing
+        ? 0.42 + (isBurst ? burstFrac * 0.25 : 0.08)
+        : isSteam
+        ? 0.85 + Math.sin(this.animTime * 10) * 0.12
+        : 1 + Math.sin(this.animTime * 10) * 0.06;
+      this.kiPillarMesh.scale.set(sx, sy, sx);
+      this.kiBaseRingMesh.rotation.y = -this.animTime * 3.8;
+      this.kiBaseRingMesh.scale.setScalar(
+        isFocusRing ? 1.05 + (1 - burstFrac) * 0.42 : 1.0
       );
-      this.kiBaseRingMesh.rotation.y = -this.animTime * 3.6;
 
       for (let i = 0; i < this.kiParticles.length; i += 1) {
         const p = this.kiParticles[i];
-        p.phase = (p.phase + dt * p.speed) % 1;
-        const angle = p.angle + this.animTime * 2.4;
-        const r = p.radius * (1 - p.phase * 0.35);
+        p.phase = (p.phase + dt * p.speed * (isSteam ? 1.4 : isFocusRing ? 1.25 : 1.0)) % 1;
+        const spinRate =
+          pStyle === 'slash_glint' ? 5.0 : pStyle === 'sparks' ? 3.8 : 2.4;
+        const angle = p.angle + this.animTime * spinRate;
+        const r =
+          pStyle === 'steam'
+            ? p.radius * (0.85 + p.phase * 0.72)
+            : pStyle === 'focus_ring'
+            ? p.radius * (1.12 - p.phase * 0.5)
+            : p.radius * (1 - p.phase * 0.35);
+        const yMax = isFocusRing ? 1.15 : isSteam ? 2.1 : 2.05;
         p.mesh.visible = true;
         p.mesh.position.set(
           kiX + Math.cos(angle) * r,
-          0.14 + p.phase * 2.0,
+          0.12 + p.phase * yMax,
           kiZ + Math.sin(angle) * r
         );
-        p.mat.color.set(i % 2 === 0 ? auraColor : '#FFFFFF');
-        p.mat.opacity = Math.sin(p.phase * Math.PI) * 0.85;
+        const pScale = isSteam ? 1.25 + p.phase * 0.55 : isFocusRing ? 0.85 : 1.0;
+        p.mesh.scale.setScalar(pScale);
+        p.mat.color.set(i % 2 === 0 ? primaryColor : secondaryColor);
+        p.mat.opacity = Math.sin(p.phase * Math.PI) * 0.88 * burstFrac;
       }
     } else {
       this.kiPillarGroup.visible = false;
@@ -4332,29 +4428,30 @@ export class PvpClash3DController {
     clampOuterArenaPos(nextX, nextZ, this.scratchSlideOut);
     const hitX = nextX - this.scratchSlideOut.x;
     const hitZ = nextZ - this.scratchSlideOut.z;
-    // Railing/pillar bounce physics with sparks without locking movement or escaping camera
-    if (Math.abs(hitX) > 0.05 || Math.abs(hitZ) > 0.05) {
+    // Horizontal railing micro-brake (no exaggerated bounce or vertical launch)
+    if (Math.abs(hitX) > 0.02 || Math.abs(hitZ) > 0.02) {
       const impactSpeed = Math.hypot(f.velX + f.knockVelX, f.velZ + f.knockVelZ);
-      if (Math.abs(hitX) > 0.05) {
-        f.knockVelX = -Math.sign(hitX) * Math.max(2.6, Math.min(5.5, impactSpeed * 0.48));
+      if (Math.abs(hitX) > 0.02) {
+        f.knockVelX = -Math.sign(hitX) * Math.min(1.65, impactSpeed * 0.14);
         f.velX = 0;
       }
-      if (Math.abs(hitZ) > 0.05) {
-        f.knockVelZ = -Math.sign(hitZ) * Math.max(2.6, Math.min(5.5, impactSpeed * 0.48));
+      if (Math.abs(hitZ) > 0.02) {
+        f.knockVelZ = -Math.sign(hitZ) * Math.min(1.65, impactSpeed * 0.14);
         f.velZ = 0;
       }
-      if (this.railingBounceCooldown <= 0 && impactSpeed > 3.5) {
-        this.railingBounceCooldown = 0.24;
-        this.triggerHitSparks(this.scratchSlideOut.x, this.scratchSlideOut.z, '#FACC15');
-        this.camShakeTimer = Math.max(this.camShakeTimer, 0.08);
-        this.camShakeStrength = Math.max(this.camShakeStrength, 0.06);
-      } else if (f.landDustCooldown <= 0) {
-        f.landDustCooldown = 0.26;
+      if (this.railingBounceCooldown <= 0 && impactSpeed > 4.2) {
+        this.railingBounceCooldown = 0.28;
         this.spawnSkidDust(this.scratchSlideOut.x, this.scratchSlideOut.z, 0, 0, '#FACC15');
+        this.camShakeTimer = Math.max(this.camShakeTimer, 0.05);
+        this.camShakeStrength = Math.max(this.camShakeStrength, 0.035);
+      } else if (f.landDustCooldown <= 0) {
+        f.landDustCooldown = 0.28;
+        this.spawnSkidDust(this.scratchSlideOut.x, this.scratchSlideOut.z, 0, 0, '#CBD5E1');
       }
     }
     f.posX = this.scratchSlideOut.x;
     f.posZ = this.scratchSlideOut.z;
+    f.posY = 0;
 
     if (
       f.dashTimer <= 0.03 &&
@@ -4532,12 +4629,9 @@ export class PvpClash3DController {
       return;
     }
 
-    const targetY = isDefeated
-      ? -0.22
-      : isWinner
-      ? 0.16 + Math.sin(this.animTime * 3.8) * 0.08
-      : 0;
-    f.posY = THREE.MathUtils.damp(f.posY, targetY, 12, dt);
+    // Lock fighter strictly to the arena slab plane (floorY = 0); only defeated slumps slightly
+    const targetY = isDefeated ? -0.22 : 0;
+    f.posY = isDefeated ? THREE.MathUtils.damp(f.posY, targetY, 12, dt) : 0;
 
     rig.root.position.set(f.posX, f.posY, f.posZ);
     rig.shadowMesh.visible = !this.isPointOverBrokenTile(f.posX, f.posZ);
@@ -4614,13 +4708,22 @@ export class PvpClash3DController {
       );
     }
 
-    // Strengthened Ground Contact Shadow scaling with vertical height & jump/hover state
+    // Cancel any vertical levitation or exaggerated jump offset (e.g. domain_levitate +0.18)
+    if (!isDefeated) {
+      rig.bodyGroup.position.y = Math.min(rig.bodyGroup.position.y, 0.74);
+      if (rig.bodyGroup.position.y > 0.61) {
+        rig.bodyGroup.position.y = THREE.MathUtils.clamp(rig.bodyGroup.position.y, 0.56, 0.74);
+      }
+      f.posY = 0;
+      rig.root.position.y = 0;
+    }
+
+    // Grounded Contact Shadow anchored cleanly under feet
     if (rig.shadowMesh.visible) {
-      const elev = Math.max(0, f.posY + Math.max(0, rig.bodyGroup.position.y - 0.65));
-      const contactScale = Math.max(0.68, 1.1 - elev * 0.48);
+      const contactScale = isWinner ? 1.12 : 1.06;
       rig.shadowMesh.scale.setScalar(contactScale);
       const sMat = rig.shadowMesh.material as THREE.MeshBasicMaterial;
-      sMat.opacity = Math.max(0.32, 0.64 - elev * 0.34);
+      sMat.opacity = 0.62;
     }
 
     // Stage/Low-HP/Awakening Aura Tension Cues + Team Ring Clarity
@@ -5074,17 +5177,60 @@ export class PvpClash3DController {
     });
   }
 
+  private syncViewportSize(retryCount = 0): void {
+    if (this.disposed) return;
+    if (this.resizeRetryRafId) {
+      cancelAnimationFrame(this.resizeRetryRafId);
+      this.resizeRetryRafId = 0;
+    }
+    const iw = window.innerWidth || 0;
+    const ih = window.innerHeight || 0;
+    const rect = this.mountEl.getBoundingClientRect();
+    const rawW = rect.width || this.mountEl.clientWidth || iw;
+    const rawH = rect.height || this.mountEl.clientHeight || ih;
+
+    if (iw === 0 || ih === 0 || rawW < 2 || rawH < 2) {
+      if (retryCount < 24) {
+        this.resizeRetryRafId = requestAnimationFrame(() =>
+          this.syncViewportSize(retryCount + 1)
+        );
+      }
+      return;
+    }
+
+    const w = Math.max(2, Math.round(rawW));
+    const h = Math.max(2, Math.round(rawH));
+    const aspect = w / h;
+    this.isPortrait = aspect < 1;
+
+    const dpr =
+      this.isSoftwareGl || this.highPerformance || this.autoPerfSavings
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 1.75);
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h, false);
+
+    // Guarantee canvas remains visible and above background after screen rotation
+    const canvasStyle = this.renderer.domElement.style;
+    canvasStyle.display = 'block';
+    canvasStyle.opacity = '1';
+    canvasStyle.visibility = 'visible';
+    canvasStyle.width = '100%';
+    canvasStyle.height = '100%';
+
+    this.camera.aspect = aspect;
+    this.camera.fov = this.computeResponsiveFov(aspect);
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+  }
+
   private setupResizeObserver(): void {
     const onResize = () => {
-      if (this.disposed) return;
-      const w = Math.max(1, this.mountEl.clientWidth || 640);
-      const h = Math.max(1, this.mountEl.clientHeight || 360);
-      const aspect = w / h;
-      this.isPortrait = aspect < 1;
-      this.camera.aspect = aspect;
-      this.camera.fov = this.computeResponsiveFov(aspect);
-      this.camera.updateProjectionMatrix();
-      this.renderer.setSize(w, h, false);
+      this.syncViewportSize(0);
+    };
+    const onOrientationChange = () => {
+      this.syncViewportSize(0);
+      this.resizeRetryRafId = requestAnimationFrame(() => this.syncViewportSize(1));
     };
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -5092,7 +5238,15 @@ export class PvpClash3DController {
       this.resizeObserver.observe(this.mountEl);
     }
     this.windowResizeHandler = onResize;
-    window.addEventListener('resize', onResize);
+    this.orientationChangeHandler = onOrientationChange;
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('orientationchange', onOrientationChange, { passive: true });
+    if (window.visualViewport) {
+      this.viewportResizeHandler = onResize;
+      window.visualViewport.addEventListener('resize', onResize, { passive: true });
+    }
+    // Initial sync right after mount to eliminate blank first frame on rotated viewports
+    this.syncViewportSize(0);
   }
 
   public dispose(): void {
@@ -5104,6 +5258,10 @@ export class PvpClash3DController {
       window.clearTimeout(this.rafId);
       this.rafId = 0;
     }
+    if (this.resizeRetryRafId) {
+      cancelAnimationFrame(this.resizeRetryRafId);
+      this.resizeRetryRafId = 0;
+    }
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
@@ -5112,12 +5270,27 @@ export class PvpClash3DController {
       window.removeEventListener('resize', this.windowResizeHandler);
       this.windowResizeHandler = null;
     }
+    if (this.orientationChangeHandler) {
+      window.removeEventListener('orientationchange', this.orientationChangeHandler);
+      this.orientationChangeHandler = null;
+    }
+    if (this.viewportResizeHandler && window.visualViewport) {
+      window.visualViewport.removeEventListener('resize', this.viewportResizeHandler);
+      this.viewportResizeHandler = null;
+    }
     if (this.contextLostHandler) {
       this.renderer.domElement.removeEventListener(
         'webglcontextlost',
         this.contextLostHandler
       );
       this.contextLostHandler = null;
+    }
+    if (this.contextRestoredHandler) {
+      this.renderer.domElement.removeEventListener(
+        'webglcontextrestored',
+        this.contextRestoredHandler
+      );
+      this.contextRestoredHandler = null;
     }
 
     this.clearActiveCombatVfx();

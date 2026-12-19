@@ -149,7 +149,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
               </div>
               <button
                 type="submit"
-                className="af-crimson-btn min-h-[50px] w-full rounded-xl font-black text-sm text-white tracking-wide"
+                className="af-crimson-btn af-cta-sheen min-h-[50px] w-full rounded-xl font-black text-sm text-white tracking-wide"
               >
                 <span>⚡ Entrar al Dojo</span>
               </button>
@@ -220,7 +220,7 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
 
               <button
                 type="submit"
-                className="af-crimson-btn min-h-[50px] w-full rounded-xl font-black text-sm text-white tracking-wide"
+                className="af-crimson-btn af-cta-sheen min-h-[50px] w-full rounded-xl font-black text-sm text-white tracking-wide"
               >
                 <span>🚀 Crear Cuenta y Descubrir Mi Guerrero</span>
               </button>

@@ -165,6 +165,10 @@ import {
   toggleFavoritePetTransaction,
 } from './utils/animefit';
 import { buildEnrichedCompletionFeedback } from './utils/workoutFeedback';
+import {
+  clearAllTactilePress,
+  installGlobalTactilePress,
+} from './utils/tactilePress';
 
 interface ToastItem {
   id: number;
@@ -193,6 +197,12 @@ export default function App() {
     useState<LevelUpCelebrationEvent | null>(null);
   const levelUpTimerRef = useRef<number | null>(null);
   const lastCelebratedUnlockRef = useRef<string | null>(null);
+
+  useEffect(() => installGlobalTactilePress(), []);
+
+  useEffect(() => {
+    clearAllTactilePress();
+  }, [mainTab]);
 
   const triggerLevelUpCelebration = useCallback(
     (
@@ -3605,6 +3615,7 @@ export default function App() {
             </div>
           )}
 
+        <div key={mainTab} className="af-view-enter">
         {mainTab === 'entrenar' && (
           <TrainTab
             user={currentUser}
@@ -3810,6 +3821,7 @@ export default function App() {
             }}
           />
         )}
+        </div>
       </main>
 
       {/* Mobile Bottom 5-Tab Navigation */}

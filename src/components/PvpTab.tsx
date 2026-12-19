@@ -55,6 +55,7 @@ import {
   type PvpCameraPresetId,
   type PvpFighterVisualSpec,
 } from '../three/pvpClash3D';
+import { resolvePvpEnergyProfile } from '../utils/pvpEnergyProfiles';
 import {
   CommunityGroup,
   PvpEmoteEvent,
@@ -701,7 +702,8 @@ export function PvpTab({
     strikeUntil: number;
     specialUntil: number;
     guardUntil: number;
-  }>({ dashUntil: 0, strikeUntil: 0, specialUntil: 0, guardUntil: 0 });
+    resourceUntil: number;
+  }>({ dashUntil: 0, strikeUntil: 0, specialUntil: 0, guardUntil: 0, resourceUntil: 0 });
   const joyZoneRef = useRef<HTMLDivElement | null>(null);
   const joyPadRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
@@ -755,6 +757,9 @@ export function PvpTab({
     myTaps: number;
     rivalTaps: number;
   } | null>(null);
+  const clashResolvingRef = useRef<number | null>(null);
+  const practiceClashStateRef = useRef<PvpMatchState | null>(null);
+  const clashCountdownValueRef = useRef<number | null>(null);
   // Fixed-size pool (4 slots) for high-contrast floating combat labels (zero unbounded DOM churn)
   const [floatingLabels, setFloatingLabels] = useState<
     Array<{
@@ -785,6 +790,8 @@ export function PvpTab({
     perfectDodgeUntilRef.current = 0;
     clashCountdownKeyRef.current = null;
     lastClashSnapshotRef.current = null;
+    clashResolvingRef.current = null;
+    clashCountdownValueRef.current = null;
     setClashCountdown(null);
     setClashResultStamp(null);
     setFloatingLabels([]);
@@ -801,7 +808,7 @@ export function PvpTab({
     setHudTelemetry(null);
     setMyAwakeningUntilMs(0);
     setMyAwakeningUsedMatchId(null);
-    setRtCooldowns({ dashUntil: 0, strikeUntil: 0, specialUntil: 0, guardUntil: 0 });
+    setRtCooldowns({ dashUntil: 0, strikeUntil: 0, specialUntil: 0, guardUntil: 0, resourceUntil: 0 });
     if (impactBannerTimerRef.current) {
       window.clearTimeout(impactBannerTimerRef.current);
       impactBannerTimerRef.current = null;
@@ -1039,6 +1046,14 @@ export function PvpTab({
 
   const currentMatch = activeMatch || practiceMatch;
   const isPracticeMatch = !activeMatch && Boolean(practiceMatch);
+
+  useEffect(() => {
+    practiceClashStateRef.current = practiceMatch;
+  }, [practiceMatch]);
+
+  useEffect(() => {
+    clashCountdownValueRef.current = clashCountdown;
+  }, [clashCountdown]);
 
   // Live 100ms tick for turn countdown, clash countdown, and 30s disconnect grace countdown
   useEffect(() => {
@@ -1283,6 +1298,7 @@ export function PvpTab({
 
     pushFloatingCombatLabel('¡CHOQUE DIMENSIONAL!', '#FACC15', 'center');
     setClashCountdown(3);
+    clashCountdownValueRef.current = 3;
     clash3dCtrlRef.current?.setClashCountdownActive(true);
     let step = 3;
     if (clashCountdownTimerRef.current) window.clearInterval(clashCountdownTimerRef.current);
@@ -1294,11 +1310,13 @@ export function PvpTab({
           clashCountdownTimerRef.current = null;
         }
         setClashCountdown(null);
+        clashCountdownValueRef.current = null;
         clash3dCtrlRef.current?.setClashCountdownActive(false);
       } else {
         setClashCountdown(step);
+        clashCountdownValueRef.current = step;
       }
-    }, 620);
+    }, 340);
 
     if (lastClashEndsAtRef.current === activeClashEndsAt) return;
     lastClashEndsAtRef.current = activeClashEndsAt;
@@ -1463,6 +1481,11 @@ export function PvpTab({
         rivalStage.auraColor
       );
 
+      const meMovesetSync = getCharacterPhaseMoveset(meF.charId, meF.level, meStage.stageName);
+      const rivalMovesetSync = getCharacterPhaseMoveset(rivalF.charId, rivalF.level, rivalStage.stageName);
+      const meEnergySync = resolvePvpEnergyProfile(meF.charId, meMovesetSync.energy);
+      const rivalEnergySync = resolvePvpEnergyProfile(rivalF.charId, rivalMovesetSync.energy);
+
       const meSpec: PvpFighterVisualSpec = {
         username: meF.username,
         charId: meF.charId,
@@ -1476,6 +1499,9 @@ export function PvpTab({
         auraPct: meF.aura,
         guarding: meF.guarding,
         awakeningActive: Date.now() < myAwakeningUntilMs,
+        energyColor: meEnergySync.color,
+        energySecondaryColor: meEnergySync.secondaryColor,
+        energyParticleStyle: meEnergySync.particleStyle,
       };
       const rivalSpec: PvpFighterVisualSpec = {
         username: rivalF.username,
@@ -1490,6 +1516,9 @@ export function PvpTab({
         ),
         auraPct: rivalF.aura,
         guarding: rivalF.guarding,
+        energyColor: rivalEnergySync.color,
+        energySecondaryColor: rivalEnergySync.secondaryColor,
+        energyParticleStyle: rivalEnergySync.particleStyle,
       };
 
       const turnMsLeft = match.turnEndsAt
@@ -1797,9 +1826,9 @@ export function PvpTab({
 
         if (prev.clash) return prev;
 
-        // Trigger fun offline Beam Clash when using Ultimate while rival has >= 55% aura in sparring mode
+        // Trigger crisp 4.2s Beam Clash when using Ultimate while rival has >= 55% aura in sparring mode
         if (action === 'ultimate' && actor.aura >= 100 && target.aura >= 55 && practiceBotMode === 'sparring') {
-          const clashEndsAt = Date.now() + 4500;
+          const clashEndsAt = Date.now() + 4200;
           const targetMoveset = getCharacterPhaseMoveset(target.charId, target.level, target.stageName);
           return {
             ...prev,
@@ -1828,9 +1857,10 @@ export function PvpTab({
           };
         }
 
+        const actorEnergyProfile = resolvePvpEnergyProfile(actor.charId, actorMoveset.energy);
         let mult = 1;
         let auraCost = 0;
-        let auraGain = 18;
+        let auraGain = 18 + actorEnergyProfile.hitBonusGain;
         let skillName = actorMoveset.physical.name;
         if (action === 'special') {
           if (actor.aura < 40) return prev;
@@ -1964,10 +1994,17 @@ export function PvpTab({
             isBlocked: true,
             eventKey: `pvp_pdodge_${mountTarget.id}_${Math.floor(now / 350)}`,
           });
+          const meNow = mountTarget.players[currentUser.username];
+          const meEnergyNow = resolvePvpEnergyProfile(
+            meNow?.charId,
+            meNow
+              ? getCharacterPhaseMoveset(meNow.charId, meNow.level, meNow.stageName).energy
+              : undefined
+          );
           showImpactPopup(
             source === 'meteor'
-              ? '⚡ ¡ESQUIVA JUSTA DE METEORITO! +Ki y Contraataque'
-              : '⚡ ¡ESQUIVA PERFECTA! +Ki y Ventana de Contraataque',
+              ? `⚡ ¡ESQUIVA JUSTA DE METEORITO! +${meEnergyNow.shortName} y Contraataque`
+              : `⚡ ¡ESQUIVA PERFECTA! +${meEnergyNow.shortName} y Ventana de Contraataque`,
             'dodge'
           );
           if (now - lastPerfectKiPulseRef.current >= 300) {
@@ -2186,52 +2223,8 @@ export function PvpTab({
         });
       }
 
+      // Clash taps & timer resolution run in their own dedicated non-resetting effect below
       if (practiceMatch.clash) {
-        const clash = practiceMatch.clash;
-        if (Date.now() >= clash.endsAt) {
-          const myTaps = clash.taps[currentUser.username] || 0;
-          const botTaps = clash.taps[PRACTICE_RIVAL_NAME] || 0;
-          const winner = myTaps >= botTaps ? currentUser.username : PRACTICE_RIVAL_NAME;
-          const loser = winner === currentUser.username ? PRACTICE_RIVAL_NAME : currentUser.username;
-          setPracticeMatch((prev) => {
-            if (!prev || !prev.clash) return prev;
-            const dmg = 52;
-            const loserFighter = prev.players[loser];
-            const nextHp = Math.max(12, (loserFighter?.hp || 200) - dmg);
-            return {
-              ...prev,
-              clash: null,
-              players: {
-                ...prev.players,
-                [loser]: loserFighter ? { ...loserFighter, hp: nextHp } : loserFighter,
-              },
-              lastEvent: {
-                id: `pr_clashwin_${Date.now()}`,
-                actor: winner,
-                target: loser,
-                action: 'clash_win',
-                damage: dmg,
-                crit: true,
-                skillName: clash.initiatorSkill,
-                label: `⚡ ${winner} ganó el choque de práctica (-${dmg} HP)`,
-              },
-            };
-          });
-        } else if (practiceBotMode === 'sparring' && clashCountdown === null) {
-          setPracticeMatch((prev) => {
-            if (!prev || !prev.clash) return prev;
-            return {
-              ...prev,
-              clash: {
-                ...prev.clash,
-                taps: {
-                  ...prev.clash.taps,
-                  [PRACTICE_RIVAL_NAME]: (prev.clash.taps[PRACTICE_RIVAL_NAME] || 0) + 1,
-                },
-              },
-            };
-          });
-        }
         return;
       }
 
@@ -2564,6 +2557,84 @@ export function PvpTab({
     }
   }, [hasActiveClash, flushCombinedMoveInput, stopChargingKi]);
 
+  // Dedicated non-resetting 100ms Practice Clash resolver (prevents getting stuck at 0.0s while tapping)
+  useEffect(() => {
+    if (!isPracticeMatch || !isClash3DActive || !hasActiveClash) return;
+    let botTapAccumMs = 0;
+    const id = window.setInterval(() => {
+      const snap = practiceClashStateRef.current;
+      if (!snap || snap.status !== 'active' || !snap.clash) return;
+      const clash = snap.clash;
+      const now = Date.now();
+      const myTaps = clash.taps[currentUser.username] || 0;
+      const botTaps = clash.taps[PRACTICE_RIVAL_NAME] || 0;
+      const tapDiff = Math.abs(myTaps - botTaps);
+      const countdownDone = clashCountdownValueRef.current === null;
+      const timeExpired = now >= clash.endsAt;
+      const decisiveLead = countdownDone && tapDiff >= 9 && now >= clash.endsAt - 3100;
+
+      if (timeExpired || decisiveLead) {
+        if (clashResolvingRef.current === clash.endsAt) return;
+        clashResolvingRef.current = clash.endsAt;
+        const winner = myTaps >= botTaps ? currentUser.username : PRACTICE_RIVAL_NAME;
+        const loser = winner === currentUser.username ? PRACTICE_RIVAL_NAME : currentUser.username;
+        const dmg = decisiveLead ? 95 : 68;
+        setPracticeMatch((prev) => {
+          if (!prev || !prev.clash) return prev;
+          const loserFighter = prev.players[loser];
+          const nextHp = Math.max(0, (loserFighter?.hp || 200) - dmg);
+          const isKo = nextHp <= 0;
+          return {
+            ...prev,
+            status: isKo ? 'finished' : 'active',
+            winner: isKo ? winner : prev.winner,
+            clash: null,
+            players: {
+              ...prev.players,
+              [loser]: loserFighter ? { ...loserFighter, hp: nextHp } : loserFighter,
+            },
+            lastEvent: {
+              id: `pr_clashwin_${Date.now()}`,
+              actor: winner,
+              target: loser,
+              action: 'clash_win',
+              damage: dmg,
+              crit: true,
+              skillName: clash.initiatorSkill,
+              label: isKo
+                ? `💥 ¡KO EN CHOQUE! ${winner} remató a ${loser}`
+                : decisiveLead
+                ? `⚡ ¡Remate decisivo de ${winner}! (-${dmg} HP)`
+                : `⚡ ${winner} ganó el choque (-${dmg} HP)`,
+            },
+          };
+        });
+        return;
+      }
+
+      if (practiceBotMode === 'sparring' && countdownDone) {
+        botTapAccumMs += 100;
+        if (botTapAccumMs >= 620) {
+          botTapAccumMs = 0;
+          setPracticeMatch((prev) => {
+            if (!prev || !prev.clash || Date.now() >= prev.clash.endsAt) return prev;
+            return {
+              ...prev,
+              clash: {
+                ...prev.clash,
+                taps: {
+                  ...prev.clash.taps,
+                  [PRACTICE_RIVAL_NAME]: (prev.clash.taps[PRACTICE_RIVAL_NAME] || 0) + 1,
+                },
+              },
+            };
+          });
+        }
+      }
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [currentUser.username, hasActiveClash, isClash3DActive, isPracticeMatch, practiceBotMode]);
+
   useEffect(() => {
     if (
       isPracticeMatch ||
@@ -2575,9 +2646,9 @@ export function PvpTab({
     ) {
       return;
     }
-    if (nowMs > currentMatch.clash.endsAt + 1250) {
+    if (nowMs > currentMatch.clash.endsAt + 320) {
       const now = Date.now();
-      if (now - lastClashSyncSentRef.current > 850) {
+      if (now - lastClashSyncSentRef.current > 420) {
         lastClashSyncSentRef.current = now;
         onSendClashSync(currentMatch.id);
       }
@@ -2730,10 +2801,12 @@ export function PvpTab({
       ? getCharacterPhaseMoveset(me.charId, me.level, me.stageName)
       : lobbyMoveset;
     const myEnergy = myMoveset.energy;
+    const myPvpEnergy = resolvePvpEnergyProfile(me?.charId, myEnergy);
     const rivalMoveset = rival
       ? getCharacterPhaseMoveset(rival.charId, rival.level, rival.stageName)
       : lobbyMoveset;
     const rivalEnergy = rivalMoveset.energy;
+    const rivalPvpEnergy = resolvePvpEnergyProfile(rival?.charId, rivalEnergy);
     const clashInitiator = currentMatch.clash
       ? currentMatch.players[currentMatch.clash.initiator]
       : null;
@@ -2827,6 +2900,61 @@ export function PvpTab({
       const strikeLeftMs = Math.max(0, rtCooldowns.strikeUntil - nowMs);
       const specialLeftMs = Math.max(0, rtCooldowns.specialUntil - nowMs);
       const guardLeftMs = Math.max(0, rtCooldowns.guardUntil - nowMs);
+      const resourceLeftMs = Math.max(0, (rtCooldowns.resourceUntil || 0) - nowMs);
+      const triggerAltResourceBurst = () => {
+        if (!canOperateControls || Boolean(currentMatch.clash) || resourceLeftMs > 0) return;
+        const now = Date.now();
+        const cd = Math.max(1000, myPvpEnergy.cooldownMs || 1600);
+        setRtCooldowns((prev) => ({ ...prev, resourceUntil: now + cd }));
+        if (soundEnabled) unlockPvpAudio();
+        playTechniqueCombatSound({
+          slot: 'charge',
+          attacker: { charId: me.charId, stageName: me.stageName, level: me.level },
+        });
+        clash3dCtrlRef.current?.triggerResourceBurst(
+          'me',
+          myPvpEnergy.color,
+          myPvpEnergy.secondaryColor,
+          myPvpEnergy.particleStyle
+        );
+        pushFloatingCombatLabel(
+          myPvpEnergy.mechanic === 'weapon_reload'
+            ? `¡${myPvpEnergy.shortName.toUpperCase()} LISTA!`
+            : `¡${myPvpEnergy.name.toUpperCase()} +${myPvpEnergy.burstGain}%!`,
+          myPvpEnergy.color,
+          'me'
+        );
+        if (isPracticeMatch) {
+          setPracticeMatch((prev) => {
+            if (!prev || prev.status !== 'active') return prev;
+            const actor = prev.players[currentUser.username];
+            if (!actor) return prev;
+            const nextAura = Math.min(100, actor.aura + myPvpEnergy.burstGain);
+            return {
+              ...prev,
+              players: {
+                ...prev.players,
+                [currentUser.username]: { ...actor, aura: nextAura, guarding: false },
+              },
+              lastEvent: {
+                id: `pr_res_${Date.now()}`,
+                actor: currentUser.username,
+                target: currentUser.username,
+                action: 'charge_ki',
+                auraGain: nextAura - actor.aura,
+                auraColor: myPvpEnergy.color,
+                label: `${myPvpEnergy.chargingLabel} (+${nextAura - actor.aura}%)`,
+              },
+            };
+          });
+        } else {
+          // Safe pulse reusing existing /ws/pvp charge_ki action without modifying WebSocket contract
+          onSendRealtimeAction?.(currentMatch.id, 'charge_ki');
+          window.setTimeout(() => {
+            onSendRealtimeAction?.(currentMatch.id, 'charge_ki');
+          }, 140);
+        }
+      };
       const pvpAwakeningActive = nowMs < myAwakeningUntilMs;
       const pvpAwakeningLeftSec = Math.max(0, ((myAwakeningUntilMs - nowMs) / 1000)).toFixed(1);
       const pvpAwakeningReady =
@@ -2849,10 +2977,11 @@ export function PvpTab({
           data-pvp3d-arena="true"
           className="fixed inset-0 z-50 bg-[#04060B] text-[#F8FAFC] flex flex-col overflow-hidden select-none"
         >
-          {/* Full-Area Edge-to-Edge 3D Arena Stage (zero backdrop-filter over WebGL) */}
+          {/* Full-Area Edge-to-Edge 3D Arena Stage (always visible & unoccluded after screen rotation) */}
           <div
             ref={clash3dMountRef}
-            className="absolute inset-0 w-full h-full bg-[#04060B]"
+            style={{ opacity: 1, display: 'block', visibility: 'visible' }}
+            className="pointer-events-none absolute inset-0 z-0 w-full h-full bg-[#04060B]"
           />
 
           {/* Compact Slim Top HUD Strip (z-30 so utility buttons work during screen-wide clash taps) */}
@@ -2897,16 +3026,22 @@ export function PvpTab({
                       >
                         {meBattleStage?.stageName || me.stageName}
                       </span>
-                      <span className="text-[#7DD3FC] tabular-nums shrink-0">
-                        {myEnergy.shortName} {me.aura}%
+                      <span
+                        className="tabular-nums shrink-0"
+                        style={{ color: myPvpEnergy.color }}
+                      >
+                        {myPvpEnergy.shortName} {me.aura}%
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-[#030407] border border-[#1E3A5F] overflow-hidden mt-0.5">
+                    <div
+                      className="h-1.5 rounded-full bg-[#030407] overflow-hidden mt-0.5 border"
+                      style={{ borderColor: `${myPvpEnergy.color}66` }}
+                    >
                       <div
                         className="h-full transition-all duration-150"
                         style={{
                           width: `${me.aura}%`,
-                          background: 'linear-gradient(90deg, #0284C7, #7DD3FC)',
+                          background: `linear-gradient(90deg, ${myPvpEnergy.gradientFrom}, ${myPvpEnergy.gradientTo})`,
                         }}
                       />
                     </div>
@@ -3032,8 +3167,11 @@ export function PvpTab({
                       />
                     </div>
                     <div className="flex items-center justify-between gap-1 mt-0.5 text-[9.5px] font-black leading-none">
-                      <span className="text-[#FACC15] tabular-nums shrink-0">
-                        {rivalEnergy.shortName} {rival.aura}%
+                      <span
+                        className="tabular-nums shrink-0"
+                        style={{ color: rivalPvpEnergy.color }}
+                      >
+                        {rivalPvpEnergy.shortName} {rival.aura}%
                       </span>
                       <span
                         className="truncate text-right"
@@ -3047,7 +3185,7 @@ export function PvpTab({
                         className="h-full transition-all duration-150 ml-auto"
                         style={{
                           width: `${rival.aura}%`,
-                          background: 'linear-gradient(90deg, #FACC15, #E62129)',
+                          background: `linear-gradient(90deg, ${rivalPvpEnergy.gradientFrom}, ${rivalPvpEnergy.gradientTo})`,
                         }}
                       />
                     </div>
@@ -3151,8 +3289,15 @@ export function PvpTab({
                       {rivalConnected ? '🟢 En línea' : '🟡 Reconect.'} · Rival:
                     </span>
                     {hudTelemetry?.rivalChargingKi && (
-                      <span className="rounded border border-[#38BDF8]/70 bg-[#0A192B] px-1.5 py-px text-[#7DD3FC]">
-                        ⚡ Cargando Ki
+                      <span
+                        className="rounded border px-1.5 py-px"
+                        style={{
+                          borderColor: `${rivalPvpEnergy.color}B3`,
+                          backgroundColor: '#0A101D',
+                          color: rivalPvpEnergy.color,
+                        }}
+                      >
+                        ⚡ {rivalPvpEnergy.chargingLabel}
                       </span>
                     )}
                     {hudTelemetry?.rivalDashing && (
@@ -3412,7 +3557,8 @@ export function PvpTab({
                   }`}
                 >
                   <div className="text-[10.5px] sm:text-xs font-black uppercase tracking-wide text-[#FDE047] text-center tabular-nums">
-                    ⚡ ¡{currentMatch.clash.clashKind === 'beam_clash' ? 'CHOQUE DIMENSIONAL' : clashEnergy.clashLabel}! · {myTaps} vs {rivalTaps} toques · {(clashSecondsLeft / 1000).toFixed(1)}s
+                    ⚡ ¡{currentMatch.clash.clashKind === 'beam_clash' ? 'CHOQUE DIMENSIONAL' : clashEnergy.clashLabel}! · {myTaps} vs {rivalTaps} toques ·{' '}
+                    {clashSecondsLeft <= 0 ? '¡REMATE!' : `${(clashSecondsLeft / 1000).toFixed(1)}s`}
                   </div>
                   {/* Bicolor Push Bar: Red/Orange (left) vs White/Light-Blue (right) */}
                   <div className="relative h-3 rounded-full bg-gradient-to-r from-[#E0F2FE] via-[#FFFFFF] to-[#38BDF8] border border-[#FACC15]/60 overflow-hidden mt-1">
@@ -3506,8 +3652,11 @@ export function PvpTab({
             )}
 
             {isChargingKi && !currentMatch.clash && (
-              <div className="px-2.5 py-0.5 rounded-lg bg-[#1A1305]/90 border border-[#FACC15]/70 text-[10px] font-black text-[#FACC15]">
-                ⚡ Cargando {myEnergy.shortName}... ({me.aura}%)
+              <div
+                className="px-2.5 py-0.5 rounded-lg bg-[#0A0F1A]/92 border text-[10px] font-black"
+                style={{ borderColor: myPvpEnergy.color, color: myPvpEnergy.color }}
+              >
+                ⚡ {myPvpEnergy.chargingLabel}... ({me.aura}%)
               </div>
             )}
           </div>
@@ -3562,6 +3711,7 @@ export function PvpTab({
               aria-label="Toca en cualquier parte de la pantalla para empujar el choque"
               onPointerDown={(e) => {
                 e.preventDefault();
+                if (!currentMatch.clash || Date.now() >= currentMatch.clash.endsAt) return;
                 if (soundEnabled) unlockPvpAudio();
                 playTechniqueCombatSound({
                   slot: 'charge',
@@ -3571,17 +3721,17 @@ export function PvpTab({
                     : undefined,
                 });
                 if (isPracticeMatch) {
-                  // Slight push bonus if player preserved Ki reserve (>= 50%)
-                  const kiReserveBonus = me && me.aura >= 50 ? 2 : 1;
+                  // Slight push bonus if player preserved energy reserve (>= 50%)
+                  const reserveBonus = me && me.aura >= 50 ? 2 : 1;
                   setPracticeMatch((prev) =>
-                    prev && prev.clash
+                    prev && prev.clash && Date.now() < prev.clash.endsAt
                       ? {
                           ...prev,
                           clash: {
                             ...prev.clash,
                             taps: {
                               ...prev.clash.taps,
-                              [currentUser.username]: (prev.clash.taps[currentUser.username] || 0) + kiReserveBonus,
+                              [currentUser.username]: (prev.clash.taps[currentUser.username] || 0) + reserveBonus,
                             },
                           },
                         }
@@ -3867,46 +4017,119 @@ export function PvpTab({
                     </span>
                   </div>
 
-                  {/* Glowing Cyan CARGAR KI Orb beside Joystick (Block 3) */}
+                  {/* Anime-Themed Energy Charge / Alternate Focus-or-Reload Orb beside Joystick */}
                   <div className="flex flex-col items-center gap-0.5 pb-0.5">
-                    <button
-                      type="button"
-                      disabled={!canOperateControls || Boolean(currentMatch.clash)}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        startChargingKi();
-                      }}
-                      onPointerUp={() => stopChargingKi()}
-                      onPointerCancel={() => stopChargingKi()}
-                      onPointerLeave={() => stopChargingKi()}
-                      onLostPointerCapture={() => stopChargingKi()}
-                      style={{ touchAction: 'none' }}
-                      className={`relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center text-center transition-transform active:scale-90 disabled:opacity-45 ${
-                        isChargingKi
-                          ? 'bg-[radial-gradient(circle_at_50%_45%,#BAE6FD_0%,#2563EB_65%,#1E3A8A_100%)] border-[#FFFFFF] text-white shadow-[0_0_26px_rgba(56,189,248,0.95)] scale-105'
-                          : 'bg-[radial-gradient(circle_at_50%_45%,#38BDF8_0%,#1D4ED8_68%,#0F172A_100%)] border-[#7DD3FC] text-[#F0F9FF] shadow-[0_0_18px_rgba(56,189,248,0.58)]'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -inset-[5px] rounded-full border border-[#38BDF8]/65"
-                      />
-                      <span className="text-[8.5px] sm:text-[10px] landscape:text-[7.5px] font-black uppercase leading-tight tracking-tight drop-shadow">
-                        CARGAR
-                        <br />
-                        KI
-                      </span>
-                    </button>
+                    {myPvpEnergy.mechanic === 'hold_charge' ? (
+                      <button
+                        type="button"
+                        disabled={!canOperateControls || Boolean(currentMatch.clash)}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          startChargingKi();
+                        }}
+                        onPointerUp={() => stopChargingKi()}
+                        onPointerCancel={() => stopChargingKi()}
+                        onPointerLeave={() => stopChargingKi()}
+                        onLostPointerCapture={() => stopChargingKi()}
+                        style={{
+                          touchAction: 'none',
+                          background: myPvpEnergy.orbRadialCss,
+                          borderColor: isChargingKi ? '#FFFFFF' : myPvpEnergy.borderColor,
+                          boxShadow: isChargingKi
+                            ? `0 0 26px ${myPvpEnergy.color}`
+                            : `0 0 18px ${myPvpEnergy.glowRgba}`,
+                        }}
+                        className={`relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform active:scale-90 disabled:opacity-45 ${
+                          isChargingKi ? 'scale-105' : ''
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-[5px] rounded-full border opacity-70"
+                          style={{ borderColor: myPvpEnergy.color }}
+                        />
+                        <span className="text-[7.5px] sm:text-[9px] landscape:text-[6.8px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5">
+                          {myPvpEnergy.buttonTop}
+                          <br />
+                          {myPvpEnergy.buttonBottom}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canOperateControls || Boolean(currentMatch.clash) || resourceLeftMs > 0}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          triggerAltResourceBurst();
+                        }}
+                        style={{
+                          touchAction: 'none',
+                          background: resourceLeftMs > 0 ? '#0B111C' : myPvpEnergy.orbRadialCss,
+                          borderColor: resourceLeftMs > 0 ? `${myPvpEnergy.color}66` : myPvpEnergy.borderColor,
+                          boxShadow: resourceLeftMs > 0 ? 'none' : `0 0 18px ${myPvpEnergy.glowRgba}`,
+                        }}
+                        className="relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform active:scale-90 disabled:opacity-60"
+                      >
+                        <svg
+                          viewBox="0 0 48 48"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                        >
+                          <circle
+                            cx="24"
+                            cy="24"
+                            r="21.5"
+                            fill="none"
+                            stroke="rgba(255,255,255,0.12)"
+                            strokeWidth="2.5"
+                          />
+                          <circle
+                            cx="24"
+                            cy="24"
+                            r="21.5"
+                            fill="none"
+                            stroke={myPvpEnergy.color}
+                            strokeWidth="2.8"
+                            strokeLinecap="round"
+                            strokeDasharray={135.09}
+                            strokeDashoffset={
+                              resourceLeftMs <= 0
+                                ? 0
+                                : 135.09 * Math.min(1, resourceLeftMs / Math.max(1000, myPvpEnergy.cooldownMs || 1600))
+                            }
+                          />
+                        </svg>
+                        <span className="relative z-10 text-[7.5px] sm:text-[9px] landscape:text-[6.8px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5 tabular-nums">
+                          {resourceLeftMs > 0 ? (
+                            `${(resourceLeftMs / 1000).toFixed(1)}s`
+                          ) : (
+                            <>
+                              {myPvpEnergy.buttonTop}
+                              <br />
+                              {myPvpEnergy.buttonBottom}
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    )}
                     <div
                       className="text-center leading-tight"
                       style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
                     >
-                      <div className="text-[8px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white">
-                        Cargar Ki
+                      <div className="text-[8px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white whitespace-nowrap">
+                        {myPvpEnergy.name}
                       </div>
-                      <div className="text-[6.5px] sm:text-[8px] landscape:text-[6.5px] font-bold text-[#BAE6FD]">
-                        (Mantén)
+                      <div
+                        className="text-[6.5px] sm:text-[8px] landscape:text-[6.5px] font-bold whitespace-nowrap"
+                        style={{ color: myPvpEnergy.color }}
+                      >
+                        {myPvpEnergy.mechanic === 'hold_charge'
+                          ? '(Mantén)'
+                          : resourceLeftMs > 0
+                          ? 'Enfriando'
+                          : myPvpEnergy.buttonHint}
                       </div>
                     </div>
                   </div>
@@ -3959,7 +4182,7 @@ export function PvpTab({
                               ? `${(specialLeftMs / 1000).toFixed(1)}s`
                               : me.aura >= 40
                               ? '• READY'
-                              : `${me.aura}/40 Ki`
+                              : `${me.aura}/40 ${myPvpEnergy.shortName}`
                           }
                           statusColor={me.aura >= 40 ? '#7DD3FC' : '#CBD5E1'}
                           variant="special"
@@ -5659,7 +5882,7 @@ export function PvpTab({
                   type="button"
                   disabled={webglUnavailable}
                   onClick={() => startPracticeMatch(practicePlayerCharId, practiceRivalCharId)}
-                  className="min-h-[44px] px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-black disabled:opacity-45 whitespace-nowrap"
+                  className="af-cta-sheen min-h-[44px] px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-black disabled:opacity-45 whitespace-nowrap"
                 >
                   🎯 Entrar a Práctica 3D
                 </button>
@@ -5781,7 +6004,7 @@ export function PvpTab({
                   type="button"
                   disabled={!connected || !onJoinPublicQueue}
                   onClick={() => onJoinPublicQueue?.()}
-                  className="min-h-[46px] px-5 rounded-xl af-crimson-btn text-white text-xs sm:text-sm font-black disabled:opacity-50 whitespace-nowrap"
+                  className="min-h-[46px] px-5 rounded-xl af-crimson-btn af-cta-sheen text-white text-xs sm:text-sm font-black disabled:opacity-50 whitespace-nowrap"
                 >
                   ⚔️ Buscar Duelo Público
                 </button>

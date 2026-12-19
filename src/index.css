@@ -1542,18 +1542,22 @@ button:where(
 }
 
 /* Immediate tactile mobile compression & energy rim flash on press for ALL buttons */
-button:not(:disabled):active {
-  transform: scale(0.97);
-  filter: brightness(1.12);
+button:not(:disabled):active,
+button:not(:disabled)[data-af-pressed="true"],
+[role="button"]:not([aria-disabled="true"]):active,
+[role="button"]:not([aria-disabled="true"])[data-af-pressed="true"] {
+  transform: scale(0.96);
+  filter: brightness(1.11);
   border-color: rgba(250, 204, 21, 0.88);
   box-shadow:
-    inset 0 1px 0 rgba(255, 240, 190, 0.3),
-    0 0 22px rgba(230, 33, 41, 0.38),
+    inset 0 1px 0 rgba(255, 240, 190, 0.34),
+    0 0 22px rgba(230, 33, 41, 0.36),
     0 0 14px rgba(250, 204, 21, 0.32);
 }
 
 /* Crisp accessible focus-visible ring */
-button:focus-visible {
+button:focus-visible,
+[role="button"]:focus-visible {
   outline: none;
   border-color: rgba(250, 204, 21, 0.9);
   box-shadow:
@@ -1588,17 +1592,158 @@ button:disabled {
     0 0 18px rgba(245, 158, 11, 0.18);
 }
 
-/* Strictly protect PvP Choque Dimensional 3D clash tap loop performance */
+/* ==========================================================================
+   ANIMEFIT — Unified Forge Polish, CTA Fire Sheen & Scroll Performance
+   ========================================================================== */
+
+.af-forge-surface {
+  background: linear-gradient(180deg, rgba(22, 28, 44, 0.94) 0%, rgba(9, 12, 20, 0.98) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 195, 0.11);
+}
+
+.af-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes afFireSheenSweep {
+  0% {
+    transform: translateX(-115%) skewX(-18deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  38% {
+    transform: translateX(115%) skewX(-18deg);
+    opacity: 0.95;
+  }
+  42%, 100% {
+    transform: translateX(115%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.af-cta-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.af-cta-sheen::before {
+  content: "";
+  position: absolute;
+  inset: -35% -40%;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(255, 240, 190, 0.36) 50%,
+    rgba(249, 115, 22, 0.22) 56%,
+    transparent 66%
+  );
+  animation: afFireSheenSweep 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.af-cta-sheen > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes afViewEnter {
+  from {
+    opacity: 0.01;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.af-view-enter {
+  animation: afViewEnter 190ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes afModalEnter {
+  from {
+    opacity: 0.01;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.af-modal-enter {
+  animation: afModalEnter 210ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Lightweight off-screen rendering for long pet/item catalogs */
+.af-pet-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 92px;
+  background: linear-gradient(180deg, rgba(16, 21, 33, 0.94) 0%, rgba(9, 12, 19, 0.98) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.af-pet-card[data-equipped="true"] {
+  background: linear-gradient(180deg, rgba(36, 18, 24, 0.96) 0%, rgba(15, 11, 18, 0.98) 100%);
+  border-color: rgba(249, 115, 22, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 215, 170, 0.24),
+    0 0 18px rgba(249, 115, 22, 0.18);
+}
+
+/* Subtle skeleton pulse for non-blocking filter transitions */
+@keyframes afSkeletonPulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.af-skeleton {
+  background: linear-gradient(90deg, rgba(20, 26, 39, 0.9) 0%, rgba(34, 43, 64, 0.9) 50%, rgba(20, 26, 39, 0.9) 100%);
+  animation: afSkeletonPulse 1.15s ease-in-out infinite;
+}
+
+/* Pause continuous ambient animations while the browser tab is hidden */
+html[data-af-doc-hidden="true"] .af-cta-sheen::before,
+html[data-af-doc-hidden="true"] .af-skeleton,
+html[data-af-doc-hidden="true"] .chibi-idle-bob,
+html[data-af-doc-hidden="true"] .chibi-pet-float,
+html[data-af-doc-hidden="true"] .chibi-aura-spin,
+html[data-af-doc-hidden="true"] .chibi-water-ripple,
+html[data-af-doc-hidden="true"] .chibi-lava-core,
+html[data-af-doc-hidden="true"] .chibi-ember-rise,
+html[data-af-doc-hidden="true"] .chibi-portal-swirl,
+html[data-af-doc-hidden="true"] .chibi-target-spin,
+html[data-af-doc-hidden="true"] .warrior-halo-spin,
+html[data-af-doc-hidden="true"] .aura-pulse {
+  animation-play-state: paused !important;
+}
+
+/* Strictly protect PvP Choque Dimensional 3D clash tap loop performance (compositor only) */
 [data-pvp3d-arena="true"] button,
 [data-pvp3d-arena="true"] button:not(:disabled):hover,
-[data-pvp3d-arena="true"] button:not(:disabled):active {
+[data-pvp3d-arena="true"] button:not(:disabled):active,
+[data-pvp3d-arena="true"] button:not(:disabled)[data-af-pressed="true"] {
   box-shadow: none;
   filter: none;
+  border-color: inherit;
   transition: transform 80ms ease, opacity 110ms ease;
 }
 
-[data-pvp3d-arena="true"] button:not(:disabled):active {
-  transform: scale(0.96);
+[data-pvp3d-arena="true"] button:not(:disabled):active,
+[data-pvp3d-arena="true"] button:not(:disabled)[data-af-pressed="true"] {
+  transform: scale(0.95);
+  opacity: 0.88;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1608,14 +1753,22 @@ button:disabled {
   .af-tab-btn::after,
   .af-fire-cta::after,
   .af-lightning-gold-btn::after,
-  .af-fire-btn-sm::after {
+  .af-fire-btn-sm::after,
+  .af-cta-sheen::before {
     display: none;
+    animation: none;
+  }
+
+  .af-view-enter,
+  .af-modal-enter,
+  .af-skeleton {
+    animation: none;
   }
 
   button,
-  button:not(:disabled):active {
+  button:not(:disabled):active,
+  button:not(:disabled)[data-af-pressed="true"] {
     transform: none;
     transition-duration: 0.01ms;
   }
 }
-
