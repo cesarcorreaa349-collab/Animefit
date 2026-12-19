@@ -858,6 +858,9 @@ export class PvpClash3DController {
   private railingBounceCooldown = 0;
   private onRenderError?: (stage: string, message: string) => void;
   private reportedRenderError = false;
+  private prevMeAuraPct = 0;
+  private kiFullFlashTimer = 0;
+  private chargeFovOffset = 0;
 
   private syncState: PvpClashSyncState;
   private scratchSlideOut = { x: 0, z: 0 };
@@ -1025,6 +1028,11 @@ export class PvpClash3DController {
     this.rimLight = new THREE.DirectionalLight(this.arenaTheme.rimLightColor, 1.28);
     this.rimLight.position.set(-9.5, 8.5, -11.5);
     this.scene.add(this.rimLight);
+
+    // Subtle warm/amber ambient fill for crisp figure-ground depth over the arena grid
+    const warmFillLight = new THREE.DirectionalLight('#F59E0B', 0.44);
+    warmFillLight.position.set(-6.5, 5.2, 9.5);
+    this.scene.add(warmFillLight);
 
     this.clashPointLight = new THREE.PointLight('#FACC15', 0, 14, 1.8);
     this.clashPointLight.position.set(0, 1.4, 0.4);
@@ -1672,11 +1680,23 @@ export class PvpClash3DController {
     rig.auraShell.geometry.scale(0.82, 0.82, 0.82);
     rig.chargeOrb.geometry.scale(0.76, 0.76, 0.76);
     const shadowMat = rig.shadowMesh.material as THREE.MeshBasicMaterial;
-    shadowMat.opacity = 0.62;
-    rig.shadowMesh.scale.setScalar(1.08);
+    shadowMat.opacity = 0.78;
+    rig.shadowMesh.scale.setScalar(1.18);
+    const contactRing = new THREE.Mesh(
+      createSculptedRingGeo(0.56, 0.055, 24, 0.3),
+      new THREE.MeshBasicMaterial({
+        color: '#05070C',
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    contactRing.position.y = 0.022;
+    rig.root.add(contactRing);
     const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
     ringMat.color.copy(isPlayer ? _meTeamColor : _rivalTeamColor);
-    ringMat.opacity = isPlayer ? 0.62 : 0.56;
+    ringMat.opacity = isPlayer ? 0.68 : 0.62;
 
     // PvP-only enveloping stylized aura layers (keeps semiChibiAnime3D.ts untouched for Torre/Salas)
     if (isPlayer) {
@@ -3870,10 +3890,25 @@ export class PvpClash3DController {
       }
     }
 
-    // 5. Anime-Themed Energy Charge Pillar / Alternate Resource Burst & Pooled Rising Shards
+    // 5. Anime-Themed Energy Charge Pillar / Alternate Resource Burst, Expanding Waves & Full-Charge Flash
     if (this.resourceBurstTimer > 0) {
       this.resourceBurstTimer = Math.max(0, this.resourceBurstTimer - dt);
     }
+    if (this.kiFullFlashTimer > 0) {
+      this.kiFullFlashTimer = Math.max(0, this.kiFullFlashTimer - dt);
+    }
+    if (
+      st.matchStatus === 'active' &&
+      this.meState.chargingKi &&
+      this.meState.spec.auraPct >= 100 &&
+      this.prevMeAuraPct < 100
+    ) {
+      this.kiFullFlashTimer = 0.44;
+      this.camShakeTimer = Math.max(this.camShakeTimer, 0.22);
+      this.camShakeStrength = Math.max(this.camShakeStrength, 0.14);
+    }
+    this.prevMeAuraPct = this.meState.spec.auraPct;
+
     const chargingFighter =
       st.matchStatus === 'active'
         ? this.meState.chargingKi && !this.meState.falling
@@ -3882,20 +3917,31 @@ export class PvpClash3DController {
           ? this.rivalState
           : null
         : null;
+    const flashFighter =
+      !chargingFighter && this.kiFullFlashTimer > 0 && st.matchStatus === 'active'
+        ? this.meState
+        : null;
     const burstFighter =
-      !chargingFighter && this.resourceBurstTimer > 0 && st.matchStatus === 'active'
+      !chargingFighter && !flashFighter && this.resourceBurstTimer > 0 && st.matchStatus === 'active'
         ? this.resourceBurstSide === 'me'
           ? this.meState
           : this.rivalState
         : null;
-    const energyActor = chargingFighter || burstFighter;
+    const energyActor = chargingFighter || flashFighter || burstFighter;
     if (energyActor) {
-      const isBurst = !chargingFighter && Boolean(burstFighter);
-      const burstFrac = isBurst ? this.resourceBurstTimer / 0.58 : 1;
+      const isFlash = Boolean(flashFighter) || (chargingFighter === this.meState && this.kiFullFlashTimer > 0);
+      const isBurst = !chargingFighter && !flashFighter && Boolean(burstFighter);
+      const burstFrac = isBurst
+        ? this.resourceBurstTimer / 0.58
+        : flashFighter
+        ? this.kiFullFlashTimer / 0.44
+        : 1;
       const pStyle = isBurst
         ? this.resourceBurstStyle
         : energyActor.spec.energyParticleStyle || 'pillar';
-      const primaryColor = isBurst
+      const primaryColor = isFlash
+        ? '#FEF08A'
+        : isBurst
         ? this.resourceBurstColor
         : energyActor.spec.energyColor || energyActor.spec.auraColor || '#38BDF8';
       const secondaryColor = isBurst
@@ -3912,52 +3958,65 @@ export class PvpClash3DController {
 
       const isFocusRing = pStyle === 'focus_ring';
       const isSteam = pStyle === 'steam';
-      const baseOpacity = isFocusRing ? 0.14 : isSteam ? 0.24 : 0.28;
+      const baseOpacity = isFlash ? 0.52 : isFocusRing ? 0.16 : isSteam ? 0.26 : 0.34;
       this.kiPillarMat.opacity =
-        (baseOpacity + Math.abs(Math.sin(this.animTime * 14)) * 0.18) * burstFrac;
+        (baseOpacity + Math.abs(Math.sin(this.animTime * 16)) * 0.22) * burstFrac;
+      const waveCycle = (this.animTime * 1.95) % 1;
       this.kiBaseRingMat.opacity =
-        (0.66 + Math.sin(this.animTime * 12) * 0.18) * burstFrac;
+        (isFlash ? 0.96 : 0.85 * (1 - waveCycle * 0.68)) * burstFrac;
       this.kiPillarMesh.rotation.y =
-        this.animTime * (pStyle === 'sparks' || pStyle === 'slash_glint' ? 8.2 : 5.2);
-      const sx = isSteam
-        ? 1.18 + Math.sin(this.animTime * 14) * 0.14
+        this.animTime * (pStyle === 'sparks' || pStyle === 'slash_glint' ? 8.8 : 6.0);
+      const sx = isFlash
+        ? 1.28 + (1 - burstFrac) * 0.45
+        : isSteam
+        ? 1.18 + Math.sin(this.animTime * 14) * 0.16
         : isFocusRing
         ? 0.96 + (1 - burstFrac) * 0.35
-        : 0.9 + Math.sin(this.animTime * 16) * 0.1;
+        : 0.94 + Math.sin(this.animTime * 18) * 0.14;
       const sy = isFocusRing
-        ? 0.42 + (isBurst ? burstFrac * 0.25 : 0.08)
+        ? 0.44 + (isBurst ? burstFrac * 0.25 : 0.1)
         : isSteam
-        ? 0.85 + Math.sin(this.animTime * 10) * 0.12
-        : 1 + Math.sin(this.animTime * 10) * 0.06;
+        ? 0.9 + Math.sin(this.animTime * 10) * 0.14
+        : 1.06 + Math.sin(this.animTime * 12) * 0.12;
       this.kiPillarMesh.scale.set(sx, sy, sx);
-      this.kiBaseRingMesh.rotation.y = -this.animTime * 3.8;
+      this.kiBaseRingMesh.rotation.y = -this.animTime * 4.4;
       this.kiBaseRingMesh.scale.setScalar(
-        isFocusRing ? 1.05 + (1 - burstFrac) * 0.42 : 1.0
+        isFlash
+          ? 1.35 + (1 - burstFrac) * 0.95
+          : isFocusRing
+          ? 1.05 + (1 - burstFrac) * 0.42
+          : 0.92 + waveCycle * 0.92
       );
+
+      if (chargingFighter || isFlash) {
+        this.clashPointLight.color.set(primaryColor);
+        this.clashPointLight.position.set(kiX, 1.3, kiZ);
+        this.clashPointLight.intensity = isFlash ? 2.6 * burstFrac : 1.15 + Math.sin(this.animTime * 14) * 0.3;
+      }
 
       for (let i = 0; i < this.kiParticles.length; i += 1) {
         const p = this.kiParticles[i];
-        p.phase = (p.phase + dt * p.speed * (isSteam ? 1.4 : isFocusRing ? 1.25 : 1.0)) % 1;
+        p.phase = (p.phase + dt * p.speed * (isFlash ? 2.2 : isSteam ? 1.55 : isFocusRing ? 1.4 : 1.25)) % 1;
         const spinRate =
-          pStyle === 'slash_glint' ? 5.0 : pStyle === 'sparks' ? 3.8 : 2.4;
+          pStyle === 'slash_glint' ? 5.6 : pStyle === 'sparks' ? 4.4 : 2.9;
         const angle = p.angle + this.animTime * spinRate;
         const r =
           pStyle === 'steam'
-            ? p.radius * (0.85 + p.phase * 0.72)
+            ? p.radius * (0.85 + p.phase * 0.78)
             : pStyle === 'focus_ring'
-            ? p.radius * (1.12 - p.phase * 0.5)
-            : p.radius * (1 - p.phase * 0.35);
-        const yMax = isFocusRing ? 1.15 : isSteam ? 2.1 : 2.05;
+            ? p.radius * (1.15 - p.phase * 0.5)
+            : p.radius * (1.06 - p.phase * 0.38);
+        const yMax = isFocusRing ? 1.2 : isSteam ? 2.25 : 2.3;
         p.mesh.visible = true;
         p.mesh.position.set(
           kiX + Math.cos(angle) * r,
-          0.12 + p.phase * yMax,
+          0.1 + p.phase * yMax,
           kiZ + Math.sin(angle) * r
         );
-        const pScale = isSteam ? 1.25 + p.phase * 0.55 : isFocusRing ? 0.85 : 1.0;
+        const pScale = isFlash ? 1.4 : isSteam ? 1.28 + p.phase * 0.58 : isFocusRing ? 0.9 : 1.12;
         p.mesh.scale.setScalar(pScale);
         p.mat.color.set(i % 2 === 0 ? primaryColor : secondaryColor);
-        p.mat.opacity = Math.sin(p.phase * Math.PI) * 0.88 * burstFrac;
+        p.mat.opacity = Math.sin(p.phase * Math.PI) * 0.94 * burstFrac;
       }
     } else {
       this.kiPillarGroup.visible = false;
@@ -5021,18 +5080,18 @@ export class PvpClash3DController {
     const isWide = this.cameraPreset === 'elevated_wide';
     const backDist = isWide
       ? this.isPortrait
-        ? 8.2
-        : 6.75
+        ? 7.35
+        : 6.05
       : this.isPortrait
-      ? 6.95
-      : 5.75;
+      ? 6.15
+      : 5.1;
     const camHeight = isWide
       ? this.isPortrait
-        ? 9.6
-        : 7.8
+        ? 8.55
+        : 6.9
       : this.isPortrait
-      ? 5.65
-      : 4.5;
+      ? 5.05
+      : 4.05;
     const shoulderOffset = isWide
       ? this.isPortrait
         ? 0.35
@@ -5151,6 +5210,24 @@ export class PvpClash3DController {
       const s = this.camShakeStrength * (this.camShakeTimer / 0.42);
       _scratchV3A.x += (Math.random() - 0.5) * s * 1.8;
       _scratchV3A.y += (Math.random() - 0.5) * s * 1.2;
+    } else if (me.chargingKi && st.matchStatus === 'active' && !st.clashActive) {
+      // Subtle controlled tension vibration while charging energy
+      _scratchV3A.x += Math.sin(this.animTime * 46) * 0.032;
+      _scratchV3A.y += Math.cos(this.animTime * 52) * 0.024;
+    }
+
+    const baseFov = this.computeResponsiveFov(this.camera.aspect || 1);
+    const targetFovOffset =
+      me.chargingKi && st.matchStatus === 'active' && !st.clashActive
+        ? -2.8
+        : this.kiFullFlashTimer > 0
+        ? -4.0 * (this.kiFullFlashTimer / 0.44)
+        : 0;
+    this.chargeFovOffset = THREE.MathUtils.damp(this.chargeFovOffset, targetFovOffset, 6.5, dt);
+    const desiredFov = baseFov + this.chargeFovOffset;
+    if (Math.abs(this.camera.fov - desiredFov) > 0.05) {
+      this.camera.fov = desiredFov;
+      this.camera.updateProjectionMatrix();
     }
 
     this.camera.position.copy(_scratchV3A);
