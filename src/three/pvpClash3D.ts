@@ -888,6 +888,9 @@ export class PvpClash3DController {
   private camZoomSide: 'me' | 'rival' | 'center' = 'center';
   private camShakeTimer = 0;
   private camShakeStrength = 0;
+  private camKickTimer = 0;
+  private camKickDuration = 0.2;
+  private camKickStrength = 0;
   private camMicroShiftTimer = 0;
   private camMicroShiftDir = 1;
   private hitStopTimer = 0;
@@ -3206,6 +3209,9 @@ export class PvpClash3DController {
       this.chargeFovOffset = 0;
       this.camShakeTimer = 0;
       this.camShakeStrength = 0;
+      this.camKickTimer = 0;
+      this.camKickStrength = 0;
+      this.hitStopTimer = 0;
       this.camZoomTimer = 0;
       this.finisherZoomTimer = 0;
       this.camMicroShiftTimer = 0;
@@ -3462,6 +3468,16 @@ export class PvpClash3DController {
 
   private clearActiveCombatVfx(): void {
     this.clearAllMeteorites();
+    this.hitStopTimer = 0;
+    this.camShakeTimer = 0;
+    this.camShakeStrength = 0;
+    this.camKickTimer = 0;
+    this.camKickStrength = 0;
+    this.camZoomTimer = 0;
+    this.finisherZoomTimer = 0;
+    this.camMicroShiftTimer = 0;
+    this.clashClimaxIntensity = 0;
+    this.clashCountdownActive = false;
     this.beamTimer = 0;
     this.beamDodgeAwarded = false;
     this.beamGroup.visible = false;
@@ -3494,6 +3510,16 @@ export class PvpClash3DController {
     this.rivalState.activeChoreography = null;
     this.moveInputX = 0;
     this.moveInputY = 0;
+  }
+
+  public triggerCameraKick(strength = 0.45, duration = 0.2): void {
+    const safeStrength = Number.isFinite(strength) ? THREE.MathUtils.clamp(strength, 0.05, 1.2) : 0.45;
+    const safeDuration = Number.isFinite(duration) ? THREE.MathUtils.clamp(duration, 0.08, 0.45) : 0.2;
+    this.camKickStrength = Math.max(this.camKickStrength, safeStrength);
+    this.camKickDuration = safeDuration;
+    this.camKickTimer = Math.max(this.camKickTimer, safeDuration);
+    this.camShakeTimer = Math.max(this.camShakeTimer, Math.min(0.42, safeDuration * 1.15));
+    this.camShakeStrength = Math.max(this.camShakeStrength, safeStrength * 0.42);
   }
 
   private spawnAfterimageGhost(x: number, z: number, colorHex: string): void {
@@ -3579,6 +3605,7 @@ export class PvpClash3DController {
     this.camZoomTimer = 1.05;
     this.camShakeTimer = 0.42;
     this.camShakeStrength = 0.22;
+    this.triggerCameraKick(0.56, 0.26);
   }
 
   public triggerAction(ev: PvpClashActionTrigger): void {
@@ -3731,8 +3758,9 @@ export class PvpClash3DController {
       this.camZoomTimer = isUlt ? 0.72 : 0.45;
       this.camShakeTimer = isUlt ? 0.36 : 0.22;
       this.camShakeStrength = choreo?.screenShake || (isUlt ? 0.22 : 0.14);
-      // Micro-hitstop + finisher zoom for anime impact feel
+      // Micro-hitstop + finisher zoom + camera kick for anime impact feel
       this.hitStopTimer = Math.max(this.hitStopTimer, isUlt ? 0.06 : 0.038);
+      this.triggerCameraKick(isUlt ? 0.65 : 0.32, isUlt ? 0.26 : 0.16);
       if (isUlt) {
         this.finisherZoomTimer = 0.58;
       }
@@ -3740,6 +3768,9 @@ export class PvpClash3DController {
       this.spawnScorchDecal(target.posX, target.posZ, 0.78);
       this.camShakeTimer = Math.max(this.camShakeTimer, 0.14);
       this.camShakeStrength = Math.max(this.camShakeStrength, 0.09);
+      this.triggerCameraKick(0.26, 0.14);
+    } else {
+      this.triggerCameraKick(0.14, 0.1);
     }
   }
 
@@ -5460,6 +5491,10 @@ export class PvpClash3DController {
 
     if (this.camZoomTimer > 0) this.camZoomTimer = Math.max(0, this.camZoomTimer - dt);
     if (this.camShakeTimer > 0) this.camShakeTimer = Math.max(0, this.camShakeTimer - dt);
+    if (this.camKickTimer > 0) {
+      this.camKickTimer = Math.max(0, this.camKickTimer - dt);
+      if (this.camKickTimer === 0) this.camKickStrength = 0;
+    }
     if (this.camMicroShiftTimer > 0)
       this.camMicroShiftTimer = Math.max(0, this.camMicroShiftTimer - dt);
 
@@ -5619,7 +5654,29 @@ export class PvpClash3DController {
     this.camCurrentLook.y = THREE.MathUtils.damp(this.camCurrentLook.y, this.camTargetLook.y, lookDamp, dt);
     this.camCurrentLook.z = THREE.MathUtils.damp(this.camCurrentLook.z, this.camTargetLook.z, lookDamp, dt);
 
+    if (
+      !Number.isFinite(this.camCurrentPos.x) ||
+      !Number.isFinite(this.camCurrentPos.y) ||
+      !Number.isFinite(this.camCurrentPos.z)
+    ) {
+      this.camCurrentPos.copy(this.camTargetPos);
+    }
+    if (
+      !Number.isFinite(this.camCurrentLook.x) ||
+      !Number.isFinite(this.camCurrentLook.y) ||
+      !Number.isFinite(this.camCurrentLook.z)
+    ) {
+      this.camCurrentLook.copy(this.camTargetLook);
+    }
+
     _scratchV3A.copy(this.camCurrentPos);
+    if (this.camKickTimer > 0 && this.camKickDuration > 0) {
+      const kickT = THREE.MathUtils.clamp(this.camKickTimer / this.camKickDuration, 0, 1);
+      const kickAmt = this.camKickStrength * kickT * kickT;
+      _scratchV3A.x -= this.camForwardX * kickAmt;
+      _scratchV3A.z -= this.camForwardZ * kickAmt;
+      _scratchV3A.y += kickAmt * 0.22;
+    }
     if (this.camShakeTimer > 0) {
       const s = this.camShakeStrength * (this.camShakeTimer / 0.42);
       _scratchV3A.x += (Math.random() - 0.5) * s * 1.8;
@@ -5886,6 +5943,11 @@ export class PvpClash3DController {
       this.contextRestoredHandler = null;
     }
 
+    this.hitStopTimer = 0;
+    this.camShakeTimer = 0;
+    this.camShakeStrength = 0;
+    this.camKickTimer = 0;
+    this.camKickStrength = 0;
     this.clearActiveCombatVfx();
     this.floorTiles = [];
     this.debrisPool = [];
