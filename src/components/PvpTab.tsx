@@ -2643,16 +2643,25 @@ export function PvpTab({
     }
   }, [applyPracticeCombatAction, currentMatch, currentUser.username, isPracticeMatch, onSendRealtimeAction, soundEnabled]);
 
-  // Guaranteed cleanup of sustained Ki hold on tab blur/hidden or view switch
+  // Guaranteed cleanup of sustained Ki hold on tab blur/hidden, view switch or window pointer release
   useEffect(() => {
     const onAbortHold = () => stopChargingKi();
     const onVisibility = () => {
       if (document.hidden) stopChargingKi();
     };
+    const onWinPointerEnd = (ev: PointerEvent) => {
+      if (kiChargePointerIdRef.current !== null && ev.pointerId === kiChargePointerIdRef.current) {
+        stopChargingKi();
+      }
+    };
     window.addEventListener('blur', onAbortHold);
+    window.addEventListener('pointerup', onWinPointerEnd);
+    window.addEventListener('pointercancel', onWinPointerEnd);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('blur', onAbortHold);
+      window.removeEventListener('pointerup', onWinPointerEnd);
+      window.removeEventListener('pointercancel', onWinPointerEnd);
       document.removeEventListener('visibilitychange', onVisibility);
       if (kiFullFlashTimerRef.current) {
         window.clearTimeout(kiFullFlashTimerRef.current);
@@ -2713,8 +2722,8 @@ export function PvpTab({
       const dtMs = Math.min(80, Math.max(0, ts - lastTs));
       lastTs = ts;
       accumMs += dtMs;
-      // 1-by-1 progressive steps in Practice (~16/s); throttled ~16Hz safe cadence in realtime PvP
-      const stepIntervalMs = isPracticeMatch ? 62 : 210;
+      // Smooth continuous deltaTime accumulation (~24/s in Practice -> 0 to 100% in ~4.1s; safe cadence in realtime PvP)
+      const stepIntervalMs = isPracticeMatch ? 42 : 200;
       if (accumMs >= stepIntervalMs) {
         accumMs %= stepIntervalMs;
         if (isPracticeMatch) {
@@ -3776,16 +3785,16 @@ export function PvpTab({
               </div>
             )}
 
-            {/* Marginal Compact Toasts (kept in top-right margin so center arena stays unobstructed) */}
+            {/* Compact Center-Top Notices (never overlap right-edge Evolución chip when rotating) */}
             {(evolutionBanner || floatingImpact || visibleEmote || (showElementFlash && lastEv?.skillName && !currentMatch.clash)) && (
-              <div className="pointer-events-none self-end max-w-[235px] sm:max-w-[275px] flex flex-col items-end gap-1 mt-0.5">
+              <div className="pointer-events-none mx-auto max-w-[260px] sm:max-w-[330px] flex flex-col items-center gap-0.5 mt-0.5">
                 {evolutionBanner && (
                   <div
-                    className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border text-right shadow-lg truncate max-w-full"
+                    className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border text-center shadow-lg truncate max-w-full"
                     style={{ borderColor: evolutionBanner.color }}
                   >
                     <span
-                      className="text-[9.5px] font-black uppercase tracking-wide"
+                      className="text-[9px] sm:text-[9.5px] font-black uppercase tracking-wide"
                       style={{ color: evolutionBanner.color }}
                     >
                       ⚡ ¡Evo! {evolutionBanner.username} → {evolutionBanner.stageName}
@@ -3796,7 +3805,7 @@ export function PvpTab({
                 {floatingImpact && (
                   <div
                     key={floatingImpact.id}
-                    className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-black shadow-lg text-right max-w-full truncate ${
+                    className={`px-2.5 py-0.5 rounded-lg border text-[9.5px] font-black shadow-lg text-center max-w-full truncate ${
                       floatingImpact.tone === 'critical' || floatingImpact.tone === 'void'
                         ? 'bg-[#2C090D]/95 border-[#E62129] text-[#FEF08A]'
                         : floatingImpact.tone === 'normal'
@@ -3808,18 +3817,18 @@ export function PvpTab({
                   </div>
                 )}
 
-                {visibleEmote && (
-                  <div className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border border-[#FACC15]/60 text-[10px] font-black text-[#FDE047] truncate max-w-full">
+                {!evolutionBanner && !floatingImpact && visibleEmote && (
+                  <div className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border border-[#FACC15]/60 text-[9.5px] font-black text-[#FDE047] truncate max-w-full">
                     {visibleEmote.icon} {visibleEmote.sender}: “{visibleEmote.phrase}”
                   </div>
                 )}
 
-                {showElementFlash && lastEv?.skillName && !currentMatch.clash && (
+                {!evolutionBanner && !floatingImpact && showElementFlash && lastEv?.skillName && !currentMatch.clash && (
                   <div
-                    className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border text-right max-w-full truncate"
+                    className="px-2.5 py-0.5 rounded-lg bg-[#05070E]/92 border text-center max-w-full truncate"
                     style={{ borderColor: flashAccent }}
                   >
-                    <span className="text-[10px] font-black text-white">
+                    <span className="text-[9.5px] font-black text-white">
                       {lastEv.crit ? '⚡ ' : ''}
                       {lastEv.skillName}
                       {typeof lastEv.damage === 'number' && lastEv.damage > 0
@@ -4126,12 +4135,14 @@ export function PvpTab({
                           }
                         }}
                         onPointerCancel={(e) => {
-                          if (kiChargePointerIdRef.current === e.pointerId || kiChargePointerIdRef.current === null) {
+                          if (kiChargePointerIdRef.current === e.pointerId) {
                             stopChargingKi();
                           }
                         }}
-                        onLostPointerCapture={() => {
-                          stopChargingKi();
+                        onLostPointerCapture={(e) => {
+                          if (kiChargePointerIdRef.current === e.pointerId) {
+                            stopChargingKi();
+                          }
                         }}
                         style={{
                           touchAction: 'none',

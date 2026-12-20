@@ -87,18 +87,18 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
     shortName: 'Templo Flotante',
     icon: '⛩️',
     subtitle: 'Santuario elevado libre sobre bancos de nubes',
-    skyTop: '#0B172A',
-    skyBottom: '#64748B',
-    fogColor: '#132136',
-    floorPrimary: '#D8E0EB',
-    floorSecondary: '#B8C4D4',
-    groutColor: '#475569',
+    skyTop: '#163560',
+    skyBottom: '#94B8E0',
+    fogColor: '#365882',
+    floorPrimary: '#E6ECF5',
+    floorSecondary: '#C6D3E3',
+    groutColor: '#526580',
     rimColor: '#64748B',
     trimAccent: '#FACC15',
-    keyLightColor: '#FFF5E1',
-    hemiSky: '#FDE68A',
-    hemiGround: '#1E293B',
-    rimLightColor: '#FACC15',
+    keyLightColor: '#FFF7E6',
+    hemiSky: '#DBEAFE',
+    hemiGround: '#334155',
+    rimLightColor: '#FDE047',
   },
   volcanic_crater: {
     id: 'volcanic_crater',
@@ -106,18 +106,18 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
     shortName: 'Cráter Volcánico',
     icon: '🌋',
     subtitle: 'Caldera basáltica limpia sobre magma incandescente',
-    skyTop: '#160709',
-    skyBottom: '#7C2D12',
-    fogColor: '#240A0D',
-    floorPrimary: '#3B2F32',
-    floorSecondary: '#272022',
-    groutColor: '#7C2D12',
-    rimColor: '#1F181A',
-    trimAccent: '#E62129',
-    keyLightColor: '#FFD6A5',
-    hemiSky: '#FB923C',
-    hemiGround: '#450A0A',
-    rimLightColor: '#EF4444',
+    skyTop: '#331217',
+    skyBottom: '#C2410C',
+    fogColor: '#4A1818',
+    floorPrimary: '#524043',
+    floorSecondary: '#3B2D30',
+    groutColor: '#9A3412',
+    rimColor: '#291D20',
+    trimAccent: '#F59E0B',
+    keyLightColor: '#FFE0B5',
+    hemiSky: '#FDBA74',
+    hemiGround: '#5C1616',
+    rimLightColor: '#F97316',
   },
   martial_arena: {
     id: 'martial_arena',
@@ -125,17 +125,17 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
     shortName: 'Torneo Marcial',
     icon: '🏟️',
     subtitle: 'Tatami sagrado limpio para duelo y esquiva libre',
-    skyTop: '#0E0A14',
-    skyBottom: '#33171D',
-    fogColor: '#160C16',
-    floorPrimary: '#D6C7A9',
-    floorSecondary: '#B8A684',
-    groutColor: '#5C4D3C',
-    rimColor: '#4A3D31',
+    skyTop: '#1D3354',
+    skyBottom: '#D8A47F',
+    fogColor: '#3B4866',
+    floorPrimary: '#E2D6BE',
+    floorSecondary: '#C8B899',
+    groutColor: '#695846',
+    rimColor: '#5A4A3B',
     trimAccent: '#E62129',
-    keyLightColor: '#FFF0D4',
-    hemiSky: '#FDE68A',
-    hemiGround: '#29221A',
+    keyLightColor: '#FFF4DE',
+    hemiSky: '#FEF3C7',
+    hemiGround: '#3B3025',
     rimLightColor: '#FACC15',
   },
   fractured_void: {
@@ -144,17 +144,17 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
     shortName: 'Dimensión',
     icon: '🌌',
     subtitle: 'Plataforma dimensional entre monolitos flotantes',
-    skyTop: '#05040E',
-    skyBottom: '#2E1065',
-    fogColor: '#0E0722',
-    floorPrimary: '#242038',
-    floorSecondary: '#191528',
-    groutColor: '#4C1D95',
-    rimColor: '#1E1B2E',
-    trimAccent: '#A855F7',
+    skyTop: '#17123B',
+    skyBottom: '#5B21B6',
+    fogColor: '#241850',
+    floorPrimary: '#363052',
+    floorSecondary: '#272240',
+    groutColor: '#6D28D9',
+    rimColor: '#2A2342',
+    trimAccent: '#C084FC',
     keyLightColor: '#E0E7FF',
-    hemiSky: '#C084FC',
-    hemiGround: '#0F0720',
+    hemiSky: '#DDD6FE',
+    hemiGround: '#1E1140',
     rimLightColor: '#FACC15',
   },
 };
@@ -298,7 +298,7 @@ const PLAY_HALF_Z = PLAY_DEPTH * 0.5; // 9.27
 const BORDER_THICKNESS = 0.62;
 const ARENA_OUTER_HALF_X = PLAY_HALF_X + BORDER_THICKNESS;
 const FIGHTER_RADIUS = 0.42;
-const RIG_VISUAL_SCALE = 0.78;
+const RIG_VISUAL_SCALE = 0.94;
 const NET_POSE_MAX_X = 6.4;
 const NET_POSE_MAX_Z = 6.8;
 
@@ -1012,27 +1012,27 @@ export class PvpClash3DController {
     this.camRightZ = this.camForwardX;
 
     if (this.cameraPreset === 'elevated_wide') {
-      const back = this.isPortrait ? 7.6 : 6.2;
-      const height = this.isPortrait ? 4.4 : 3.3;
+      const back = this.isPortrait ? 6.4 : 5.2;
+      const height = this.isPortrait ? 3.4 : 2.55;
+      this.camCurrentPos.set(
+        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.58,
+        height,
+        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.58
+      );
+      this.camCurrentLook.set(0, 0.88, 0);
+    } else {
+      // Low fighter-style 3/4 view matching 1000175847.png (zero railings in front of lens!)
+      const back = this.isPortrait ? 5.1 : 4.15;
+      const height = this.isPortrait ? 2.4 : 1.85;
       this.camCurrentPos.set(
         ME_HOME_X - this.camForwardX * back + this.camRightX * 0.65,
         height,
         ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.65
       );
-      this.camCurrentLook.set(0, 0.85, 0);
-    } else {
-      // Low fighter-style 3/4 view matching 1000175847.png
-      const back = this.isPortrait ? 5.9 : 4.65;
-      const height = this.isPortrait ? 2.85 : 2.15;
-      this.camCurrentPos.set(
-        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.72,
-        height,
-        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.72
-      );
       this.camCurrentLook.set(
-        THREE.MathUtils.lerp(ME_HOME_X, RIVAL_HOME_X, 0.48),
-        0.92,
-        THREE.MathUtils.lerp(ME_HOME_Z, RIVAL_HOME_Z, 0.48)
+        THREE.MathUtils.lerp(ME_HOME_X, RIVAL_HOME_X, 0.46),
+        0.95,
+        THREE.MathUtils.lerp(ME_HOME_Z, RIVAL_HOME_Z, 0.46)
       );
     }
     this.camTargetPos.copy(this.camCurrentPos);
@@ -1938,18 +1938,9 @@ export class PvpClash3DController {
       rig.root.add(upperHalo);
       rig.root.userData.pvpRivalHalo = upperHalo;
 
-      const shadowEnvelopeMat = new THREE.MeshBasicMaterial({
-        color: '#3B0764',
-        transparent: true,
-        opacity: 0.22,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const shadowEnvelope = new THREE.Mesh(
-        createSculptedOrbGeo(0.62, 0.88, 0.56, 12, 8),
-        shadowEnvelopeMat
-      );
-      shadowEnvelope.position.y = 0.92;
+      // Keep rival silhouette completely crisp without opaque purple egg wash
+      const shadowEnvelope = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ visible: false }));
+      shadowEnvelope.visible = false;
       rig.root.add(shadowEnvelope);
       rig.root.userData.pvpRivalEnvelope = shadowEnvelope;
     }
@@ -2668,72 +2659,38 @@ export class PvpClash3DController {
     eTrim.position.set(PLAY_HALF_X + 0.09, 0.145, 0);
     this.arenaGroup.add(eTrim);
 
-    // Low white perimeter railings with evenly spaced white pillars (matches arena visual reference)
-    const whiteRailMat = new THREE.MeshToonMaterial({
-      color: '#F1F5F9',
+    // Sleek low beveled stone perimeter curbs (NEVER block low fighter camera view!)
+    const lowCurbMat = new THREE.MeshToonMaterial({
+      color: '#E2E8F0',
       gradientMap: toonRamp,
     });
-    const railPillarGeo = createSculptedLoftGeo(
-      [
-        { y: -0.46, rx: 0.2, rz: 0.2 },
-        { y: 0.46, rx: 0.16, rz: 0.16 },
-      ],
-      8
-    );
-    const railCapGeo = createSculptedOrbGeo(0.19, 0.11, 0.19, 8, 6);
-    const railSpanHGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.56, 0.1, 0.12, 0.02, 0.02);
-    const railSpanVGeo = createSculptedSlabGeo(0.12, 0.1, PLAY_DEPTH + 0.56, 0.02, 0.02);
+    const curbHGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.68, 0.14, 0.26, 0.025, 0.03);
+    const curbVGeo = createSculptedSlabGeo(0.26, 0.14, PLAY_DEPTH + 0.68, 0.025, 0.03);
 
     const railZOff = PLAY_HALF_Z + 0.34;
     const railXOff = PLAY_HALF_X + 0.34;
-    const railHeights = [0.46, 0.78];
-    for (let r = 0; r < railHeights.length; r += 1) {
-      const ry = railHeights[r];
-      const nRail = new THREE.Mesh(railSpanHGeo, whiteRailMat);
-      nRail.position.set(0, ry, -railZOff);
-      this.arenaGroup.add(nRail);
-      const sRail = new THREE.Mesh(railSpanHGeo, whiteRailMat);
-      sRail.position.set(0, ry, railZOff);
-      this.arenaGroup.add(sRail);
-      const wRail = new THREE.Mesh(railSpanVGeo, whiteRailMat);
-      wRail.position.set(-railXOff, ry, 0);
-      this.arenaGroup.add(wRail);
-      const eRail = new THREE.Mesh(railSpanVGeo, whiteRailMat);
-      eRail.position.set(railXOff, ry, 0);
-      this.arenaGroup.add(eRail);
-    }
+    const nCurb = new THREE.Mesh(curbHGeo, lowCurbMat);
+    nCurb.position.set(0, 0.09, -railZOff);
+    this.arenaGroup.add(nCurb);
+    const sCurb = new THREE.Mesh(curbHGeo, lowCurbMat);
+    sCurb.position.set(0, 0.09, railZOff);
+    this.arenaGroup.add(sCurb);
+    const wCurb = new THREE.Mesh(curbVGeo, lowCurbMat);
+    wCurb.position.set(-railXOff, 0.09, 0);
+    this.arenaGroup.add(wCurb);
+    const eCurb = new THREE.Mesh(curbVGeo, lowCurbMat);
+    eCurb.position.set(railXOff, 0.09, 0);
+    this.arenaGroup.add(eCurb);
 
-    const sidePillarCount = 5;
-    for (let i = 1; i <= sidePillarCount; i += 1) {
-      const frac = -1 + (i / (sidePillarCount + 1)) * 2;
-      const px = frac * PLAY_HALF_X;
-      const pz = frac * PLAY_HALF_Z;
-      const coords: Array<[number, number]> = [
-        [px, -railZOff],
-        [px, railZOff],
-        [-railXOff, pz],
-        [railXOff, pz],
-      ];
-      for (let c = 0; c < coords.length; c += 1) {
-        const [ox, oz] = coords[c];
-        const post = new THREE.Mesh(railPillarGeo, whiteRailMat);
-        post.position.set(ox, 0.52, oz);
-        this.arenaGroup.add(post);
-        const cap = new THREE.Mesh(railCapGeo, goldTrimMat);
-        cap.position.set(ox, 1.0, oz);
-        this.arenaGroup.add(cap);
-      }
-    }
-
-    // Corner sculpted white pedestals & floating beacons marking outer boundaries
+    // Compact low corner stone accents & subtle boundary beacons (clear sightlines)
     const cornerBaseGeo = createSculptedLoftGeo(
       [
-        { y: -0.45, rx: 0.48, rz: 0.48 },
-        { y: 0.45, rx: 0.34, rz: 0.34 },
+        { y: -0.18, rx: 0.44, rz: 0.44 },
+        { y: 0.18, rx: 0.32, rz: 0.32 },
       ],
       8
     );
-    const cornerOrbGeo = createSculptedSpireGeo(0.24, 0.24, 0.48, 6, 0);
+    const cornerOrbGeo = createSculptedSpireGeo(0.18, 0.18, 0.32, 6, 0);
     const corners: Array<[number, number]> = [
       [-railXOff, -railZOff],
       [railXOff, -railZOff],
@@ -2742,17 +2699,17 @@ export class PvpClash3DController {
     ];
     for (let i = 0; i < corners.length; i += 1) {
       const [cx, cz] = corners[i];
-      const pedestal = new THREE.Mesh(cornerBaseGeo, whiteRailMat);
-      pedestal.position.set(cx, 0.52, cz);
+      const pedestal = new THREE.Mesh(cornerBaseGeo, curbMat);
+      pedestal.position.set(cx, 0.2, cz);
       pedestal.castShadow = !this.isSoftwareGl;
       this.arenaGroup.add(pedestal);
 
       const orb = new THREE.Mesh(cornerOrbGeo, trimMat);
-      orb.position.set(cx, 1.24, cz);
+      orb.position.set(cx, 0.54, cz);
       this.arenaGroup.add(orb);
       this.ambientFloaters.push({
         mesh: orb,
-        baseY: 1.24,
+        baseY: 0.54,
         speed: 2.4,
         phase: i * 1.4,
         spin: 1.6,
@@ -5301,27 +5258,8 @@ export class PvpClash3DController {
         : 0.42 + Math.sin(this.animTime * 4) * 0.08;
     }
 
-    if (
-      !f.chargingKi &&
-      (isAwakened || f.spec.stageIndex >= 2) &&
-      matchStatus === 'active' &&
-      !isDefeated &&
-      !rig.auraShell.visible
-    ) {
-      rig.auraShell.visible = true;
-      const auraMat = rig.auraShell.material as THREE.MeshBasicMaterial;
-      auraMat.color.set(isAwakened ? '#FACC15' : f.spec.auraColor || '#FACC15');
-      auraMat.opacity = isAwakened
-        ? 0.12 + Math.sin(this.animTime * 12) * 0.04
-        : f.spec.hpPct <= 30
-        ? 0.09 + Math.sin(this.animTime * 10) * 0.03
-        : 0.06;
-      rig.auraShell.scale.setScalar(
-        isAwakened
-          ? 1.04 + Math.sin(this.animTime * 10) * 0.05
-          : 0.96 + Math.sin(this.animTime * 6) * 0.03
-      );
-    }
+    // Never enable opaque/additive egg shell over fighter silhouette
+    rig.auraShell.visible = false;
 
     // Animate PvP-only player rising aura sparks / rival dark halo
     const skipHeavySparks = this.highPerformance || this.autoPerfSavings;
@@ -5582,59 +5520,59 @@ export class PvpClash3DController {
     const orbRightZ = orbFwdX;
 
     const isWide = this.cameraPreset === 'elevated_wide';
-    const sepZoom = THREE.MathUtils.clamp((dist - 3.6) * 0.36, 0, isWide ? 2.4 : 1.9);
-    const minDist = isWide ? 4.8 : 3.9;
-    const maxDist = isWide ? 9.2 : 7.6;
+    const sepZoom = THREE.MathUtils.clamp((dist - 3.2) * 0.34, 0, isWide ? 2.1 : 1.7);
+    const minDist = isWide ? 4.3 : 3.5;
+    const maxDist = isWide ? 8.2 : 6.8;
     const backDist = THREE.MathUtils.clamp(
       (isWide
         ? this.isPortrait
-          ? 7.2
-          : 5.8
+          ? 6.1
+          : 4.95
         : this.isPortrait
-        ? 5.6
-        : 4.55) + sepZoom,
+        ? 4.95
+        : 4.0) + sepZoom,
       minDist,
       maxDist
     );
     // Low fighter camera near ground (1000175847.png framing) with clamped vertical tilt
     const baseHeight = isWide
       ? this.isPortrait
-        ? 4.1
-        : 3.1
+        ? 3.25
+        : 2.45
       : this.isPortrait
-      ? 2.65
-      : 2.05;
+      ? 2.25
+      : 1.75;
     const camHeight = THREE.MathUtils.clamp(
-      baseHeight + sepZoom * 0.24 + this.manualCamPitchOffset * 2.2,
-      1.35,
-      5.4
+      baseHeight + sepZoom * 0.22 + this.manualCamPitchOffset * 2.0,
+      1.25,
+      4.8
     );
     const shoulderOffset = isWide
       ? this.isPortrait
-        ? 0.42
-        : 0.62
+        ? 0.38
+        : 0.56
       : this.isPortrait
-      ? 0.52
-      : 0.78;
+      ? 0.46
+      : 0.72;
 
     const midX = (me.posX + rival.posX) * 0.5;
     const midZ = (me.posZ + rival.posZ) * 0.5;
-    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.54 : 0.4);
-    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.54 : 0.4);
+    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.52 : 0.38);
+    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.52 : 0.38);
 
     let goalPosX = anchorX - orbFwdX * backDist + orbRightX * shoulderOffset;
     let goalPosY = camHeight;
     let goalPosZ = anchorZ - orbFwdZ * backDist + orbRightZ * shoulderOffset;
 
     const lookBlend = isWide
-      ? THREE.MathUtils.clamp(dist / 14, 0.48, 0.58)
-      : THREE.MathUtils.clamp(dist / 12, 0.44, 0.56);
+      ? THREE.MathUtils.clamp(dist / 14, 0.46, 0.56)
+      : THREE.MathUtils.clamp(dist / 12, 0.42, 0.54);
     let goalLookX = isWide
-      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend), 0, 0.16)
+      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend), 0, 0.14)
       : THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend);
-    let goalLookY = isWide ? (this.isPortrait ? 0.68 : 0.74) : this.isPortrait ? 0.8 : 0.86;
+    let goalLookY = isWide ? (this.isPortrait ? 0.78 : 0.84) : this.isPortrait ? 0.88 : 0.94;
     let goalLookZ = isWide
-      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend), 0, 0.16)
+      ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend), 0, 0.14)
       : THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend);
 
     if (me.falling) {
