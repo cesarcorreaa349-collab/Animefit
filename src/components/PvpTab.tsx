@@ -4,6 +4,7 @@ import {
   Check,
   Clock,
   Copy,
+  Crown,
   Flame,
   History,
   KeyRound,
@@ -43,6 +44,9 @@ import {
 import { OnlinePvpUser } from '../hooks/usePvpSocket';
 import {
   CommunityGroup,
+  KothActionType,
+  KothRoomState,
+  KothRoundEndPayload,
   PvpEmoteEvent,
   PvpFighterState,
   PvpInvite,
@@ -82,11 +86,13 @@ import {
   type PetPackOption,
 } from './PetPackOpenerSection';
 import { getTodayTrainingSessionBonus } from '../utils/trainingDailyBonus';
+import { KingOfRoomSection } from './KingOfRoomSection';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
 import { RankingTab } from './RankingTab';
 
 export type PvpLobbySubTab =
   | 'combate'
+  | 'rey'
   | 'ranking'
   | 'historial'
   | 'torneos'
@@ -458,6 +464,15 @@ interface PvpTabProps {
   onClearMatch: () => void;
   onToast: (msg: string) => void;
   onOpenShop?: (section?: 'sobres' | 'personajes' | 'equipamiento' | 'ofertas') => void;
+  kothState?: KothRoomState | null;
+  kothLastRoundEnd?: KothRoundEndPayload | null;
+  kothUnsupported?: boolean;
+  onSyncKothRoom?: () => boolean;
+  onJoinKothRoom?: () => boolean;
+  onLeaveKothRoom?: () => boolean;
+  onSetKothReady?: (ready: boolean) => boolean;
+  onSendKothAction?: (roundId: string, action: KothActionType) => boolean;
+  onForfeitKothRound?: (roundId: string) => boolean;
 }
 
 export function PvpTab({
@@ -506,6 +521,15 @@ export function PvpTab({
   onClearMatch,
   onToast,
   onOpenShop,
+  kothState = null,
+  kothLastRoundEnd = null,
+  kothUnsupported = false,
+  onSyncKothRoom,
+  onJoinKothRoom,
+  onLeaveKothRoom,
+  onSetKothReady,
+  onSendKothAction,
+  onForfeitKothRound,
 }: PvpTabProps) {
   const [subTab, setSubTab] = useState<PvpLobbySubTab>(initialSubTab);
   const [joinCode, setJoinCode] = useState('');
@@ -2102,6 +2126,7 @@ export function PvpTab({
         {(
           [
             { id: 'combate', label: 'Combate', icon: Swords },
+            { id: 'rey', label: 'Rey de la Sala', icon: Crown },
             {
               id: 'ranking',
               label: 'Ranking',
@@ -2493,6 +2518,23 @@ export function PvpTab({
             </section>
           </div>
         </>
+      )}
+
+      {subTab === 'rey' && (
+        <KingOfRoomSection
+          currentUser={currentUser}
+          connected={connected}
+          soundEnabled={soundEnabled}
+          kothState={kothState}
+          kothLastRoundEnd={kothLastRoundEnd}
+          kothUnsupported={kothUnsupported}
+          onSyncRoom={onSyncKothRoom}
+          onJoinRoom={onJoinKothRoom}
+          onLeaveRoom={onLeaveKothRoom}
+          onSetReady={onSetKothReady}
+          onSendAction={onSendKothAction}
+          onForfeitRound={onForfeitKothRound}
+        />
       )}
 
       {subTab === 'ranking' && (

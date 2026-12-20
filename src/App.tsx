@@ -3712,6 +3712,15 @@ export default function App() {
             onClearMatch={pvp.clearMatch}
             onToast={pushToast}
             onOpenShop={(section) => openShopAt(section || 'sobres')}
+            kothState={pvp.kothState}
+            kothLastRoundEnd={pvp.kothLastRoundEnd}
+            kothUnsupported={pvp.kothUnsupported}
+            onSyncKothRoom={pvp.syncKothRoom}
+            onJoinKothRoom={pvp.joinKothRoom}
+            onLeaveKothRoom={pvp.leaveKothRoom}
+            onSetKothReady={pvp.setKothReady}
+            onSendKothAction={pvp.sendKothAction}
+            onForfeitKothRound={pvp.forfeitKothRound}
           />
         )}
 

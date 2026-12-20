@@ -774,6 +774,119 @@ export interface PvpInvite {
   toUsername: string;
 }
 
+export type KothPhase =
+  | 'waiting'
+  | 'intro'
+  | 'active'
+  | 'round_end'
+  | 'rotate'
+  | 'cleanup';
+
+export type KothActionType =
+  | 'strike'
+  | 'guard'
+  | 'special'
+  | 'charge_ki';
+
+export interface KothPlayerEntry {
+  username: string;
+  charId: string;
+  stageName: string;
+  level: number;
+  ready: boolean;
+  connected: boolean;
+  auraColor?: string;
+}
+
+export interface KothFighterState {
+  username: string;
+  charId: string;
+  stageName: string;
+  level: number;
+  hp: number;
+  maxHp: number;
+  ki: number;
+  maxKi: number;
+  stamina: number;
+  maxStamina: number;
+  baseAtk: number;
+  guarding: boolean;
+  hitstunUntil: number;
+  auraColor?: string;
+  energyName?: string;
+  energyColor?: string;
+}
+
+export interface KothRoundEvent {
+  id: string;
+  actor: string;
+  target?: string;
+  action: KothActionType | 'timeout' | 'forfeit' | 'disconnect';
+  damage?: number;
+  heal?: number;
+  kiDelta?: number;
+  staminaDelta?: number;
+  blocked?: boolean;
+  skillName?: string;
+  label: string;
+}
+
+export interface KothRoundState {
+  roundId: string;
+  roundNumber: number;
+  king: string;
+  challenger: string;
+  startedAt: number;
+  endsAt: number;
+  durationMs: number;
+  fighters: Record<string, KothFighterState>;
+  lastEvent: KothRoundEvent | null;
+  winner: string | null;
+  loser: string | null;
+  reason: string | null;
+  kingStreakAfter: number;
+}
+
+export interface KothRoomState {
+  roomId: string;
+  capacity: number;
+  phase: KothPhase;
+  phaseEndsAt: number | null;
+  king: string | null;
+  kingStreak: number;
+  queue: string[];
+  members: Record<string, KothPlayerEntry>;
+  round: KothRoundState | null;
+  lastNotice: string | null;
+  updatedAt: number;
+}
+
+export interface KothRoundEndPayload {
+  roomId: string;
+  roundId: string;
+  winner: string;
+  loser: string;
+  king: string | null;
+  kingStreak: number;
+  reason: string;
+  nextRotationAt: number;
+}
+
+export type KothClientMessage =
+  | { type: 'pvp:koth_join'; roomId?: string }
+  | { type: 'pvp:koth_leave'; roomId?: string }
+  | { type: 'pvp:koth_ready'; roomId?: string; ready: boolean }
+  | { type: 'pvp:koth_action'; roomId?: string; roundId: string; action: KothActionType }
+  | { type: 'pvp:koth_forfeit'; roomId?: string; roundId: string }
+  | { type: 'pvp:koth_sync'; roomId?: string };
+
+export type KothServerMessage =
+  | { type: 'pvp:koth_state'; state: KothRoomState }
+  | { type: 'pvp:koth_round_start'; roomId: string; round: KothRoundState; phaseEndsAt: number }
+  | ({ type: 'pvp:koth_round_end' } & KothRoundEndPayload)
+  | { type: 'pvp:koth_rotated'; roomId: string; king: string | null; kingStreak: number; queue: string[] }
+  | { type: 'pvp:koth_notice'; roomId: string; message: string };
+
 export interface CommunityGroup {
   id: string;
   name: string;

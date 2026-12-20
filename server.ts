@@ -26,6 +26,12 @@ import type {
   EquippedAccessories,
   EquippedCosmetics,
   FriendNotification,
+  KothActionType,
+  KothFighterState,
+  KothPlayerEntry,
+  KothRoomState,
+  KothRoundEvent,
+  KothRoundState,
   PvpCosmeticLoadout,
   PvpEmoteEvent,
   PvpMatchKind,
@@ -2183,6 +2189,439 @@ async function startServer() {
   const lastKnownSeeds = new Map<string, FighterSeed>();
   const publicQueue: string[] = [];
 
+  // === Rey de la Sala (King of the Room) isolated in-memory state machine ===
+  const KOTH_DEFAULT_ROOM_ID = 'koth_main';
+  const KOTH_ROOM_CAPACITY = 8;
+  const KOTH_INTRO_MS = 1200;
+  const KOTH_ROUND_DURATION_MS = 45_000;
+  const KOTH_ROUND_END_MS = 1500;
+  const KOTH_ROTATE_MS = 320;
+  const KOTH_STAMINA_REGEN_PER_TICK = 7; // every 500ms => +14/s
+  const KOTH_ACTION_COOLDOWNS_MS: Record<KothActionType, number> = {
+    strike: 520,
+    guard: 650,
+    special: 900,
+    charge_ki: 360,
+  };
+  const KOTH_STAMINA_COSTS: Record<KothActionType, number> = {
+    strike: 14,
+    guard: 8,
+    special: 26,
+    charge_ki: 0,
+  };
+
+  interface KothRuntimeRoom {
+    state: KothRoomState;
+    roundCounter: number;
+    phaseTimer: NodeJS.Timeout | null;
+    regenTimer: NodeJS.Timeout | null;
+    cooldowns: Map<string, number>;
+    lastRoundOutcome: { winner: string; loser: string; kingWon: boolean } | null;
+  }
+
+  const kothRooms = new Map<string, KothRuntimeRoom>();
+
+  const getOrCreateKothRoom = (roomIdRaw?: unknown): KothRuntimeRoom => {
+    const roomId =
+      typeof roomIdRaw === 'string' && /^[a-zA-Z0-9_-]{2,24}$/.test(roomIdRaw.trim())
+        ? roomIdRaw.trim()
+        : KOTH_DEFAULT_ROOM_ID;
+    let rt = kothRooms.get(roomId);
+    if (!rt) {
+      rt = {
+        state: {
+          roomId,
+          capacity: KOTH_ROOM_CAPACITY,
+          phase: 'waiting',
+          phaseEndsAt: null,
+          king: null,
+          kingStreak: 0,
+          queue: [],
+          members: {},
+          round: null,
+          lastNotice: 'Esperando guerreros en la sala.',
+          updatedAt: Date.now(),
+        },
+        roundCounter: 0,
+        phaseTimer: null,
+        regenTimer: null,
+        cooldowns: new Map<string, number>(),
+        lastRoundOutcome: null,
+      };
+      kothRooms.set(roomId, rt);
+    }
+    return rt;
+  };
+
+  const clearKothTimers = (rt: KothRuntimeRoom) => {
+    if (rt.phaseTimer) {
+      clearTimeout(rt.phaseTimer);
+      rt.phaseTimer = null;
+    }
+    if (rt.regenTimer) {
+      clearInterval(rt.regenTimer);
+      rt.regenTimer = null;
+    }
+  };
+
+  const buildKothMember = (seed: FighterSeed): KothPlayerEntry => {
+    const moveset = getCharacterPhaseMoveset(seed.charId, seed.level, seed.stageName);
+    return {
+      username: seed.username,
+      charId: seed.charId,
+      stageName: seed.stageName,
+      level: seed.level,
+      ready: false,
+      connected: onlineUsers.has(seed.username),
+      auraColor: moveset.accentColor,
+    };
+  };
+
+  const buildKothFighter = (seed: FighterSeed): KothFighterState => {
+    const base = buildFighterState(seed);
+    const moveset = getCharacterPhaseMoveset(base.charId, base.level, base.stageName);
+    return {
+      username: base.username,
+      charId: base.charId,
+      stageName: base.stageName,
+      level: base.level,
+      hp: base.maxHp,
+      maxHp: base.maxHp,
+      ki: 0,
+      maxKi: 100,
+      stamina: 100,
+      maxStamina: 100,
+      baseAtk: base.baseAtk,
+      guarding: false,
+      hitstunUntil: 0,
+      auraColor: base.auraColor || moveset.accentColor,
+      energyName: moveset.energy.name,
+      energyColor: moveset.energy.color,
+    };
+  };
+
+  const broadcastKoth = (rt: KothRuntimeRoom, payload: Record<string, unknown>) => {
+    const members = Object.keys(rt.state.members);
+    for (const uname of members) {
+      sendToUser(uname, payload);
+    }
+  };
+
+  const broadcastKothState = (rt: KothRuntimeRoom) => {
+    rt.state.updatedAt = Date.now();
+    broadcastKoth(rt, { type: 'pvp:koth_state', state: rt.state });
+  };
+
+  const ensureKothKingFromQueue = (rt: KothRuntimeRoom) => {
+    if (rt.state.king && !rt.state.members[rt.state.king]) {
+      rt.state.king = null;
+      rt.state.kingStreak = 0;
+    }
+    rt.state.queue = rt.state.queue.filter(
+      (u, idx, arr) =>
+        u !== rt.state.king &&
+        Boolean(rt.state.members[u]) &&
+        arr.indexOf(u) === idx
+    );
+    if (!rt.state.king && rt.state.queue.length > 0) {
+      rt.state.king = rt.state.queue.shift() || null;
+      rt.state.kingStreak = 0;
+    }
+  };
+
+  const cleanupKothRoundState = (rt: KothRuntimeRoom, nextNotice?: string) => {
+    clearKothTimers(rt);
+    rt.cooldowns.clear();
+    rt.lastRoundOutcome = null;
+    rt.state.phase = 'cleanup';
+    rt.state.phaseEndsAt = null;
+    rt.state.round = null;
+    ensureKothKingFromQueue(rt);
+    rt.state.phase = 'waiting';
+    if (nextNotice) {
+      rt.state.lastNotice = nextNotice;
+    }
+  };
+
+  const maybeStartKothIntro = (rt: KothRuntimeRoom) => {
+    if (rt.state.phase !== 'waiting') return;
+    ensureKothKingFromQueue(rt);
+    const kingName = rt.state.king;
+    const challengerName = rt.state.queue[0] || null;
+    if (!kingName || !challengerName) {
+      rt.state.lastNotice = kingName
+        ? 'Esperando retador en la cola.'
+        : 'Trono libre: entra a la cola para tomar la corona.';
+      return;
+    }
+    const kingMember = rt.state.members[kingName];
+    const chalMember = rt.state.members[challengerName];
+    if (!kingMember || !chalMember) return;
+    if (!kingMember.connected || !chalMember.connected) {
+      rt.state.lastNotice = 'Esperando reconexión para iniciar el cruce.';
+      return;
+    }
+    if (!kingMember.ready || !chalMember.ready) {
+      const missing = !kingMember.ready && !chalMember.ready
+        ? 'Ambos deben marcar Listo'
+        : !kingMember.ready
+        ? `Esperando que ${kingName} marque Listo`
+        : `Esperando que ${challengerName} marque Listo`;
+      rt.state.lastNotice = missing;
+      return;
+    }
+
+    const kingSeed = onlineUsers.get(kingName)?.seed || lastKnownSeeds.get(kingName);
+    const chalSeed = onlineUsers.get(challengerName)?.seed || lastKnownSeeds.get(challengerName);
+    if (!kingSeed || !chalSeed) return;
+
+    clearKothTimers(rt);
+    rt.cooldowns.clear();
+    rt.roundCounter += 1;
+    const now = Date.now();
+    const roundId = `koth_${rt.state.roomId}_${rt.roundCounter}_${now.toString(36)}`;
+    const round: KothRoundState = {
+      roundId,
+      roundNumber: rt.roundCounter,
+      king: kingName,
+      challenger: challengerName,
+      startedAt: now + KOTH_INTRO_MS,
+      endsAt: now + KOTH_INTRO_MS + KOTH_ROUND_DURATION_MS,
+      durationMs: KOTH_ROUND_DURATION_MS,
+      fighters: {
+        [kingName]: buildKothFighter(kingSeed),
+        [challengerName]: buildKothFighter(chalSeed),
+      },
+      lastEvent: null,
+      winner: null,
+      loser: null,
+      reason: null,
+      kingStreakAfter: rt.state.kingStreak,
+    };
+
+    rt.state.phase = 'intro';
+    rt.state.phaseEndsAt = now + KOTH_INTRO_MS;
+    rt.state.round = round;
+    rt.state.lastNotice = `¡${kingName} (Rey) vs ${challengerName}!`;
+    broadcastKoth(rt, {
+      type: 'pvp:koth_round_start',
+      roomId: rt.state.roomId,
+      round,
+      phaseEndsAt: rt.state.phaseEndsAt,
+    });
+    broadcastKothState(rt);
+
+    rt.phaseTimer = setTimeout(() => {
+      rt.phaseTimer = null;
+      if (rt.state.phase !== 'intro' || rt.state.round?.roundId !== roundId) return;
+      const startNow = Date.now();
+      rt.state.phase = 'active';
+      rt.state.round.startedAt = startNow;
+      rt.state.round.endsAt = startNow + KOTH_ROUND_DURATION_MS;
+      rt.state.phaseEndsAt = rt.state.round.endsAt;
+      rt.state.lastNotice = '¡A pelear!';
+      broadcastKothState(rt);
+
+      rt.regenTimer = setInterval(() => {
+        if (rt.state.phase !== 'active' || !rt.state.round || rt.state.round.roundId !== roundId) {
+          if (rt.regenTimer) {
+            clearInterval(rt.regenTimer);
+            rt.regenTimer = null;
+          }
+          return;
+        }
+        let changed = false;
+        const t = Date.now();
+        for (const f of Object.values(rt.state.round.fighters)) {
+          if (f.stamina < f.maxStamina) {
+            f.stamina = Math.min(f.maxStamina, f.stamina + KOTH_STAMINA_REGEN_PER_TICK);
+            changed = true;
+          }
+          if (f.guarding && t > f.hitstunUntil && f.stamina < 6) {
+            f.guarding = false;
+            changed = true;
+          }
+        }
+        if (changed) {
+          broadcastKothState(rt);
+        }
+      }, 500);
+
+      rt.phaseTimer = setTimeout(() => {
+        rt.phaseTimer = null;
+        if (rt.state.phase !== 'active' || rt.state.round?.roundId !== roundId) return;
+        const r = rt.state.round;
+        const kf = r.fighters[r.king];
+        const cf = r.fighters[r.challenger];
+        if (!kf || !cf) return;
+        const kPct = kf.hp / Math.max(1, kf.maxHp);
+        const cPct = cf.hp / Math.max(1, cf.maxHp);
+        const kingWins = kPct >= cPct;
+        const winner = kingWins ? r.king : r.challenger;
+        const loser = kingWins ? r.challenger : r.king;
+        concludeKothRound(
+          rt,
+          winner,
+          loser,
+          kingWins
+            ? `⏱️ Tiempo agotado: ${winner} conserva la corona`
+            : `⏱️ Tiempo agotado: ${winner} supera en HP y toma la corona`,
+          {
+            id: makeEventId(),
+            actor: winner,
+            target: loser,
+            action: 'timeout',
+            label: `⏱️ Fin de ronda · gana ${winner}`,
+          }
+        );
+      }, KOTH_ROUND_DURATION_MS + 80);
+    }, KOTH_INTRO_MS);
+  };
+
+  const concludeKothRound = (
+    rt: KothRuntimeRoom,
+    winner: string,
+    loser: string,
+    reason: string,
+    ev?: KothRoundEvent | null
+  ) => {
+    if (rt.state.phase !== 'active' && rt.state.phase !== 'intro') return;
+    if (!rt.state.round) return;
+    clearKothTimers(rt);
+    rt.cooldowns.clear();
+
+    const round = rt.state.round;
+    const kingWon = winner === round.king;
+    const nextStreak = kingWon ? rt.state.kingStreak + 1 : 1;
+
+    // Reset transient combat flags immediately on round close
+    for (const f of Object.values(round.fighters)) {
+      f.guarding = false;
+      f.hitstunUntil = 0;
+    }
+
+    round.winner = winner;
+    round.loser = loser;
+    round.reason = reason;
+    round.kingStreakAfter = nextStreak;
+    if (ev) round.lastEvent = ev;
+
+    rt.lastRoundOutcome = { winner, loser, kingWon };
+    rt.state.phase = 'round_end';
+    rt.state.phaseEndsAt = Date.now() + KOTH_ROUND_END_MS;
+    rt.state.lastNotice = reason;
+
+    const roundId = round.roundId;
+    broadcastKoth(rt, {
+      type: 'pvp:koth_round_end',
+      roomId: rt.state.roomId,
+      roundId,
+      winner,
+      loser,
+      king: winner,
+      kingStreak: nextStreak,
+      reason,
+      nextRotationAt: rt.state.phaseEndsAt,
+    });
+    broadcastKothState(rt);
+
+    rt.phaseTimer = setTimeout(() => {
+      rt.phaseTimer = null;
+      if (rt.state.phase !== 'round_end' || rt.state.round?.roundId !== roundId) return;
+      rt.state.phase = 'rotate';
+      rt.state.phaseEndsAt = Date.now() + KOTH_ROTATE_MS;
+
+      const outcome = rt.lastRoundOutcome;
+      if (outcome) {
+        const winnerStillIn = Boolean(rt.state.members[outcome.winner]);
+        const loserStillIn = Boolean(rt.state.members[outcome.loser]);
+        rt.state.queue = rt.state.queue.filter(
+          (u) => u !== outcome.winner && u !== outcome.loser && Boolean(rt.state.members[u])
+        );
+        if (winnerStillIn) {
+          rt.state.king = outcome.winner;
+          rt.state.kingStreak = outcome.kingWon ? rt.state.kingStreak + 1 : 1;
+          // King stays ready to keep rotations snappy
+          if (rt.state.members[outcome.winner]) {
+            rt.state.members[outcome.winner].ready = true;
+          }
+        } else {
+          rt.state.king = null;
+          rt.state.kingStreak = 0;
+        }
+        if (loserStillIn) {
+          rt.state.queue.push(outcome.loser);
+          rt.state.members[outcome.loser].ready = false;
+        }
+      }
+      ensureKothKingFromQueue(rt);
+
+      broadcastKoth(rt, {
+        type: 'pvp:koth_rotated',
+        roomId: rt.state.roomId,
+        king: rt.state.king,
+        kingStreak: rt.state.kingStreak,
+        queue: rt.state.queue,
+      });
+      broadcastKothState(rt);
+
+      rt.phaseTimer = setTimeout(() => {
+        rt.phaseTimer = null;
+        if (rt.state.phase !== 'rotate') return;
+        const notice = rt.state.king
+          ? rt.state.queue.length > 0
+            ? `Siguiente cruce: ${rt.state.king} vs ${rt.state.queue[0]}`
+            : `Corona defendida por ${rt.state.king}. Esperando nuevo retador.`
+          : 'Trono libre: entra a la cola para tomar la corona.';
+        cleanupKothRoundState(rt, notice);
+        maybeStartKothIntro(rt);
+        broadcastKothState(rt);
+      }, KOTH_ROTATE_MS);
+    }, KOTH_ROUND_END_MS);
+  };
+
+  const removeUserFromKothRoom = (rt: KothRuntimeRoom, username: string) => {
+    if (!rt.state.members[username]) return false;
+    const activeRound = rt.state.round;
+    const wasInRound =
+      activeRound &&
+      (rt.state.phase === 'active' || rt.state.phase === 'intro') &&
+      (activeRound.king === username || activeRound.challenger === username);
+
+    delete rt.state.members[username];
+    rt.state.queue = rt.state.queue.filter((u) => u !== username);
+
+    if (wasInRound && activeRound) {
+      const survivor =
+        activeRound.king === username ? activeRound.challenger : activeRound.king;
+      concludeKothRound(
+        rt,
+        survivor,
+        username,
+        `🚪 ${username} salió de la sala. ¡Gana ${survivor}!`,
+        {
+          id: makeEventId(),
+          actor: username,
+          target: survivor,
+          action: 'disconnect',
+          label: `🚪 ${username} salió`,
+        }
+      );
+      return true;
+    }
+
+    if (rt.state.king === username) {
+      rt.state.king = null;
+      rt.state.kingStreak = 0;
+    }
+    ensureKothKingFromQueue(rt);
+    if (rt.state.phase === 'waiting') {
+      maybeStartKothIntro(rt);
+    }
+    broadcastKothState(rt);
+    return true;
+  };
+
   const removeFromPublicQueue = (username: string) => {
     const idx = publicQueue.indexOf(username);
     if (idx !== -1) {
@@ -2809,6 +3248,16 @@ async function startServer() {
         for (const inv of pendingInvites.values()) {
           if (inv.toUsername === username) {
             sendToUser(username, { type: 'pvp:invite', invite: inv });
+          }
+        }
+        // Sync King of the Room membership if user reconnected
+        for (const rt of kothRooms.values()) {
+          if (rt.state.members[username]) {
+            rt.state.members[username].connected = true;
+            rt.state.members[username].charId = seed.charId;
+            rt.state.members[username].stageName = seed.stageName;
+            rt.state.members[username].level = seed.level;
+            broadcastKothState(rt);
           }
         }
         return;
@@ -3896,6 +4345,239 @@ async function startServer() {
         broadcastMatch(match);
         return;
       }
+
+      // === Rey de la Sala (King of the Room) WS handlers ===
+      if (type === 'pvp:koth_sync') {
+        const rt = getOrCreateKothRoom(msg.roomId);
+        sendToUser(currentUsername, { type: 'pvp:koth_state', state: rt.state });
+        return;
+      }
+
+      if (type === 'pvp:koth_join') {
+        const rt = getOrCreateKothRoom(msg.roomId);
+        const memberCount = Object.keys(rt.state.members).length;
+        if (!rt.state.members[currentUsername] && memberCount >= rt.state.capacity) {
+          sendToUser(currentUsername, {
+            type: 'pvp:error',
+            message: `La sala Rey de la Sala está llena (${memberCount}/${rt.state.capacity}).`,
+          });
+          sendToUser(currentUsername, { type: 'pvp:koth_state', state: rt.state });
+          return;
+        }
+        if (!rt.state.members[currentUsername]) {
+          rt.state.members[currentUsername] = buildKothMember(meEntry.seed);
+          if (!rt.state.king) {
+            rt.state.king = currentUsername;
+            rt.state.kingStreak = 0;
+            rt.state.lastNotice = `👑 ${currentUsername} tomó el trono.`;
+          } else if (!rt.state.queue.includes(currentUsername)) {
+            rt.state.queue.push(currentUsername);
+            rt.state.lastNotice = `${currentUsername} entró a la cola (#${rt.state.queue.length}).`;
+          }
+        } else {
+          rt.state.members[currentUsername].connected = true;
+          rt.state.members[currentUsername].charId = meEntry.seed.charId;
+          rt.state.members[currentUsername].stageName = meEntry.seed.stageName;
+          rt.state.members[currentUsername].level = meEntry.seed.level;
+        }
+        maybeStartKothIntro(rt);
+        broadcastKothState(rt);
+        sendToUser(currentUsername, { type: 'pvp:koth_state', state: rt.state });
+        return;
+      }
+
+      if (type === 'pvp:koth_leave') {
+        const rt = getOrCreateKothRoom(msg.roomId);
+        removeUserFromKothRoom(rt, currentUsername);
+        return;
+      }
+
+      if (type === 'pvp:koth_ready') {
+        const rt = getOrCreateKothRoom(msg.roomId);
+        const member = rt.state.members[currentUsername];
+        if (!member) {
+          sendToUser(currentUsername, {
+            type: 'pvp:koth_notice',
+            roomId: rt.state.roomId,
+            message: 'Entra primero a la cola para marcar Listo.',
+          });
+          return;
+        }
+        member.ready = Boolean(msg.ready);
+        if (rt.state.phase === 'waiting') {
+          maybeStartKothIntro(rt);
+        }
+        broadcastKothState(rt);
+        return;
+      }
+
+      if (type === 'pvp:koth_forfeit') {
+        const rt = getOrCreateKothRoom(msg.roomId);
+        const round = rt.state.round;
+        if (!round || (rt.state.phase !== 'active' && rt.state.phase !== 'intro')) return;
+        if (round.roundId !== String(msg.roundId || '')) return;
+        if (round.king !== currentUsername && round.challenger !== currentUsername) return;
+        const winner = round.king === currentUsername ? round.challenger : round.king;
+        concludeKothRound(
+          rt,
+          winner,
+          currentUsername,
+          `🏳️ ${currentUsername} se retiró de la ronda. ¡Gana ${winner}!`,
+          {
+            id: makeEventId(),
+            actor: currentUsername,
+            target: winner,
+            action: 'forfeit',
+            label: `🏳️ ${currentUsername} se retiró`,
+          }
+        );
+        return;
+      }
+
+      if (type === 'pvp:koth_action') {
+        const rt = getOrCreateKothRoom(msg.roomId);
+        const round = rt.state.round;
+        const roundId = String(msg.roundId || '');
+        const action = String(msg.action || '') as KothActionType;
+        if (rt.state.phase !== 'active' || !round || round.roundId !== roundId) return;
+        if (!(action in KOTH_ACTION_COOLDOWNS_MS)) return;
+        const attacker = round.fighters[currentUsername];
+        const defenderName =
+          round.king === currentUsername
+            ? round.challenger
+            : round.challenger === currentUsername
+            ? round.king
+            : '';
+        const defender = defenderName ? round.fighters[defenderName] : undefined;
+        if (!attacker || !defender) return;
+
+        const now = Date.now();
+        if (now < attacker.hitstunUntil) return;
+        const cdKey = `${currentUsername}:${action}`;
+        if (now - (rt.cooldowns.get(cdKey) || 0) < KOTH_ACTION_COOLDOWNS_MS[action]) return;
+
+        const stamCost = KOTH_STAMINA_COSTS[action];
+        if (attacker.stamina < stamCost) return;
+        if (action === 'special' && attacker.ki < 40) return;
+
+        rt.cooldowns.set(cdKey, now);
+        attacker.stamina = Math.max(0, attacker.stamina - stamCost);
+
+        const moveset = getCharacterPhaseMoveset(
+          attacker.charId,
+          attacker.level,
+          attacker.stageName
+        );
+
+        if (action === 'charge_ki') {
+          attacker.guarding = false;
+          const prevKi = attacker.ki;
+          attacker.ki = Math.min(attacker.maxKi, attacker.ki + 18);
+          attacker.stamina = Math.min(attacker.maxStamina, attacker.stamina + 6);
+          round.lastEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            action: 'charge_ki',
+            kiDelta: attacker.ki - prevKi,
+            staminaDelta: 6,
+            skillName: `Cargar ${moveset.energy.shortName}`,
+            label: `⚡ ${attacker.username} carga KI (${attacker.ki}%)`,
+          };
+          broadcastKothState(rt);
+          return;
+        }
+
+        if (action === 'guard') {
+          attacker.guarding = true;
+          const heal = Math.round(attacker.maxHp * 0.04);
+          attacker.hp = Math.min(attacker.maxHp, attacker.hp + heal);
+          attacker.ki = Math.min(attacker.maxKi, attacker.ki + 10);
+          round.lastEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            action: 'guard',
+            heal,
+            kiDelta: 10,
+            skillName: moveset.guard.name,
+            label: `🛡️ ${attacker.username} en guardia (+${heal} HP)`,
+          };
+          broadcastKothState(rt);
+          return;
+        }
+
+        attacker.guarding = false;
+        if (action === 'strike') {
+          const raw = Math.round(attacker.baseAtk * (0.48 + Math.random() * 0.16));
+          const blocked = defender.guarding;
+          const dmg = Math.max(4, Math.round(raw * (blocked ? 0.35 : 1)));
+          defender.hp = Math.max(0, defender.hp - dmg);
+          defender.guarding = false;
+          attacker.ki = Math.min(attacker.maxKi, attacker.ki + 14);
+          if (!blocked) {
+            defender.hitstunUntil = now + 280;
+          }
+          const ev: KothRoundEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            target: defender.username,
+            action: 'strike',
+            damage: dmg,
+            kiDelta: 14,
+            blocked,
+            skillName: moveset.physical.name,
+            label: blocked
+              ? `🛡️ ${defender.username} frenó ${moveset.physical.name} (-${dmg})`
+              : `👊 ${attacker.username}: -${dmg} HP`,
+          };
+          round.lastEvent = ev;
+          if (defender.hp <= 0) {
+            concludeKothRound(
+              rt,
+              attacker.username,
+              defender.username,
+              `🏆 KO · ${attacker.username} vence con ${moveset.physical.name}`,
+              ev
+            );
+            return;
+          }
+          broadcastKothState(rt);
+          return;
+        }
+
+        if (action === 'special') {
+          attacker.ki = Math.max(0, attacker.ki - 40);
+          const raw = Math.round(attacker.baseAtk * (1.05 + Math.random() * 0.22));
+          const blocked = defender.guarding;
+          const dmg = Math.max(8, Math.round(raw * (blocked ? 0.55 : 1)));
+          defender.hp = Math.max(0, defender.hp - dmg);
+          defender.guarding = false;
+          defender.hitstunUntil = now + (blocked ? 240 : 480);
+          const ev: KothRoundEvent = {
+            id: makeEventId(),
+            actor: attacker.username,
+            target: defender.username,
+            action: 'special',
+            damage: dmg,
+            kiDelta: -40,
+            blocked,
+            skillName: moveset.special.name,
+            label: `✨ ${moveset.special.name} de ${attacker.username}: -${dmg} HP`,
+          };
+          round.lastEvent = ev;
+          if (defender.hp <= 0) {
+            concludeKothRound(
+              rt,
+              attacker.username,
+              defender.username,
+              `🏆 ¡KO con ${moveset.special.name}! Gana ${attacker.username}`,
+              ev
+            );
+            return;
+          }
+          broadcastKothState(rt);
+          return;
+        }
+      }
     });
 
     ws.on('close', () => {
@@ -3971,6 +4653,13 @@ async function startServer() {
               );
             }, PVP_DISCONNECT_GRACE_MS);
             disconnectTimers.set(dKey, timer);
+          }
+        }
+
+        // Remove disconnected user from Rey de la Sala immediately to avoid dead queues
+        for (const rt of kothRooms.values()) {
+          if (rt.state.members[uname]) {
+            removeUserFromKothRoom(rt, uname);
           }
         }
 

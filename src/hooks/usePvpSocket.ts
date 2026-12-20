@@ -7,6 +7,9 @@ import {
 import {
   DailyPvpXpTracker,
   FriendNotification,
+  KothActionType,
+  KothRoomState,
+  KothRoundEndPayload,
   PvpEmoteEvent,
   PvpInvite,
   PvpMatchKind,
@@ -86,6 +89,11 @@ export function usePvpSocket({
   const [queueSize, setQueueSize] = useState(0);
   const [lastEmote, setLastEmote] = useState<PvpEmoteEvent | null>(null);
   const [activeMatch, setActiveMatch] = useState<PvpMatchState | null>(null);
+  const [kothState, setKothState] = useState<KothRoomState | null>(null);
+  const [kothLastRoundEnd, setKothLastRoundEnd] =
+    useState<KothRoundEndPayload | null>(null);
+  const [kothUnsupported, setKothUnsupported] = useState(false);
+  const kothProbeTimerRef = useRef<number | null>(null);
   const activeMatchRef = useRef<PvpMatchState | null>(null);
   activeMatchRef.current = activeMatch;
   const rivalPoseListenersRef = useRef<Set<(pose: PvpRealtimePose) => void>>(new Set());
@@ -139,6 +147,13 @@ export function usePvpSocket({
       setQueueSize(0);
       setLastEmote(null);
       setActiveMatch(null);
+      setKothState(null);
+      setKothLastRoundEnd(null);
+      setKothUnsupported(false);
+      if (kothProbeTimerRef.current !== null) {
+        window.clearTimeout(kothProbeTimerRef.current);
+        kothProbeTimerRef.current = null;
+      }
       return;
     }
 
@@ -359,6 +374,30 @@ export function usePvpSocket({
           if (notification && notification.fromUsername) {
             onFriendAddedRef.current?.(notification);
           }
+        } else if (type === 'pvp:koth_state') {
+          if (kothProbeTimerRef.current !== null) {
+            window.clearTimeout(kothProbeTimerRef.current);
+            kothProbeTimerRef.current = null;
+          }
+          setKothUnsupported(false);
+          const nextState = msg.state as KothRoomState | undefined;
+          if (nextState && nextState.roomId) {
+            setKothState(nextState);
+          }
+        } else if (type === 'pvp:koth_round_end') {
+          setKothLastRoundEnd({
+            roomId: String(msg.roomId || 'koth_main'),
+            roundId: String(msg.roundId || ''),
+            winner: String(msg.winner || ''),
+            loser: String(msg.loser || ''),
+            king: typeof msg.king === 'string' ? msg.king : null,
+            kingStreak: Number(msg.kingStreak || 0),
+            reason: String(msg.reason || 'Fin de ronda'),
+            nextRotationAt: Number(msg.nextRotationAt || Date.now()),
+          });
+        } else if (type === 'pvp:koth_notice') {
+          const notice = String(msg.message || '');
+          if (notice) onNotifyRef.current(notice);
         } else if (type === 'pvp:error') {
           const code = String(msg.code || '');
           const message = String(msg.message || 'Error en PvP.');
@@ -418,6 +457,10 @@ export function usePvpSocket({
       window.removeEventListener('online', handleWakeOrOnline);
       document.removeEventListener('visibilitychange', handleWakeOrOnline);
       clearReconnectTimer();
+      if (kothProbeTimerRef.current !== null) {
+        window.clearTimeout(kothProbeTimerRef.current);
+        kothProbeTimerRef.current = null;
+      }
       wsRef.current?.close();
       wsRef.current = null;
     };
@@ -534,5 +577,51 @@ export function usePvpSocket({
     requestRematch: (matchId: string) =>
       send({ type: 'pvp:rematch', matchId }),
     clearMatch: () => setActiveMatch(null),
+    kothState,
+    kothLastRoundEnd,
+    kothUnsupported,
+    syncKothRoom: (roomId = 'koth_main') => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        if (kothProbeTimerRef.current !== null) {
+          window.clearTimeout(kothProbeTimerRef.current);
+        }
+        kothProbeTimerRef.current = window.setTimeout(() => {
+          kothProbeTimerRef.current = null;
+          setKothUnsupported((prev) => prev || true);
+        }, 2200);
+        wsRef.current.send(JSON.stringify({ type: 'pvp:koth_sync', roomId }));
+        return true;
+      }
+      return false;
+    },
+    joinKothRoom: (roomId = 'koth_main') => {
+      const ok = send({ type: 'pvp:koth_join', roomId });
+      if (ok) {
+        if (kothProbeTimerRef.current !== null) {
+          window.clearTimeout(kothProbeTimerRef.current);
+        }
+        kothProbeTimerRef.current = window.setTimeout(() => {
+          kothProbeTimerRef.current = null;
+          setKothUnsupported(true);
+        }, 2200);
+      }
+      return ok;
+    },
+    leaveKothRoom: (roomId = 'koth_main') => {
+      if (kothProbeTimerRef.current !== null) {
+        window.clearTimeout(kothProbeTimerRef.current);
+        kothProbeTimerRef.current = null;
+      }
+      return send({ type: 'pvp:koth_leave', roomId });
+    },
+    setKothReady: (ready: boolean, roomId = 'koth_main') =>
+      send({ type: 'pvp:koth_ready', roomId, ready }),
+    sendKothAction: (
+      roundId: string,
+      action: KothActionType,
+      roomId = 'koth_main'
+    ) => send({ type: 'pvp:koth_action', roomId, roundId, action }),
+    forfeitKothRound: (roundId: string, roomId = 'koth_main') =>
+      send({ type: 'pvp:koth_forfeit', roomId, roundId }),
   };
 }
