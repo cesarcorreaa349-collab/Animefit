@@ -3366,22 +3366,18 @@ export default function App() {
     <div
       className={
         hideNavForPvp3D
-          ? 'min-h-screen relative'
-          : 'min-h-screen relative pb-24 md:pb-10'
+          ? 'min-h-[100dvh] relative'
+          : 'af-app-shell'
       }
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.035),transparent_36%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.03),transparent_36%)]"
-      />
       {toastLayer}
       <LevelUpCelebration event={levelUpEvent} />
 
       {/* Top Navigation Bar */}
       {!hideNavForPvp3D && (
-      <header className="sticky top-0 z-40 bg-[#05070D]/95 backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.62),0_1px_16px_rgba(230,33,41,0.12)] af-safe-top">
-        <div className="max-w-5xl mx-auto px-2.5 sm:px-4 h-14 flex items-center justify-between gap-1.5 sm:gap-3">
-          <div className="text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_14px_rgba(249,115,22,0.55)]">
+      <header className="af-header-chrome">
+        <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-1.5 sm:gap-3">
+          <div className="text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
             <span className="text-[#FACC15] not-italic drop-shadow-[0_0_8px_rgba(250,204,21,0.85)]">⚡</span>
             <span className="text-[#FFF7ED]">ANIME</span>
             <span className="bg-gradient-to-r from-[#FACC15] via-[#F97316] to-[#EF4444] bg-clip-text text-transparent pr-0.5">
@@ -3389,14 +3385,14 @@ export default function App() {
             </span>
           </div>
 
-          <nav className="hidden md:flex items-center gap-4 text-sm font-semibold">
+          <nav className="hidden md:flex items-center gap-3 text-sm font-semibold">
             <button
               type="button"
               onClick={() => setMainTab('entrenar')}
-              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border transition-[color,background-color,border-color,transform] ${
                 mainTab === 'entrenar'
-                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#F97316]/50'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               Entrenar
@@ -3404,10 +3400,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('historia')}
-              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border transition-[color,background-color,border-color,transform] ${
                 mainTab === 'historia'
-                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#F97316]/50'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               Historia · Torre · Salas
@@ -3415,10 +3411,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('pvp')}
-              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all relative inline-flex items-center gap-1.5 ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border transition-[color,background-color,border-color,transform] relative inline-flex items-center gap-1.5 ${
                 mainTab === 'pvp' || mainTab === 'ranking'
-                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#F97316]/50'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               <span>PvP</span>
@@ -3437,10 +3433,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => openShopAt(shopSubTab)}
-              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all inline-flex items-center gap-1 ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border transition-[color,background-color,border-color,transform] inline-flex items-center gap-1 ${
                 mainTab === 'tienda'
-                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#FACC15]/50'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               <Store className="w-3.5 h-3.5" />
@@ -3449,10 +3445,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('bodega')}
-              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all inline-flex items-center gap-1.5 ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border transition-[color,background-color,border-color,transform] inline-flex items-center gap-1.5 ${
                 mainTab === 'bodega'
-                  ? 'text-[#FACC15] bg-[#FACC15]/14 border-[#FACC15]/45 shadow-[0_0_14px_rgba(250,204,21,0.2)]'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                  ? 'text-[#FACC15] bg-[#FACC15]/14 border-[#FACC15]/50'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               <PackageOpen className="w-3.5 h-3.5" />
@@ -3466,10 +3462,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMainTab('personaje')}
-              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border border-transparent transition-all ${
+              className={`whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg border transition-[color,background-color,border-color,transform] ${
                 mainTab === 'personaje'
-                  ? 'text-white bg-[#E62129]/16 border-[#E62129]/45 shadow-[0_0_14px_rgba(230,33,41,0.22)]'
-                  : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                  ? 'text-white bg-[#E62129]/16 border-[#F97316]/50'
+                  : 'text-[#8A92A2] border-transparent hover:text-[#F1F5F9]'
               }`}
             >
               Guerrero
@@ -3568,7 +3564,7 @@ export default function App() {
         className={
           hideNavForPvp3D
             ? 'w-full'
-            : 'relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip'
+            : 'relative z-10 w-full max-w-5xl mx-auto af-safe-x sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip'
         }
       >
         {(mainTab === 'entrenar' || mainTab === 'personaje') &&
@@ -3828,53 +3824,44 @@ export default function App() {
       {!hideNavForPvp3D && (
       <nav
         aria-label="Navegación principal"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#05070D]/96 backdrop-blur-xl border-t border-[#E62129]/30 shadow-[0_-10px_30px_rgba(0,0,0,0.68),0_-1px_14px_rgba(230,33,41,0.12)] af-safe-bottom"
+        className="md:hidden af-bottom-nav"
       >
-        <div className="grid grid-cols-5 h-16">
+        <div className="af-bottom-nav-grid">
           <button
             type="button"
+            data-active={mainTab === 'entrenar' ? 'true' : 'false'}
             onClick={() => setMainTab('entrenar')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
-              mainTab === 'entrenar'
-                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
-                : 'text-[#94A3B8] border-transparent hover:text-white'
-            }`}
+            className="af-nav-btn"
           >
             <Dumbbell
-              className={`w-5 h-5 ${
-                mainTab === 'entrenar' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.7)]' : ''
+              className={`af-nav-icon ${
+                mainTab === 'entrenar' ? 'text-[#FF4D54]' : ''
               }`}
             />
             <span>Entrenar</span>
           </button>
           <button
             type="button"
+            data-active={mainTab === 'historia' ? 'true' : 'false'}
             onClick={() => setMainTab('historia')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
-              mainTab === 'historia'
-                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
-                : 'text-[#94A3B8] border-transparent hover:text-white'
-            }`}
+            className="af-nav-btn"
           >
             <BookOpen
-              className={`w-5 h-5 ${
-                mainTab === 'historia' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.75)]' : ''
+              className={`af-nav-icon ${
+                mainTab === 'historia' ? 'text-[#FF4D54]' : ''
               }`}
             />
             <span>Historia</span>
           </button>
           <button
             type="button"
+            data-active={mainTab === 'pvp' || mainTab === 'ranking' ? 'true' : 'false'}
             onClick={() => setMainTab('pvp')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
-              mainTab === 'pvp' || mainTab === 'ranking'
-                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
-                : 'text-[#94A3B8] border-transparent hover:text-white'
-            }`}
+            className="af-nav-btn"
           >
             <Swords
-              className={`w-5 h-5 ${
-                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.75)]' : ''
+              className={`af-nav-icon ${
+                mainTab === 'pvp' || mainTab === 'ranking' ? 'text-[#FF4D54]' : ''
               }`}
             />
             <span>PvP</span>
@@ -3889,32 +3876,27 @@ export default function App() {
           </button>
           <button
             type="button"
+            data-active={mainTab === 'tienda' ? 'true' : 'false'}
+            data-accent="gold"
             onClick={() => openShopAt(shopSubTab)}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
-              mainTab === 'tienda'
-                ? 'text-white border-[#FACC15] bg-[linear-gradient(180deg,rgba(250,204,21,0.24),rgba(234,88,12,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(250,204,21,0.3)]'
-                : 'text-[#94A3B8] border-transparent hover:text-white'
-            }`}
+            className="af-nav-btn"
           >
             <Store
-              className={`w-5 h-5 ${
-                mainTab === 'tienda' ? 'text-[#FACC15] drop-shadow-[0_0_8px_rgba(250,204,21,0.75)]' : ''
+              className={`af-nav-icon ${
+                mainTab === 'tienda' ? 'text-[#FACC15]' : ''
               }`}
             />
             <span>Tienda</span>
           </button>
           <button
             type="button"
+            data-active={mainTab === 'personaje' ? 'true' : 'false'}
             onClick={() => setMainTab('personaje')}
-            className={`relative flex flex-col items-center justify-center gap-1 text-[10.5px] font-extrabold border-t-2 transition-all ${
-              mainTab === 'personaje'
-                ? 'text-white border-[#F97316] bg-[linear-gradient(180deg,rgba(230,33,41,0.28),rgba(245,158,11,0.06)_60%,transparent)] shadow-[inset_0_2px_16px_rgba(249,115,22,0.32)]'
-                : 'text-[#94A3B8] border-transparent hover:text-white'
-            }`}
+            className="af-nav-btn"
           >
             <Zap
-              className={`w-5 h-5 ${
-                mainTab === 'personaje' ? 'text-[#FF4D54] drop-shadow-[0_0_8px_rgba(230,33,41,0.75)]' : ''
+              className={`af-nav-icon ${
+                mainTab === 'personaje' ? 'text-[#FF4D54]' : ''
               }`}
             />
             <span>Guerrero</span>

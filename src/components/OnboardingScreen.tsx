@@ -97,25 +97,24 @@ export function OnboardingScreen({
   };
 
   return (
-    <div className="min-h-screen relative pb-12">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.06),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(202,138,4,0.035),transparent_40%)]"
-      />
-
-      <header className="sticky top-0 z-30 bg-[#05070D]/92 backdrop-blur-xl border-b border-[#1E2534] af-safe-top">
-        <div
-          aria-hidden="true"
-          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#E62129]/80 to-[#FACC15]/65 opacity-90"
-        />
-        <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="text-lg font-black tracking-tight whitespace-nowrap font-[family-name:var(--font-display)]">
-            <span className="text-[#FF3B43]">⚡</span> ANIME<span className="text-[#FACC15]">FIT</span>
+    <div className="min-h-[100dvh] relative pb-12">
+      <header className="af-header-chrome">
+        <div className="max-w-3xl mx-auto af-header-inner flex items-center justify-between gap-4">
+          <div className="text-base sm:text-lg font-black italic tracking-tight whitespace-nowrap font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
+            <span className="text-[#FACC15] not-italic">⚡</span>
+            <span className="text-[#FFF7ED]">ANIME</span>
+            <span className="bg-gradient-to-r from-[#FACC15] via-[#F97316] to-[#EF4444] bg-clip-text text-transparent pr-0.5">
+              FIT
+            </span>
           </div>
           <span className="text-xs font-bold text-[#FCA5A5] truncate">
             Perfil de {username}
           </span>
         </div>
+        <div
+          aria-hidden="true"
+          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#F97316]/90 to-[#FACC15]/80 opacity-95 shadow-[0_0_12px_rgba(249,115,22,0.45)]"
+        />
       </header>
 
       <main className="relative z-10 max-w-3xl mx-auto px-4 py-6">

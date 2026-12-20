@@ -16,18 +16,15 @@ export function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
   const [regPass, setRegPass] = useState('');
 
   return (
-    <div className="min-h-screen relative">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_15%_10%,rgba(230,33,41,0.09),transparent_40%),radial-gradient(circle_at_85%_80%,rgba(245,158,11,0.06),transparent_40%)]"
-      />
-
-      <header className="sticky top-0 z-40 bg-[#05070D]/95 backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.62),0_1px_16px_rgba(230,33,41,0.12)] af-safe-top">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
-          <div className="text-lg font-black tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] drop-shadow-[0_0_12px_rgba(230,33,41,0.45)]">
-            <span className="text-[#FF3B43]">⚡</span>{' '}
-            <span className="text-[#F8FAFC]">ANIME</span>
-            <span className="text-[#FACC15]">FIT</span>
+    <div className="min-h-[100dvh] relative">
+      <header className="af-header-chrome">
+        <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-4">
+          <div className="text-base sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
+            <span className="text-[#FACC15] not-italic">⚡</span>
+            <span className="text-[#FFF7ED]">ANIME</span>
+            <span className="bg-gradient-to-r from-[#FACC15] via-[#F97316] to-[#EF4444] bg-clip-text text-transparent pr-0.5">
+              FIT
+            </span>
           </div>
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-bold text-[#94A3B8] whitespace-nowrap">

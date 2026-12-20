@@ -702,6 +702,18 @@ export class PvpClash3DController {
 
   private cameraPreset: PvpCameraPresetId = 'elevated_wide';
   private cameraSensitivity = 1.0;
+  private manualCamYawOffset = 0;
+  private manualCamPitchOffset = 0;
+  private manualCamYawTarget = 0;
+  private manualCamPitchTarget = 0;
+  private debugVectorsEnabled = false;
+  private debugVectorsGroup = new THREE.Group();
+  private debugMeForwardLine: THREE.Line | null = null;
+  private debugMeLookLine: THREE.Line | null = null;
+  private debugMeMuzzleMesh: THREE.Mesh | null = null;
+  private debugRivalForwardLine: THREE.Line | null = null;
+  private debugRivalLookLine: THREE.Line | null = null;
+  private debugRivalMuzzleMesh: THREE.Mesh | null = null;
 
   // Breakable 9x9 tile floor state (begins cracking after 60s)
   private floorTiles: FloorTileRuntime[] = [];
@@ -995,26 +1007,27 @@ export class PvpClash3DController {
     this.camRightZ = this.camForwardX;
 
     if (this.cameraPreset === 'elevated_wide') {
-      const back = this.isPortrait ? 8.2 : 6.75;
-      const height = this.isPortrait ? 9.6 : 7.8;
+      const back = this.isPortrait ? 7.6 : 6.2;
+      const height = this.isPortrait ? 4.4 : 3.3;
       this.camCurrentPos.set(
-        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.45,
+        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.65,
         height,
-        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.45
+        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.65
       );
-      this.camCurrentLook.set(0, 0.65, 0);
+      this.camCurrentLook.set(0, 0.85, 0);
     } else {
-      const back = this.isPortrait ? 6.95 : 5.75;
-      const height = this.isPortrait ? 5.65 : 4.5;
+      // Low fighter-style 3/4 view matching 1000175847.png
+      const back = this.isPortrait ? 5.9 : 4.65;
+      const height = this.isPortrait ? 2.85 : 2.15;
       this.camCurrentPos.set(
-        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.55,
+        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.72,
         height,
-        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.55
+        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.72
       );
       this.camCurrentLook.set(
-        THREE.MathUtils.lerp(ME_HOME_X, RIVAL_HOME_X, 0.45),
-        0.78,
-        THREE.MathUtils.lerp(ME_HOME_Z, RIVAL_HOME_Z, 0.45)
+        THREE.MathUtils.lerp(ME_HOME_X, RIVAL_HOME_X, 0.48),
+        0.92,
+        THREE.MathUtils.lerp(ME_HOME_Z, RIVAL_HOME_Z, 0.48)
       );
     }
     this.camTargetPos.copy(this.camCurrentPos);
@@ -1758,14 +1771,15 @@ export class PvpClash3DController {
   }
 
   private computeResponsiveFov(aspect: number): number {
+    // Keep FOV strictly inside 42°-52° fighter framing (reference 1000175847.png)
     if (this.cameraPreset === 'elevated_wide') {
       if (aspect < 1) {
-        return THREE.MathUtils.clamp(54 / Math.pow(Math.max(0.42, aspect), 0.32), 54, 68);
+        return THREE.MathUtils.clamp(49 + (1 - Math.max(0.42, aspect)) * 5, 48, 52);
       }
-      return 47;
+      return 48;
     }
     if (aspect < 1) {
-      return THREE.MathUtils.clamp(50 / Math.pow(Math.max(0.42, aspect), 0.34), 50, 64);
+      return THREE.MathUtils.clamp(46 + (1 - Math.max(0.42, aspect)) * 6, 45, 52);
     }
     return 44;
   }
@@ -3202,14 +3216,18 @@ export class PvpClash3DController {
     this.camRightZ = this.camForwardX;
 
     const isWide = this.cameraPreset === 'elevated_wide';
-    const back = isWide ? (this.isPortrait ? 8.2 : 6.75) : this.isPortrait ? 6.95 : 5.75;
-    const height = isWide ? (this.isPortrait ? 9.6 : 7.8) : this.isPortrait ? 5.65 : 4.5;
+    const back = isWide ? (this.isPortrait ? 7.6 : 6.2) : this.isPortrait ? 5.9 : 4.65;
+    const height = isWide ? (this.isPortrait ? 4.4 : 3.3) : this.isPortrait ? 2.85 : 2.15;
+    this.manualCamYawOffset = 0;
+    this.manualCamPitchOffset = 0;
+    this.manualCamYawTarget = 0;
+    this.manualCamPitchTarget = 0;
     this.camCurrentPos.set(
-      ME_HOME_X - this.camForwardX * back + this.camRightX * 0.45,
+      ME_HOME_X - this.camForwardX * back + this.camRightX * 0.72,
       height,
-      ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.45
+      ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.72
     );
-    this.camCurrentLook.set(0, 0.65, 0);
+    this.camCurrentLook.set(0, 0.9, 0);
     this.camTargetPos.copy(this.camCurrentPos);
     this.camTargetLook.copy(this.camCurrentLook);
     this.camera.position.copy(this.camCurrentPos);
@@ -3228,6 +3246,109 @@ export class PvpClash3DController {
 
   public getCameraPreset(): PvpCameraPresetId {
     return this.cameraPreset;
+  }
+
+  /** Smooth free-canvas touch drag camera orbit with strict pitch clamp */
+  public applyTouchCameraDrag(deltaX: number, deltaY: number): void {
+    if (this.disposed || this.syncState.clashActive) return;
+    const sens = 0.0065 * this.cameraSensitivity;
+    this.manualCamYawTarget = THREE.MathUtils.clamp(
+      this.manualCamYawTarget - deltaX * sens,
+      -0.95,
+      0.95
+    );
+    this.manualCamPitchTarget = THREE.MathUtils.clamp(
+      this.manualCamPitchTarget + deltaY * sens * 1.4,
+      -0.45,
+      0.9
+    );
+  }
+
+  /** Toggle optional diagnostic forward/lookAt/muzzle vectors in Practice Settings */
+  public setDebugVectors(enabled: boolean): void {
+    if (this.disposed) return;
+    this.debugVectorsEnabled = Boolean(enabled);
+    if (enabled && !this.debugMeForwardLine) {
+      const makeLine = (hex: number) => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.85, 0, 0, 0.85, 1], 3));
+        const mat = new THREE.LineBasicMaterial({ color: hex, depthTest: false, transparent: true, opacity: 0.92 });
+        const line = new THREE.Line(geo, mat);
+        line.renderOrder = 99;
+        this.debugVectorsGroup.add(line);
+        return line;
+      };
+      const makeMuzzle = (hex: number) => {
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.11, 10, 8),
+          new THREE.MeshBasicMaterial({ color: hex, depthTest: false, transparent: true, opacity: 0.9 })
+        );
+        mesh.renderOrder = 99;
+        this.debugVectorsGroup.add(mesh);
+        return mesh;
+      };
+      this.debugMeForwardLine = makeLine(0x38bdf8);
+      this.debugMeLookLine = makeLine(0xfacc15);
+      this.debugMeMuzzleMesh = makeMuzzle(0x22d3ee);
+      this.debugRivalForwardLine = makeLine(0xfb7185);
+      this.debugRivalLookLine = makeLine(0xc084fc);
+      this.debugRivalMuzzleMesh = makeMuzzle(0xf472b6);
+      this.scene.add(this.debugVectorsGroup);
+    }
+    this.debugVectorsGroup.visible = this.debugVectorsEnabled;
+  }
+
+  /** Centralized VFX & camera effect cleanup for clash start, KO, pause, rematch, or exit */
+  public resetCombatEffects(fighterId: 'me' | 'rival' | 'both' = 'both'): void {
+    if (this.disposed) return;
+    const clearOne = (f: FighterRuntimeState) => {
+      f.chargingKi = false;
+      f.hitTimer = 0;
+      f.staggerTimer = 0;
+      f.guardFlashTimer = 0;
+      f.afterimageTimer = 0;
+      f.attackTimer = 0;
+      f.attackReleaseFired = true;
+      f.overheadOrbTimer = 0;
+      f.activeChoreography = null;
+      f.shieldDome.visible = false;
+      f.shieldRing.visible = false;
+    };
+    if (fighterId === 'both' || fighterId === 'me') clearOne(this.meState);
+    if (fighterId === 'both' || fighterId === 'rival') clearOne(this.rivalState);
+    if (fighterId === 'both') {
+      this.chargeFovOffset = 0;
+      this.camShakeTimer = 0;
+      this.camShakeStrength = 0;
+      this.camZoomTimer = 0;
+      this.finisherZoomTimer = 0;
+      this.camMicroShiftTimer = 0;
+      this.kiFullFlashTimer = 0;
+      this.afterimagePosTimer = 0;
+      this.afterimageMesh.visible = false;
+      this.afterimageRing.visible = false;
+      this.kiPillarGroup.visible = false;
+      this.dashGlowRing.visible = false;
+      this.counterBurstTimer = 0;
+      this.counterBurstRing.visible = false;
+      this.resourceBurstTimer = 0;
+      this.hitSparksTimer = 0;
+      this.hitSparksGroup.visible = false;
+      this.beamTimer = 0;
+      this.beamGroup.visible = false;
+      for (let i = 0; i < this.kiParticles.length; i += 1) {
+        this.kiParticles[i].mesh.visible = false;
+      }
+      for (let i = 0; i < this.skidDustPool.length; i += 1) {
+        this.skidDustPool[i].active = false;
+        this.skidDustPool[i].mesh.visible = false;
+      }
+    } else if (this.kiPillarGroup.visible) {
+      const stillCharging = fighterId === 'me' ? this.rivalState.chargingKi : this.meState.chargingKi;
+      if (!stillCharging) {
+        this.kiPillarGroup.visible = false;
+      }
+    }
   }
 
   public setCameraSensitivity(sens: number): void {
@@ -3537,10 +3658,18 @@ export class PvpClash3DController {
     const target = side === 'me' ? this.meState : this.rivalState;
     const isPlayer = side === 'me';
 
+    const wasCharging = target.chargingKi;
+    const prevYaw = target.yaw;
+    const other = side === 'me' ? this.rivalState : this.meState;
+    const toOtherX = other.posX - target.posX;
+    const toOtherZ = other.posZ - target.posZ;
+    const lockedYaw = Math.hypot(toOtherX, toOtherZ) > 0.08 ? Math.atan2(toOtherX, toOtherZ) : prevYaw;
+
     this.scene.remove(target.rig.root);
     disposeSemiChibiGroup3D(target.rig.root);
     const rebuilt = this.createFighterRig(nextSpec, isPlayer);
     rebuilt.root.position.set(target.posX, target.posY, target.posZ);
+    rebuilt.root.rotation.y = lockedYaw;
     this.attachShieldToRig(rebuilt, nextSpec.auraColor);
     this.scene.add(rebuilt.root);
     target.rig = rebuilt;
@@ -3549,6 +3678,8 @@ export class PvpClash3DController {
     target.shieldRing = rebuilt.root.userData.pvpShieldRing as THREE.Mesh;
     target.shieldRingMat = rebuilt.root.userData.pvpShieldRingMat as THREE.MeshBasicMaterial;
     target.spec = nextSpec;
+    target.yaw = lockedYaw;
+    target.chargingKi = wasCharging;
     target.evoTimer = 1.25;
     target.evoColor = accentColor || nextSpec.auraColor || '#FACC15';
 
@@ -3761,7 +3892,15 @@ export class PvpClash3DController {
     this.beamDodgeAwarded = false;
     this.beamDuration = duration;
     this.beamTimer = duration;
-    clampVfxArenaPoint(actor.posX, actor.posZ, this.scratchSlideOut, 0.35);
+    // Anchor projectile/beam muzzle cleanly at chest/hands facing targetPos
+    const dx = target.posX - actor.posX;
+    const dz = target.posZ - actor.posZ;
+    const dLen = Math.hypot(dx, dz) || 1;
+    const dirX = dx / dLen;
+    const dirZ = dz / dLen;
+    actor.yaw = Math.atan2(dirX, dirZ);
+    const muzzleOffset = style === 'orb' ? 0.52 : 0.66;
+    clampVfxArenaPoint(actor.posX + dirX * muzzleOffset, actor.posZ + dirZ * muzzleOffset, this.scratchSlideOut, 0.2);
     this.beamFromX = this.scratchSlideOut.x;
     this.beamFromZ = this.scratchSlideOut.z;
     clampVfxArenaPoint(target.posX, target.posZ, this.scratchSlideOut, 0.35);
@@ -4920,7 +5059,15 @@ export class PvpClash3DController {
       f.posZ = THREE.MathUtils.damp(f.posZ, this.scratchSlideOut.z, 14, dt);
       f.velX = (f.posX - prevX) / Math.max(0.001, dt);
       f.velZ = (f.posZ - prevZ) / Math.max(0.001, dt);
-      f.yaw = this.dampAngle(f.yaw, f.targetNetYaw, 14, dt);
+      const toMeX = this.meState.posX - f.posX;
+      const toMeZ = this.meState.posZ - f.posZ;
+      const distMe = Math.hypot(toMeX, toMeZ);
+      // Force rival (incl. Vegeta) to face opponent cleanly when attacking, charging, or in combat range
+      if (distMe > 0.1 && (f.attackTimer > 0.01 || f.chargingKi || f.overheadOrbTimer > 0.01 || !f.moving)) {
+        f.yaw = this.dampAngle(f.yaw, Math.atan2(toMeX, toMeZ), 16, dt);
+      } else {
+        f.yaw = this.dampAngle(f.yaw, f.targetNetYaw, 14, dt);
+      }
       f.moving =
         f.netMoving ||
         Math.hypot(f.posX - this.scratchSlideOut.x, f.posZ - this.scratchSlideOut.z) > 0.08;
@@ -4934,7 +5081,7 @@ export class PvpClash3DController {
       const toMeX = this.meState.posX - f.posX;
       const toMeZ = this.meState.posZ - f.posZ;
       if (Math.hypot(toMeX, toMeZ) > 0.1) {
-        f.yaw = this.dampAngle(f.yaw, Math.atan2(toMeX, toMeZ), 10, dt);
+        f.yaw = this.dampAngle(f.yaw, Math.atan2(toMeX, toMeZ), 14, dt);
       }
       f.moving = false;
     }
@@ -5427,41 +5574,64 @@ export class PvpClash3DController {
     if (this.camMicroShiftTimer > 0)
       this.camMicroShiftTimer = Math.max(0, this.camMicroShiftTimer - dt);
 
+    // Softly relax manual touch camera orbit while player moves/fights freely
+    this.manualCamYawTarget = THREE.MathUtils.damp(this.manualCamYawTarget, 0, 0.35, dt);
+    this.manualCamPitchTarget = THREE.MathUtils.damp(this.manualCamPitchTarget, 0, 0.4, dt);
+    this.manualCamYawOffset = THREE.MathUtils.damp(this.manualCamYawOffset, this.manualCamYawTarget, 9, dt);
+    this.manualCamPitchOffset = THREE.MathUtils.damp(this.manualCamPitchOffset, this.manualCamPitchTarget, 9, dt);
+
+    // Apply clamped horizontal orbit rotation to camera basis
+    const cosY = Math.cos(this.manualCamYawOffset);
+    const sinY = Math.sin(this.manualCamYawOffset);
+    const orbFwdX = this.camForwardX * cosY - this.camForwardZ * sinY;
+    const orbFwdZ = this.camForwardX * sinY + this.camForwardZ * cosY;
+    const orbRightX = -orbFwdZ;
+    const orbRightZ = orbFwdX;
+
     const isWide = this.cameraPreset === 'elevated_wide';
-    const sepZoom = THREE.MathUtils.clamp((dist - 4.0) * 0.34, 0, isWide ? 2.6 : 2.1);
-    const backDist =
+    const sepZoom = THREE.MathUtils.clamp((dist - 3.6) * 0.36, 0, isWide ? 2.4 : 1.9);
+    const minDist = isWide ? 4.8 : 3.9;
+    const maxDist = isWide ? 9.2 : 7.6;
+    const backDist = THREE.MathUtils.clamp(
       (isWide
         ? this.isPortrait
           ? 7.2
-          : 5.95
+          : 5.8
         : this.isPortrait
-        ? 6.1
-        : 5.05) + sepZoom;
-    const camHeight =
-      (isWide
-        ? this.isPortrait
-          ? 8.2
-          : 6.7
-        : this.isPortrait
-        ? 4.95
-        : 4.0) +
-      sepZoom * 0.42;
+        ? 5.6
+        : 4.55) + sepZoom,
+      minDist,
+      maxDist
+    );
+    // Low fighter camera near ground (1000175847.png framing) with clamped vertical tilt
+    const baseHeight = isWide
+      ? this.isPortrait
+        ? 4.1
+        : 3.1
+      : this.isPortrait
+      ? 2.65
+      : 2.05;
+    const camHeight = THREE.MathUtils.clamp(
+      baseHeight + sepZoom * 0.24 + this.manualCamPitchOffset * 2.2,
+      1.35,
+      5.4
+    );
     const shoulderOffset = isWide
       ? this.isPortrait
-        ? 0.28
-        : 0.4
+        ? 0.42
+        : 0.62
       : this.isPortrait
-      ? 0.4
-      : 0.56;
+      ? 0.52
+      : 0.78;
 
     const midX = (me.posX + rival.posX) * 0.5;
     const midZ = (me.posZ + rival.posZ) * 0.5;
-    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.62 : 0.46);
-    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.62 : 0.46);
+    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.54 : 0.4);
+    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.54 : 0.4);
 
-    let goalPosX = anchorX - this.camForwardX * backDist + this.camRightX * shoulderOffset;
+    let goalPosX = anchorX - orbFwdX * backDist + orbRightX * shoulderOffset;
     let goalPosY = camHeight;
-    let goalPosZ = anchorZ - this.camForwardZ * backDist + this.camRightZ * shoulderOffset;
+    let goalPosZ = anchorZ - orbFwdZ * backDist + orbRightZ * shoulderOffset;
 
     const lookBlend = isWide
       ? THREE.MathUtils.clamp(dist / 14, 0.48, 0.58)
@@ -5589,6 +5759,46 @@ export class PvpClash3DController {
     this.camera.up.copy(_upAxis);
     this.camera.lookAt(_scratchV3B.copy(this.camCurrentLook));
     this.camera.updateMatrixWorld();
+
+    // Update optional Practice diagnostic vectors (forward, lookAt, muzzleAnchor)
+    if (this.debugVectorsEnabled && this.debugVectorsGroup.visible) {
+      const updateDebugPair = (
+        f: FighterRuntimeState,
+        other: FighterRuntimeState,
+        fwdLine: THREE.Line | null,
+        lookLine: THREE.Line | null,
+        muzzleMesh: THREE.Mesh | null
+      ) => {
+        if (!fwdLine || !lookLine || !muzzleMesh) return;
+        const fx = Math.sin(f.yaw);
+        const fz = Math.cos(f.yaw);
+        const fPos = fwdLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+        fPos.setXYZ(0, f.posX, 0.88, f.posZ);
+        fPos.setXYZ(1, f.posX + fx * 1.45, 0.88, f.posZ + fz * 1.45);
+        fPos.needsUpdate = true;
+
+        const lPos = lookLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+        lPos.setXYZ(0, f.posX, 0.92, f.posZ);
+        lPos.setXYZ(1, other.posX, 0.92, other.posZ);
+        lPos.needsUpdate = true;
+
+        muzzleMesh.position.set(f.posX + fx * 0.66, 0.88, f.posZ + fz * 0.66);
+      };
+      updateDebugPair(
+        this.meState,
+        this.rivalState,
+        this.debugMeForwardLine,
+        this.debugMeLookLine,
+        this.debugMeMuzzleMesh
+      );
+      updateDebugPair(
+        this.rivalState,
+        this.meState,
+        this.debugRivalForwardLine,
+        this.debugRivalLookLine,
+        this.debugRivalMuzzleMesh
+      );
+    }
   }
 
   private emitHudTelemetry(dt: number, elapsedSec: number): void {
@@ -5799,6 +6009,12 @@ export class PvpClash3DController {
     this.clashRivalSpiralRings = [];
     this.barrageBolts = [];
     this.skidDustPool = [];
+    this.debugMeForwardLine = null;
+    this.debugMeLookLine = null;
+    this.debugMeMuzzleMesh = null;
+    this.debugRivalForwardLine = null;
+    this.debugRivalLookLine = null;
+    this.debugRivalMuzzleMesh = null;
 
     if (this.skyBackdropTex) {
       this.skyBackdropTex.dispose();

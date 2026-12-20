@@ -85,6 +85,15 @@ import {
   unlockPvpAudio,
 } from '../utils/animefit';
 import {
+  playKiFullTick,
+  resetVoiceEngineCooldowns,
+  setVoiceEngineEnabled,
+  speakCombatPhrase,
+  speakTechniqueShout,
+  stopVoiceEngine,
+  triggerClashHaptic,
+} from '../utils/voiceEngine';
+import {
   appendPvpMatchHistory,
   loadPvpMatchHistory,
 } from '../utils/workoutFeedback';
@@ -703,6 +712,10 @@ export function PvpTab({
   const kiLoopSoundRef = useRef(true);
   const [kiFullFlash, setKiFullFlash] = useState(false);
   const kiFullFlashTimerRef = useRef<number | null>(null);
+  const [kiAccumCount, setKiAccumCount] = useState(0);
+  const kiAccumTimerRef = useRef<number | null>(null);
+  const [showDebugVectors, setShowDebugVectors] = useState(false);
+  const camDragRef = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
   const [emotesTrayOpen, setEmotesTrayOpen] = useState(false);
   const [arenaMenuOpen, setArenaMenuOpen] = useState(false);
   const [evoInfoOpen, setEvoInfoOpen] = useState(false);
@@ -796,8 +809,15 @@ export function PvpTab({
 
   const cleanupTransientClashState = useCallback(() => {
     stopAllCombatAudio();
+    stopVoiceEngine();
     isChargingKiRef.current = false;
     setIsChargingKi(false);
+    setKiAccumCount(0);
+    if (kiAccumTimerRef.current) {
+      window.clearTimeout(kiAccumTimerRef.current);
+      kiAccumTimerRef.current = null;
+    }
+    camDragRef.current = null;
     pressedKeysRef.current.clear();
     joyPointerIdRef.current = null;
     joyVecRef.current = { x: 0, y: 0 };
@@ -815,6 +835,7 @@ export function PvpTab({
     setClashCountdown(null);
     setClashResultStamp(null);
     setFloatingLabels([]);
+    clash3dCtrlRef.current?.resetCombatEffects('both');
     clash3dCtrlRef.current?.setLocalChargingKi(false);
     clash3dCtrlRef.current?.setLocalMoveInput(0, 0);
     clash3dCtrlRef.current?.setClashCountdownActive(false);
@@ -1228,7 +1249,10 @@ export function PvpTab({
         });
       } else if (action === 'charge_ki') {
         if (lastEvObj.actor === currentUser.username) {
-          pushFloatingCombatLabel(`+${Math.max(5, Math.round(lastEvObj.auraGain || 9))} KI`, '#7DD3FC', 'me');
+          const gained = Math.max(1, Math.round(lastEvObj.auraGain || 1));
+          setKiAccumCount((prev) => prev + gained);
+          if (kiAccumTimerRef.current) window.clearTimeout(kiAccumTimerRef.current);
+          kiAccumTimerRef.current = window.setTimeout(() => setKiAccumCount(0), 650);
         } else {
           playTechniqueCombatSound({
             slot: 'charge',
@@ -1241,6 +1265,7 @@ export function PvpTab({
         if (lastEvObj.target !== currentUser.username) {
           playPvpMeteorImpactSound(lastEvObj.crit ? 'critical' : 'normal');
         }
+        triggerClashHaptic(25);
         if (lastEvObj.damage && lastEvObj.damage > 0) {
           showImpactPopup(
             `☄️ ${lastEvObj.crit ? 'Meteorito Crítico' : 'Meteorito'}: ${lastEvObj.target || ''} -${lastEvObj.damage} HP`,
@@ -1263,6 +1288,16 @@ export function PvpTab({
             isMeActor ? '#7DD3FC' : '#E879F9',
             isMeActor ? 'me' : 'rival'
           );
+        }
+        if (lastEvObj.damage && lastEvObj.damage > 0 && !lastEvObj.blocked) {
+          triggerClashHaptic(lastEvObj.crit || action === 'ultimate' ? 28 : 18);
+          if (lastEvObj.crit) {
+            speakCombatPhrase(
+              lastEvObj.actor || 'fighter',
+              actorFighter?.charId,
+              'crit'
+            );
+          }
         }
       } else if (action === 'guard' && lastEvObj.actor === currentUser.username) {
         pushFloatingCombatLabel('Esquiva', '#E9D5FF', 'me');
@@ -1325,6 +1360,13 @@ export function PvpTab({
 
     if (clashCountdownKeyRef.current === activeClashEndsAt) return;
     clashCountdownKeyRef.current = activeClashEndsAt;
+
+    // Centralized cleanup + voice/haptic takeover when Dimensional Clash starts
+    clash3dCtrlRef.current?.resetCombatEffects('both');
+    stopVoiceEngine();
+    triggerClashHaptic(25);
+    const meForClash = currentMatch.players[currentUser.username];
+    speakCombatPhrase(currentUser.username, meForClash?.charId, 'clash_start');
 
     pushFloatingCombatLabel('¡CHOQUE DIMENSIONAL!', '#FACC15', 'center');
     setClashCountdown(3);
@@ -1731,6 +1773,8 @@ export function PvpTab({
       };
       const payload = buildClashSyncPayload(nextMatch);
       if (payload) {
+        clash3dCtrlRef.current?.resetCombatEffects('both');
+        resetVoiceEngineCooldowns();
         clash3dCtrlRef.current?.resetForRematch(payload, resolvedArenaId);
       }
       return nextMatch;
@@ -1764,6 +1808,8 @@ export function PvpTab({
         setPracticeMatch(nextMatch);
         const payload = buildClashSyncPayload(nextMatch);
         if (payload) {
+          clash3dCtrlRef.current?.resetCombatEffects('both');
+          resetVoiceEngineCooldowns();
           clash3dCtrlRef.current?.resetForRematch(payload, nextArenaId);
         }
         pushFloatingCombatLabel(
@@ -1820,7 +1866,9 @@ export function PvpTab({
         const actorMoveset = getCharacterPhaseMoveset(actor.charId, actor.level, actor.stageName);
 
         if (action === 'charge_ki') {
-          const nextAura = Math.min(100, actor.aura + (actorName === currentUser.username ? 9 : 7));
+          // Discrete +1 progressive step in Practice 3D (smooth 1-by-1 accumulation)
+          const step = actorName === currentUser.username ? 1 : 6;
+          const nextAura = Math.min(100, actor.aura + step);
           return {
             ...prev,
             players: {
@@ -2187,6 +2235,16 @@ export function PvpTab({
   }, [hudPrefs.cameraSensitivity, isClash3DActive]);
 
   useEffect(() => {
+    setVoiceEngineEnabled(!voicesMuted && soundEnabled);
+  }, [voicesMuted, soundEnabled]);
+
+  useEffect(() => {
+    const ctrl = clash3dCtrlRef.current;
+    if (!ctrl || !isClash3DActive) return;
+    ctrl.setDebugVectors(showDebugVectors);
+  }, [showDebugVectors, isClash3DActive]);
+
+  useEffect(() => {
     const ctrl = clash3dCtrlRef.current;
     if (!ctrl || !currentMatch || !isClash3DActive) return;
     const nextState = buildClashSyncPayload(currentMatch);
@@ -2394,11 +2452,14 @@ export function PvpTab({
       const meFighter = currentMatch.players[currentUser.username];
       if (!meFighter) return;
 
+      const meMoveset = getCharacterPhaseMoveset(meFighter.charId, meFighter.level, meFighter.stageName);
+
       if (action === 'dash') {
         if (now < rtCooldowns.dashUntil) return;
         if (soundEnabled) unlockPvpAudio();
         setRtCooldowns((prev) => ({ ...prev, dashUntil: now + 850 }));
         clash3dCtrlRef.current?.triggerLocalDash();
+        speakTechniqueShout(currentUser.username, meFighter.charId, 'Dash', 'dash', Boolean(currentMatch.clash));
         if (isPracticeMatch) {
           applyPracticeCombatAction(currentUser.username, 'dash');
         } else if (onSendRealtimeAction) {
@@ -2416,6 +2477,13 @@ export function PvpTab({
           ...prev,
           strikeUntil: now + (counterFast ? 260 : 430),
         }));
+        speakTechniqueShout(
+          currentUser.username,
+          meFighter.charId,
+          meMoveset.physical.name,
+          'strike',
+          Boolean(currentMatch.clash)
+        );
         if (isPracticeMatch) {
           applyPracticeCombatAction(currentUser.username, 'strike');
         } else if (onSendRealtimeAction) {
@@ -2435,6 +2503,13 @@ export function PvpTab({
           ...prev,
           specialUntil: now + (counterFast ? 680 : 950),
         }));
+        speakTechniqueShout(
+          currentUser.username,
+          meFighter.charId,
+          meMoveset.special.name,
+          'special',
+          Boolean(currentMatch.clash)
+        );
         if (isPracticeMatch) {
           applyPracticeCombatAction(currentUser.username, 'special');
         } else if (onSendRealtimeAction) {
@@ -2463,6 +2538,13 @@ export function PvpTab({
       if (action === 'ultimate') {
         if (meFighter.aura < 100) return;
         if (soundEnabled) unlockPvpAudio();
+        speakTechniqueShout(
+          currentUser.username,
+          meFighter.charId,
+          meMoveset.ultimate.name,
+          'ultimate',
+          Boolean(currentMatch.clash)
+        );
         if (isPracticeMatch) {
           applyPracticeCombatAction(currentUser.username, 'ultimate');
         } else if (onSendRealtimeAction) {
@@ -2621,6 +2703,7 @@ export function PvpTab({
         return;
       }
       if (meF.aura >= 100) {
+        playKiFullTick();
         setKiFullFlash(true);
         if (kiFullFlashTimerRef.current) window.clearTimeout(kiFullFlashTimerRef.current);
         kiFullFlashTimerRef.current = window.setTimeout(() => setKiFullFlash(false), 620);
@@ -2630,14 +2713,16 @@ export function PvpTab({
       const dtMs = Math.min(80, Math.max(0, ts - lastTs));
       lastTs = ts;
       accumMs += dtMs;
-      if (accumMs >= 210) {
-        accumMs %= 210;
+      // 1-by-1 progressive steps in Practice (~16/s); throttled ~16Hz safe cadence in realtime PvP
+      const stepIntervalMs = isPracticeMatch ? 62 : 210;
+      if (accumMs >= stepIntervalMs) {
+        accumMs %= stepIntervalMs;
         if (isPracticeMatch) {
           kiLoopPracticeFnRef.current?.(currentUser.username, 'charge_ki');
         } else {
           kiLoopSendFnRef.current?.(m.id, 'charge_ki');
         }
-        if (kiLoopSoundRef.current) {
+        if (kiLoopSoundRef.current && (!isPracticeMatch || meF.aura % 6 === 0)) {
           playTechniqueCombatSound({
             slot: 'charge',
             attacker: {
@@ -3149,6 +3234,49 @@ export function PvpTab({
             className="pointer-events-none absolute inset-0 z-0 w-full h-full bg-[#04060B]"
           />
 
+          {/* Free-canvas background touch drag layer for smooth damped camera orbit (anti-ghost tap isolated) */}
+          {currentMatch.status === 'active' && !currentMatch.clash && (
+            <div
+              aria-hidden="true"
+              onPointerDown={(e) => {
+                camDragRef.current = {
+                  pointerId: e.pointerId,
+                  lastX: e.clientX,
+                  lastY: e.clientY,
+                };
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  // unsupported
+                }
+              }}
+              onPointerMove={(e) => {
+                const drag = camDragRef.current;
+                if (!drag || drag.pointerId !== e.pointerId) return;
+                const dx = e.clientX - drag.lastX;
+                const dy = e.clientY - drag.lastY;
+                drag.lastX = e.clientX;
+                drag.lastY = e.clientY;
+                clash3dCtrlRef.current?.applyTouchCameraDrag(dx, dy);
+              }}
+              onPointerUp={(e) => {
+                if (camDragRef.current?.pointerId === e.pointerId) {
+                  camDragRef.current = null;
+                }
+              }}
+              onPointerCancel={(e) => {
+                if (camDragRef.current?.pointerId === e.pointerId) {
+                  camDragRef.current = null;
+                }
+              }}
+              onLostPointerCapture={() => {
+                camDragRef.current = null;
+              }}
+              style={{ touchAction: 'none' }}
+              className="absolute inset-0 z-[10] pointer-events-auto"
+            />
+          )}
+
           {(clash3dError || clash3dContextLost) && (
             <div
               role="alert"
@@ -3534,6 +3662,19 @@ export function PvpTab({
                         className="px-2 py-1 rounded text-[10px] font-black border bg-[#0B2234] border-[#38BDF8]/65 text-[#7DD3FC]"
                       >
                         ↻ Revancha
+                      </button>
+                    )}
+                    {isPracticeMatch && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDebugVectors((v) => !v)}
+                        className={`px-2 py-1 rounded text-[10px] font-black border ${
+                          showDebugVectors
+                            ? 'bg-[#082F49] border-[#38BDF8]/80 text-[#7DD3FC]'
+                            : 'bg-[#11131B] border-[#27272A] text-[#94A3B8]'
+                        }`}
+                      >
+                        {showDebugVectors ? '🧭 Ejes / Vectores: ON' : '🧭 Ejes / Vectores'}
                       </button>
                     )}
                     <HudSettingsButton compact label="HUD / Sens." />
@@ -3944,15 +4085,15 @@ export function PvpTab({
                 >
                   {/* Anime-Themed Energy Charge / Focus Orb positioned left & clearly above joystick / bottom edge */}
                   <div className="relative flex flex-col items-center gap-0.5 ml-1 sm:ml-2">
-                    {isChargingKi && !currentMatch.clash && (
+                    {(kiAccumCount > 0 || (isChargingKi && !currentMatch.clash)) && (
                       <div
                         className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#070B14]/94 border text-[8.5px] font-black whitespace-nowrap tabular-nums"
                         style={{ borderColor: myPvpEnergy.color, color: myPvpEnergy.color }}
                       >
-                        ⚡ {me.aura}%
+                        ⚡ {kiAccumCount > 0 ? `+KI ${kiAccumCount}` : `${me.aura}%`}
                       </div>
                     )}
-                    {kiFullFlash && !isChargingKi && (
+                    {kiFullFlash && !isChargingKi && kiAccumCount === 0 && (
                       <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#271C06]/96 border border-[#FEF08A] text-[8.5px] font-black text-[#FEF08A] whitespace-nowrap">
                         ★ 100%
                       </div>
@@ -4314,6 +4455,13 @@ export function PvpTab({
                               e.stopPropagation();
                               if (soundEnabled) unlockPvpAudio();
                               clash3dCtrlRef.current?.triggerLocalOrbBurst(myPvpEnergy.color || '#38BDF8');
+                              speakTechniqueShout(
+                                currentUser.username,
+                                me.charId,
+                                'Orbe de Energía',
+                                'orb',
+                                Boolean(currentMatch.clash)
+                              );
                               if (me.aura >= 40 && specialLeftMs <= 0) {
                                 triggerRealtimeMoveAction('special');
                               } else {

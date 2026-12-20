@@ -2671,27 +2671,28 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       rig.chargeOrb.visible = false;
     }
   } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0) {
-    // Power Ki-Charging Brace (knees bent wide, arms cupped around pulsing Ki sphere!)
-    const tremor = Math.sin(p.time * 42) * 0.015;
-    bodyY = 0.61 + hoverOffset * 0.4 + Math.abs(Math.sin(p.time * 14)) * 0.02;
-    torsoLeanX = 0.24;
-    torsoTwistY = Math.sin(p.time * 24) * 0.04;
+    // Power Ki-Charging Brace (forward lean, wide knees, arms driven forward, x/z micro-vibration)
+    const tremorX = Math.sin(p.time * 46) * 0.018;
+    const tremorZ = Math.cos(p.time * 52) * 0.012;
+    bodyY = 0.6 + hoverOffset * 0.4 + Math.abs(Math.sin(p.time * 16)) * 0.024;
+    torsoLeanX = 0.29;
+    torsoTwistY = Math.sin(p.time * 26) * 0.045;
 
-    rig.bodyGroup.position.set(tremor, bodyY, 0);
+    rig.bodyGroup.position.set(tremorX, bodyY, tremorZ);
     rig.torsoGroup.rotation.set(torsoLeanX, torsoTwistY, 0);
-    rig.headGroup.rotation.set(-0.18, 0, tremor * 1.4);
+    rig.headGroup.rotation.set(-0.22, 0, tremorX * 1.5);
 
     // Legs planted wide & bent
-    rig.leftLegPivot.rotation.set(-0.46, 0, -0.22);
-    rig.leftShinPivot.rotation.set(0.74, 0, 0);
-    rig.rightLegPivot.rotation.set(-0.36, 0, 0.24);
-    rig.rightShinPivot.rotation.set(0.66, 0, 0);
+    rig.leftLegPivot.rotation.set(-0.48, 0, -0.24);
+    rig.leftShinPivot.rotation.set(0.76, 0, 0);
+    rig.rightLegPivot.rotation.set(-0.38, 0, 0.25);
+    rig.rightShinPivot.rotation.set(0.68, 0, 0);
 
-    // Arms drawn inward cupping the glowing Ki sphere in front of chest/hip
-    rig.leftArmPivot.rotation.set(-0.92, -0.35, -0.28);
-    rig.leftForearmPivot.rotation.set(-0.72, 0.35, 0);
-    rig.rightArmPivot.rotation.set(-0.92, 0.35, 0.28);
-    rig.rightForearmPivot.rotation.set(-0.72, -0.35, 0);
+    // Shoulders & arms driven forward framing the surging Ki core
+    rig.leftArmPivot.rotation.set(-1.02, -0.32, -0.32);
+    rig.leftForearmPivot.rotation.set(-0.68, 0.34, 0);
+    rig.rightArmPivot.rotation.set(-1.02, 0.32, 0.32);
+    rig.rightForearmPivot.rotation.set(-0.68, -0.34, 0);
 
     rig.chargeOrb.visible = true;
     const orbScale = 0.85 + Math.sin(p.time * 20) * 0.22;

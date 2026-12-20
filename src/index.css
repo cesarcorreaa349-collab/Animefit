@@ -26,15 +26,30 @@
 @layer base {
   html, body {
     background-color: #040508;
-    background-image:
-      radial-gradient(circle at 12% 0%, rgba(230, 33, 41, 0.14), transparent 36%),
-      radial-gradient(circle at 88% 4%, rgba(245, 158, 11, 0.10), transparent 34%),
-      radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.05), transparent 42%);
-    background-attachment: fixed;
     color: #F1F5F9;
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
+  }
+
+  html {
+    scroll-padding-top: 64px;
+    scroll-padding-bottom: 84px;
+  }
+
+  /* Single GPU-composited fixed backdrop — avoids full-viewport scroll repaint from background-attachment: fixed on mobile */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    transform: translateZ(0);
+    background-color: #040508;
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(230, 33, 41, 0.14), transparent 36%),
+      radial-gradient(circle at 88% 4%, rgba(245, 158, 11, 0.10), transparent 34%),
+      radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.05), transparent 42%);
   }
 
   h1, h2, h3, h4 {
@@ -43,7 +58,7 @@
   }
 }
 
-/* Safe-area padding helper for fixed bottom chrome & modals */
+/* Safe-area padding helpers for fixed chrome, notched landscape phones & modals */
 .af-safe-bottom {
   padding-bottom: max(0px, env(safe-area-inset-bottom));
 }
@@ -52,17 +67,176 @@
   padding-top: max(0px, env(safe-area-inset-top));
 }
 
-/* Shared layered surface cards with warm forge perimeter glow */
+.af-safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.af-app-shell {
+  min-height: 100dvh;
+  position: relative;
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  .af-app-shell {
+    padding-bottom: 2.5rem;
+  }
+}
+
+/* Unified mobile-friendly sticky header chrome (light blur for smooth 60fps mobile scroll) */
+.af-header-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: linear-gradient(180deg, rgba(8, 10, 18, 0.96) 0%, rgba(5, 7, 13, 0.92) 100%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.54),
+    0 1px 0 rgba(249, 115, 22, 0.2);
+  padding-top: max(0px, env(safe-area-inset-top));
+}
+
+.af-header-inner {
+  height: 3.5rem;
+  padding-left: max(0.625rem, env(safe-area-inset-left));
+  padding-right: max(0.625rem, env(safe-area-inset-right));
+}
+
+@media (min-width: 640px) {
+  .af-header-inner {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+}
+
+/* Unified mobile bottom nav chrome with tactile spring active indicator */
+.af-bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  background: linear-gradient(180deg, rgba(8, 10, 18, 0.94) 0%, rgba(4, 6, 11, 0.98) 100%);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(249, 115, 22, 0.26);
+  box-shadow:
+    0 -10px 26px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 232, 195, 0.08);
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+  padding-left: max(0px, env(safe-area-inset-left));
+  padding-right: max(0px, env(safe-area-inset-right));
+}
+
+.af-bottom-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 4rem;
+}
+
+.af-nav-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #94A3B8;
+  border-top: 2px solid transparent;
+  transition: color 140ms ease, background-color 160ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.af-nav-btn::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 18%;
+  right: 18%;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #EF4444, #F97316, #FACC15);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.72);
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.af-nav-btn[data-active="true"] {
+  color: #FFFFFF;
+  background: linear-gradient(180deg, rgba(230, 33, 41, 0.22) 0%, rgba(245, 158, 11, 0.04) 62%, transparent 100%);
+}
+
+.af-nav-btn[data-active="true"][data-accent="gold"] {
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.2) 0%, rgba(234, 88, 12, 0.04) 62%, transparent 100%);
+}
+
+.af-nav-btn[data-active="true"][data-accent="gold"]::before {
+  background: linear-gradient(90deg, #F59E0B, #FACC15, #FEF08A);
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+}
+
+.af-nav-btn[data-active="true"]::before {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.af-nav-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease;
+}
+
+.af-nav-btn[data-active="true"] .af-nav-icon {
+  transform: translateY(-1px) scale(1.06);
+}
+
+.af-nav-btn:active .af-nav-icon {
+  transform: scale(0.9);
+}
+
+/* Compact phone landscape chrome: reclaims ~28px of vertical play/scroll space */
+@media (max-height: 520px) and (orientation: landscape) {
+  html {
+    scroll-padding-top: 48px;
+    scroll-padding-bottom: 56px;
+  }
+
+  .af-header-inner {
+    height: 2.75rem;
+  }
+
+  .af-bottom-nav-grid {
+    height: 2.85rem;
+  }
+
+  .af-nav-btn {
+    flex-direction: row;
+    gap: 0.35rem;
+    font-size: 11px;
+  }
+
+  .af-nav-icon {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .af-app-shell {
+    padding-bottom: calc(3.6rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* Calm layered surface cards across the app (warm glow reserved for heroes & primary CTAs) */
 .af-card {
   position: relative;
-  background:
-    radial-gradient(circle at 10% 0%, rgba(245, 158, 11, 0.055), transparent 42%),
-    linear-gradient(180deg, rgba(18, 23, 36, 0.96) 0%, rgba(10, 13, 21, 0.98) 100%);
-  border: 1px solid rgba(72, 86, 118, 0.56);
+  background: linear-gradient(180deg, rgba(17, 22, 34, 0.96) 0%, rgba(10, 13, 21, 0.98) 100%);
+  border: 1px solid rgba(71, 85, 114, 0.44);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 12px 30px rgba(0, 0, 0, 0.48),
-    0 0 18px rgba(245, 158, 11, 0.05);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.42);
 }
 
 .af-card-hero {
@@ -1480,21 +1654,20 @@
 button {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition-property: transform, box-shadow, border-color, background-color, background-position, filter, color, opacity;
-  transition-duration: 150ms, 190ms, 180ms, 180ms, 340ms, 160ms, 160ms, 160ms;
+  /* Compositor-friendly properties only — eliminates paint storms on every mobile tap */
+  transition-property: transform, opacity, border-color, background-color, color;
+  transition-duration: 120ms, 140ms, 160ms, 160ms, 140ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Baseline luminous bevel + outer depth on EVERY non-variant button */
+/* Calm subtle bevel on non-variant buttons (warm glow reserved for primary CTAs & active states) */
 button:where(
-  :not(:disabled):not([class*="bg-transparent"]):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-catalog-row):not(.af-header-gold-pill):not(.af-sleep-chip)
+  :not(:disabled):not([class*="bg-transparent"]):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-catalog-row):not(.af-header-gold-pill):not(.af-sleep-chip):not(.af-nav-btn)
 ) {
-  border-color: rgba(92, 108, 140, 0.58);
+  border-color: rgba(84, 98, 128, 0.46);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.48),
-    0 4px 14px rgba(0, 0, 0, 0.38),
-    0 0 12px rgba(245, 158, 11, 0.08);
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 3px 10px rgba(0, 0, 0, 0.3);
 }
 
 /* Auto-elevate any flat primary crimson button across legacy components */
@@ -1503,14 +1676,14 @@ button:where(:not(:disabled)[class*="bg-[#E62129]"]:not([class*="bg-[#E62129]/"]
   border-color: rgba(254, 215, 170, 0.72);
   color: #FFFFFF;
   box-shadow:
-    0 8px 24px rgba(230, 33, 41, 0.44),
-    0 0 22px rgba(249, 115, 22, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    0 6px 20px rgba(230, 33, 41, 0.38),
+    0 0 18px rgba(249, 115, 22, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
-/* Auto-elevate flat dark secondary buttons into layered forge depth */
+/* Auto-elevate flat dark secondary buttons into calm layered slate depth */
 button:where(
-  :not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-catalog-row):not(.af-header-gold-pill):not(.af-sleep-chip)
+  :not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-energy-btn):not(.af-icon-btn):not(.af-tab-btn):not(.af-chip-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-catalog-row):not(.af-header-gold-pill):not(.af-sleep-chip):not(.af-nav-btn)
 ):where(
   [class*="bg-[#101218]"],
   [class*="bg-[#0A0B0F]"],
@@ -1520,39 +1693,43 @@ button:where(
   [class*="bg-[#151A26]"],
   [class*="bg-[#161C2A]"]
 ) {
-  background-image: linear-gradient(180deg, rgba(35, 45, 68, 0.92) 0%, rgba(16, 21, 33, 0.96) 100%);
-  border-color: rgba(96, 112, 146, 0.65);
+  background-image: linear-gradient(180deg, rgba(29, 37, 56, 0.92) 0%, rgba(14, 19, 30, 0.96) 100%);
+  border-color: rgba(84, 99, 130, 0.5);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.48),
-    0 5px 14px rgba(0, 0, 0, 0.38),
-    0 0 12px rgba(245, 158, 11, 0.08);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+/* Auto-elevate legacy flat card sections across Guerrero, Tienda, Historia, Ranking & Bodega */
+main :where(section, div):where([class*="bg-[#0A0B0F]"][class*="border-[#1B1E26]"][class*="rounded-2xl"]:not([data-pvp3d-arena="true"] *)) {
+  background-image: linear-gradient(180deg, rgba(17, 22, 34, 0.96) 0%, rgba(10, 13, 21, 0.98) 100%);
+  border-color: rgba(71, 85, 114, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.075),
+    0 10px 24px rgba(0, 0, 0, 0.38);
+}
+
+main :where(div):where([class*="bg-[#07080B]"][class*="border-[#1B1E26]"][class*="rounded-xl"]:not([data-pvp3d-arena="true"] *)) {
+  background-image: linear-gradient(180deg, rgba(10, 13, 20, 0.94) 0%, rgba(7, 9, 14, 0.98) 100%);
+  border-color: rgba(62, 75, 102, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
 /* Controlled hover glow on pointer devices (never stuck on touch screens) */
 @media (hover: hover) and (pointer: fine) {
-  button:where(:not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-sleep-chip)):hover {
-    border-color: rgba(250, 204, 21, 0.72);
-    filter: brightness(1.07);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 8px 22px rgba(0, 0, 0, 0.46),
-      0 0 18px rgba(245, 158, 11, 0.24);
+  button:where(:not(:disabled):not(.af-crimson-btn):not(.af-gold-btn):not(.af-fire-cta):not(.af-lightning-gold-btn):not(.af-fire-btn-sm):not(.af-sleep-chip):not(.af-nav-btn)):hover {
+    border-color: rgba(250, 204, 21, 0.62);
+    color: #FFFFFF;
   }
 }
 
-/* Immediate tactile mobile compression & energy rim flash on press for ALL buttons */
-button:not(:disabled):active,
-button:not(:disabled)[data-af-pressed="true"],
+/* Snappy compositor-only tactile compression on press (zero filter repaint on mobile) */
+button:not(:disabled):not(.af-nav-btn):active,
+button:not(:disabled):not(.af-nav-btn)[data-af-pressed="true"],
 [role="button"]:not([aria-disabled="true"]):active,
 [role="button"]:not([aria-disabled="true"])[data-af-pressed="true"] {
-  transform: scale(0.96);
-  filter: brightness(1.11);
-  border-color: rgba(250, 204, 21, 0.88);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 190, 0.34),
-    0 0 22px rgba(230, 33, 41, 0.36),
-    0 0 14px rgba(250, 204, 21, 0.32);
+  transform: scale(0.965);
+  border-color: rgba(250, 204, 21, 0.78);
 }
 
 /* Crisp accessible focus-visible ring */
@@ -1803,6 +1980,9 @@ html[data-af-doc-hidden="true"] .aura-pulse {
     animation: none;
   }
 
+  .af-nav-btn,
+  .af-nav-btn::before,
+  .af-nav-icon,
   button,
   button:not(:disabled):active,
   button:not(:disabled)[data-af-pressed="true"] {
