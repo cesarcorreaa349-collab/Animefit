@@ -86,18 +86,18 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
     name: 'Plataforma Celeste / Templo Flotante',
     shortName: 'Templo Flotante',
     icon: '⛩️',
-    subtitle: 'Santuario elevado libre sobre bancos de nubes',
-    skyTop: '#163560',
-    skyBottom: '#94B8E0',
-    fogColor: '#365882',
-    floorPrimary: '#E6ECF5',
-    floorSecondary: '#C6D3E3',
-    groutColor: '#526580',
-    rimColor: '#64748B',
-    trimAccent: '#FACC15',
-    keyLightColor: '#FFF7E6',
+    subtitle: 'Santuario circular cósmico sobre nubes y monolitos',
+    skyTop: '#0E1236',
+    skyBottom: '#3D5FA8',
+    fogColor: '#1E2D66',
+    floorPrimary: '#DCE5F5',
+    floorSecondary: '#BCCAE3',
+    groutColor: '#3B517D',
+    rimColor: '#4A5B82',
+    trimAccent: '#38BDF8',
+    keyLightColor: '#FFF7E8',
     hemiSky: '#DBEAFE',
-    hemiGround: '#334155',
+    hemiGround: '#243054',
     rimLightColor: '#FDE047',
   },
   volcanic_crater: {
@@ -105,57 +105,57 @@ export const PVP_ARENA_THEMES: Record<PvpArenaThemeId, PvpArenaThemeMeta> = {
     name: 'Cráter Volcánico',
     shortName: 'Cráter Volcánico',
     icon: '🌋',
-    subtitle: 'Caldera basáltica limpia sobre magma incandescente',
-    skyTop: '#331217',
-    skyBottom: '#C2410C',
-    fogColor: '#4A1818',
-    floorPrimary: '#524043',
-    floorSecondary: '#3B2D30',
-    groutColor: '#9A3412',
-    rimColor: '#291D20',
-    trimAccent: '#F59E0B',
-    keyLightColor: '#FFE0B5',
+    subtitle: 'Plataforma circular basáltica bajo cielo ígneo',
+    skyTop: '#1D0C26',
+    skyBottom: '#B83C18',
+    fogColor: '#3A1526',
+    floorPrimary: '#52404A',
+    floorSecondary: '#382B33',
+    groutColor: '#C2410C',
+    rimColor: '#2B1E26',
+    trimAccent: '#F97316',
+    keyLightColor: '#FFE4C2',
     hemiSky: '#FDBA74',
-    hemiGround: '#5C1616',
-    rimLightColor: '#F97316',
+    hemiGround: '#4A1520',
+    rimLightColor: '#FACC15',
   },
   martial_arena: {
     id: 'martial_arena',
     name: 'Arena del Torneo Marcial',
     shortName: 'Torneo Marcial',
     icon: '🏟️',
-    subtitle: 'Tatami sagrado limpio para duelo y esquiva libre',
-    skyTop: '#1D3354',
-    skyBottom: '#D8A47F',
-    fogColor: '#3B4866',
-    floorPrimary: '#E2D6BE',
-    floorSecondary: '#C8B899',
-    groutColor: '#695846',
-    rimColor: '#5A4A3B',
-    trimAccent: '#E62129',
-    keyLightColor: '#FFF4DE',
-    hemiSky: '#FEF3C7',
-    hemiGround: '#3B3025',
-    rimLightColor: '#FACC15',
+    subtitle: 'Arena circular sagrada bajo cielo cósmico degradado',
+    skyTop: '#0F1038',
+    skyBottom: '#4B6CB7',
+    fogColor: '#232061',
+    floorPrimary: '#CFD8EC',
+    floorSecondary: '#A8B7D4',
+    groutColor: '#3B4C73',
+    rimColor: '#3F4B6E',
+    trimAccent: '#38BDF8',
+    keyLightColor: '#FFF6E6',
+    hemiSky: '#E0E7FF',
+    hemiGround: '#25264A',
+    rimLightColor: '#C084FC',
   },
   fractured_void: {
     id: 'fractured_void',
     name: 'Dimensión Fracturada',
     shortName: 'Dimensión',
     icon: '🌌',
-    subtitle: 'Plataforma dimensional entre monolitos flotantes',
-    skyTop: '#17123B',
+    subtitle: 'Arena circular flotante entre rocas dimensionales',
+    skyTop: '#0D0B2B',
     skyBottom: '#5B21B6',
-    fogColor: '#241850',
-    floorPrimary: '#363052',
-    floorSecondary: '#272240',
-    groutColor: '#6D28D9',
+    fogColor: '#1E164E',
+    floorPrimary: '#3D355C',
+    floorSecondary: '#2C2547',
+    groutColor: '#7C3AED',
     rimColor: '#2A2342',
-    trimAccent: '#C084FC',
+    trimAccent: '#A855F7',
     keyLightColor: '#E0E7FF',
     hemiSky: '#DDD6FE',
     hemiGround: '#1E1140',
-    rimLightColor: '#FACC15',
+    rimLightColor: '#38BDF8',
   },
 };
 
@@ -436,29 +436,32 @@ function buildSkyBackdropDataTexture(theme: PvpArenaThemeMeta): THREE.DataTextur
       let g = cTmp.g;
       let b = cTmp.b;
 
-      // Subtle warm forge/amber horizon band + swirling atmospheric energy veil (avoids flat black void)
-      const horizonDist = Math.abs(tFromTop - 0.68);
-      const horizonGlow = Math.exp(-horizonDist * horizonDist * 28);
-      const veil = Math.sin(x * 0.14 + tFromTop * 6.5) * 0.5 + 0.5;
-      const glowMult =
-        theme.id === 'sky_temple'
-          ? 0.14
-          : theme.id === 'volcanic_crater'
-          ? 0.34
-          : 0.24;
-      r = Math.min(1, r + horizonGlow * glowMult * (theme.id === 'fractured_void' ? 0.65 : 1.0));
-      g = Math.min(1, g + horizonGlow * glowMult * (theme.id === 'volcanic_crater' ? 0.45 : theme.id === 'fractured_void' ? 0.35 : 0.68));
-      b = Math.min(1, b + horizonGlow * glowMult * (theme.id === 'fractured_void' ? 0.95 : 0.32) + veil * horizonGlow * 0.06);
+      // Cosmic nebula ribbons + warm/violet horizon aura + starfield (zero flat black void)
+      const horizonDist = Math.abs(tFromTop - 0.64);
+      const horizonGlow = Math.exp(-horizonDist * horizonDist * 22);
+      const nx = x / (width - 1);
+      const nebulaWave =
+        Math.sin(nx * Math.PI * 3.0 + tFromTop * 5.2) *
+        Math.cos(nx * Math.PI * 1.6 - tFromTop * 3.8);
+      const nebulaBand = Math.max(0, nebulaWave) * Math.exp(-Math.pow(tFromTop - 0.42, 2) * 14);
+      const cyanGlow = Math.max(0, -nebulaWave) * Math.exp(-Math.pow(tFromTop - 0.56, 2) * 16);
+
+      const isLava = theme.id === 'volcanic_crater';
+      r = Math.min(1, r + horizonGlow * (isLava ? 0.36 : 0.22) + nebulaBand * (isLava ? 0.28 : 0.24));
+      g = Math.min(1, g + horizonGlow * (isLava ? 0.2 : 0.24) + cyanGlow * 0.22);
+      b = Math.min(1, b + horizonGlow * (isLava ? 0.14 : 0.38) + nebulaBand * 0.32 + cyanGlow * 0.34);
 
       const starHash = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-      if (tFromTop < 0.72 && starHash % 197 === 0) {
-        if (theme.id === 'volcanic_crater') {
-          r = Math.min(1, r + 0.55);
-          g = Math.min(1, g + 0.25);
+      if (tFromTop < 0.78 && starHash % 103 === 0) {
+        const bright = starHash % 4 === 0 ? 0.85 : 0.52;
+        if (isLava) {
+          r = Math.min(1, r + bright);
+          g = Math.min(1, g + bright * 0.58);
+          b = Math.min(1, b + bright * 0.32);
         } else {
-          r = Math.min(1, r + 0.48);
-          g = Math.min(1, g + 0.5);
-          b = Math.min(1, b + 0.58);
+          r = Math.min(1, r + bright * 0.82);
+          g = Math.min(1, g + bright * 0.92);
+          b = Math.min(1, b + bright);
         }
       }
 
@@ -1012,27 +1015,27 @@ export class PvpClash3DController {
     this.camRightZ = this.camForwardX;
 
     if (this.cameraPreset === 'elevated_wide') {
-      const back = this.isPortrait ? 6.4 : 5.2;
-      const height = this.isPortrait ? 3.4 : 2.55;
+      const back = this.isPortrait ? 7.2 : 5.4;
+      const height = this.isPortrait ? 3.55 : 2.65;
       this.camCurrentPos.set(
-        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.58,
+        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.42,
         height,
-        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.58
+        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.42
       );
-      this.camCurrentLook.set(0, 0.88, 0);
+      this.camCurrentLook.set(0, 0.96, 0);
     } else {
-      // Low fighter-style 3/4 view matching 1000175847.png (zero railings in front of lens!)
-      const back = this.isPortrait ? 5.1 : 4.15;
-      const height = this.isPortrait ? 2.4 : 1.85;
+      // Clean vertical 9:16 fighter 3/4 view (zero poles/curbs blocking lens)
+      const back = this.isPortrait ? 6.0 : 4.35;
+      const height = this.isPortrait ? 2.55 : 1.9;
       this.camCurrentPos.set(
-        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.65,
+        ME_HOME_X - this.camForwardX * back + this.camRightX * 0.48,
         height,
-        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.65
+        ME_HOME_Z - this.camForwardZ * back + this.camRightZ * 0.48
       );
       this.camCurrentLook.set(
-        THREE.MathUtils.lerp(ME_HOME_X, RIVAL_HOME_X, 0.46),
-        0.95,
-        THREE.MathUtils.lerp(ME_HOME_Z, RIVAL_HOME_Z, 0.46)
+        THREE.MathUtils.lerp(ME_HOME_X, RIVAL_HOME_X, 0.48),
+        0.98,
+        THREE.MathUtils.lerp(ME_HOME_Z, RIVAL_HOME_Z, 0.48)
       );
     }
     this.camTargetPos.copy(this.camCurrentPos);
@@ -2277,65 +2280,40 @@ export class PvpClash3DController {
       }
     }
 
-    // Center Clash Zone Concentric Crimson/White Target Markings matching 1000175847.png
-    const outerMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(3.25, 0.068, 36, 0.3),
-      new THREE.MeshBasicMaterial({
-        color: theme.id === 'sky_temple' ? '#DC2626' : '#E62129',
-        transparent: true,
-        opacity: 0.54,
-        depthWrite: false,
-      })
-    );
-    outerMedallionRing.position.y = 0.012;
-    this.centerMedallionGroup.add(outerMedallionRing);
-
-    const midMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(2.35, 0.056, 32, 0.3),
-      new THREE.MeshBasicMaterial({
-        color: '#F8FAFC',
-        transparent: true,
-        opacity: 0.5,
-        depthWrite: false,
-      })
-    );
-    midMedallionRing.position.y = 0.013;
-    this.centerMedallionGroup.add(midMedallionRing);
-
-    const innerMedallionRing = new THREE.Mesh(
-      createSculptedRingGeo(1.42, 0.052, 28, 0.3),
-      new THREE.MeshBasicMaterial({
-        color: '#DC2626',
-        transparent: true,
-        opacity: 0.62,
-        depthWrite: false,
-      })
-    );
-    innerMedallionRing.position.y = 0.014;
-    this.centerMedallionGroup.add(innerMedallionRing);
-
-    const coreDiscRing = new THREE.Mesh(
-      createSculptedRingGeo(0.62, 0.06, 24, 0.3),
-      new THREE.MeshBasicMaterial({
-        color: '#F8FAFC',
-        transparent: true,
-        opacity: 0.68,
-        depthWrite: false,
-      })
-    );
-    coreDiscRing.position.y = 0.015;
-    this.centerMedallionGroup.add(coreDiscRing);
+    // Concentric illuminated circular energy rings on the stone arena floor
+    const ringDefs: Array<{ radius: number; tube: number; color: string; opacity: number; y: number }> = [
+      { radius: 9.1, tube: 0.11, color: theme.trimAccent, opacity: 0.72, y: 0.016 },
+      { radius: 6.45, tube: 0.078, color: theme.rimLightColor, opacity: 0.56, y: 0.015 },
+      { radius: 4.1, tube: 0.07, color: theme.trimAccent, opacity: 0.68, y: 0.014 },
+      { radius: 2.35, tube: 0.058, color: '#F8FAFC', opacity: 0.58, y: 0.013 },
+      { radius: 1.05, tube: 0.064, color: theme.trimAccent, opacity: 0.8, y: 0.015 },
+    ];
+    for (const def of ringDefs) {
+      const rMesh = new THREE.Mesh(
+        createSculptedRingGeo(def.radius, def.tube, 48, 0.25),
+        new THREE.MeshBasicMaterial({
+          color: def.color,
+          transparent: true,
+          opacity: def.opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      rMesh.position.y = def.y;
+      this.centerMedallionGroup.add(rMesh);
+    }
 
     const centerLine = new THREE.Mesh(
-      createSculptedSlabGeo(PLAY_WIDTH - 0.65, 0.01, 0.075, 0.002, 0.01),
+      createSculptedSlabGeo(PLAY_WIDTH - 0.8, 0.01, 0.065, 0.002, 0.01),
       new THREE.MeshBasicMaterial({
-        color: '#DC2626',
+        color: theme.trimAccent,
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
     );
-    centerLine.position.y = 0.01;
+    centerLine.position.y = 0.011;
     this.centerMedallionGroup.add(centerLine);
   }
 
@@ -2601,118 +2579,98 @@ export class PvpClash3DController {
       gradientMap: toonRamp,
     });
 
-    // Raised outer border curb around the 9x9 tile arena
-    const hBorderGeo = createBeveledDeckGeo(
-      ARENA_OUTER_HALF_X * 2,
-      0.95,
-      BORDER_THICKNESS,
-      0.16,
-      0.06
-    );
-    const vBorderGeo = createBeveledDeckGeo(
-      BORDER_THICKNESS,
-      0.95,
-      PLAY_DEPTH + 0.08,
-      0.16,
-      0.06
-    );
-
-    const northBorder = new THREE.Mesh(hBorderGeo, curbMat);
-    northBorder.position.set(0, -0.34, -(PLAY_HALF_Z + BORDER_THICKNESS * 0.5));
-    northBorder.receiveShadow = true;
-    this.arenaGroup.add(northBorder);
-
-    const southBorder = new THREE.Mesh(hBorderGeo, curbMat);
-    southBorder.position.set(0, -0.34, PLAY_HALF_Z + BORDER_THICKNESS * 0.5);
-    southBorder.receiveShadow = true;
-    this.arenaGroup.add(southBorder);
-
-    const westBorder = new THREE.Mesh(vBorderGeo, curbMat);
-    westBorder.position.set(-(PLAY_HALF_X + BORDER_THICKNESS * 0.5), -0.34, 0);
-    westBorder.receiveShadow = true;
-    this.arenaGroup.add(westBorder);
-
-    const eastBorder = new THREE.Mesh(vBorderGeo, curbMat);
-    eastBorder.position.set(PLAY_HALF_X + BORDER_THICKNESS * 0.5, -0.34, 0);
-    eastBorder.receiveShadow = true;
-    this.arenaGroup.add(eastBorder);
-
-    // Outer perimeter yellow/gold luminous border trim strips on top of the curb
-    const goldTrimMat = new THREE.MeshToonMaterial({
-      color: '#FACC15',
-      emissive: '#F59E0B',
-      emissiveIntensity: 0.36,
+    // Sculpted circular stone plinth base under the playable arena (zero poles/ropes blocking lens)
+    const circularDeckGeo = new THREE.CylinderGeometry(13.0, 11.4, 1.35, 48);
+    const circularDeckMat = new THREE.MeshToonMaterial({
+      color: theme.rimColor,
       gradientMap: toonRamp,
     });
-    const hTrimGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.24, 0.085, 0.18, 0.015, 0.03);
-    const vTrimGeo = createSculptedSlabGeo(0.18, 0.085, PLAY_DEPTH + 0.24, 0.015, 0.03);
-    const nTrim = new THREE.Mesh(hTrimGeo, goldTrimMat);
-    nTrim.position.set(0, 0.145, -(PLAY_HALF_Z + 0.09));
-    this.arenaGroup.add(nTrim);
-    const sTrim = new THREE.Mesh(hTrimGeo, goldTrimMat);
-    sTrim.position.set(0, 0.145, PLAY_HALF_Z + 0.09);
-    this.arenaGroup.add(sTrim);
-    const wTrim = new THREE.Mesh(vTrimGeo, goldTrimMat);
-    wTrim.position.set(-(PLAY_HALF_X + 0.09), 0.145, 0);
-    this.arenaGroup.add(wTrim);
-    const eTrim = new THREE.Mesh(vTrimGeo, goldTrimMat);
-    eTrim.position.set(PLAY_HALF_X + 0.09, 0.145, 0);
-    this.arenaGroup.add(eTrim);
+    const circularDeck = new THREE.Mesh(circularDeckGeo, circularDeckMat);
+    circularDeck.position.set(0, -1.04, 0);
+    circularDeck.receiveShadow = true;
+    this.arenaGroup.add(circularDeck);
 
-    // Sleek low beveled stone perimeter curbs (NEVER block low fighter camera view!)
-    const lowCurbMat = new THREE.MeshToonMaterial({
-      color: '#E2E8F0',
+    // Lower tapering pedestal cone under the floating circular arena
+    const baseKeel = new THREE.Mesh(
+      new THREE.CylinderGeometry(11.0, 4.2, 4.2, 24),
+      new THREE.MeshToonMaterial({
+        color: theme.floorSecondary,
+        gradientMap: toonRamp,
+      })
+    );
+    baseKeel.position.set(0, -3.7, 0);
+    this.arenaGroup.add(baseKeel);
+
+    // Illuminated concentric outer stone bevel rings (clear unobstructed vertical 9:16 framing)
+    const outerGlowRing = new THREE.Mesh(
+      createSculptedRingGeo(12.85, 0.14, 64, 0.32),
+      trimMat
+    );
+    outerGlowRing.position.y = 0.03;
+    this.arenaGroup.add(outerGlowRing);
+
+    const midRimRing = new THREE.Mesh(
+      createSculptedRingGeo(11.3, 0.18, 56, 0.38),
+      curbMat
+    );
+    midRimRing.position.y = -0.14;
+    this.arenaGroup.add(midRimRing);
+
+    const goldAccentRing = new THREE.Mesh(
+      createSculptedRingGeo(10.55, 0.075, 56, 0.25),
+      new THREE.MeshBasicMaterial({
+        color: theme.rimLightColor,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    goldAccentRing.position.y = 0.028;
+    this.arenaGroup.add(goldAccentRing);
+
+    // Floating cosmic stone islands / rocks gently bobbing around the circular arena
+    const floatRockGeo = createSculptedRockGeo(0.95, 7);
+    const floatRockMat = new THREE.MeshToonMaterial({
+      color: theme.floorPrimary,
       gradientMap: toonRamp,
     });
-    const curbHGeo = createSculptedSlabGeo(PLAY_WIDTH + 0.68, 0.14, 0.26, 0.025, 0.03);
-    const curbVGeo = createSculptedSlabGeo(0.26, 0.14, PLAY_DEPTH + 0.68, 0.025, 0.03);
+    const floatGlowMat = new THREE.MeshBasicMaterial({
+      color: theme.trimAccent,
+      transparent: true,
+      opacity: 0.75,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const rockCount = 12;
+    for (let i = 0; i < rockCount; i += 1) {
+      const ang = (i / rockCount) * Math.PI * 2 + 0.18;
+      const dist = 14.8 + (i % 3) * 2.15;
+      const baseY = -1.3 + ((i * 1.37) % 4.6);
+      const scale = 0.65 + (i % 4) * 0.28;
+      const rx = Math.cos(ang) * dist;
+      const rz = Math.sin(ang) * dist;
 
-    const railZOff = PLAY_HALF_Z + 0.34;
-    const railXOff = PLAY_HALF_X + 0.34;
-    const nCurb = new THREE.Mesh(curbHGeo, lowCurbMat);
-    nCurb.position.set(0, 0.09, -railZOff);
-    this.arenaGroup.add(nCurb);
-    const sCurb = new THREE.Mesh(curbHGeo, lowCurbMat);
-    sCurb.position.set(0, 0.09, railZOff);
-    this.arenaGroup.add(sCurb);
-    const wCurb = new THREE.Mesh(curbVGeo, lowCurbMat);
-    wCurb.position.set(-railXOff, 0.09, 0);
-    this.arenaGroup.add(wCurb);
-    const eCurb = new THREE.Mesh(curbVGeo, lowCurbMat);
-    eCurb.position.set(railXOff, 0.09, 0);
-    this.arenaGroup.add(eCurb);
+      const rockGroup = new THREE.Group();
+      rockGroup.position.set(rx, baseY, rz);
+      const rockMesh = new THREE.Mesh(floatRockGeo, i % 2 === 0 ? curbMat : floatRockMat);
+      rockMesh.scale.set(scale * 1.25, scale * 0.92, scale);
+      rockMesh.rotation.set(i * 0.6, ang, i * 0.35);
+      rockGroup.add(rockMesh);
 
-    // Compact low corner stone accents & subtle boundary beacons (clear sightlines)
-    const cornerBaseGeo = createSculptedLoftGeo(
-      [
-        { y: -0.18, rx: 0.44, rz: 0.44 },
-        { y: 0.18, rx: 0.32, rz: 0.32 },
-      ],
-      8
-    );
-    const cornerOrbGeo = createSculptedSpireGeo(0.18, 0.18, 0.32, 6, 0);
-    const corners: Array<[number, number]> = [
-      [-railXOff, -railZOff],
-      [railXOff, -railZOff],
-      [-railXOff, railZOff],
-      [railXOff, railZOff],
-    ];
-    for (let i = 0; i < corners.length; i += 1) {
-      const [cx, cz] = corners[i];
-      const pedestal = new THREE.Mesh(cornerBaseGeo, curbMat);
-      pedestal.position.set(cx, 0.2, cz);
-      pedestal.castShadow = !this.isSoftwareGl;
-      this.arenaGroup.add(pedestal);
+      if (i % 3 === 0) {
+        const halo = new THREE.Mesh(createSculptedRingGeo(scale * 1.12, 0.045, 20, 0.3), floatGlowMat);
+        halo.position.y = -scale * 0.3;
+        rockGroup.add(halo);
+      }
 
-      const orb = new THREE.Mesh(cornerOrbGeo, trimMat);
-      orb.position.set(cx, 0.54, cz);
-      this.arenaGroup.add(orb);
+      this.arenaGroup.add(rockGroup);
       this.ambientFloaters.push({
-        mesh: orb,
-        baseY: 0.54,
-        speed: 2.4,
-        phase: i * 1.4,
-        spin: 1.6,
+        mesh: rockGroup,
+        baseY,
+        speed: 0.75 + (i % 3) * 0.28,
+        phase: i * 0.92,
+        spin: 0.18 * (i % 2 === 0 ? 1 : -1),
       });
     }
 
@@ -5520,57 +5478,57 @@ export class PvpClash3DController {
     const orbRightZ = orbFwdX;
 
     const isWide = this.cameraPreset === 'elevated_wide';
-    const sepZoom = THREE.MathUtils.clamp((dist - 3.2) * 0.34, 0, isWide ? 2.1 : 1.7);
-    const minDist = isWide ? 4.3 : 3.5;
-    const maxDist = isWide ? 8.2 : 6.8;
+    const sepZoom = THREE.MathUtils.clamp((dist - 3.2) * 0.38, 0, isWide ? 2.4 : 1.9);
+    const minDist = isWide ? 4.8 : 3.9;
+    const maxDist = isWide ? 9.4 : 7.8;
     const backDist = THREE.MathUtils.clamp(
       (isWide
         ? this.isPortrait
-          ? 6.1
-          : 4.95
+          ? 7.2
+          : 5.25
         : this.isPortrait
-        ? 4.95
-        : 4.0) + sepZoom,
+        ? 5.95
+        : 4.25) + sepZoom,
       minDist,
       maxDist
     );
-    // Low fighter camera near ground (1000175847.png framing) with clamped vertical tilt
+    // Crisp vertical 9:16 fighter camera — clear sightlines above circular rings
     const baseHeight = isWide
       ? this.isPortrait
-        ? 3.25
-        : 2.45
+        ? 3.55
+        : 2.6
       : this.isPortrait
-      ? 2.25
-      : 1.75;
+      ? 2.55
+      : 1.85;
     const camHeight = THREE.MathUtils.clamp(
       baseHeight + sepZoom * 0.22 + this.manualCamPitchOffset * 2.0,
-      1.25,
-      4.8
+      1.35,
+      5.0
     );
     const shoulderOffset = isWide
       ? this.isPortrait
-        ? 0.38
-        : 0.56
+        ? 0.3
+        : 0.52
       : this.isPortrait
-      ? 0.46
-      : 0.72;
+      ? 0.38
+      : 0.68;
 
     const midX = (me.posX + rival.posX) * 0.5;
     const midZ = (me.posZ + rival.posZ) * 0.5;
-    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.52 : 0.38);
-    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.52 : 0.38);
+    const anchorX = THREE.MathUtils.lerp(me.posX, midX, isWide ? 0.56 : 0.42);
+    const anchorZ = THREE.MathUtils.lerp(me.posZ, midZ, isWide ? 0.56 : 0.42);
 
     let goalPosX = anchorX - orbFwdX * backDist + orbRightX * shoulderOffset;
     let goalPosY = camHeight;
     let goalPosZ = anchorZ - orbFwdZ * backDist + orbRightZ * shoulderOffset;
 
     const lookBlend = isWide
-      ? THREE.MathUtils.clamp(dist / 14, 0.46, 0.56)
-      : THREE.MathUtils.clamp(dist / 12, 0.42, 0.54);
+      ? THREE.MathUtils.clamp(dist / 14, 0.48, 0.56)
+      : THREE.MathUtils.clamp(dist / 12, 0.44, 0.54);
     let goalLookX = isWide
       ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend), 0, 0.14)
       : THREE.MathUtils.lerp(me.posX, rival.posX, lookBlend);
-    let goalLookY = isWide ? (this.isPortrait ? 0.78 : 0.84) : this.isPortrait ? 0.88 : 0.94;
+    let goalLookY = isWide ? (this.isPortrait ? 0.92 : 0.9) : this.isPortrait ? 0.96 : 0.96;
     let goalLookZ = isWide
       ? THREE.MathUtils.lerp(THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend), 0, 0.14)
       : THREE.MathUtils.lerp(me.posZ, rival.posZ, lookBlend);
@@ -5597,12 +5555,12 @@ export class PvpClash3DController {
       clampVfxArenaPoint(rawCenterX, rawCenterZ, this.scratchSlideOut, 0.75);
       const centerX = this.scratchSlideOut.x;
       const centerZ = this.scratchSlideOut.z;
-      const latDist = this.isPortrait ? 7.4 : 6.6;
-      goalPosX = centerX - this.camRightX * latDist - this.camForwardX * 3.0;
-      goalPosY = this.isPortrait ? 6.2 : 5.1;
-      goalPosZ = centerZ - this.camRightZ * latDist - this.camForwardZ * 3.0;
+      const latDist = this.isPortrait ? 9.2 : 7.6;
+      goalPosX = centerX - this.camRightX * latDist - this.camForwardX * 2.2;
+      goalPosY = this.isPortrait ? 4.8 : 3.9;
+      goalPosZ = centerZ - this.camRightZ * latDist - this.camForwardZ * 2.2;
       goalLookX = centerX;
-      goalLookY = 0.92;
+      goalLookY = 1.05;
       goalLookZ = centerZ;
     }
     if (this.finisherZoomTimer > 0) this.finisherZoomTimer = Math.max(0, this.finisherZoomTimer - dt);

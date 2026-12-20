@@ -842,12 +842,25 @@ export function animatePvpFighterRig3D(
   const yaw = typeof p.yaw === 'number' ? p.yaw : Math.PI * 0.5 - p.facingAngle;
   rig.root.rotation.y = yaw;
 
+  const restShoulderLY =
+    typeof rig.leftShoulderPivot.userData.restY === 'number'
+      ? (rig.leftShoulderPivot.userData.restY as number)
+      : (rig.leftShoulderPivot.userData.restY = rig.leftShoulderPivot.position.y);
+  const restShoulderRY =
+    typeof rig.rightShoulderPivot.userData.restY === 'number'
+      ? (rig.rightShoulderPivot.userData.restY as number)
+      : (rig.rightShoulderPivot.userData.restY = rig.rightShoulderPivot.position.y);
+
   rig.bodyGroup.position.set(0, 0.5 - (p.sinkY ?? 0), 0);
   rig.hipsPivot.rotation.set(0, 0, 0);
   rig.spinePivot.rotation.set(0, 0, 0);
   rig.chestPivot.rotation.set(0, 0, 0);
   rig.neckPivot.rotation.set(0, 0, 0);
   rig.headGroup.rotation.set(0, 0, 0);
+  rig.leftShoulderPivot.position.y = restShoulderLY;
+  rig.rightShoulderPivot.position.y = restShoulderRY;
+  rig.leftShoulderPivot.rotation.set(0, 0, 0);
+  rig.rightShoulderPivot.rotation.set(0, 0, 0);
   rig.leftFootPivot.rotation.set(0, 0, 0);
   rig.rightFootPivot.rotation.set(0, 0, 0);
 
@@ -872,25 +885,32 @@ export function animatePvpFighterRig3D(
     rig.rightLegPivot.rotation.set(0.24, 0, 0.16);
     rig.rightShinPivot.rotation.set(0.3, 0, 0);
   } else if (isCharging) {
-    // Dramatic sustained Ki-charge stance matching 1000175847.png (tense squat, flared arms, tremor!)
+    // Reinforced sustained KI-charge stance: deep squat, forward torso lean, shoulders back/down, subtle tremor
     mood = 'charge';
     handPose = 'fist';
-    const shakeX = Math.sin(t * 68) * 0.018;
-    const shakeZ = Math.cos(t * 60) * 0.016;
+    const shakeX = Math.sin(t * 72) * 0.016 + Math.sin(t * 43) * 0.008;
+    const shakeY = Math.sin(t * 88) * 0.009;
+    const shakeZ = Math.cos(t * 64) * 0.015;
+    const tremorRot = Math.sin(t * 58) * 0.022;
     rig.bodyGroup.position.x = shakeX;
     rig.bodyGroup.position.z = shakeZ;
-    rig.bodyGroup.position.y -= 0.095 + Math.abs(Math.sin(t * 16)) * 0.024;
-    rig.spinePivot.rotation.set(0.29, 0, Math.sin(t * 34) * 0.028);
-    rig.chestPivot.rotation.set(0.08, 0, 0);
-    rig.headGroup.rotation.set(-0.2, 0, 0);
-    rig.leftArmPivot.rotation.set(-0.56, 0.44, -0.74);
-    rig.leftForearmPivot.rotation.set(-1.18, 0.34, 0);
-    rig.rightArmPivot.rotation.set(-0.56, -0.44, 0.74);
-    rig.rightForearmPivot.rotation.set(-1.18, -0.34, 0);
-    rig.leftLegPivot.rotation.set(-0.48, 0, -0.34);
-    rig.leftShinPivot.rotation.set(0.58, 0, 0);
-    rig.rightLegPivot.rotation.set(-0.46, 0, 0.34);
-    rig.rightShinPivot.rotation.set(0.54, 0, 0);
+    rig.bodyGroup.position.y -= 0.125 + Math.abs(Math.sin(t * 16)) * 0.022 + shakeY;
+    rig.spinePivot.rotation.set(0.42 + tremorRot * 0.5, 0, Math.sin(t * 42) * 0.028);
+    rig.chestPivot.rotation.set(0.14, 0, tremorRot * 0.45);
+    rig.headGroup.rotation.set(-0.3 + tremorRot * 0.35, 0, Math.cos(t * 52) * 0.018);
+    // Shoulders pulled firmly down and back for explosive tension
+    rig.leftShoulderPivot.position.y = restShoulderLY - 0.036;
+    rig.rightShoulderPivot.position.y = restShoulderRY - 0.036;
+    rig.leftShoulderPivot.rotation.set(0.32, -0.22, -0.06);
+    rig.rightShoulderPivot.rotation.set(0.32, 0.22, 0.06);
+    rig.leftArmPivot.rotation.set(-0.34, 0.36, -0.82);
+    rig.leftForearmPivot.rotation.set(-1.32, 0.28, 0);
+    rig.rightArmPivot.rotation.set(-0.34, -0.36, 0.82);
+    rig.rightForearmPivot.rotation.set(-1.32, -0.28, 0);
+    rig.leftLegPivot.rotation.set(-0.54, 0, -0.36);
+    rig.leftShinPivot.rotation.set(0.66, 0, 0);
+    rig.rightLegPivot.rotation.set(-0.52, 0, 0.36);
+    rig.rightShinPivot.rotation.set(0.62, 0, 0);
   } else if (isCasting) {
     const isBeam =
       p.techPoseId === 'kamehameha_cup_thrust' ||

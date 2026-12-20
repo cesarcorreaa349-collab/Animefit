@@ -113,8 +113,8 @@ export interface PvpMaterialPalette {
   baseEmissiveIntensities: number[];
 }
 
-// Snappy, ultra-controlled impact pulse — never washes out or turns the character white
-export const PVP_HIT_FLASH_DURATION = 0.072;
+// Snappy ~80ms emissive hit-flash pulse — never washes out or turns the character white
+export const PVP_HIT_FLASH_DURATION = 0.08;
 
 const _flashWarmTint = new THREE.Color('#D95B26');
 const _flashCritTint = new THREE.Color('#EAB308');
@@ -158,9 +158,9 @@ export function getPvpTransformStyle(
       rimHex: '#FDE047',
       auraPrimaryHex: '#FACC15',
       auraSecondaryHex: '#FEF9C3',
-      spikeLift: 0.22,
-      spikeSpread: 0.14,
-      spikeScaleY: 1.18,
+      spikeLift: 0.16,
+      spikeSpread: 0.09,
+      spikeScaleY: 1.08,
     };
   }
   if (preset === 'ssj_blue') {
@@ -170,9 +170,9 @@ export function getPvpTransformStyle(
       rimHex: '#38BDF8',
       auraPrimaryHex: '#0EA5E9',
       auraSecondaryHex: '#E0F2FE',
-      spikeLift: 0.26,
-      spikeSpread: 0.12,
-      spikeScaleY: 1.22,
+      spikeLift: 0.18,
+      spikeSpread: 0.08,
+      spikeScaleY: 1.1,
     };
   }
   if (preset === 'instinct') {
@@ -182,9 +182,9 @@ export function getPvpTransformStyle(
       rimHex: '#E2E8F0',
       auraPrimaryHex: '#94A3B8',
       auraSecondaryHex: '#F8FAFC',
-      spikeLift: 0.14,
-      spikeSpread: 0.06,
-      spikeScaleY: 1.1,
+      spikeLift: 0.11,
+      spikeSpread: 0.04,
+      spikeScaleY: 1.04,
     };
   }
   return {

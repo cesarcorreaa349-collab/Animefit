@@ -161,7 +161,7 @@ export function buildPvpFighterHair3D(params: {
         lockGeo,
         s.accent ? palette.hairAccent : palette.hair
       );
-      lockMesh.userData.pvpOutlineScale = 1.04;
+      lockMesh.userData.pvpOutlineScale = 1.032;
       clusterGroup.add(lockMesh);
       root.add(clusterGroup);
 
@@ -204,12 +204,13 @@ export function buildPvpFighterHair3D(params: {
     palette.hairAccent.emissive.set(nextPreset === 'base' ? '#000000' : style.hairHighlightHex);
     palette.hairAccent.emissiveIntensity = emInt * 0.9;
 
+    const xzScale = nextPreset === 'base' ? 1 : 0.92;
     for (let i = 0; i < clusters.length; i += 1) {
       const c = clusters[i];
       c.baseScaleY = c.isFront
         ? 1 + (style.spikeScaleY - 1) * 0.35
         : style.spikeScaleY;
-      c.group.scale.set(1, c.baseScaleY, 1);
+      c.group.scale.set(xzScale, c.baseScaleY, xzScale);
     }
   };
 
