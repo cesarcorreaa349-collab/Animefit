@@ -3,8 +3,6 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { ChibiVisualProfile } from '../data/roomVisualCatalog';
 import type { AnimeAccessoryDef, PvpRealtimePose } from '../types/animefit';
 import {
-  animateSemiChibiRig3D,
-  buildSemiChibiRig3D,
   createSculptedBoltGeo,
   createSculptedCrescentGeo,
   createSculptedDiscPlateGeo,
@@ -19,8 +17,15 @@ import {
   getStoneAlbedoDataTexture,
   getStoneBumpDataTexture,
   getToonRampTexture,
-  type SemiChibiRig3D,
 } from './semiChibiAnime3D';
+import {
+  disposePvpFighterRig3D,
+  type PvpFighterRig3D,
+} from './pvpFighterMaterials3D';
+import {
+  animatePvpFighterRig3D,
+  buildPvpFighterRig3D,
+} from './pvpFighterRig3D';
 import {
   applyPvpCharacterPostPose,
   resolvePvpTechniqueChoreography,
@@ -600,7 +605,7 @@ interface KiParticleSlot {
 interface FighterRuntimeState {
   side: 'me' | 'rival';
   spec: PvpFighterVisualSpec;
-  rig: SemiChibiRig3D;
+  rig: PvpFighterRig3D;
   shieldDome: THREE.Mesh;
   shieldDomeMat: THREE.MeshBasicMaterial;
   shieldRing: THREE.Mesh;
@@ -1787,14 +1792,15 @@ export class PvpClash3DController {
   private createFighterRig(
     spec: PvpFighterVisualSpec,
     isPlayer: boolean
-  ): SemiChibiRig3D {
-    const rig = buildSemiChibiRig3D({
+  ): PvpFighterRig3D {
+    const rig = buildPvpFighterRig3D({
       charId: spec.charId,
       stageIndex: spec.stageIndex,
+      stageName: spec.stageName,
       profile: spec.profile,
       isPlayer,
-      isBoss: false,
       equippedAccessories: spec.equippedAccessories || [],
+      skipOutline: this.isSoftwareGl || this.highPerformance,
     });
     rig.root.scale.setScalar(RIG_VISUAL_SCALE);
     // Keep both fighters strictly grounded on the arena floor slabs (no flight/levitation in PvP 3D)
@@ -1820,41 +1826,6 @@ export class PvpClash3DController {
     const ringMat = rig.auraRing.material as THREE.MeshBasicMaterial;
     ringMat.color.copy(isPlayer ? _meTeamColor : _rivalTeamColor);
     ringMat.opacity = isPlayer ? 0.68 : 0.62;
-
-    // PvP-only crisp anime cel-shaded dark ink outline hull on primary body/head/hair meshes
-    // (explicitly excludes face details like eyes, brows, nose, mouth, ears, scars so faces stay sharp!)
-    if (!this.isSoftwareGl && !this.highPerformance) {
-      const outlineTargets: THREE.Mesh[] = [];
-      rig.bodyGroup.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (
-          mesh.isMesh &&
-          mesh.geometry &&
-          !mesh.userData.isAnimeFaceDetail &&
-          !mesh.userData.isPvpInkOutline &&
-          mesh !== rig.auraShell &&
-          mesh !== rig.chargeOrb &&
-          mesh !== rig.shadowMesh &&
-          mesh !== rig.auraRing
-        ) {
-          outlineTargets.push(mesh);
-        }
-      });
-      for (let i = 0; i < outlineTargets.length; i += 1) {
-        const src = outlineTargets[i];
-        const m = src.material as THREE.MeshToonMaterial;
-        if (m && m.isMeshToonMaterial) {
-          const outlineMat = new THREE.MeshBasicMaterial({
-            color: '#070A12',
-            side: THREE.BackSide,
-          });
-          const hull = new THREE.Mesh(src.geometry, outlineMat);
-          hull.scale.setScalar(1.042);
-          hull.userData.isPvpInkOutline = true;
-          src.add(hull);
-        }
-      }
-    }
 
     // PvP-only spiky flame aura crown orbiting outer perimeter during charge / clash / awakening
     const flameSpikeGeo = createSculptedSpireGeo(0.14, 0.045, 0.82, 5, 0.06);
@@ -2067,7 +2038,7 @@ export class PvpClash3DController {
     };
   }
 
-  private attachShieldToRig(rig: SemiChibiRig3D, auraColor: string): void {
+  private attachShieldToRig(rig: PvpFighterRig3D, auraColor: string): void {
     const domeMat = new THREE.MeshBasicMaterial({
       color: auraColor || '#A855F7',
       transparent: true,
@@ -3192,7 +3163,7 @@ export class PvpClash3DController {
     // Rebuild character rigs cleanly if charId changed (e.g. Mirror Mode)
     const rebuildIfNeeded = (f: FighterRuntimeState, spec: PvpFighterVisualSpec, isPlayer: boolean) => {
       this.scene.remove(f.rig.root);
-      disposeSemiChibiGroup3D(f.rig.root);
+      disposePvpFighterRig3D(f.rig);
       const rebuilt = this.createFighterRig(spec, isPlayer);
       rebuilt.root.position.set(f.posX, 0, f.posZ);
       this.attachShieldToRig(rebuilt, spec.auraColor);
@@ -3666,7 +3637,7 @@ export class PvpClash3DController {
     const lockedYaw = Math.hypot(toOtherX, toOtherZ) > 0.08 ? Math.atan2(toOtherX, toOtherZ) : prevYaw;
 
     this.scene.remove(target.rig.root);
-    disposeSemiChibiGroup3D(target.rig.root);
+    disposePvpFighterRig3D(target.rig);
     const rebuilt = this.createFighterRig(nextSpec, isPlayer);
     rebuilt.root.position.set(target.posX, target.posY, target.posZ);
     rebuilt.root.rotation.y = lockedYaw;
@@ -3899,8 +3870,17 @@ export class PvpClash3DController {
     const dirX = dx / dLen;
     const dirZ = dz / dLen;
     actor.yaw = Math.atan2(dirX, dirZ);
+    actor.rig.root.rotation.y = actor.yaw;
+    actor.rig.root.updateMatrixWorld(true);
+    actor.rig.anchors.muzzleAnchor.getWorldPosition(_scratchV3C);
     const muzzleOffset = style === 'orb' ? 0.52 : 0.66;
-    clampVfxArenaPoint(actor.posX + dirX * muzzleOffset, actor.posZ + dirZ * muzzleOffset, this.scratchSlideOut, 0.2);
+    const rawMuzzleX = Number.isFinite(_scratchV3C.x)
+      ? _scratchV3C.x
+      : actor.posX + dirX * muzzleOffset;
+    const rawMuzzleZ = Number.isFinite(_scratchV3C.z)
+      ? _scratchV3C.z
+      : actor.posZ + dirZ * muzzleOffset;
+    clampVfxArenaPoint(rawMuzzleX, rawMuzzleZ, this.scratchSlideOut, 0.2);
     this.beamFromX = this.scratchSlideOut.x;
     this.beamFromZ = this.scratchSlideOut.z;
     clampVfxArenaPoint(target.posX, target.posZ, this.scratchSlideOut, 0.35);
@@ -4347,7 +4327,13 @@ export class PvpClash3DController {
         : energyActor.spec.energySecondaryColor || '#FFFFFF';
 
       this.kiPillarGroup.visible = true;
-      clampVfxArenaPoint(energyActor.posX, energyActor.posZ, this.scratchSlideOut, 0.4);
+      energyActor.rig.anchors.auraAnchor.getWorldPosition(_scratchV3C);
+      clampVfxArenaPoint(
+        Number.isFinite(_scratchV3C.x) ? _scratchV3C.x : energyActor.posX,
+        Number.isFinite(_scratchV3C.z) ? _scratchV3C.z : energyActor.posZ,
+        this.scratchSlideOut,
+        0.4
+      );
       const kiX = this.scratchSlideOut.x;
       const kiZ = this.scratchSlideOut.z;
       this.kiPillarGroup.position.set(kiX, 0, kiZ);
@@ -5172,8 +5158,12 @@ export class PvpClash3DController {
     if (f.falling) {
       f.posY = Math.max(-10, f.posY);
       rig.root.position.set(f.posX, f.posY, f.posZ);
-      animateSemiChibiRig3D(rig, {
+      animatePvpFighterRig3D(rig, {
         time: this.animTime,
+        dt,
+        worldX: f.posX,
+        worldZ: f.posZ,
+        yaw: f.yaw + this.animTime * 4.5,
         vx: 0,
         vy: 0,
         facingAngle: Math.PI * 0.5 - (f.yaw + this.animTime * 4.5),
@@ -5225,8 +5215,13 @@ export class PvpClash3DController {
     const vxScaled = f.moving ? Math.sin(f.yaw) * speedMag : 0;
     const vzScaled = f.moving ? Math.cos(f.yaw) * speedMag : 0;
 
-    animateSemiChibiRig3D(rig, {
+    animatePvpFighterRig3D(rig, {
       time: this.animTime,
+      dt,
+      worldX: f.posX,
+      worldZ: f.posZ,
+      yaw: f.yaw,
+      isCritHit: f.pendingCrit,
       vx: vxScaled,
       vy: vzScaled,
       facingAngle: Math.PI * 0.5 - f.yaw,
@@ -5271,13 +5266,11 @@ export class PvpClash3DController {
 
     // Cancel any vertical levitation or exaggerated jump offset (e.g. domain_levitate +0.18)
     if (!isDefeated) {
-      rig.bodyGroup.position.y = Math.min(rig.bodyGroup.position.y, 0.74);
-      if (rig.bodyGroup.position.y > 0.61) {
-        rig.bodyGroup.position.y = THREE.MathUtils.clamp(rig.bodyGroup.position.y, 0.56, 0.74);
-      }
+      rig.bodyGroup.position.y = Math.min(rig.bodyGroup.position.y, 0.76);
       f.posY = 0;
       rig.root.position.y = 0;
     }
+    rig.root.updateMatrixWorld(true);
 
     // Grounded Contact Shadow anchored cleanly under feet
     if (rig.shadowMesh.visible) {
@@ -5782,7 +5775,8 @@ export class PvpClash3DController {
         lPos.setXYZ(1, other.posX, 0.92, other.posZ);
         lPos.needsUpdate = true;
 
-        muzzleMesh.position.set(f.posX + fx * 0.66, 0.88, f.posZ + fz * 0.66);
+        f.rig.anchors.muzzleAnchor.getWorldPosition(_scratchV3C);
+        muzzleMesh.position.copy(_scratchV3C);
       };
       updateDebugPair(
         this.meState,
@@ -6021,6 +6015,14 @@ export class PvpClash3DController {
       this.skyBackdropTex = null;
     }
 
+    if (this.meState?.rig) {
+      this.scene.remove(this.meState.rig.root);
+      disposePvpFighterRig3D(this.meState.rig);
+    }
+    if (this.rivalState?.rig) {
+      this.scene.remove(this.rivalState.rig.root);
+      disposePvpFighterRig3D(this.rivalState.rig);
+    }
     disposeSemiChibiGroup3D(this.scene);
     this.scene.environment = null;
 

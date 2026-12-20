@@ -1,5 +1,6 @@
 import type { TechPoseId } from '../data/roomTowerTechniques';
 import type { SemiChibiRig3D } from './semiChibiAnime3D';
+import type { PvpFighterRig3D } from './pvpFighterMaterials3D';
 
 export type PvpVfxStyle =
   | 'beam'
@@ -1112,6 +1113,11 @@ export function applyPvpCharacterPostPose(
     rig.rightForearmPivot.rotation.set(-1.12, 0.16, 0);
     rig.leftArmPivot.rotation.set(-0.92, 0.28, -0.24);
     rig.leftForearmPivot.rotation.set(-0.78, -0.22, 0);
+    if ('isPvpHeroRig' in rig && rig.isPvpHeroRig) {
+      const hero = rig as PvpFighterRig3D;
+      hero.leftHand.setPose('palm');
+      hero.rightHand.setPose('palm');
+    }
     return;
   }
 
@@ -1120,6 +1126,11 @@ export function applyPvpCharacterPostPose(
     rig.rightArmPivot.rotation.set(-1.56, 0.08, 0.06);
     rig.rightForearmPivot.rotation.set(-0.05, 0, 0);
     rig.leftArmPivot.rotation.set(0.15, 0, -0.32);
+    if ('isPvpHeroRig' in rig && rig.isPvpHeroRig) {
+      const hero = rig as PvpFighterRig3D;
+      hero.rightHand.setPose('point');
+      hero.leftHand.setPose('fist');
+    }
     return;
   }
 
@@ -1136,12 +1147,21 @@ export function applyPvpCharacterPostPose(
       rig.rightArmPivot.rotation.set(-1.58, -0.06 + snap * 0.22, 0.08);
       rig.rightForearmPivot.rotation.set(-0.04, 0, 0);
     }
+    if ('isPvpHeroRig' in rig && rig.isPvpHeroRig) {
+      const hero = rig as PvpFighterRig3D;
+      hero.rightHand.setPose('fist');
+    }
     return;
   }
 
   if (kind === 'ui_counter') {
     rig.torsoGroup.rotation.set(0.16, isWindup ? -0.35 : 0.35, isWindup ? -0.1 : 0.08);
     rig.headGroup.rotation.set(-0.14, isWindup ? 0.24 : -0.22, 0);
+    if ('isPvpHeroRig' in rig && rig.isPvpHeroRig) {
+      const hero = rig as PvpFighterRig3D;
+      hero.leftHand.setPose('palm');
+      hero.rightHand.setPose('palm');
+    }
     return;
   }
 
