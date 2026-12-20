@@ -1577,78 +1577,10 @@
   }
 }
 
-/* PvP Choque Dimensional 3D Scoped Animations */
-@keyframes pvpClash3dCountdownPulse {
-  0% {
-    transform: scale(0.72);
-    opacity: 0;
-  }
-  28% {
-    transform: scale(1.12);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(0.98);
-    opacity: 1;
-  }
-}
-
-@keyframes pvpClash3dClimaxPulse {
-  0%, 100% {
-    box-shadow: 0 0 18px rgba(250, 204, 21, 0.35), 0 0 36px rgba(230, 33, 41, 0.25);
-  }
-  50% {
-    box-shadow: 0 0 30px rgba(250, 204, 21, 0.72), 0 0 54px rgba(56, 189, 248, 0.45);
-  }
-}
-
-@keyframes pvpClash3dFloatLabel {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 8px) scale(0.84);
-  }
-  18% {
-    opacity: 1;
-    transform: translate(-50%, 0) scale(1.06);
-  }
-  75% {
-    opacity: 1;
-    transform: translate(-50%, -18px) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -32px) scale(0.94);
-  }
-}
-
-.pvp-clash3d-countdown {
-  animation: pvpClash3dCountdownPulse 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-}
-
-.pvp-clash3d-climax {
-  animation: pvpClash3dClimaxPulse 0.55s ease-in-out infinite;
-  will-change: box-shadow;
-}
-
-.pvp-clash3d-float-label {
-  animation: pvpClash3dFloatLabel 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pvp-clash3d-countdown,
-  .pvp-clash3d-climax,
-  .pvp-clash3d-float-label {
-    animation: none;
-  }
-}
-
 /* ==========================================================================
    ANIMEFIT — Unlayered Global Button & Interactive Surface Contract
    Uses :where() for baseline rules so explicit .af-*-btn classes ALWAYS win,
    while still overriding Tailwind v4 @layer utilities on every legacy button.
-   Strictly excludes [data-pvp3d-arena="true"] to protect the 3D clash loop.
    ========================================================================== */
 
 button {
@@ -1701,7 +1633,7 @@ button:where(
 }
 
 /* Auto-elevate legacy flat card sections across Guerrero, Tienda, Historia, Ranking & Bodega */
-main :where(section, div):where([class*="bg-[#0A0B0F]"][class*="border-[#1B1E26]"][class*="rounded-2xl"]:not([data-pvp3d-arena="true"] *)) {
+main :where(section, div):where([class*="bg-[#0A0B0F]"][class*="border-[#1B1E26]"][class*="rounded-2xl"]) {
   background-image: linear-gradient(180deg, rgba(17, 22, 34, 0.96) 0%, rgba(10, 13, 21, 0.98) 100%);
   border-color: rgba(71, 85, 114, 0.44);
   box-shadow:
@@ -1709,7 +1641,7 @@ main :where(section, div):where([class*="bg-[#0A0B0F]"][class*="border-[#1B1E26]
     0 10px 24px rgba(0, 0, 0, 0.38);
 }
 
-main :where(div):where([class*="bg-[#07080B]"][class*="border-[#1B1E26]"][class*="rounded-xl"]:not([data-pvp3d-arena="true"] *)) {
+main :where(div):where([class*="bg-[#07080B]"][class*="border-[#1B1E26]"][class*="rounded-xl"]) {
   background-image: linear-gradient(180deg, rgba(10, 13, 20, 0.94) 0%, rgba(7, 9, 14, 0.98) 100%);
   border-color: rgba(62, 75, 102, 0.42);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
@@ -1860,43 +1792,6 @@ button:disabled {
   animation: afModalEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
-/* Shielded viewport container for Choque Dimensional 3D & Modo Práctica 3D */
-[data-pvp3d-arena="true"] {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  min-height: 100vh;
-  z-index: 60;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background-color: #04060B;
-}
-
-[data-pvp3d-mount="true"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  min-width: 1px;
-  min-height: 1px;
-  display: block;
-  opacity: 1;
-  visibility: visible;
-  z-index: 0;
-}
-
-[data-pvp3d-mount="true"] > canvas {
-  position: absolute;
-  inset: 0;
-  width: 100% !important;
-  height: 100% !important;
-  display: block !important;
-  opacity: 1 !important;
-  visibility: visible !important;
-}
-
 /* Lightweight off-screen rendering for long pet/item catalogs */
 .af-pet-card {
   content-visibility: auto;
@@ -1942,23 +1837,6 @@ html[data-af-doc-hidden="true"] .chibi-target-spin,
 html[data-af-doc-hidden="true"] .warrior-halo-spin,
 html[data-af-doc-hidden="true"] .aura-pulse {
   animation-play-state: paused !important;
-}
-
-/* Strictly protect PvP Choque Dimensional 3D clash tap loop performance (compositor only) */
-[data-pvp3d-arena="true"] button,
-[data-pvp3d-arena="true"] button:not(:disabled):hover,
-[data-pvp3d-arena="true"] button:not(:disabled):active,
-[data-pvp3d-arena="true"] button:not(:disabled)[data-af-pressed="true"] {
-  box-shadow: none;
-  filter: none;
-  border-color: inherit;
-  transition: transform 80ms ease, opacity 110ms ease;
-}
-
-[data-pvp3d-arena="true"] button:not(:disabled):active,
-[data-pvp3d-arena="true"] button:not(:disabled)[data-af-pressed="true"] {
-  transform: scale(0.95);
-  opacity: 0.88;
 }
 
 @media (prefers-reduced-motion: reduce) {

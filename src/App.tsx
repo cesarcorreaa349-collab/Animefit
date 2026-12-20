@@ -182,7 +182,6 @@ export default function App() {
   const [db, setDb] = useState<AppDB>(() => loadDB());
   const [mainTab, setMainTab] = useState<MainTab>('entrenar');
   const [shopSubTab, setShopSubTab] = useState<ShopSubTab>('sobres');
-  const [pvpClash3DFullscreen, setPvpClash3DFullscreen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [assignedCharId, setAssignedCharId] = useState<string | null>(null);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
@@ -3359,22 +3358,12 @@ export default function App() {
   const lv = getLevelInfo(currentUser.xp);
   const st = getActiveCharacterStage(currentUser);
   const userCoins = Math.max(0, Math.floor(Number(currentUser.coins || 0)));
-  const hideNavForPvp3D =
-    pvpClash3DFullscreen && (mainTab === 'pvp' || mainTab === 'ranking');
-
   return (
-    <div
-      className={
-        hideNavForPvp3D
-          ? 'min-h-[100dvh] relative'
-          : 'af-app-shell'
-      }
-    >
+    <div className="af-app-shell">
       {toastLayer}
       <LevelUpCelebration event={levelUpEvent} />
 
       {/* Top Navigation Bar */}
-      {!hideNavForPvp3D && (
       <header className="af-header-chrome">
         <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-1.5 sm:gap-3">
           <div className="text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
@@ -3558,15 +3547,8 @@ export default function App() {
           className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#F97316]/90 to-[#FACC15]/80 opacity-95 shadow-[0_0_12px_rgba(249,115,22,0.5)]"
         />
       </header>
-      )}
 
-      <main
-        className={
-          hideNavForPvp3D
-            ? 'w-full'
-            : 'relative z-10 w-full max-w-5xl mx-auto af-safe-x sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip'
-        }
-      >
+      <main className="relative z-10 w-full max-w-5xl mx-auto af-safe-x sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip">
         {(mainTab === 'entrenar' || mainTab === 'personaje') &&
           inactivityReminder.isInactive24h &&
           !inactivityReminder.inAppAlertDismissedToday &&
@@ -3611,7 +3593,7 @@ export default function App() {
             </div>
           )}
 
-        <div key={mainTab} className={hideNavForPvp3D ? undefined : 'af-view-enter'}>
+        <div key={mainTab} className="af-view-enter">
         {mainTab === 'entrenar' && (
           <TrainTab
             user={currentUser}
@@ -3725,7 +3707,6 @@ export default function App() {
             onSubscribeRivalPose={pvp.subscribeRivalPose}
             onSendClashTap={pvp.sendClashTap}
             onSendClashSync={pvp.sendClashSync}
-            onClash3DFullscreenChange={setPvpClash3DFullscreen}
             onForfeitMatch={pvp.forfeitMatch}
             onRequestRematch={pvp.requestRematch}
             onClearMatch={pvp.clearMatch}
@@ -3821,7 +3802,6 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom 5-Tab Navigation */}
-      {!hideNavForPvp3D && (
       <nav
         aria-label="Navegación principal"
         className="md:hidden af-bottom-nav"
@@ -3903,7 +3883,6 @@ export default function App() {
           </button>
         </div>
       </nav>
-      )}
 
       {/* Auto-assigned warrior welcome modal */}
       <Modal
