@@ -4394,15 +4394,34 @@ async function startServer() {
 
       if (type === 'pvp:koth_ready') {
         const rt = getOrCreateKothRoom(msg.roomId);
-        const member = rt.state.members[currentUsername];
+        const lowerUser = currentUsername.toLowerCase();
+        const isKingUser = Boolean(
+          rt.state.king && rt.state.king.toLowerCase() === lowerUser
+        );
+        const isQueuedUser = rt.state.queue.some(
+          (u) => u.toLowerCase() === lowerUser
+        );
+        const existingMemberKey = Object.keys(rt.state.members).find(
+          (k) => k.toLowerCase() === lowerUser
+        );
+        let member = existingMemberKey
+          ? rt.state.members[existingMemberKey]
+          : undefined;
+        if (!member && (isKingUser || isQueuedUser)) {
+          member = buildKothMember(meEntry.seed);
+          rt.state.members[currentUsername] = member;
+          if (isKingUser) rt.state.king = currentUsername;
+        }
         if (!member) {
           sendToUser(currentUsername, {
             type: 'pvp:koth_notice',
             roomId: rt.state.roomId,
             message: 'Entra primero a la cola para marcar Listo.',
           });
+          sendToUser(currentUsername, { type: 'pvp:koth_state', state: rt.state });
           return;
         }
+        member.connected = true;
         member.ready = Boolean(msg.ready);
         if (rt.state.phase === 'waiting') {
           maybeStartKothIntro(rt);

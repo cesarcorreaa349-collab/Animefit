@@ -2118,15 +2118,20 @@ export function PvpTab({
         <PhaseMovesetPreview moveset={lobbyMoveset} compact />
       </section>
 
-      {/* PvP Sub-Navigation (Combate, Ranking, Historial, Torneos, Sobres) */}
+      {/* PvP Sub-Navigation (Combate, Rey de la Sala, Ranking, Historial, Torneos, Sobres) */}
       <nav
         aria-label="Secciones de Arena PvP"
-        className="af-card flex gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl"
+        className="af-card flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar p-1.5 rounded-2xl"
       >
         {(
           [
             { id: 'combate', label: 'Combate', icon: Swords },
-            { id: 'rey', label: 'Rey de la Sala', icon: Crown },
+            {
+              id: 'rey',
+              label: 'Rey de la Sala',
+              shortLabel: 'Rey de Sala',
+              icon: Crown,
+            },
             {
               id: 'ranking',
               label: 'Ranking',
@@ -2139,6 +2144,7 @@ export function PvpTab({
           ] as Array<{
             id: PvpLobbySubTab;
             label: string;
+            shortLabel?: string;
             icon: typeof Swords;
             badge?: number;
           }>
@@ -2151,12 +2157,19 @@ export function PvpTab({
               type="button"
               data-active={active ? 'true' : 'false'}
               onClick={() => setSubTab(tab.id)}
-              className="af-tab-btn min-h-[42px] flex-1 px-3 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="af-tab-btn min-h-[42px] px-3.5 rounded-xl text-xs font-black inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span>{tab.label}</span>
+              {tab.shortLabel ? (
+                <>
+                  <span className="sm:hidden">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
+                </>
+              ) : (
+                <span>{tab.label}</span>
+              )}
               {tab.badge && tab.badge > 0 ? (
-                <span className="px-1.5 py-0.5 rounded bg-white text-[#E62129] text-[10px] font-black leading-none tabular-nums">
+                <span className="px-1.5 py-0.5 rounded bg-white text-[#E62129] text-[10px] font-black leading-none tabular-nums shrink-0">
                   {tab.badge}
                 </span>
               ) : null}

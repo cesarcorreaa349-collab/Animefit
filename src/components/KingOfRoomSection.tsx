@@ -246,11 +246,31 @@ export function KingOfRoomSection({
     charge_ki: 0,
   });
 
+  const isDevMode = Boolean(import.meta.env.DEV);
+  const [devBotToggle, setDevBotToggle] = useState(false);
+  const [devPreviewState, setDevPreviewState] = useState<KothRoomState | null>(
+    null
+  );
+  const devTimersRef = useRef<number[]>([]);
+  const devBotAiRef = useRef<number | null>(null);
+  const devRoundNumRef = useRef<number>(0);
+
   const activeInputRef = useRef<boolean>(false);
   const hitFlashTimerRef = useRef<number | null>(null);
   const lastEventIdRef = useRef<string | null>(null);
   const lastRoundIdRef = useRef<string | null>(null);
   const syncedOnConnectRef = useRef<boolean>(false);
+
+  const clearDevBotTimers = useCallback(() => {
+    for (const id of devTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    devTimersRef.current = [];
+    if (devBotAiRef.current !== null) {
+      window.clearInterval(devBotAiRef.current);
+      devBotAiRef.current = null;
+    }
+  }, []);
 
   const clearTransientCombatEffects = useCallback(() => {
     activeInputRef.current = false;
@@ -279,9 +299,25 @@ export function KingOfRoomSection({
     }
   }, [connected, onSyncRoom]);
 
+  const effectiveState: KothRoomState | null =
+    isDevMode && devBotToggle && devPreviewState ? devPreviewState : kothState;
+
+  // Cancel dev preview immediately if a second real player joins the server room or toggle is turned off
+  const serverMemberCount = Object.keys(kothState?.members ?? {}).length;
+  useEffect(() => {
+    if (!isDevMode) return;
+    if (!devBotToggle || serverMemberCount >= 2) {
+      clearDevBotTimers();
+      setDevPreviewState(null);
+      if (serverMemberCount >= 2 && devBotToggle) {
+        setDevBotToggle(false);
+      }
+    }
+  }, [isDevMode, devBotToggle, serverMemberCount, clearDevBotTimers]);
+
   // Reset transient timers/effects/inputs whenever round or phase changes to non-active
-  const roundId = kothState?.round?.roundId ?? null;
-  const phase: KothPhase = kothState?.phase ?? 'waiting';
+  const roundId = effectiveState?.round?.roundId ?? null;
+  const phase: KothPhase = effectiveState?.phase ?? 'waiting';
   useEffect(() => {
     if (lastRoundIdRef.current !== roundId) {
       lastRoundIdRef.current = roundId;
@@ -297,8 +333,9 @@ export function KingOfRoomSection({
   useEffect(() => {
     return () => {
       clearTransientCombatEffects();
+      clearDevBotTimers();
     };
-  }, [clearTransientCombatEffects]);
+  }, [clearTransientCombatEffects, clearDevBotTimers]);
 
   // Lightweight UI clock tick only while in timed phases
   useEffect(() => {
@@ -312,7 +349,7 @@ export function KingOfRoomSection({
   }, [phase]);
 
   // Trigger clean hit flash + SFX once per new round event
-  const lastEvent = kothState?.round?.lastEvent ?? null;
+  const lastEvent = effectiveState?.round?.lastEvent ?? null;
   useEffect(() => {
     if (!lastEvent || !lastEvent.id) return;
     if (lastEventIdRef.current === lastEvent.id) return;
@@ -350,27 +387,38 @@ export function KingOfRoomSection({
   const userLv = useMemo(() => getLevelInfo(currentUser.xp || 0), [currentUser.xp]);
   const userStage = useMemo(() => getActiveCharacterStage(currentUser), [currentUser]);
 
-  const capacity = kothState?.capacity ?? 8;
-  const membersMap = kothState?.members ?? {};
+  const capacity = effectiveState?.capacity ?? 8;
+  const membersMap = effectiveState?.members ?? {};
   const memberCount = Object.keys(membersMap).length;
-  const kingName = kothState?.king ?? null;
-  const kingMember = kingName ? membersMap[kingName] ?? null : null;
-  const kingStreak = kothState?.kingStreak ?? 0;
-  const queue = kothState?.queue ?? [];
-  const myMember = membersMap[currentUser.username] ?? null;
-  const isJoined = Boolean(myMember);
-  const myQueuePos = queue.indexOf(currentUser.username);
-  const isKing = kingName === currentUser.username;
-  const isFirstChallenger = queue[0] === currentUser.username;
-  const activeRound = kothState?.round ?? null;
+  const lowerSelf = currentUser.username.toLowerCase();
+  const kingName = effectiveState?.king ?? null;
+  const kingMemberKey = kingName
+    ? Object.keys(membersMap).find((k) => k.toLowerCase() === kingName.toLowerCase()) || null
+    : null;
+  const kingMember = kingMemberKey ? membersMap[kingMemberKey] ?? null : null;
+  const kingStreak = effectiveState?.kingStreak ?? 0;
+  const queue = effectiveState?.queue ?? [];
+  const myMemberKey =
+    Object.keys(membersMap).find((k) => k.toLowerCase() === lowerSelf) || null;
+  const myMember = myMemberKey ? membersMap[myMemberKey] ?? null : null;
+  const myQueuePos = queue.findIndex((u) => u.toLowerCase() === lowerSelf);
+  const isKing = Boolean(kingName && kingName.toLowerCase() === lowerSelf);
+  const isInKothRoom = Boolean(myMember) || isKing || myQueuePos >= 0;
+  const isFirstChallenger = myQueuePos === 0;
+  const isDevPreviewActive = Boolean(isDevMode && devBotToggle && devPreviewState);
+  const activeRound = effectiveState?.round ?? null;
   const isFightingNow = Boolean(
     activeRound &&
-      (activeRound.king === currentUser.username ||
-        activeRound.challenger === currentUser.username)
+      (activeRound.king.toLowerCase() === lowerSelf ||
+        activeRound.challenger.toLowerCase() === lowerSelf)
   );
   const myFighter =
     activeRound && isFightingNow
-      ? activeRound.fighters[currentUser.username] ?? null
+      ? activeRound.fighters[currentUser.username] ??
+        Object.values(activeRound.fighters).find(
+          (f) => f.username.toLowerCase() === lowerSelf
+        ) ??
+        null
       : null;
 
   const showDuelView = Boolean(
@@ -381,29 +429,337 @@ export function KingOfRoomSection({
         phase === 'rotate')
   );
 
+  const needsMorePlayers = !isDevPreviewActive && serverMemberCount < 2;
+
+  const finishDevRound = useCallback(
+    (winner: string, loser: string, reason: string) => {
+      clearDevBotTimers();
+      setDevPreviewState((prev) => {
+        if (!prev || !prev.round) return prev;
+        if (prev.phase !== 'active' && prev.phase !== 'intro') return prev;
+        const kingWon = winner === prev.round.king;
+        const nextStreak = kingWon ? prev.kingStreak + 1 : 1;
+        return {
+          ...prev,
+          phase: 'round_end',
+          phaseEndsAt: Date.now() + 1500,
+          lastNotice: reason,
+          round: {
+            ...prev.round,
+            winner,
+            loser,
+            reason,
+            kingStreakAfter: nextStreak,
+          },
+          updatedAt: Date.now(),
+        };
+      });
+
+      const rotTimer = window.setTimeout(() => {
+        setDevPreviewState((prev) => {
+          if (!prev || !prev.round) return prev;
+          const outcomeWinner = prev.round.winner || winner;
+          const outcomeLoser = prev.round.loser || loser;
+          const kingWon = outcomeWinner === prev.round.king;
+          const nextStreak = kingWon ? prev.kingStreak + 1 : 1;
+          return {
+            ...prev,
+            phase: 'rotate',
+            phaseEndsAt: Date.now() + 350,
+            king: outcomeWinner,
+            kingStreak: nextStreak,
+            queue: [outcomeLoser],
+            members: {
+              ...prev.members,
+              [outcomeWinner]: { ...prev.members[outcomeWinner], ready: true },
+              [outcomeLoser]: { ...prev.members[outcomeLoser], ready: true },
+            },
+            updatedAt: Date.now(),
+          };
+        });
+
+        const cleanTimer = window.setTimeout(() => {
+          setDevPreviewState((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              phase: 'waiting',
+              phaseEndsAt: null,
+              round: null,
+              lastNotice: `Prueba completada · Rey actual: ${prev.king} (x${prev.kingStreak})`,
+              updatedAt: Date.now(),
+            };
+          });
+        }, 380);
+        devTimersRef.current.push(cleanTimer);
+      }, 1500);
+      devTimersRef.current.push(rotTimer);
+    },
+    [clearDevBotTimers]
+  );
+
+  const startDevBotRound = useCallback(() => {
+    if (!isDevMode || !devBotToggle) return;
+    clearDevBotTimers();
+    const botName = 'Bot_Prueba';
+    devRoundNumRef.current += 1;
+    const rn = devRoundNumRef.current;
+    const now = Date.now();
+    const roundIdLocal = `dev_koth_${rn}_${now}`;
+    const meFighter: KothFighterState = {
+      username: currentUser.username,
+      charId: currentUser.charId,
+      stageName: userStage.stageName,
+      level: userLv.level,
+      hp: 160,
+      maxHp: 160,
+      ki: 0,
+      maxKi: 100,
+      stamina: 100,
+      maxStamina: 100,
+      baseAtk: 28,
+      guarding: false,
+      hitstunUntil: 0,
+    };
+    const botFighter: KothFighterState = {
+      username: botName,
+      charId: 'vegeta',
+      stageName: 'Bot Sparring',
+      level: userLv.level,
+      hp: 120,
+      maxHp: 120,
+      ki: 0,
+      maxKi: 100,
+      stamina: 100,
+      maxStamina: 100,
+      baseAtk: 18,
+      guarding: false,
+      hitstunUntil: 0,
+    };
+    const prevKing = devPreviewState?.king ?? currentUser.username;
+    const prevStreak = devPreviewState?.kingStreak ?? 0;
+    const kingNameLocal = prevKing === botName ? botName : currentUser.username;
+    const chalNameLocal = kingNameLocal === botName ? currentUser.username : botName;
+    const fighters: Record<string, KothFighterState> = {
+      [currentUser.username]: meFighter,
+      [botName]: botFighter,
+    };
+    setDevPreviewState({
+      roomId: 'koth_dev_preview',
+      capacity: 8,
+      phase: 'intro',
+      phaseEndsAt: now + 900,
+      king: kingNameLocal,
+      kingStreak: prevStreak,
+      queue: [chalNameLocal],
+      members: {
+        [currentUser.username]: {
+          username: currentUser.username,
+          charId: currentUser.charId,
+          stageName: userStage.stageName,
+          level: userLv.level,
+          ready: true,
+          connected: true,
+        },
+        [botName]: {
+          username: botName,
+          charId: 'vegeta',
+          stageName: 'Bot Sparring',
+          level: userLv.level,
+          ready: true,
+          connected: true,
+        },
+      },
+      round: {
+        roundId: roundIdLocal,
+        roundNumber: rn,
+        king: kingNameLocal,
+        challenger: chalNameLocal,
+        startedAt: now + 900,
+        endsAt: now + 900 + 30_000,
+        durationMs: 30_000,
+        fighters,
+        lastEvent: null,
+        winner: null,
+        loser: null,
+        reason: null,
+        kingStreakAfter: prevStreak,
+      },
+      lastNotice: `[DEV] ${kingNameLocal} vs ${chalNameLocal}`,
+      updatedAt: now,
+    });
+
+    const tIntro = window.setTimeout(() => {
+      setDevPreviewState((prev) =>
+        prev && prev.round?.roundId === roundIdLocal
+          ? {
+              ...prev,
+              phase: 'active',
+              phaseEndsAt: Date.now() + 30_000,
+              round: {
+                ...prev.round,
+                startedAt: Date.now(),
+                endsAt: Date.now() + 30_000,
+              },
+              lastNotice: '[DEV] ¡A pelear!',
+            }
+          : prev
+      );
+
+      devBotAiRef.current = window.setInterval(() => {
+        setDevPreviewState((prev) => {
+          if (!prev || prev.phase !== 'active' || !prev.round) return prev;
+          const bf = prev.round.fighters[botName];
+          const mf = prev.round.fighters[currentUser.username];
+          if (!bf || !mf) return prev;
+          const nextBot = {
+            ...bf,
+            stamina: Math.min(100, bf.stamina + 9),
+          };
+          const nextMe = {
+            ...mf,
+            stamina: Math.min(100, mf.stamina + 9),
+          };
+          if (Math.random() < 0.4 && nextBot.stamina >= 14 && Date.now() >= nextBot.hitstunUntil) {
+            nextBot.stamina -= 14;
+            const dmg = Math.max(4, Math.round(nextBot.baseAtk * (nextMe.guarding ? 0.35 : 0.6)));
+            nextMe.hp = Math.max(0, nextMe.hp - dmg);
+            nextMe.guarding = false;
+            const ev = {
+              id: `dev_ev_${Date.now()}`,
+              actor: botName,
+              target: currentUser.username,
+              action: 'strike' as const,
+              damage: dmg,
+              label: `🤖 ${botName}: -${dmg} HP`,
+            };
+            if (nextMe.hp <= 0) {
+              window.setTimeout(
+                () =>
+                  finishDevRound(
+                    botName,
+                    currentUser.username,
+                    `[DEV] ${botName} ganó la prueba`
+                  ),
+                0
+              );
+            }
+            return {
+              ...prev,
+              round: {
+                ...prev.round,
+                fighters: {
+                  ...prev.round.fighters,
+                  [botName]: nextBot,
+                  [currentUser.username]: nextMe,
+                },
+                lastEvent: ev,
+              },
+            };
+          }
+          return {
+            ...prev,
+            round: {
+              ...prev.round,
+              fighters: {
+                ...prev.round.fighters,
+                [botName]: nextBot,
+                [currentUser.username]: nextMe,
+              },
+            },
+          };
+        });
+      }, 900);
+    }, 900);
+    devTimersRef.current.push(tIntro);
+  }, [isDevMode, devBotToggle, clearDevBotTimers, currentUser.username, currentUser.charId, userStage.stageName, userLv.level, devPreviewState?.king, devPreviewState?.kingStreak, finishDevRound]);
+
   const clockMsLeft =
     activeRound && phase === 'active'
       ? Math.max(0, activeRound.endsAt - nowMs)
-      : kothState?.phaseEndsAt
-      ? Math.max(0, kothState.phaseEndsAt - nowMs)
+      : effectiveState?.phaseEndsAt
+      ? Math.max(0, effectiveState.phaseEndsAt - nowMs)
       : activeRound?.durationMs ?? 45_000;
 
   const triggerAction = (action: KothActionType) => {
-    if (
-      phase !== 'active' ||
-      !activeRound ||
-      !myFighter ||
-      !connected ||
-      !onSendAction
-    ) {
-      return;
-    }
+    if (phase !== 'active' || !activeRound || !myFighter) return;
     const t = Date.now();
     if (t < myFighter.hitstunUntil) return;
     if (t < (localCooldowns[action] || 0)) return;
     if (myFighter.stamina < ACTION_STAMINA_COST[action]) return;
     if (action === 'special' && myFighter.ki < 40) return;
 
+    if (isDevPreviewActive) {
+      if (soundEnabled) unlockPvpAudio();
+      setLocalCooldowns((prev) => ({
+        ...prev,
+        [action]: t + ACTION_COOLDOWN_MS[action],
+      }));
+      setDevPreviewState((prev) => {
+        if (!prev || prev.phase !== 'active' || !prev.round) return prev;
+        const botName = 'Bot_Prueba';
+        const mf = prev.round.fighters[currentUser.username];
+        const bf = prev.round.fighters[botName];
+        if (!mf || !bf) return prev;
+        const nextMe = { ...mf, stamina: Math.max(0, mf.stamina - ACTION_STAMINA_COST[action]) };
+        const nextBot = { ...bf };
+        if (action === 'charge_ki') {
+          nextMe.ki = Math.min(100, nextMe.ki + 18);
+          nextMe.stamina = Math.min(100, nextMe.stamina + 6);
+          return {
+            ...prev,
+            round: {
+              ...prev.round,
+              fighters: { [currentUser.username]: nextMe, [botName]: nextBot },
+              lastEvent: { id: `dev_${t}`, actor: currentUser.username, action, label: `⚡ Cargas KI (${nextMe.ki}%)` },
+            },
+          };
+        }
+        if (action === 'guard') {
+          nextMe.guarding = true;
+          nextMe.hp = Math.min(nextMe.maxHp, nextMe.hp + 6);
+          nextMe.ki = Math.min(100, nextMe.ki + 10);
+          return {
+            ...prev,
+            round: {
+              ...prev.round,
+              fighters: { [currentUser.username]: nextMe, [botName]: nextBot },
+              lastEvent: { id: `dev_${t}`, actor: currentUser.username, action, label: '🛡️ En guardia (+6 HP)' },
+            },
+          };
+        }
+        nextMe.guarding = false;
+        const dmg = action === 'special' ? 42 : 24;
+        if (action === 'special') nextMe.ki = Math.max(0, nextMe.ki - 40);
+        else nextMe.ki = Math.min(100, nextMe.ki + 14);
+        nextBot.hp = Math.max(0, nextBot.hp - dmg);
+        nextBot.hitstunUntil = t + (action === 'special' ? 420 : 250);
+        if (nextBot.hp <= 0) {
+          window.setTimeout(
+            () => finishDevRound(currentUser.username, botName, `[DEV] ¡KO! Gana ${currentUser.username}`),
+            0
+          );
+        }
+        return {
+          ...prev,
+          round: {
+            ...prev.round,
+            fighters: { [currentUser.username]: nextMe, [botName]: nextBot },
+            lastEvent: {
+              id: `dev_${t}`,
+              actor: currentUser.username,
+              target: botName,
+              action,
+              damage: dmg,
+              label: action === 'special' ? `✨ Técnica: -${dmg} HP` : `👊 Golpe: -${dmg} HP`,
+            },
+          },
+        };
+      });
+      return;
+    }
+
+    if (!connected || !onSendAction) return;
     activeInputRef.current = true;
     if (soundEnabled) unlockPvpAudio();
     const sent = onSendAction(activeRound.roundId, action);
@@ -447,7 +803,7 @@ export function KingOfRoomSection({
           </div>
         )}
 
-        {connected && kothUnsupported && !kothState && (
+        {connected && kothUnsupported && !kothState && !isDevPreviewActive && (
           <div className="flex items-center justify-between gap-2 rounded-lg bg-[#16100A] border border-amber-500/40 px-2.5 py-2 text-[11px] text-amber-200">
             <span className="font-semibold">
               El servidor actual aún no respondió al evento de Rey de la Sala.
@@ -460,6 +816,43 @@ export function KingOfRoomSection({
               <RefreshCw className="w-3 h-3" />
               Reintentar
             </button>
+          </div>
+        )}
+
+        {needsMorePlayers && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#0D1322] border border-[#243049] px-2.5 py-1.5 text-[11px]">
+            <span className="font-bold text-[#93C5FD]">
+              ⏳ Esperando rival (mínimo 2 jugadores)
+            </span>
+            {isDevMode && (
+              <div className="flex items-center gap-2 shrink-0">
+                <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-[#94A3B8] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={devBotToggle}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setDevBotToggle(next);
+                      if (!next) {
+                        clearDevBotTimers();
+                        setDevPreviewState(null);
+                      }
+                    }}
+                    className="accent-[#FACC15]"
+                  />
+                  <span>Bot prueba</span>
+                </label>
+                {devBotToggle && (
+                  <button
+                    type="button"
+                    onClick={startDevBotRound}
+                    className="min-h-[26px] px-2 rounded-md bg-[#FACC15]/15 border border-[#FACC15]/50 text-[10px] font-black text-[#FACC15]"
+                  >
+                    Simular retador
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -524,7 +917,7 @@ export function KingOfRoomSection({
           <div className="rounded-lg bg-[#05070B] border border-[#181F2E] px-2.5 py-1.5 text-[11px] font-bold text-[#CBD5E1] truncate text-center">
             {phase === 'round_end' || phase === 'rotate'
               ? activeRound.reason || kothLastRoundEnd?.reason || 'Rotando fighters...'
-              : activeRound.lastEvent?.label || kothState?.lastNotice || '¡Crucen golpes!'}
+              : activeRound.lastEvent?.label || effectiveState?.lastNotice || '¡Crucen golpes!'}
           </div>
 
           {/* Touch-only combat controls for active fighters */}
@@ -535,7 +928,7 @@ export function KingOfRoomSection({
                   type="button"
                   disabled={
                     phase !== 'active' ||
-                    !connected ||
+                    (!connected && !isDevPreviewActive) ||
                     nowMs < myFighter.hitstunUntil ||
                     nowMs < localCooldowns.strike ||
                     myFighter.stamina < ACTION_STAMINA_COST.strike
@@ -560,7 +953,7 @@ export function KingOfRoomSection({
                   type="button"
                   disabled={
                     phase !== 'active' ||
-                    !connected ||
+                    (!connected && !isDevPreviewActive) ||
                     nowMs < myFighter.hitstunUntil ||
                     nowMs < localCooldowns.guard ||
                     myFighter.stamina < ACTION_STAMINA_COST.guard
@@ -585,7 +978,7 @@ export function KingOfRoomSection({
                   type="button"
                   disabled={
                     phase !== 'active' ||
-                    !connected ||
+                    (!connected && !isDevPreviewActive) ||
                     nowMs < myFighter.hitstunUntil ||
                     nowMs < localCooldowns.charge_ki
                   }
@@ -609,7 +1002,7 @@ export function KingOfRoomSection({
                   type="button"
                   disabled={
                     phase !== 'active' ||
-                    !connected ||
+                    (!connected && !isDevPreviewActive) ||
                     nowMs < myFighter.hitstunUntil ||
                     nowMs < localCooldowns.special ||
                     myFighter.ki < 40 ||
@@ -641,7 +1034,13 @@ export function KingOfRoomSection({
               {phase === 'active' && (
                 <button
                   type="button"
-                  onClick={() => onForfeitRound?.(activeRound.roundId)}
+                  onClick={() => {
+                    if (isDevPreviewActive) {
+                      finishDevRound('Bot_Prueba', currentUser.username, '[DEV] Retirada de prueba');
+                    } else {
+                      onForfeitRound?.(activeRound.roundId);
+                    }
+                  }}
                   className="min-h-[34px] rounded-lg bg-[#0E1118] border border-[#242B3D] text-[11px] font-bold text-[#94A3B8] hover:text-[#FCA5A5]"
                 >
                   Retirarse de esta ronda
@@ -721,7 +1120,7 @@ export function KingOfRoomSection({
             Cola de Retadores ({queue.length})
           </h3>
           <span className="text-[10px] font-bold text-[#94A3B8] truncate max-w-[60%]">
-            {kothState?.lastNotice || 'Sin rondas activas'}
+            {effectiveState?.lastNotice || 'Sin rondas activas'}
           </span>
         </div>
 
@@ -788,7 +1187,7 @@ export function KingOfRoomSection({
 
         {/* Clear action buttons: Entrar a la cola & Listo */}
         <div className="grid grid-cols-2 gap-2 pt-1">
-          {!isJoined ? (
+          {!isInKothRoom ? (
             <button
               type="button"
               disabled={!connected || memberCount >= capacity}
@@ -804,10 +1203,14 @@ export function KingOfRoomSection({
             <>
               <button
                 type="button"
-                disabled={!connected}
+                disabled={!connected && !isDevPreviewActive}
                 onClick={() => {
                   if (soundEnabled) unlockPvpAudio();
-                  onSetReady?.(!myMember?.ready);
+                  if (isDevPreviewActive) {
+                    startDevBotRound();
+                  } else {
+                    onSetReady?.(!myMember?.ready);
+                  }
                 }}
                 className={`min-h-[44px] rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-45 ${
                   myMember?.ready
@@ -827,10 +1230,16 @@ export function KingOfRoomSection({
 
               <button
                 type="button"
-                disabled={!connected}
+                disabled={!connected && !isDevPreviewActive}
                 onClick={() => {
                   clearTransientCombatEffects();
-                  onLeaveRoom?.();
+                  if (isDevPreviewActive) {
+                    clearDevBotTimers();
+                    setDevPreviewState(null);
+                    setDevBotToggle(false);
+                  } else {
+                    onLeaveRoom?.();
+                  }
                 }}
                 className="min-h-[44px] rounded-xl bg-[#10131C] border border-[#242B3D] text-xs font-bold text-[#CBD5E1] inline-flex items-center justify-center gap-1.5 disabled:opacity-45"
               >
