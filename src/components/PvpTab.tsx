@@ -698,9 +698,10 @@ export function PvpTab({
     matchId: null,
   });
 
-  // Real-time PvP 3D movement, joystick, Ki charging & action cooldown state
+  // Real-time PvP 3D movement, joystick, Ki toggle latch & action cooldown state
   const [isChargingKi, setIsChargingKi] = useState(false);
   const isChargingKiRef = useRef(false);
+  const isKiLatchActiveRef = useRef(false);
   const kiChargePointerIdRef = useRef<number | null>(null);
   const kiLoopMatchRef = useRef<PvpMatchState | null>(null);
   const kiLoopPracticeFnRef = useRef<
@@ -826,7 +827,9 @@ export function PvpTab({
   const cleanupTransientClashState = useCallback(() => {
     stopAllCombatAudio();
     stopVoiceEngine();
+    isKiLatchActiveRef.current = false;
     isChargingKiRef.current = false;
+    kiChargePointerIdRef.current = null;
     setIsChargingKi(false);
     chargeSessionGainRef.current = 0;
     setKiAccumCount(0);
@@ -1183,14 +1186,12 @@ export function PvpTab({
       rivalDashCdUntilRef.current = Date.now() + 850;
     }
 
-    // Keep KI charge alive during light hitstun if finger stays captured; abort ONLY on KO or heavy finisher
+    // Latch mode: KI charge persists through light/heavy hitstun and clashes; abort ONLY on KO
     const targetPlayer = lastEvObj.target ? currentMatch.players[lastEvObj.target] : undefined;
-    const isHeavyBreak =
+    const isKoHit =
       lastEvObj.target === currentUser.username &&
-      ((targetPlayer && targetPlayer.hp <= 0) ||
-        lastEvObj.action === 'ultimate' ||
-        lastEvObj.action === 'clash_win');
-    if (isChargingKiRef.current && isHeavyBreak) {
+      Boolean(targetPlayer && targetPlayer.hp <= 0);
+    if (isKiLatchActiveRef.current && isKoHit) {
       stopChargingKi();
     }
 
@@ -1485,7 +1486,9 @@ export function PvpTab({
     victoryHandledMatchRef.current = activeMatchId;
 
     // Immediate clean input/loop shutdown on match finish without stopping victory audio
+    isKiLatchActiveRef.current = false;
     isChargingKiRef.current = false;
+    kiChargePointerIdRef.current = null;
     setIsChargingKi(false);
     pressedKeysRef.current.clear();
     joyPointerIdRef.current = null;
@@ -2855,6 +2858,7 @@ export function PvpTab({
 
   const stopChargingKi = useCallback(() => {
     kiChargePointerIdRef.current = null;
+    isKiLatchActiveRef.current = false;
     if (!isChargingKiRef.current) return;
     isChargingKiRef.current = false;
     setIsChargingKi(false);
@@ -2867,12 +2871,17 @@ export function PvpTab({
     }, 900);
   }, []);
 
-  const startChargingKi = useCallback(() => {
-    if (!currentMatch || currentMatch.status !== 'active' || currentMatch.clash) return;
-    const meFighter = currentMatch.players[currentUser.username];
-    if (!meFighter || meFighter.hp <= 0) return;
-    if (soundEnabled) unlockPvpAudio();
-    if (!isChargingKiRef.current) {
+  const toggleChargingKi = useCallback(
+    (pointerId?: number | null) => {
+      // If latch is already active, pressing CARGAR KI again is the toggle-OFF switch
+      if (isKiLatchActiveRef.current) {
+        stopChargingKi();
+        return;
+      }
+      if (!currentMatch || currentMatch.status !== 'active') return;
+      const meFighter = currentMatch.players[currentUser.username];
+      if (!meFighter || meFighter.hp <= 0) return;
+      if (soundEnabled) unlockPvpAudio();
       if (kiAccumTimerRef.current) {
         window.clearTimeout(kiAccumTimerRef.current);
         kiAccumTimerRef.current = null;
@@ -2882,6 +2891,8 @@ export function PvpTab({
       if (isPracticeMatch) {
         practiceKiFloatRef.current = meFighter.aura;
       }
+      kiChargePointerIdRef.current = pointerId ?? null;
+      isKiLatchActiveRef.current = true;
       isChargingKiRef.current = true;
       setIsChargingKi(true);
       clash3dCtrlRef.current?.setLocalChargingKi(true);
@@ -2893,33 +2904,25 @@ export function PvpTab({
           level: meFighter.level,
         },
       });
-    }
-    if (meFighter.aura >= 100) return;
-    if (!isPracticeMatch) {
-      onSendRealtimeAction?.(currentMatch.id, 'charge_ki');
-    }
-  }, [currentMatch, currentUser.username, isPracticeMatch, onSendRealtimeAction, soundEnabled]);
+      if (!isPracticeMatch && !currentMatch.clash && meFighter.aura < 100) {
+        onSendRealtimeAction?.(currentMatch.id, 'charge_ki');
+      }
+    },
+    [currentMatch, currentUser.username, isPracticeMatch, onSendRealtimeAction, soundEnabled, stopChargingKi]
+  );
 
-  // Guaranteed cleanup of sustained Ki hold on tab blur/hidden, view switch or window pointer release
+  // Release dangling pointerId on global pointer end WITHOUT cutting the toggle latch; full stop only on unmount
   useEffect(() => {
-    const onAbortHold = () => stopChargingKi();
-    const onVisibility = () => {
-      if (document.hidden) stopChargingKi();
-    };
     const onWinPointerEnd = (ev: PointerEvent) => {
       if (kiChargePointerIdRef.current !== null && ev.pointerId === kiChargePointerIdRef.current) {
-        stopChargingKi();
+        kiChargePointerIdRef.current = null;
       }
     };
-    window.addEventListener('blur', onAbortHold);
     window.addEventListener('pointerup', onWinPointerEnd);
     window.addEventListener('pointercancel', onWinPointerEnd);
-    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('blur', onAbortHold);
       window.removeEventListener('pointerup', onWinPointerEnd);
       window.removeEventListener('pointercancel', onWinPointerEnd);
-      document.removeEventListener('visibilitychange', onVisibility);
       if (kiFullFlashTimerRef.current) {
         window.clearTimeout(kiFullFlashTimerRef.current);
         kiFullFlashTimerRef.current = null;
@@ -2928,20 +2931,19 @@ export function PvpTab({
     };
   }, [stopChargingKi]);
 
-  // Keep refs fresh so continuous Ki hold rAF loop never resets on aura state updates
+  // Keep refs fresh so continuous Ki toggle rAF loop never resets on aura/clash state updates
   kiLoopMatchRef.current = currentMatch;
   kiLoopPracticeFnRef.current = applyPracticeCombatAction;
   kiLoopSendFnRef.current = onSendRealtimeAction || null;
   kiLoopSoundRef.current = soundEnabled;
 
-  // Continuous deltaTime-driven Ki Charging loop while holding CARGAR KI
+  // Continuous deltaTime-driven Ki Charging loop while latch toggle is active (persists through 100%, clash & hitstun)
   useEffect(() => {
     if (!isChargingKi || !isClash3DActive) {
-      if (isChargingKi) stopChargingKi();
       return;
     }
     const initMatch = kiLoopMatchRef.current;
-    if (!initMatch || initMatch.status !== 'active' || initMatch.clash) {
+    if (!initMatch || initMatch.status !== 'active') {
       stopChargingKi();
       return;
     }
@@ -2950,22 +2952,16 @@ export function PvpTab({
       stopChargingKi();
       return;
     }
-    if (initMe.aura >= 100) {
-      setKiFullFlash(true);
-      if (kiFullFlashTimerRef.current) window.clearTimeout(kiFullFlashTimerRef.current);
-      kiFullFlashTimerRef.current = window.setTimeout(() => setKiFullFlash(false), 620);
-      stopChargingKi();
-      return;
-    }
     let rafId = 0;
     let lastTs = performance.now();
     let accumMs = 0;
+    let fullAlertPlayed = initMe.aura >= 100;
     const KI_RATE = 22;
     const stepCharge = (ts: number) => {
-      if (!isChargingKiRef.current) return;
+      if (!isKiLatchActiveRef.current || !isChargingKiRef.current) return;
       const m = kiLoopMatchRef.current;
       const meF = m?.players[currentUser.username];
-      if (!m || m.status !== 'active' || m.clash || !meF || meF.hp <= 0) {
+      if (!m || m.status !== 'active' || !meF || meF.hp <= 0) {
         stopChargingKi();
         return;
       }
@@ -2973,25 +2969,28 @@ export function PvpTab({
       lastTs = ts;
 
       if (isPracticeMatch) {
+        // Keep KI capped cleanly at 100 visually while keeping the latch loop alive
         const prevFloat = practiceKiFloatRef.current;
         const nextFloat = Math.min(100, prevFloat + KI_RATE * dt);
         practiceKiFloatRef.current = nextFloat;
         const prevInt = Math.floor(prevFloat);
         const nextInt = Math.floor(nextFloat);
         const deltaInt = nextInt - prevInt;
+        if (nextInt < 100) {
+          fullAlertPlayed = false;
+        }
         if (deltaInt > 0) {
           chargeSessionGainRef.current += deltaInt;
           setKiAccumCount(Math.round(chargeSessionGainRef.current));
           setPracticeMatch((prev) => {
-            if (!prev || prev.status !== 'active' || prev.clash) return prev;
+            if (!prev || prev.status !== 'active') return prev;
             const actor = prev.players[currentUser.username];
-            if (!actor || actor.hp <= 0) return prev;
-            if (actor.aura === nextInt) return prev;
+            if (!actor || actor.hp <= 0 || actor.aura === nextInt) return prev;
             return {
               ...prev,
               players: {
                 ...prev.players,
-                [currentUser.username]: { ...actor, aura: nextInt, guarding: false },
+                [currentUser.username]: { ...actor, aura: nextInt },
               },
             };
           });
@@ -3006,37 +3005,39 @@ export function PvpTab({
             });
           }
         }
-        if (nextFloat >= 100) {
+        if (nextFloat >= 100 && !fullAlertPlayed) {
+          fullAlertPlayed = true;
           playKiFullTick();
           setKiFullFlash(true);
           if (kiFullFlashTimerRef.current) window.clearTimeout(kiFullFlashTimerRef.current);
           kiFullFlashTimerRef.current = window.setTimeout(() => setKiFullFlash(false), 620);
-          stopChargingKi();
-          return;
         }
       } else {
-        if (meF.aura >= 100) {
+        if (meF.aura < 100) {
+          fullAlertPlayed = false;
+          if (!m.clash) {
+            accumMs += dt * 1000;
+            if (accumMs >= 200) {
+              accumMs %= 200;
+              kiLoopSendFnRef.current?.(m.id, 'charge_ki');
+              if (kiLoopSoundRef.current) {
+                playTechniqueCombatSound({
+                  slot: 'charge',
+                  attacker: {
+                    charId: meF.charId,
+                    stageName: meF.stageName,
+                    level: meF.level,
+                  },
+                });
+              }
+            }
+          }
+        } else if (!fullAlertPlayed) {
+          fullAlertPlayed = true;
           playKiFullTick();
           setKiFullFlash(true);
           if (kiFullFlashTimerRef.current) window.clearTimeout(kiFullFlashTimerRef.current);
           kiFullFlashTimerRef.current = window.setTimeout(() => setKiFullFlash(false), 620);
-          stopChargingKi();
-          return;
-        }
-        accumMs += dt * 1000;
-        if (accumMs >= 200) {
-          accumMs %= 200;
-          kiLoopSendFnRef.current?.(m.id, 'charge_ki');
-          if (kiLoopSoundRef.current) {
-            playTechniqueCombatSound({
-              slot: 'charge',
-              attacker: {
-                charId: meF.charId,
-                stageName: meF.stageName,
-                level: meF.level,
-              },
-            });
-          }
         }
       }
       rafId = window.requestAnimationFrame(stepCharge);
@@ -3120,7 +3121,7 @@ export function PvpTab({
     }
   }, [currentMatch, matchStatusNow, myHpNow, flushCombinedMoveInput, stopChargingKi]);
 
-  // Clash lifecycle safety: clean joystick & charge on clash start, ghost-tap cooldown on clash end, anti-stall sync
+  // Clash lifecycle safety: clean joystick on clash start, keep KI latch active through clashes, ghost-tap cooldown on end
   const hasActiveClash = Boolean(currentMatch?.clash);
   useEffect(() => {
     if (hasActiveClash) {
@@ -3132,13 +3133,12 @@ export function PvpTab({
         joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
       }
       flushCombinedMoveInput();
-      stopChargingKi();
     } else if (wasClashActiveRef.current) {
       wasClashActiveRef.current = false;
       clashCooldownUntilRef.current = Date.now() + 420;
       clashPhaseRef.current = 'idle';
     }
-  }, [hasActiveClash, flushCombinedMoveInput, stopChargingKi]);
+  }, [hasActiveClash, flushCombinedMoveInput]);
 
   // Dedicated non-resetting 100ms Practice Clash resolver (prevents getting stuck at 0.0s while tapping)
   useEffect(() => {
@@ -3254,7 +3254,6 @@ export function PvpTab({
         joyKnobRef.current.style.transform = 'translate(-50%, -50%)';
       }
       flushCombinedMoveInput();
-      stopChargingKi();
     };
 
     const onVisibility = () => {
@@ -4557,14 +4556,22 @@ export function PvpTab({
                     </div>
                   </div>
 
-                  {/* Smaller CARGAR KI (MANTÉN) positioned strictly to the RIGHT of the Joystick */}
+                  {/* CARGAR KI in TOGGLE/LATCH mode positioned strictly to the RIGHT of the Joystick */}
                   <div className="relative flex flex-col items-center gap-0.5 mb-2 sm:mb-3">
-                    {(kiAccumCount > 0 || (isChargingKi && !currentMatch.clash)) && (
+                    {(kiAccumCount > 0 || isChargingKi) && (
                       <div
-                        className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#070B14]/94 border text-[8.5px] font-black whitespace-nowrap tabular-nums"
-                        style={{ borderColor: '#38BDF8', color: '#67E8F9' }}
+                        className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#070B14]/94 border text-[8px] font-black whitespace-nowrap tabular-nums"
+                        style={{
+                          borderColor: isChargingKi && me.aura >= 100 ? '#FEF08A' : '#38BDF8',
+                          color: isChargingKi && me.aura >= 100 ? '#FEF08A' : '#67E8F9',
+                        }}
                       >
-                        ⚡ {kiAccumCount > 0 ? `+KI ${kiAccumCount}` : `${me.aura}%`}
+                        ⚡{' '}
+                        {me.aura >= 100
+                          ? '100% MAX'
+                          : kiAccumCount > 0
+                          ? `+KI ${kiAccumCount}`
+                          : `${me.aura}%`}
                       </div>
                     )}
                     {kiFullFlash && !isChargingKi && kiAccumCount === 0 && (
@@ -4574,18 +4581,22 @@ export function PvpTab({
                     )}
                     <button
                       type="button"
-                      disabled={!canOperateControls || Boolean(currentMatch.clash)}
+                      disabled={!canOperateControls}
+                      aria-pressed={isChargingKi}
+                      aria-label={isChargingKi ? 'Cargando KI, tocá para frenar' : 'Activar carga continua de KI'}
                       onPointerDown={(e) => {
-                        if (!canOperateControls || Boolean(currentMatch.clash)) return;
+                        if (!canOperateControls) return;
                         e.preventDefault();
                         e.stopPropagation();
-                        kiChargePointerIdRef.current = e.pointerId;
-                        try {
-                          e.currentTarget.setPointerCapture(e.pointerId);
-                        } catch {
-                          // pointer capture unsupported
+                        const willTurnOn = !isKiLatchActiveRef.current;
+                        if (willTurnOn) {
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            // pointer capture unsupported
+                          }
                         }
-                        startChargingKi();
+                        toggleChargingKi(willTurnOn ? e.pointerId : null);
                       }}
                       onPointerMove={(e) => {
                         if (kiChargePointerIdRef.current === e.pointerId) {
@@ -4594,45 +4605,59 @@ export function PvpTab({
                       }}
                       onPointerUp={(e) => {
                         if (kiChargePointerIdRef.current === e.pointerId) {
-                          stopChargingKi();
+                          kiChargePointerIdRef.current = null;
                         }
                       }}
                       onPointerCancel={(e) => {
                         if (kiChargePointerIdRef.current === e.pointerId) {
-                          stopChargingKi();
+                          kiChargePointerIdRef.current = null;
                         }
                       }}
                       onLostPointerCapture={(e) => {
                         if (kiChargePointerIdRef.current === e.pointerId) {
-                          stopChargingKi();
+                          kiChargePointerIdRef.current = null;
                         }
                       }}
                       style={{
                         touchAction: 'none',
-                        background: 'radial-gradient(circle at 32% 30%, #67E8F9 0%, #0284C7 55%, #082F49 100%)',
-                        borderColor: kiFullFlash ? '#FEF08A' : isChargingKi ? '#FFFFFF' : '#7DD3FC',
+                        background: isChargingKi
+                          ? 'radial-gradient(circle at 32% 30%, #FEF08A 0%, #0EA5E9 52%, #082F49 100%)'
+                          : 'radial-gradient(circle at 32% 30%, #67E8F9 0%, #0284C7 55%, #082F49 100%)',
+                        borderColor: isChargingKi ? '#FEF08A' : kiFullFlash ? '#FEF08A' : '#7DD3FC',
                       }}
                       className={`relative w-[56px] h-[56px] sm:w-[66px] sm:h-[66px] landscape:w-[50px] landscape:h-[50px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform duration-100 disabled:opacity-45 ${
-                        isChargingKi ? 'scale-105 shadow-[0_0_26px_rgba(56,189,248,0.9)]' : kiFullFlash ? 'scale-110' : 'active:scale-95'
+                        isChargingKi ? 'scale-105 shadow-[0_0_26px_rgba(250,204,21,0.75)]' : kiFullFlash ? 'scale-110' : 'active:scale-95'
                       }`}
                     >
                       <span
                         aria-hidden="true"
-                        className={`pointer-events-none absolute -inset-[4px] rounded-full border ${
-                          isChargingKi ? 'opacity-100 scale-105 animate-pulse border-[#67E8F9]' : 'opacity-65 border-[#38BDF8]'
+                        className={`pointer-events-none absolute -inset-[4px] rounded-full border-2 ${
+                          isChargingKi ? 'opacity-100 scale-105 animate-pulse border-[#FEF08A]' : 'opacity-65 border-[#38BDF8]'
                         }`}
                       />
-                      <span className="text-[7px] sm:text-[8px] landscape:text-[6.5px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5 pointer-events-none">
-                        CARGAR
-                        <br />
-                        KI
+                      <span className="text-[6.8px] sm:text-[7.6px] landscape:text-[6.2px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5 pointer-events-none">
+                        {isChargingKi ? (
+                          <>
+                            FRENAR
+                            <br />
+                            KI
+                          </>
+                        ) : (
+                          <>
+                            CARGAR
+                            <br />
+                            KI
+                          </>
+                        )}
                       </span>
                     </button>
                     <span
-                      className="text-[6.8px] sm:text-[7.5px] font-black uppercase text-[#7DD3FC] whitespace-nowrap"
+                      className={`text-[6.3px] sm:text-[7px] font-black uppercase whitespace-nowrap text-center leading-tight ${
+                        isChargingKi ? 'text-[#FEF08A]' : 'text-[#7DD3FC]'
+                      }`}
                       style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
                     >
-                      (Mantén)
+                      {isChargingKi ? 'CARGANDO / TOCÁ PARA FRENAR' : '(Tocá para cargar)'}
                     </span>
                   </div>
                 </div>
