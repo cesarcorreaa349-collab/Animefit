@@ -1012,6 +1012,151 @@ function buildStylizedHairGroup(
 // SCULPTED 3D ANIME EXPRESSIVE FACE & HEADGEAR
 // ============================================================================
 
+const ANIME_EYE_TEX_CACHE = new Map<string, THREE.DataTexture>();
+
+function getAnimeEyeDataTexture(
+  eyeColor: string,
+  eyeShape: ChibiEyeShape | undefined,
+  side: -1 | 1
+): THREE.DataTexture {
+  const key = `eye_${eyeColor}_${eyeShape || 'default'}_${side}`;
+  const cached = ANIME_EYE_TEX_CACHE.get(key);
+  if (cached) return cached;
+
+  const w = 128;
+  const h = 96;
+  const data = new Uint8Array(w * h * 4);
+  const cIris = new THREE.Color(eyeColor || '#1E293B');
+  const cIrisDark = cIris.clone().multiplyScalar(0.32);
+  const cIrisBright = cIris.clone().lerp(new THREE.Color('#E0F2FE'), 0.45);
+  const isNarrow = eyeShape === 'cool' || eyeShape === 'deadpan';
+  const isFierce = eyeShape === 'fierce' || eyeShape === 'demon';
+  const isWide = eyeShape === 'wide';
+
+  for (let py = 0; py < h; py += 1) {
+    // GL DataTexture v=0 is bottom -> map ny in [-1, 1] bottom-to-top
+    const ny = (py / (h - 1)) * 2 - 1;
+    for (let px = 0; px < w; px += 1) {
+      // Flip X so inner corner always faces center of nose
+      const rawNx = (px / (w - 1)) * 2 - 1;
+      const nx = side === -1 ? rawNx : -rawNx; // nx = +1 is inner (nose) side, -1 is outer corner
+
+      // Slanted almond eye contour (tapered inner/outer corners, flatter sharp upper lid)
+      const tilt = isFierce ? -0.18 : isNarrow ? -0.06 : -0.1;
+      const ySlanted = ny - nx * tilt;
+      const halfSpan = 0.86;
+      const t = Math.max(0, 1 - Math.pow(Math.abs(nx) / halfSpan, 1.85));
+      const topLid = (isWide ? 0.68 : isNarrow ? 0.4 : isFierce ? 0.5 : 0.56) * Math.pow(t, 0.62);
+      const botLid = -(isWide ? 0.58 : isNarrow ? 0.34 : isFierce ? 0.44 : 0.48) * Math.pow(t, 0.72);
+      const lashThick = (isFierce ? 0.19 : 0.15) * (0.6 + 0.55 * (1 - Math.max(0, nx)));
+
+      const idx = (py * w + px) * 4;
+      const inOuterWing =
+        nx < -0.58 &&
+        nx > -0.98 &&
+        ySlanted >= topLid - lashThick * 0.6 &&
+        ySlanted <= topLid + 0.12 - (-nx - 0.58) * 0.35;
+
+      if (Math.abs(nx) <= halfSpan && ySlanted <= topLid && ySlanted >= botLid) {
+        const isUpperLash = ySlanted >= topLid - lashThick;
+        const isLowerLash = ySlanted <= botLid + 0.055 && Math.abs(nx) < 0.74;
+        if (isUpperLash || isLowerLash) {
+          data[idx] = 10;
+          data[idx + 1] = 12;
+          data[idx + 2] = 22;
+          data[idx + 3] = 255;
+        } else {
+          // Base crisp white sclera with cool soft shadow right beneath upper eyelid
+          const lidShadow = Math.min(1, Math.max(0, (topLid - lashThick - ySlanted) / 0.24));
+          let r = 232 + lidShadow * 20;
+          let g = 238 + lidShadow * 15;
+          let b = 248 + lidShadow * 7;
+
+          // Slightly inward-set sharp iris/pupil
+          const ix = (nx - 0.06) / (isWide ? 0.34 : 0.3);
+          const iy = (ySlanted + 0.02) / (isWide ? 0.48 : 0.44);
+          const iDist = Math.hypot(ix, iy);
+          if (iDist <= 1.0) {
+            if (iDist > 0.86) {
+              // Crisp dark iris outer ink ring
+              r = 14;
+              g = 18;
+              b = 32;
+            } else {
+              // Vertical gradient iris (dark top -> vibrant color -> bright bottom crescent)
+              const vGrad = Math.max(0, Math.min(1, (iy + 0.9) / 1.8));
+              const irisMix = vGrad < 0.34 ? cIrisBright : vGrad > 0.7 ? cIrisDark : cIris;
+              const blend =
+                vGrad < 0.34
+                  ? cIrisBright.clone().lerp(cIris, vGrad / 0.34)
+                  : vGrad > 0.7
+                  ? cIris.clone().lerp(cIrisDark, (vGrad - 0.7) / 0.3)
+                  : irisMix;
+              r = Math.round(blend.r * 255);
+              g = Math.round(blend.g * 255);
+              b = Math.round(blend.b * 255);
+
+              // Sharp oval/vertical anime pupil
+              const pDist = Math.hypot(ix / 0.4, (iy - 0.04) / 0.48);
+              if (pDist < 1.0) {
+                r = 8;
+                g = 10;
+                b = 18;
+              }
+            }
+            // Small crisp primary catchlight (upper outer side) + tiny secondary dot
+            const h1 = Math.hypot((ix + 0.36) / 0.2, (iy - 0.42) / 0.16);
+            const h2 = Math.hypot((ix - 0.32) / 0.11, (iy + 0.32) / 0.1);
+            if (h1 < 1.0 || h2 < 1.0) {
+              r = 255;
+              g = 255;
+              b = 255;
+            }
+          }
+
+          data[idx] = Math.min(255, Math.max(0, Math.round(r)));
+          data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+          data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+          data[idx + 3] = 255;
+        }
+      } else if (inOuterWing) {
+        data[idx] = 10;
+        data[idx + 1] = 12;
+        data[idx + 2] = 22;
+        data[idx + 3] = 255;
+      } else {
+        data[idx] = 0;
+        data[idx + 1] = 0;
+        data[idx + 2] = 0;
+        data[idx + 3] = 0;
+      }
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  ANIME_EYE_TEX_CACHE.set(key, tex);
+  return tex;
+}
+
+function createCurvedEyePlaneGeo(width: number, height: number, curveZ = 0.018): THREE.BufferGeometry {
+  const geo = new THREE.PlaneGeometry(width, height, 6, 4);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const hw = width * 0.5;
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const nx = x / Math.max(0.001, hw);
+    pos.setZ(i, (1 - nx * nx) * curveZ);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function buildExpressiveFace(
   eyeShape: ChibiEyeShape | undefined,
   eyeColor: string,
@@ -1023,132 +1168,106 @@ function buildExpressiveFace(
   const eyeGroup = new THREE.Group();
   faceRoot.add(eyeGroup);
 
-  const scleraMat = makeToonMat('#F8FAFC', { steps: 3 });
-  const irisMat = makeToonMat(eyeColor, {
-    steps: 4,
-    emissive: eyeColor,
-    emissiveIntensity: 0.18,
-    trackFlash,
-  });
-  const pupilMat = makeToonMat('#090D16', { steps: 3 });
-  const specMat = makeToonMat('#FFFFFF', { emissive: '#FFFFFF', emissiveIntensity: 0.65 });
   const browMat = makeToonMat('#111827', { steps: 3 });
   const mouthMat = makeToonMat('#450A0A', { steps: 3 });
   const teethMat = makeToonMat('#F8FAFC', { steps: 3 });
 
-  const eyeHeight = eyeShape === 'wide' ? 0.056 : eyeShape === 'cool' || eyeShape === 'deadpan' ? 0.034 : 0.045;
-  const eyeWidth = 0.056;
-  const eyeY = -0.025;
-  const eyeZ = 0.228;
-  const eyeSpread = 0.095;
+  const eyeW = 0.132;
+  const eyeH = eyeShape === 'wide' ? 0.104 : eyeShape === 'cool' || eyeShape === 'deadpan' ? 0.08 : 0.092;
+  const eyeY = -0.022;
+  const eyeZ = 0.214;
+  const eyeSpread = 0.094;
+  const curvedEyeGeo = createCurvedEyePlaneGeo(eyeW, eyeH, 0.019);
 
   for (const side of [-1, 1] as const) {
-    const eWrap = new THREE.Group();
-    eWrap.position.set(side * eyeSpread, eyeY, eyeZ);
-    eWrap.rotation.y = side * 0.16;
-
-    const sclera = new THREE.Mesh(
-      createSculptedOrbGeo(eyeWidth, eyeHeight, 0.018, 10, 6),
-      scleraMat
-    );
-    eWrap.add(sclera);
-
-    const iris = new THREE.Mesh(
-      createSculptedOrbGeo(eyeWidth * 0.56, eyeHeight * 0.78, 0.014, 10, 6),
-      irisMat
-    );
-    iris.position.set(-side * 0.004, -0.002, 0.012);
-    eWrap.add(iris);
-
-    const pupil = new THREE.Mesh(
-      createSculptedOrbGeo(eyeWidth * 0.24, eyeHeight * 0.36, 0.01, 8, 5),
-      pupilMat
-    );
-    pupil.position.set(-side * 0.004, -0.002, 0.022);
-    eWrap.add(pupil);
-
-    const spec = new THREE.Mesh(createSculptedOrbGeo(0.014, 0.014, 0.008, 6, 4), specMat);
-    spec.position.set(side * 0.013, eyeHeight * 0.34, 0.026);
-    eWrap.add(spec);
-
-    const specLower = new THREE.Mesh(createSculptedOrbGeo(0.007, 0.007, 0.006, 6, 4), specMat);
-    specLower.position.set(-side * 0.011, -eyeHeight * 0.26, 0.025);
-    eWrap.add(specLower);
-
-    // Upper anime lash line
-    const lash = new THREE.Mesh(
-      createSculptedSlabGeo(eyeWidth * 2.08, 0.014, 0.018, 0.003, 0.005),
-      browMat
-    );
-    lash.position.set(0, eyeHeight * 0.85, 0.012);
-    lash.rotation.z = side * (eyeShape === 'fierce' || eyeShape === 'demon' ? -0.18 : -0.06);
-    eWrap.add(lash);
-
-    eyeGroup.add(eWrap);
+    const eyeTex = getAnimeEyeDataTexture(eyeColor, eyeShape, side);
+    const eyeMat = new THREE.MeshBasicMaterial({
+      map: eyeTex,
+      transparent: true,
+      alphaTest: 0.15,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const eyePlane = new THREE.Mesh(curvedEyeGeo, eyeMat);
+    eyePlane.position.set(side * eyeSpread, eyeY, eyeZ);
+    eyePlane.rotation.y = side * 0.22;
+    eyePlane.rotation.x = 0.03;
+    eyePlane.userData.isAnimeFaceDetail = true;
+    eyeGroup.add(eyePlane);
   }
 
-  // Sculpted 3D Nose tip
+  // Subtle sculpted anime nose ridge (no blob protrusion)
   const nose = new THREE.Mesh(
-    createSculptedSpireGeo(0.018, 0.018, 0.036, 5, 0.01),
-    makeToonMat(shadeColor(skinColor, -0.08), { steps: 3, trackFlash })
+    createSculptedSpireGeo(0.013, 0.012, 0.028, 4, 0.008),
+    makeToonMat(shadeColor(skinColor, -0.09), { steps: 3, trackFlash })
   );
-  nose.rotation.x = Math.PI * 0.36;
-  nose.position.set(0, -0.072, 0.244);
+  nose.rotation.x = Math.PI * 0.38;
+  nose.position.set(0, -0.072, 0.232);
+  nose.userData.isAnimeFaceDetail = true;
   faceRoot.add(nose);
 
-  // Expressive Brows
+  // Expressive Flush Angled Brows
   const leftBrow = new THREE.Mesh(
-    createSculptedSlabGeo(0.1, 0.018, 0.024, 0.004, 0.006),
+    createSculptedSlabGeo(0.105, 0.015, 0.012, 0.002, 0.004),
     browMat
   );
-  leftBrow.position.set(-eyeSpread, 0.042, 0.232);
-  leftBrow.rotation.z = -0.2;
+  leftBrow.position.set(-eyeSpread, 0.041, 0.222);
+  leftBrow.rotation.set(0, -0.2, -0.22);
+  leftBrow.userData.isAnimeFaceDetail = true;
   faceRoot.add(leftBrow);
 
   const rightBrow = new THREE.Mesh(
-    createSculptedSlabGeo(0.1, 0.018, 0.024, 0.004, 0.006),
+    createSculptedSlabGeo(0.105, 0.015, 0.012, 0.002, 0.004),
     browMat
   );
-  rightBrow.position.set(eyeSpread, 0.042, 0.232);
-  rightBrow.rotation.z = 0.2;
+  rightBrow.position.set(eyeSpread, 0.041, 0.222);
+  rightBrow.rotation.set(0, 0.2, 0.22);
+  rightBrow.userData.isAnimeFaceDetail = true;
   faceRoot.add(rightBrow);
 
-  // 3D Mouth Variants (Default neutral, Shout on attack/charge, Grimace on hit, Smirk fierce)
+  // Flush 3D Mouth Variants (Default neutral, Shout on attack/charge, Grimace on hit, Smirk fierce)
   const mouthDefault = new THREE.Mesh(
-    createSculptedSlabGeo(0.072, 0.012, 0.014, 0.003, 0.004),
+    createSculptedSlabGeo(0.068, 0.01, 0.008, 0.002, 0.003),
     browMat
   );
-  mouthDefault.position.set(0, -0.145, 0.222);
+  mouthDefault.position.set(0, -0.145, 0.214);
+  mouthDefault.userData.isAnimeFaceDetail = true;
   faceRoot.add(mouthDefault);
 
   const mouthShout = new THREE.Mesh(
-    createSculptedOrbGeo(0.046, 0.036, 0.02, 10, 6),
+    createSculptedOrbGeo(0.044, 0.032, 0.01, 10, 6),
     mouthMat
   );
-  mouthShout.position.set(0, -0.148, 0.22);
+  mouthShout.position.set(0, -0.148, 0.214);
+  mouthShout.userData.isAnimeFaceDetail = true;
   const shoutTeeth = new THREE.Mesh(
-    createSculptedSlabGeo(0.056, 0.014, 0.014, 0.002, 0.003),
+    createSculptedSlabGeo(0.052, 0.012, 0.008, 0.001, 0.002),
     teethMat
   );
-  shoutTeeth.position.set(0, 0.018, 0.012);
+  shoutTeeth.position.set(0, 0.016, 0.006);
+  shoutTeeth.userData.isAnimeFaceDetail = true;
   mouthShout.add(shoutTeeth);
   mouthShout.visible = false;
   faceRoot.add(mouthShout);
 
   const mouthGrimace = new THREE.Mesh(
-    createSculptedSlabGeo(0.088, 0.022, 0.016, 0.004, 0.004),
+    createSculptedSlabGeo(0.082, 0.018, 0.009, 0.002, 0.003),
     teethMat
   );
-  mouthGrimace.position.set(0, -0.148, 0.222);
+  mouthGrimace.position.set(0, -0.148, 0.214);
+  mouthGrimace.userData.isAnimeFaceDetail = true;
   mouthGrimace.visible = false;
   faceRoot.add(mouthGrimace);
 
   const mouthSmirk = new THREE.Mesh(
-    createSculptedSlabGeo(0.076, 0.013, 0.014, 0.003, 0.004),
+    createSculptedSlabGeo(0.072, 0.011, 0.008, 0.002, 0.003),
     browMat
   );
-  mouthSmirk.position.set(0.012, -0.142, 0.222);
+  mouthSmirk.position.set(0.012, -0.142, 0.214);
   mouthSmirk.rotation.z = 0.16;
+  mouthSmirk.userData.isAnimeFaceDetail = true;
   mouthSmirk.visible = false;
   faceRoot.add(mouthSmirk);
 
@@ -1157,20 +1276,22 @@ function buildExpressiveFace(
     const wMat = makeToonMat('#1F2937', { steps: 3 });
     for (const s of [-1, 1] as const) {
       for (let k = -1; k <= 1; k += 1) {
-        const line = new THREE.Mesh(createSculptedSlabGeo(0.055, 0.008, 0.008, 0.002, 0.002), wMat);
-        line.position.set(s * 0.145, -0.075 + k * 0.022, 0.212);
+        const line = new THREE.Mesh(createSculptedSlabGeo(0.052, 0.007, 0.005, 0.001, 0.002), wMat);
+        line.position.set(s * 0.142, -0.075 + k * 0.022, 0.205);
         line.rotation.y = s * 0.42;
         line.rotation.z = s * k * 0.12;
+        line.userData.isAnimeFaceDetail = true;
         faceRoot.add(line);
       }
     }
   } else if (facialMark === 'luffy_scar' || facialMark === 'scar' || facialMark === 'zoro_scar') {
     const scar = new THREE.Mesh(
-      createSculptedSlabGeo(0.012, 0.072, 0.01, 0.002, 0.002),
+      createSculptedSlabGeo(0.011, 0.068, 0.006, 0.001, 0.002),
       makeToonMat('#991B1B', { steps: 3 })
     );
-    scar.position.set(facialMark === 'luffy_scar' ? -0.095 : 0.095, -0.04, 0.236);
+    scar.position.set(facialMark === 'luffy_scar' ? -0.095 : 0.095, -0.04, 0.228);
     scar.rotation.z = 0.15;
+    scar.userData.isAnimeFaceDetail = true;
     faceRoot.add(scar);
   }
 
@@ -1692,14 +1813,14 @@ export function buildSemiChibiRig3D(params: {
   bucklePlate.position.set(0, 0.024, 0.136);
   torsoGroup.add(bucklePlate);
 
-  // Athletic Tapered V-Chest & Sculpted Pectoral Planes
+  // Heroic V-Tapered Athletic Chest & Sculpted Pectoral Planes
   const chestMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: 0.05, rx: 0.152 * buildFactor, rz: 0.122 },
-        { y: 0.19, rx: 0.22 * buildFactor, rz: 0.154 },
-        { y: 0.34, rx: 0.252 * buildFactor, rz: 0.164 },
-        { y: 0.425, rx: 0.162 * buildFactor, rz: 0.12 },
+        { y: 0.05, rx: 0.142 * buildFactor, rz: 0.118 },
+        { y: 0.19, rx: 0.232 * buildFactor, rz: 0.156 },
+        { y: 0.35, rx: 0.272 * buildFactor, rz: 0.168 },
+        { y: 0.435, rx: 0.172 * buildFactor, rz: 0.122 },
       ],
       14
     ),
@@ -1710,29 +1831,30 @@ export function buildSemiChibiRig3D(params: {
 
   for (const s of [-1, 1] as const) {
     const pec = new THREE.Mesh(
-      createSculptedOrbGeo(0.092 * buildFactor, 0.066, 0.052, 8, 5),
+      createSculptedOrbGeo(0.098 * buildFactor, 0.068, 0.054, 8, 5),
       profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
     );
-    pec.position.set(s * 0.088 * buildFactor, 0.255, 0.126);
+    pec.position.set(s * 0.094 * buildFactor, 0.262, 0.132);
     pec.rotation.y = s * -0.18;
     torsoGroup.add(pec);
   }
 
   // Undershirt / Gi collar V-neck & chest trim
   const collarMesh = new THREE.Mesh(
-    createSculptedRingGeo(0.124 * buildFactor, 0.03, 14, 0.85),
+    createSculptedRingGeo(0.128 * buildFactor, 0.032, 14, 0.85),
     secondaryMat
   );
-  collarMesh.position.set(0, 0.392, 0.026);
-  collarMesh.rotation.x = 0.28;
+  collarMesh.position.set(0, 0.402, 0.028);
+  collarMesh.rotation.x = 0.3;
   torsoGroup.add(collarMesh);
 
-  // Neck
+  // Sculpted Athletic Neck + trapezius base
   const neckMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: 0.39, rx: 0.068, rz: 0.064 },
-        { y: 0.49, rx: 0.062, rz: 0.06 },
+        { y: 0.39, rx: 0.088 * buildFactor, rz: 0.072 },
+        { y: 0.45, rx: 0.066, rz: 0.062 },
+        { y: 0.515, rx: 0.058, rz: 0.056 },
       ],
       10
     ),
@@ -1740,9 +1862,10 @@ export function buildSemiChibiRig3D(params: {
   );
   torsoGroup.add(neckMesh);
 
-  // Head Group (semi-chibi ~0.60 tall skull + hair -> ~1:3.1 head-to-body ratio)
+  // Head Group (heroic fighting anime proportions: sharper silhouette, slightly slimmer head)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.72, 0.01);
+  headGroup.position.set(0, 0.69, 0.014);
+  headGroup.scale.setScalar(0.91);
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
@@ -1755,11 +1878,12 @@ export function buildSemiChibiRig3D(params: {
   // Sculpted Anime Ears
   for (const s of [-1, 1] as const) {
     const ear = new THREE.Mesh(
-      createSculptedOrbGeo(0.032, 0.055, 0.028, 8, 5),
+      createSculptedOrbGeo(0.03, 0.052, 0.024, 8, 5),
       skinMat
     );
     ear.position.set(s * 0.252, -0.02, -0.01);
     ear.rotation.z = s * -0.18;
+    ear.userData.isAnimeFaceDetail = true;
     headGroup.add(ear);
   }
 
@@ -1796,11 +1920,11 @@ export function buildSemiChibiRig3D(params: {
   // Articulated Upper + Lower Arms (Shoulder -> Upper Arm -> Elbow Pivot -> Forearm + Gauntlet/Wristband + Fist)
   const buildArm = (side: -1 | 1) => {
     const shoulderPivot = new THREE.Group();
-    shoulderPivot.position.set(side * (0.255 * buildFactor), 0.34, 0.01);
+    shoulderPivot.position.set(side * (0.278 * buildFactor), 0.348, 0.01);
     torsoGroup.add(shoulderPivot);
 
     const shoulderCap = new THREE.Mesh(
-      createSculptedOrbGeo(0.098 * buildFactor, 0.088, 0.09, 10, 6),
+      createSculptedOrbGeo(0.106 * buildFactor, 0.094, 0.096, 10, 6),
       profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
     );
     shoulderCap.castShadow = true;
@@ -2205,8 +2329,8 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     chargeOrbMat.opacity = 0.88;
 
     rig.auraShell.visible = true;
-    rig.auraShell.scale.setScalar(1.16 + Math.sin(p.time * 20) * 0.1);
-    (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.34;
+    rig.auraShell.scale.setScalar(1.12 + Math.sin(p.time * 20) * 0.08);
+    (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.13;
   } else if (
     p.isArenaLocomotion &&
     p.techPoseId &&
@@ -2578,11 +2702,11 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
 
     rig.auraShell.visible = true;
     rig.auraShell.scale.set(
-      1 + Math.sin(p.time * 18) * 0.09,
-      1.08 + Math.cos(p.time * 22) * 0.11,
-      1 + Math.sin(p.time * 18) * 0.09
+      1 + Math.sin(p.time * 18) * 0.07,
+      1.04 + Math.cos(p.time * 22) * 0.08,
+      1 + Math.sin(p.time * 18) * 0.07
     );
-    (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.26;
+    (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.09;
   } else {
     rig.chargeOrb.visible = false;
     chargeOrbMat.color.set(baseOrbColor);
@@ -3220,6 +3344,7 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
     ...TOON_RAMP_CACHE.values(),
     ...GLOW_TEX_CACHE.values(),
     ...STONE_TEX_CACHE.values(),
+    ...ANIME_EYE_TEX_CACHE.values(),
   ]);
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;

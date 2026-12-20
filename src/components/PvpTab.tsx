@@ -693,6 +693,14 @@ export function PvpTab({
   const [isChargingKi, setIsChargingKi] = useState(false);
   const isChargingKiRef = useRef(false);
   const kiChargePointerIdRef = useRef<number | null>(null);
+  const kiLoopMatchRef = useRef<PvpMatchState | null>(null);
+  const kiLoopPracticeFnRef = useRef<
+    ((actorName: string, action: 'strike' | 'special' | 'guard' | 'ultimate' | 'charge_ki' | 'dash') => void) | null
+  >(null);
+  const kiLoopSendFnRef = useRef<
+    ((matchId: string, action: 'strike' | 'special' | 'guard' | 'ultimate' | 'charge_ki' | 'dash') => boolean | void) | null
+  >(null);
+  const kiLoopSoundRef = useRef(true);
   const [kiFullFlash, setKiFullFlash] = useState(false);
   const kiFullFlashTimerRef = useRef<number | null>(null);
   const [emotesTrayOpen, setEmotesTrayOpen] = useState(false);
@@ -1123,6 +1131,16 @@ export function PvpTab({
 
     if (lastEvObj.actor && lastEvObj.actor !== currentUser.username && lastEvObj.action === 'dash') {
       rivalDashCdUntilRef.current = Date.now() + 850;
+    }
+
+    // Abort sustained Ki hold immediately on unblocked hitstun against player
+    if (
+      isChargingKiRef.current &&
+      lastEvObj.target === currentUser.username &&
+      (lastEvObj.damage || 0) > 0 &&
+      !lastEvObj.blocked
+    ) {
+      stopChargingKi();
     }
 
     if (
@@ -2562,53 +2580,70 @@ export function PvpTab({
     };
   }, [stopChargingKi]);
 
-  // Continuous Ki Charging loop while holding Cargar Ki
+  // Keep refs fresh so continuous Ki hold rAF loop never resets on aura state updates
+  kiLoopMatchRef.current = currentMatch;
+  kiLoopPracticeFnRef.current = applyPracticeCombatAction;
+  kiLoopSendFnRef.current = onSendRealtimeAction || null;
+  kiLoopSoundRef.current = soundEnabled;
+
+  // Continuous deltaTime-driven Ki Charging loop while holding CARGAR KI
   useEffect(() => {
-    if (
-      !isChargingKi ||
-      !isClash3DActive ||
-      !currentMatch ||
-      currentMatch.status !== 'active' ||
-      currentMatch.clash
-    ) {
+    if (!isChargingKi || !isClash3DActive) {
       if (isChargingKi) stopChargingKi();
       return;
     }
-    const meFighter = currentMatch.players[currentUser.username];
-    if (!meFighter || meFighter.hp <= 0) {
+    const initMatch = kiLoopMatchRef.current;
+    if (!initMatch || initMatch.status !== 'active' || initMatch.clash) {
       stopChargingKi();
       return;
     }
-    if (meFighter.aura >= 100) {
+    const initMe = initMatch.players[currentUser.username];
+    if (!initMe || initMe.hp <= 0) {
+      stopChargingKi();
+      return;
+    }
+    if (initMe.aura >= 100) {
       setKiFullFlash(true);
       if (kiFullFlashTimerRef.current) window.clearTimeout(kiFullFlashTimerRef.current);
       kiFullFlashTimerRef.current = window.setTimeout(() => setKiFullFlash(false), 620);
       stopChargingKi();
       return;
     }
-    // DeltaTime-driven hold loop with safe throttled action dispatch (220ms)
     let rafId = 0;
     let lastTs = performance.now();
     let accumMs = 0;
     const stepCharge = (ts: number) => {
       if (!isChargingKiRef.current) return;
+      const m = kiLoopMatchRef.current;
+      const meF = m?.players[currentUser.username];
+      if (!m || m.status !== 'active' || m.clash || !meF || meF.hp <= 0) {
+        stopChargingKi();
+        return;
+      }
+      if (meF.aura >= 100) {
+        setKiFullFlash(true);
+        if (kiFullFlashTimerRef.current) window.clearTimeout(kiFullFlashTimerRef.current);
+        kiFullFlashTimerRef.current = window.setTimeout(() => setKiFullFlash(false), 620);
+        stopChargingKi();
+        return;
+      }
       const dtMs = Math.min(80, Math.max(0, ts - lastTs));
       lastTs = ts;
       accumMs += dtMs;
-      if (accumMs >= 220) {
-        accumMs %= 220;
+      if (accumMs >= 210) {
+        accumMs %= 210;
         if (isPracticeMatch) {
-          applyPracticeCombatAction(currentUser.username, 'charge_ki');
+          kiLoopPracticeFnRef.current?.(currentUser.username, 'charge_ki');
         } else {
-          onSendRealtimeAction?.(currentMatch.id, 'charge_ki');
+          kiLoopSendFnRef.current?.(m.id, 'charge_ki');
         }
-        if (soundEnabled) {
+        if (kiLoopSoundRef.current) {
           playTechniqueCombatSound({
             slot: 'charge',
             attacker: {
-              charId: meFighter.charId,
-              stageName: meFighter.stageName,
-              level: meFighter.level,
+              charId: meF.charId,
+              stageName: meF.stageName,
+              level: meF.level,
             },
           });
         }
@@ -2617,17 +2652,7 @@ export function PvpTab({
     };
     rafId = window.requestAnimationFrame(stepCharge);
     return () => window.cancelAnimationFrame(rafId);
-  }, [
-    applyPracticeCombatAction,
-    currentMatch,
-    currentUser.username,
-    isChargingKi,
-    isClash3DActive,
-    isPracticeMatch,
-    onSendRealtimeAction,
-    soundEnabled,
-    stopChargingKi,
-  ]);
+  }, [isChargingKi, isClash3DActive, currentUser.username, isPracticeMatch, stopChargingKi]);
 
   // Throttled 13Hz local 3D pose emitter over /ws/pvp
   useEffect(() => {
@@ -3908,16 +3933,169 @@ export function PvpTab({
 
               {/* Bottom Controls Row: Block 3 — Left Joystick + CARGAR KI | Center Emotes | Right Attack Arch + Utilities */}
               <div className="relative flex items-end justify-between gap-2 w-full">
-                {/* Left Corner: Floating Mobile Joystick + Clearly Separated CARGAR KI Orb */}
+                {/* Left Corner: CARGAR KI Orb shifted cleanly left/above + Enlarged Floating Mobile Joystick */}
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className="pointer-events-auto flex items-end gap-3 sm:gap-4 shrink-0"
+                  className="pointer-events-auto flex flex-col items-start gap-2 sm:gap-2.5 pl-0.5 sm:pl-1.5 pb-0.5 shrink-0"
                   style={{
                     transform: hudScaleFactor !== 1 ? `scale(${hudScaleFactor})` : undefined,
                     transformOrigin: 'bottom left',
                   }}
                 >
-                  <div className="flex flex-col items-center gap-0.5">
+                  {/* Anime-Themed Energy Charge / Focus Orb positioned left & clearly above joystick / bottom edge */}
+                  <div className="relative flex flex-col items-center gap-0.5 ml-1 sm:ml-2">
+                    {isChargingKi && !currentMatch.clash && (
+                      <div
+                        className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#070B14]/94 border text-[8.5px] font-black whitespace-nowrap tabular-nums"
+                        style={{ borderColor: myPvpEnergy.color, color: myPvpEnergy.color }}
+                      >
+                        ⚡ {me.aura}%
+                      </div>
+                    )}
+                    {kiFullFlash && !isChargingKi && (
+                      <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#271C06]/96 border border-[#FEF08A] text-[8.5px] font-black text-[#FEF08A] whitespace-nowrap">
+                        ★ 100%
+                      </div>
+                    )}
+                    {myPvpEnergy.mechanic === 'hold_charge' ? (
+                      <button
+                        type="button"
+                        disabled={!canOperateControls || Boolean(currentMatch.clash)}
+                        onPointerDown={(e) => {
+                          if (!canOperateControls || Boolean(currentMatch.clash)) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          kiChargePointerIdRef.current = e.pointerId;
+                          try {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                          } catch {
+                            // pointer capture unsupported
+                          }
+                          startChargingKi();
+                        }}
+                        onPointerMove={(e) => {
+                          // Ignore slight finger drift while holding CARGAR KI
+                          if (kiChargePointerIdRef.current === e.pointerId) {
+                            e.stopPropagation();
+                          }
+                        }}
+                        onPointerUp={(e) => {
+                          if (kiChargePointerIdRef.current === e.pointerId || kiChargePointerIdRef.current === null) {
+                            stopChargingKi();
+                          }
+                        }}
+                        onPointerCancel={(e) => {
+                          if (kiChargePointerIdRef.current === e.pointerId || kiChargePointerIdRef.current === null) {
+                            stopChargingKi();
+                          }
+                        }}
+                        onLostPointerCapture={() => {
+                          stopChargingKi();
+                        }}
+                        style={{
+                          touchAction: 'none',
+                          background: myPvpEnergy.orbRadialCss,
+                          borderColor: kiFullFlash ? '#FEF08A' : isChargingKi ? '#FFFFFF' : myPvpEnergy.borderColor,
+                          opacity: isChargingKi ? 1 : 0.96,
+                        }}
+                        className={`relative w-[52px] h-[52px] sm:w-[64px] sm:h-[64px] landscape:w-[46px] landscape:h-[46px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform duration-100 disabled:opacity-45 ${
+                          isChargingKi ? 'scale-105 shadow-[0_0_24px_rgba(56,189,248,0.85)]' : kiFullFlash ? 'scale-110' : 'active:scale-95'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -inset-[5px] rounded-full border ${
+                            isChargingKi ? 'opacity-100 scale-105 animate-pulse' : 'opacity-70'
+                          }`}
+                          style={{ borderColor: kiFullFlash ? '#FEF08A' : myPvpEnergy.color }}
+                        />
+                        <span className="text-[7.8px] sm:text-[9.2px] landscape:text-[7px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5 pointer-events-none">
+                          {myPvpEnergy.buttonTop}
+                          <br />
+                          {myPvpEnergy.buttonBottom}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canOperateControls || Boolean(currentMatch.clash) || resourceLeftMs > 0}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          triggerAltResourceBurst();
+                        }}
+                        style={{
+                          touchAction: 'none',
+                          background: resourceLeftMs > 0 ? '#0B111C' : myPvpEnergy.orbRadialCss,
+                          borderColor: resourceLeftMs > 0 ? `${myPvpEnergy.color}66` : myPvpEnergy.borderColor,
+                          boxShadow: resourceLeftMs > 0 ? 'none' : `0 0 18px ${myPvpEnergy.glowRgba}`,
+                        }}
+                        className="relative w-[52px] h-[52px] sm:w-[64px] sm:h-[64px] landscape:w-[46px] landscape:h-[46px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform active:scale-90 disabled:opacity-60"
+                      >
+                        <svg
+                          viewBox="0 0 48 48"
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                        >
+                          <circle
+                            cx="24"
+                            cy="24"
+                            r="21.5"
+                            fill="none"
+                            stroke="rgba(255,255,255,0.12)"
+                            strokeWidth="2.5"
+                          />
+                          <circle
+                            cx="24"
+                            cy="24"
+                            r="21.5"
+                            fill="none"
+                            stroke={myPvpEnergy.color}
+                            strokeWidth="2.8"
+                            strokeLinecap="round"
+                            strokeDasharray={135.09}
+                            strokeDashoffset={
+                              resourceLeftMs <= 0
+                                ? 0
+                                : 135.09 * Math.min(1, resourceLeftMs / Math.max(1000, myPvpEnergy.cooldownMs || 1600))
+                            }
+                          />
+                        </svg>
+                        <span className="relative z-10 text-[7.8px] sm:text-[9.2px] landscape:text-[7px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5 tabular-nums">
+                          {resourceLeftMs > 0 ? (
+                            `${(resourceLeftMs / 1000).toFixed(1)}s`
+                          ) : (
+                            <>
+                              {myPvpEnergy.buttonTop}
+                              <br />
+                              {myPvpEnergy.buttonBottom}
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    )}
+                    <div
+                      className="text-center leading-tight"
+                      style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
+                    >
+                      <div className="text-[7.5px] sm:text-[9px] landscape:text-[7px] font-black text-white whitespace-nowrap">
+                        {myPvpEnergy.name}
+                      </div>
+                      <div
+                        className="text-[6.5px] sm:text-[7.8px] landscape:text-[6.2px] font-bold whitespace-nowrap"
+                        style={{ color: myPvpEnergy.color }}
+                      >
+                        {myPvpEnergy.mechanic === 'hold_charge'
+                          ? '(Mantén)'
+                          : resourceLeftMs > 0
+                          ? 'Enfriando'
+                          : myPvpEnergy.buttonHint}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Enlarged Floating Mobile Joystick (~18-20% larger base & thumb) */}
+                  <div className="flex flex-col items-center">
                     <div
                       ref={joyZoneRef}
                       role="application"
@@ -3926,9 +4104,13 @@ export function PvpTab({
                         if (currentMatch.clash) return;
                         e.preventDefault();
                         joyPointerIdRef.current = e.pointerId;
-                        e.currentTarget.setPointerCapture(e.pointerId);
+                        try {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        } catch {
+                          // pointer capture unsupported
+                        }
                         const zoneRect = e.currentTarget.getBoundingClientRect();
-                        const padW = joyPadRef.current?.offsetWidth || 96;
+                        const padW = joyPadRef.current?.offsetWidth || 104;
                         const halfPad = padW * 0.5;
                         const relX = Math.max(
                           halfPad,
@@ -3941,7 +4123,7 @@ export function PvpTab({
                         setJoyFloatingPos({ active: true, x: relX, y: relY });
                         const centerClientX = zoneRect.left + relX;
                         const centerClientY = zoneRect.top + relY;
-                        const maxR = Math.max(22, padW * 0.36);
+                        const maxR = Math.max(28, padW * 0.36);
                         const dx = e.clientX - centerClientX;
                         const dy = e.clientY - centerClientY;
                         const dist = Math.hypot(dx, dy);
@@ -3978,16 +4160,18 @@ export function PvpTab({
                         if (joyPointerIdRef.current !== null) resetJoystick();
                       }}
                       style={{ touchAction: 'none' }}
-                      className="relative w-[108px] h-[108px] sm:w-40 sm:h-40 landscape:w-[100px] landscape:h-[100px]"
+                      className="relative w-[132px] h-[132px] sm:w-[180px] sm:h-[180px] landscape:w-[122px] landscape:h-[122px]"
                     >
                       {!joyFloatingPos.active && (
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[72px] h-[72px] sm:w-24 sm:h-24 landscape:w-[68px] landscape:h-[68px] rounded-full border border-dashed border-[#E2E8F0]/35 bg-[#060912]/28 flex items-center justify-center"
+                          className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[88px] h-[88px] sm:w-[116px] sm:h-[116px] landscape:w-[82px] landscape:h-[82px] rounded-full border-2 border-dashed border-[#E2E8F0]/40 bg-[#060912]/30 flex items-center justify-center"
                         >
-                          <span className="text-[8px] font-black uppercase tracking-wider text-[#E2E8F0]/55">
-                            Mover
-                          </span>
+                          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-white/25 bg-white/10 flex items-center justify-center">
+                            <span className="text-[7.5px] sm:text-[8.5px] font-black uppercase tracking-wider text-[#E2E8F0]/70">
+                              Mover
+                            </span>
+                          </div>
                         </div>
                       )}
                       <div
@@ -4001,168 +4185,22 @@ export function PvpTab({
                               }
                             : undefined
                         }
-                        className={`w-[78px] h-[78px] sm:w-28 sm:h-28 landscape:w-[74px] landscape:h-[74px] rounded-full bg-[#090B12]/78 border-2 transition-opacity duration-100 ${
+                        className={`w-[96px] h-[96px] sm:w-[130px] sm:h-[130px] landscape:w-[90px] landscape:h-[90px] rounded-full bg-[#090B12]/80 border-2 transition-opacity duration-100 ${
                           joyFloatingPos.active
-                            ? 'absolute opacity-100 border-[#38BDF8]/90 shadow-[0_0_22px_rgba(56,189,248,0.45)]'
+                            ? 'absolute opacity-100 border-[#38BDF8]/95 shadow-[0_0_24px_rgba(56,189,248,0.5)]'
                             : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 opacity-0 pointer-events-none border-[#E2E8F0]/45'
                         }`}
                       >
-                        <div className="absolute inset-2 rounded-full border border-white/15 pointer-events-none" />
-                        <span className="absolute top-1 left-1/2 -translate-x-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">▲</span>
-                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">▼</span>
-                        <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">◀</span>
-                        <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[7.5px] text-[#E2E8F0]/75 pointer-events-none">▶</span>
+                        <div className="absolute inset-2.5 rounded-full border border-white/18 pointer-events-none" />
+                        <span className="absolute top-1 left-1/2 -translate-x-1/2 text-[8.5px] text-[#E2E8F0]/80 pointer-events-none">▲</span>
+                        <span className="absolute bottom-1 left-1/2 -translate-x-1/2 text-[8.5px] text-[#E2E8F0]/80 pointer-events-none">▼</span>
+                        <span className="absolute left-1 top-1/2 -translate-y-1/2 text-[8.5px] text-[#E2E8F0]/80 pointer-events-none">◀</span>
+                        <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[8.5px] text-[#E2E8F0]/80 pointer-events-none">▶</span>
                         <div
                           ref={joyKnobRef}
                           style={{ transform: 'translate(-50%, -50%)' }}
-                          className="absolute left-1/2 top-1/2 w-8 h-8 sm:w-11 sm:h-11 landscape:w-8 landscape:h-8 rounded-full bg-gradient-to-br from-[#94A3B8] via-[#334155] to-[#0F172A] border-2 border-[#BAE6FD]/90 shadow-[0_0_14px_rgba(56,189,248,0.4)] pointer-events-none"
+                          className="absolute left-1/2 top-1/2 w-10 h-10 sm:w-[52px] sm:h-[52px] landscape:w-[38px] landscape:h-[38px] rounded-full bg-gradient-to-br from-[#CBD5E1] via-[#334155] to-[#0F172A] border-2 border-[#BAE6FD]/95 shadow-[0_0_16px_rgba(56,189,248,0.5)] pointer-events-none"
                         />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Anime-Themed Energy Charge / Alternate Focus-or-Reload Orb beside Joystick */}
-                  <div className="relative flex flex-col items-center gap-0.5 pb-0.5">
-                    {isChargingKi && !currentMatch.clash && (
-                      <div
-                        className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#070B14]/94 border text-[8.5px] font-black whitespace-nowrap tabular-nums"
-                        style={{ borderColor: myPvpEnergy.color, color: myPvpEnergy.color }}
-                      >
-                        ⚡ {me.aura}%
-                      </div>
-                    )}
-                    {kiFullFlash && !isChargingKi && (
-                      <div className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#271C06]/96 border border-[#FEF08A] text-[8.5px] font-black text-[#FEF08A] whitespace-nowrap">
-                        ★ 100%
-                      </div>
-                    )}
-                    {myPvpEnergy.mechanic === 'hold_charge' ? (
-                      <button
-                        type="button"
-                        disabled={!canOperateControls || Boolean(currentMatch.clash)}
-                        onPointerDown={(e) => {
-                          if (!canOperateControls || Boolean(currentMatch.clash)) return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          kiChargePointerIdRef.current = e.pointerId;
-                          try {
-                            e.currentTarget.setPointerCapture(e.pointerId);
-                          } catch {
-                            // pointer capture unsupported
-                          }
-                          startChargingKi();
-                        }}
-                        onPointerUp={(e) => {
-                          if (kiChargePointerIdRef.current === e.pointerId || kiChargePointerIdRef.current === null) {
-                            stopChargingKi();
-                          }
-                        }}
-                        onPointerCancel={(e) => {
-                          if (kiChargePointerIdRef.current === e.pointerId || kiChargePointerIdRef.current === null) {
-                            stopChargingKi();
-                          }
-                        }}
-                        onLostPointerCapture={() => {
-                          stopChargingKi();
-                        }}
-                        style={{
-                          touchAction: 'none',
-                          background: myPvpEnergy.orbRadialCss,
-                          borderColor: kiFullFlash ? '#FEF08A' : isChargingKi ? '#FFFFFF' : myPvpEnergy.borderColor,
-                          opacity: isChargingKi ? 1 : 0.96,
-                        }}
-                        className={`relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform duration-100 disabled:opacity-45 ${
-                          isChargingKi ? 'scale-105' : kiFullFlash ? 'scale-110' : 'active:scale-95'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`pointer-events-none absolute -inset-[5px] rounded-full border ${
-                            isChargingKi ? 'opacity-100 scale-105 animate-pulse' : 'opacity-70'
-                          }`}
-                          style={{ borderColor: kiFullFlash ? '#FEF08A' : myPvpEnergy.color }}
-                        />
-                        <span className="text-[7.5px] sm:text-[9px] landscape:text-[6.8px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5">
-                          {myPvpEnergy.buttonTop}
-                          <br />
-                          {myPvpEnergy.buttonBottom}
-                        </span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!canOperateControls || Boolean(currentMatch.clash) || resourceLeftMs > 0}
-                        onPointerDown={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          triggerAltResourceBurst();
-                        }}
-                        style={{
-                          touchAction: 'none',
-                          background: resourceLeftMs > 0 ? '#0B111C' : myPvpEnergy.orbRadialCss,
-                          borderColor: resourceLeftMs > 0 ? `${myPvpEnergy.color}66` : myPvpEnergy.borderColor,
-                          boxShadow: resourceLeftMs > 0 ? 'none' : `0 0 18px ${myPvpEnergy.glowRgba}`,
-                        }}
-                        className="relative w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] landscape:w-[44px] landscape:h-[44px] rounded-full border-2 flex items-center justify-center text-center text-white transition-transform active:scale-90 disabled:opacity-60"
-                      >
-                        <svg
-                          viewBox="0 0 48 48"
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
-                        >
-                          <circle
-                            cx="24"
-                            cy="24"
-                            r="21.5"
-                            fill="none"
-                            stroke="rgba(255,255,255,0.12)"
-                            strokeWidth="2.5"
-                          />
-                          <circle
-                            cx="24"
-                            cy="24"
-                            r="21.5"
-                            fill="none"
-                            stroke={myPvpEnergy.color}
-                            strokeWidth="2.8"
-                            strokeLinecap="round"
-                            strokeDasharray={135.09}
-                            strokeDashoffset={
-                              resourceLeftMs <= 0
-                                ? 0
-                                : 135.09 * Math.min(1, resourceLeftMs / Math.max(1000, myPvpEnergy.cooldownMs || 1600))
-                            }
-                          />
-                        </svg>
-                        <span className="relative z-10 text-[7.5px] sm:text-[9px] landscape:text-[6.8px] font-black uppercase leading-tight tracking-tight drop-shadow px-0.5 tabular-nums">
-                          {resourceLeftMs > 0 ? (
-                            `${(resourceLeftMs / 1000).toFixed(1)}s`
-                          ) : (
-                            <>
-                              {myPvpEnergy.buttonTop}
-                              <br />
-                              {myPvpEnergy.buttonBottom}
-                            </>
-                          )}
-                        </span>
-                      </button>
-                    )}
-                    <div
-                      className="text-center leading-tight"
-                      style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
-                    >
-                      <div className="text-[8px] sm:text-[9.5px] landscape:text-[7.5px] font-black text-white whitespace-nowrap">
-                        {myPvpEnergy.name}
-                      </div>
-                      <div
-                        className="text-[6.5px] sm:text-[8px] landscape:text-[6.5px] font-bold whitespace-nowrap"
-                        style={{ color: myPvpEnergy.color }}
-                      >
-                        {myPvpEnergy.mechanic === 'hold_charge'
-                          ? '(Mantén)'
-                          : resourceLeftMs > 0
-                          ? 'Enfriando'
-                          : myPvpEnergy.buttonHint}
                       </div>
                     </div>
                   </div>
@@ -4264,14 +4302,40 @@ export function PvpTab({
                         onTrigger={() => triggerRealtimeMoveAction('strike')}
                       />
 
-                      {/* Real Equipped Orbe / Accessory Counter Indicator */}
+                      {/* Real Interactive Orbe / Accessory Burst Trigger */}
                       {equippedAccessories.length > 0 && (
-                        <div className="hidden sm:flex flex-col items-center gap-0.5 w-[44px]">
-                          <div className="w-[36px] h-[36px] rounded-full bg-gradient-to-br from-[#38BDF8]/40 to-[#0C4A6E]/80 border border-[#7DD3FC]/70 flex items-center justify-center shadow-[0_0_12px_rgba(56,189,248,0.4)]">
-                            <span className="text-xs leading-none" aria-hidden="true">🔮</span>
-                          </div>
+                        <div className="flex flex-col items-center gap-0.5 w-[38px] sm:w-[46px] landscape:w-[34px]">
+                          <button
+                            type="button"
+                            disabled={!canOperateControls || Boolean(currentMatch.clash)}
+                            onPointerDown={(e) => {
+                              if (!canOperateControls || Boolean(currentMatch.clash)) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (soundEnabled) unlockPvpAudio();
+                              clash3dCtrlRef.current?.triggerLocalOrbBurst(myPvpEnergy.color || '#38BDF8');
+                              if (me.aura >= 40 && specialLeftMs <= 0) {
+                                triggerRealtimeMoveAction('special');
+                              } else {
+                                playTechniqueCombatSound({
+                                  slot: 'charge',
+                                  attacker: { charId: me.charId, stageName: me.stageName, level: me.level },
+                                });
+                                if (isPracticeMatch) {
+                                  applyPracticeCombatAction(currentUser.username, 'charge_ki');
+                                } else {
+                                  onSendRealtimeAction?.(currentMatch.id, 'charge_ki');
+                                }
+                              }
+                            }}
+                            style={{ touchAction: 'none' }}
+                            className="w-[34px] h-[34px] sm:w-[40px] sm:h-[40px] landscape:w-[31px] landscape:h-[31px] rounded-full bg-gradient-to-br from-[#38BDF8]/65 to-[#0C4A6E]/90 border border-[#BAE6FD]/85 flex items-center justify-center shadow-[0_0_14px_rgba(56,189,248,0.5)] active:scale-90 transition-transform disabled:opacity-45"
+                            aria-label={`Activar Orbe (${equippedAccessories.length})`}
+                          >
+                            <span className="text-xs leading-none pointer-events-none" aria-hidden="true">🔮</span>
+                          </button>
                           <span
-                            className="text-[7.5px] font-black text-[#BAE6FD] whitespace-nowrap"
+                            className="text-[7px] sm:text-[7.5px] landscape:text-[6.2px] font-black text-[#BAE6FD] whitespace-nowrap"
                             style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98)' }}
                           >
                             Orbe ({equippedAccessories.length})

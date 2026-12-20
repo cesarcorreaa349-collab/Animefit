@@ -733,10 +733,10 @@ export class PvpClash3DController {
   private dashGlowRing: THREE.Mesh;
   private dashGlowMat: THREE.MeshBasicMaterial;
 
-  // Ki Charge Aura Pillar + Pooled Rising Particles
+  // Ki Charge Aura Flame Veil + Pooled Rising Particles
   private kiPillarGroup = new THREE.Group();
   private kiPillarMesh: THREE.Mesh;
-  private kiPillarMat: THREE.MeshBasicMaterial;
+  private kiPillarMat: THREE.ShaderMaterial;
   private kiBaseRingMesh: THREE.Mesh;
   private kiBaseRingMat: THREE.MeshBasicMaterial;
   private kiParticles: KiParticleSlot[] = [];
@@ -1107,23 +1107,65 @@ export class PvpClash3DController {
     this.dashGlowRing.visible = false;
     this.scene.add(this.dashGlowRing);
 
-    // Ki Charge Aura Pillar + Pooled Rising Shards (compact proportional scale)
-    this.kiPillarMat = new THREE.MeshBasicMaterial({
-      color: '#38BDF8',
+    // Ki Charge Translucent Fresnel Flame Aura (never washes out the fighter body into an opaque cylinder)
+    this.kiPillarMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color('#FACC15') },
+        uSecondary: { value: new THREE.Color('#FFFFFF') },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vUv = uv;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPosition.xyz;
+          vNormalView = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        uniform vec3 uSecondary;
+        varying vec2 vUv;
+        varying vec3 vNormalView;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 N = normalize(vNormalView);
+          vec3 V = normalize(vViewPos);
+          // Strict Fresnel rim so center of body remains clear and crisp
+          float fresnel = pow(clamp(1.0 - abs(dot(N, V)), 0.0, 1.0), 2.15);
+          float ang = vUv.x * 6.2831853;
+          float waveA = sin(ang * 5.0 + uTime * 7.5 - vUv.y * 6.5) * 0.5 + 0.5;
+          float waveB = sin(ang * 9.0 - uTime * 10.5 - vUv.y * 9.0) * 0.5 + 0.5;
+          float tongues = mix(0.45, 1.15, waveA * 0.65 + waveB * 0.35);
+          float baseFade = smoothstep(0.0, 0.16, vUv.y);
+          float topFade = 1.0 - smoothstep(0.32 + tongues * 0.36, 0.98, vUv.y);
+          float alpha = fresnel * baseFade * topFade * tongues * uOpacity;
+          if (alpha < 0.015) discard;
+          vec3 col = mix(uColor, uSecondary, clamp(fresnel * 0.55 + (1.0 - vUv.y) * 0.25, 0.0, 0.72));
+          gl_FragColor = vec4(col, min(0.76, alpha));
+        }
+      `,
       transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      side: THREE.FrontSide,
     });
     this.kiPillarMesh = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: 0, rx: 0.72, rz: 0.72 },
-          { y: 1.1, rx: 0.6, rz: 0.6 },
-          { y: 2.25, rx: 0.44, rz: 0.44 },
+          { y: 0.02, rx: 0.86, rz: 0.86 },
+          { y: 0.55, rx: 0.92, rz: 0.92 },
+          { y: 1.28, rx: 0.76, rz: 0.76 },
+          { y: 2.05, rx: 0.42, rz: 0.42 },
         ],
-        18
+        24
       ),
       this.kiPillarMat
     );
@@ -1766,6 +1808,7 @@ export class PvpClash3DController {
     ringMat.opacity = isPlayer ? 0.68 : 0.62;
 
     // PvP-only crisp anime cel-shaded dark ink outline hull on primary body/head/hair meshes
+    // (explicitly excludes face details like eyes, brows, nose, mouth, ears, scars so faces stay sharp!)
     if (!this.isSoftwareGl && !this.highPerformance) {
       const outlineTargets: THREE.Mesh[] = [];
       rig.bodyGroup.traverse((obj) => {
@@ -1773,6 +1816,8 @@ export class PvpClash3DController {
         if (
           mesh.isMesh &&
           mesh.geometry &&
+          !mesh.userData.isAnimeFaceDetail &&
+          !mesh.userData.isPvpInkOutline &&
           mesh !== rig.auraShell &&
           mesh !== rig.chargeOrb &&
           mesh !== rig.shadowMesh &&
@@ -1790,15 +1835,15 @@ export class PvpClash3DController {
             side: THREE.BackSide,
           });
           const hull = new THREE.Mesh(src.geometry, outlineMat);
-          hull.scale.setScalar(1.045);
+          hull.scale.setScalar(1.042);
           hull.userData.isPvpInkOutline = true;
           src.add(hull);
         }
       }
     }
 
-    // PvP-only spiky flame aura crown orbiting fighters during charge / clash / awakening
-    const flameSpikeGeo = createSculptedSpireGeo(0.11, 0.04, 0.68, 5, 0.04);
+    // PvP-only spiky flame aura crown orbiting outer perimeter during charge / clash / awakening
+    const flameSpikeGeo = createSculptedSpireGeo(0.14, 0.045, 0.82, 5, 0.06);
     const flameSpikes: Array<{
       mesh: THREE.Mesh;
       mat: THREE.MeshBasicMaterial;
@@ -1807,7 +1852,7 @@ export class PvpClash3DController {
       speed: number;
       phase: number;
     }> = [];
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 10; i += 1) {
       const fMat = new THREE.MeshBasicMaterial({
         color: isPlayer
           ? i % 2 === 0
@@ -1827,10 +1872,10 @@ export class PvpClash3DController {
       flameSpikes.push({
         mesh: fMesh,
         mat: fMat,
-        angle: (i / 8) * Math.PI * 2,
-        radius: 0.44 + (i % 2) * 0.14,
-        speed: 1.5 + (i % 3) * 0.35,
-        phase: i / 8,
+        angle: (i / 10) * Math.PI * 2,
+        radius: 0.56 + (i % 2) * 0.16,
+        speed: 1.45 + (i % 3) * 0.35,
+        phase: i / 10,
       });
     }
     rig.root.userData.pvpFlameSpikes = flameSpikes;
@@ -3263,6 +3308,19 @@ export class PvpClash3DController {
     this.dashGlowMat.opacity = 0.92;
   }
 
+  public triggerLocalOrbBurst(colorHex = '#38BDF8'): void {
+    if (this.syncState.matchStatus !== 'active' || this.meState.falling) return;
+    this.resourceBurstSide = 'me';
+    this.resourceBurstColor = colorHex;
+    this.resourceBurstSecondary = '#E0F2FE';
+    this.resourceBurstStyle = 'focus_ring';
+    this.resourceBurstTimer = 0.56;
+    this.counterBurstSide = 'me';
+    this.counterBurstTimer = 0.5;
+    this.counterBurstMat.color.set(colorHex);
+    this.triggerHitSparks(this.meState.posX, this.meState.posZ, colorHex);
+  }
+
   public triggerLocalEsquiva(): void {
     if (
       this.syncState.matchStatus !== 'active' ||
@@ -3637,17 +3695,8 @@ export class PvpClash3DController {
       const projDur = isUlt ? 0.64 : isSpecial ? 0.46 : 0.32;
       this.launchTechniqueProjectile(actor, target, style, projDur, colorHex);
     } else {
-      // Close melee still registers a brief crossing window for Perfect Dodge checks
-      this.beamStyle = 'rush';
-      this.beamActorSide = actor.side;
-      this.beamDodgeAwarded = false;
-      this.beamDuration = 0.24;
-      this.beamTimer = 0.24;
-      this.beamFromX = actor.posX;
-      this.beamFromZ = actor.posZ;
-      this.beamToX = target.posX;
-      this.beamToZ = target.posZ;
-      this.beamGroup.visible = false;
+      // Emit crisp visible shockwave crescent streak on melee/Combo Super strikes so no attack looks invisible
+      this.launchTechniqueProjectile(actor, target, 'slash', 0.28, colorHex);
     }
 
     if (choreo?.hasDomainSigil) {
@@ -4163,39 +4212,41 @@ export class PvpClash3DController {
       const kiX = this.scratchSlideOut.x;
       const kiZ = this.scratchSlideOut.z;
       this.kiPillarGroup.position.set(kiX, 0, kiZ);
-      this.kiPillarMat.color.set(primaryColor);
+      this.kiPillarMat.uniforms.uTime.value = this.animTime;
+      this.kiPillarMat.uniforms.uColor.value.set(primaryColor);
+      this.kiPillarMat.uniforms.uSecondary.value.set(secondaryColor);
       this.kiBaseRingMat.color.set(pStyle === 'steam' ? secondaryColor : primaryColor);
 
       const isFocusRing = pStyle === 'focus_ring';
       const isSteam = pStyle === 'steam';
-      const baseOpacity = isFlash ? 0.52 : isFocusRing ? 0.16 : isSteam ? 0.26 : 0.34;
-      this.kiPillarMat.opacity =
-        (baseOpacity + Math.abs(Math.sin(this.animTime * 16)) * 0.22) * burstFrac;
+      const baseOpacity = isFlash ? 0.92 : isFocusRing ? 0.42 : isSteam ? 0.56 : 0.72;
+      this.kiPillarMat.uniforms.uOpacity.value =
+        (baseOpacity + Math.abs(Math.sin(this.animTime * 14)) * 0.2) * burstFrac;
       const waveCycle = (this.animTime * 1.95) % 1;
       this.kiBaseRingMat.opacity =
-        (isFlash ? 0.96 : 0.85 * (1 - waveCycle * 0.68)) * burstFrac;
+        (isFlash ? 0.94 : 0.78 * (1 - waveCycle * 0.65)) * burstFrac;
       this.kiPillarMesh.rotation.y =
-        this.animTime * (pStyle === 'sparks' || pStyle === 'slash_glint' ? 8.8 : 6.0);
+        this.animTime * (pStyle === 'sparks' || pStyle === 'slash_glint' ? 3.2 : 1.8);
       const sx = isFlash
-        ? 1.28 + (1 - burstFrac) * 0.45
+        ? 1.18 + (1 - burstFrac) * 0.38
         : isSteam
-        ? 1.18 + Math.sin(this.animTime * 14) * 0.16
+        ? 1.1 + Math.sin(this.animTime * 14) * 0.1
         : isFocusRing
-        ? 0.96 + (1 - burstFrac) * 0.35
-        : 0.94 + Math.sin(this.animTime * 18) * 0.14;
+        ? 0.92 + (1 - burstFrac) * 0.28
+        : 0.96 + Math.sin(this.animTime * 16) * 0.08;
       const sy = isFocusRing
-        ? 0.44 + (isBurst ? burstFrac * 0.25 : 0.1)
+        ? 0.5 + (isBurst ? burstFrac * 0.2 : 0.08)
         : isSteam
-        ? 0.9 + Math.sin(this.animTime * 10) * 0.14
-        : 1.06 + Math.sin(this.animTime * 12) * 0.12;
+        ? 0.92 + Math.sin(this.animTime * 10) * 0.1
+        : 1.04 + Math.sin(this.animTime * 12) * 0.08;
       this.kiPillarMesh.scale.set(sx, sy, sx);
       this.kiBaseRingMesh.rotation.y = -this.animTime * 4.4;
       this.kiBaseRingMesh.scale.setScalar(
         isFlash
-          ? 1.35 + (1 - burstFrac) * 0.95
+          ? 1.28 + (1 - burstFrac) * 0.85
           : isFocusRing
-          ? 1.05 + (1 - burstFrac) * 0.42
-          : 0.92 + waveCycle * 0.92
+          ? 1.02 + (1 - burstFrac) * 0.38
+          : 0.92 + waveCycle * 0.85
       );
 
       if (chargingFighter || isFlash) {
@@ -5121,10 +5172,10 @@ export class PvpClash3DController {
       const auraMat = rig.auraShell.material as THREE.MeshBasicMaterial;
       auraMat.color.set(isAwakened ? '#FACC15' : f.spec.auraColor || '#FACC15');
       auraMat.opacity = isAwakened
-        ? 0.25 + Math.sin(this.animTime * 12) * 0.07
+        ? 0.12 + Math.sin(this.animTime * 12) * 0.04
         : f.spec.hpPct <= 30
-        ? 0.18 + Math.sin(this.animTime * 10) * 0.05
-        : 0.11;
+        ? 0.09 + Math.sin(this.animTime * 10) * 0.03
+        : 0.06;
       rig.auraShell.scale.setScalar(
         isAwakened
           ? 1.04 + Math.sin(this.animTime * 10) * 0.05
@@ -5744,6 +5795,8 @@ export class PvpClash3DController {
     this.meteorPool = [];
     this.scorchDecalPool = [];
     this.clashRiftBolts = [];
+    this.clashMeSpiralRings = [];
+    this.clashRivalSpiralRings = [];
     this.barrageBolts = [];
     this.skidDustPool = [];
 
