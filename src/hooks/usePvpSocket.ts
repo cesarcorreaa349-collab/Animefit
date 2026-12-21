@@ -95,6 +95,7 @@ export function usePvpSocket({
   const [kothUnsupported, setKothUnsupported] = useState(false);
   const kothProbeTimerRef = useRef<number | null>(null);
   const hasReceivedKothStateRef = useRef(false);
+  const activeKothRoomRef = useRef<string>('koth_main');
   const activeMatchRef = useRef<PvpMatchState | null>(null);
   activeMatchRef.current = activeMatch;
   const rivalPoseListenersRef = useRef<Set<(pose: PvpRealtimePose) => void>>(new Set());
@@ -391,7 +392,9 @@ export function usePvpSocket({
           if (rawState && rawState.roomId) {
             hasReceivedKothStateRef.current = true;
             setKothUnsupported(false);
-            setKothState(rawState);
+            if (rawState.roomId === activeKothRoomRef.current) {
+              setKothState(rawState);
+            }
           }
         } else if (type === 'pvp:koth_round_start' || type === 'pvp:koth_rotated') {
           if (kothProbeTimerRef.current !== null) {
@@ -407,16 +410,19 @@ export function usePvpSocket({
           }
           hasReceivedKothStateRef.current = true;
           setKothUnsupported(false);
-          setKothLastRoundEnd({
-            roomId: String(msg.roomId || 'koth_main'),
-            roundId: String(msg.roundId || ''),
-            winner: String(msg.winner || ''),
-            loser: String(msg.loser || ''),
-            king: typeof msg.king === 'string' ? msg.king : null,
-            kingStreak: Number(msg.kingStreak || 0),
-            reason: String(msg.reason || 'Fin de ronda'),
-            nextRotationAt: Number(msg.nextRotationAt || Date.now()),
-          });
+          const evRoomId = String(msg.roomId || 'koth_main');
+          if (evRoomId === activeKothRoomRef.current) {
+            setKothLastRoundEnd({
+              roomId: evRoomId,
+              roundId: String(msg.roundId || ''),
+              winner: String(msg.winner || ''),
+              loser: String(msg.loser || ''),
+              king: typeof msg.king === 'string' ? msg.king : null,
+              kingStreak: Number(msg.kingStreak || 0),
+              reason: String(msg.reason || 'Fin de ronda'),
+              nextRotationAt: Number(msg.nextRotationAt || Date.now()),
+            });
+          }
         } else if (type === 'pvp:koth_notice') {
           const notice = String(msg.message || '');
           if (notice) onNotifyRef.current(notice);
@@ -607,6 +613,11 @@ export function usePvpSocket({
     kothLastRoundEnd,
     kothUnsupported,
     syncKothRoom: (roomId = 'koth_main') => {
+      if (activeKothRoomRef.current !== roomId) {
+        activeKothRoomRef.current = roomId;
+        setKothState((prev) => (prev?.roomId === roomId ? prev : null));
+        setKothLastRoundEnd((prev) => (prev?.roomId === roomId ? prev : null));
+      }
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         if (!hasReceivedKothStateRef.current) {
           if (kothProbeTimerRef.current !== null) {
@@ -628,6 +639,7 @@ export function usePvpSocket({
       return false;
     },
     joinKothRoom: (roomId = 'koth_main') => {
+      activeKothRoomRef.current = roomId;
       const ok = send({ type: 'pvp:koth_join', roomId });
       if (ok && !hasReceivedKothStateRef.current) {
         if (kothProbeTimerRef.current !== null) {

@@ -85,7 +85,7 @@ export function evaluateSleepRirReadiness(
       suggestedRirMin: 3,
       suggestedRirMax: 4,
       avoidRirOne: true,
-      advice: `Dormiste ${hoursLogged} h (recomendado ${recommendedRangeLabel}). Evita ir al límite (RIR 1): entrena con RIR 3–4 y consolida técnica.`,
+      advice: `Dormiste ${hoursLogged} h (recomendado ${recommendedRangeLabel}). Evita ir al límite (RIR 0–1): entrena con RIR 3–4 y consolida técnica.`,
       color: '#EF4444',
     };
   }
@@ -103,7 +103,7 @@ export function evaluateSleepRirReadiness(
       suggestedRirMin: 2,
       suggestedRirMax: 3,
       avoidRirOne: true,
-      advice: `Descanso justo (${hoursLogged} h vs ${recommendedRangeLabel}). Apunta a RIR 2–3 y evita forzar RIR 1 en series pesadas.`,
+      advice: `Descanso justo (${hoursLogged} h vs ${recommendedRangeLabel}). Apunta a RIR 2–3 y evita forzar RIR 0–1 en series pesadas.`,
       color: '#F59E0B',
     };
   }
@@ -270,7 +270,7 @@ export function computeProgressiveOverloadSuggestion(params: {
       badge: 'Sin historial previo',
       headline: 'Faltan datos previos para sugerir carga',
       detail:
-        'Registra hoy tu peso, repeticiones y RIR (1–5) para calcular tu próxima progresión. Sugerencia orientativa y editable.',
+        'Registra hoy tu peso, repeticiones y RIR (0–5) para calcular tu próxima progresión. Sugerencia orientativa y editable.',
       suggestedWeight: null,
       weightDelta: 0,
       suggestedRepsHint: null,
@@ -304,7 +304,7 @@ export function computeProgressiveOverloadSuggestion(params: {
     .map((s) =>
       s.rir === undefined || s.rir === '' ? NaN : Number(s.rir)
     )
-    .filter((r) => Number.isFinite(r) && r >= 1 && r <= 5);
+    .filter((r) => Number.isFinite(r) && r >= 0 && r <= 5);
   const hasRir = rirList.length > 0;
   const avgRir = hasRir
     ? Math.round((rirList.reduce((a, b) => a + b, 0) / rirList.length) * 10) /

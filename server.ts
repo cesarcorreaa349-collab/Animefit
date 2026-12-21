@@ -2110,6 +2110,148 @@ async function startServer() {
     res.json({ ok: true, groups: db.groups });
   });
 
+  // === Shared routines by short 5-char code ===
+  interface SharedRoutineEntry {
+    code: string;
+    name: string;
+    author: string;
+    createdAt: string;
+    exercises: Array<{
+      exId: string;
+      sets: number;
+      targetReps: string;
+      plannedSets?: Array<{ weight: number | ''; reps: number | '' }>;
+      supersetGroup?: string;
+    }>;
+  }
+  const SHARED_ROUTINES_FILE = path.join(path.dirname(DATA_FILE), 'shared_routines.json');
+  const SHARED_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let memorySharedRoutines: Record<string, SharedRoutineEntry> | null = null;
+
+  const readSharedRoutines = (): Record<string, SharedRoutineEntry> => {
+    if (memorySharedRoutines) return memorySharedRoutines;
+    try {
+      if (fs.existsSync(SHARED_ROUTINES_FILE)) {
+        const raw = fs.readFileSync(SHARED_ROUTINES_FILE, 'utf8');
+        if (raw.trim()) {
+          memorySharedRoutines = JSON.parse(raw) as Record<string, SharedRoutineEntry>;
+          return memorySharedRoutines;
+        }
+      }
+    } catch {
+      // fallback to memory
+    }
+    memorySharedRoutines = {};
+    return memorySharedRoutines;
+  };
+
+  const writeSharedRoutines = (map: Record<string, SharedRoutineEntry>) => {
+    memorySharedRoutines = map;
+    try {
+      const tmp = `${SHARED_ROUTINES_FILE}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(map), 'utf8');
+      fs.renameSync(tmp, SHARED_ROUTINES_FILE);
+    } catch {
+      // keep in memory if read-only
+    }
+  };
+
+  app.post('/api/routines/share', (req, res) => {
+    if (!verifyMutationOrigin(req, res)) return;
+    const rawRoutine = req.body?.routine as Record<string, unknown> | undefined;
+    if (!rawRoutine || typeof rawRoutine.name !== 'string' || !Array.isArray(rawRoutine.exercises)) {
+      res.status(400).json({ error: 'Rutina inválida para compartir.' });
+      return;
+    }
+    const cleanName = rawRoutine.name.trim().slice(0, 80);
+    if (!cleanName || rawRoutine.exercises.length === 0) {
+      res.status(400).json({ error: 'La rutina necesita nombre y al menos 1 ejercicio.' });
+      return;
+    }
+    const cleanExercises = rawRoutine.exercises
+      .slice(0, 30)
+      .map((item: unknown) => {
+        const obj = (item || {}) as Record<string, unknown>;
+        const exId = String(obj.exId || '').trim().slice(0, 64);
+        if (!exId) return null;
+        const sets = Math.max(1, Math.min(20, Number(obj.sets) || 1));
+        const targetReps = String(obj.targetReps || '').trim().slice(0, 20);
+        const plannedSets = Array.isArray(obj.plannedSets)
+          ? obj.plannedSets.slice(0, 20).map((ps: unknown) => {
+              const p = (ps || {}) as Record<string, unknown>;
+              const w = p.weight === '' || p.weight === undefined ? '' : Number(p.weight);
+              const r = p.reps === '' || p.reps === undefined ? '' : Number(p.reps);
+              return {
+                weight: (w === '' || !Number.isFinite(w) ? '' : Math.max(0, w)) as number | '',
+                reps: (r === '' || !Number.isFinite(r) ? '' : Math.max(0, r)) as number | '',
+              };
+            })
+          : undefined;
+        const supersetGroup =
+          typeof obj.supersetGroup === 'string' && obj.supersetGroup.trim()
+            ? obj.supersetGroup.trim().slice(0, 16)
+            : undefined;
+        return { exId, sets, targetReps, plannedSets, supersetGroup };
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (cleanExercises.length === 0) {
+      res.status(400).json({ error: 'No hay ejercicios válidos para compartir.' });
+      return;
+    }
+
+    const store = readSharedRoutines();
+    let code = '';
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      let cand = '';
+      for (let i = 0; i < 5; i += 1) {
+        cand += SHARED_CODE_CHARS[Math.floor(Math.random() * SHARED_CODE_CHARS.length)];
+      }
+      if (!store[cand]) {
+        code = cand;
+        break;
+      }
+    }
+    if (!code) {
+      code = Math.random().toString(36).slice(2, 7).toUpperCase();
+    }
+
+    store[code] = {
+      code,
+      name: cleanName,
+      author: String(rawRoutine.author || 'Atleta').trim().slice(0, 40),
+      createdAt: new Date().toISOString(),
+      exercises: cleanExercises,
+    };
+    writeSharedRoutines(store);
+    res.json({ ok: true, code });
+  });
+
+  app.get('/api/routines/share/:code', (req, res) => {
+    const code = String(req.params.code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
+    if (code.length < 4 || code.length > 8) {
+      res.status(400).json({ error: 'Código inválido.' });
+      return;
+    }
+    const store = readSharedRoutines();
+    const entry = store[code];
+    if (!entry) {
+      res.status(404).json({ error: `No encontramos una rutina con código ${code}.` });
+      return;
+    }
+    res.json({
+      ok: true,
+      routine: {
+        name: entry.name,
+        author: entry.author,
+        exercises: entry.exercises,
+      },
+    });
+  });
+
   app.get('/.well-known/assetlinks.json', (_req, res) => {
     const candidates = [
       path.join(process.cwd(), 'dist', '.well-known', 'assetlinks.json'),
@@ -2196,6 +2338,7 @@ async function startServer() {
   const KOTH_ROUND_DURATION_MS = 45_000;
   const KOTH_ROUND_END_MS = 1500;
   const KOTH_ROTATE_MS = 320;
+  const KOTH_DISCONNECT_GRACE_MS = 12_000;
   const KOTH_STAMINA_REGEN_PER_TICK = 7; // every 500ms => +14/s
   const KOTH_ACTION_COOLDOWNS_MS: Record<KothActionType, number> = {
     strike: 520,
@@ -2220,6 +2363,16 @@ async function startServer() {
   }
 
   const kothRooms = new Map<string, KothRuntimeRoom>();
+  const kothDisconnectTimers = new Map<string, NodeJS.Timeout>();
+
+  const clearKothDisconnectTimer = (roomId: string, username: string) => {
+    const key = `${roomId}:${username}`;
+    const existing = kothDisconnectTimers.get(key);
+    if (existing) {
+      clearTimeout(existing);
+      kothDisconnectTimers.delete(key);
+    }
+  };
 
   const getOrCreateKothRoom = (roomIdRaw?: unknown): KothRuntimeRoom => {
     const roomId =
@@ -2239,6 +2392,8 @@ async function startServer() {
           queue: [],
           members: {},
           round: null,
+          bestStreak: null,
+          recentResults: [],
           lastNotice: 'Esperando guerreros en la sala.',
           updatedAt: Date.now(),
         },
@@ -2273,6 +2428,7 @@ async function startServer() {
       level: seed.level,
       ready: false,
       connected: onlineUsers.has(seed.username),
+      reconnectingUntil: null,
       auraColor: moveset.accentColor,
     };
   };
@@ -2506,6 +2662,24 @@ async function startServer() {
     round.kingStreakAfter = nextStreak;
     if (ev) round.lastEvent = ev;
 
+    if (!rt.state.bestStreak || nextStreak > rt.state.bestStreak.streak) {
+      rt.state.bestStreak = { username: winner, streak: nextStreak };
+    }
+    const prevResults = Array.isArray(rt.state.recentResults)
+      ? rt.state.recentResults
+      : [];
+    rt.state.recentResults = [
+      {
+        roundId: round.roundId,
+        winner,
+        loser,
+        kingWon,
+        streakAfter: nextStreak,
+        ts: Date.now(),
+      },
+      ...prevResults,
+    ].slice(0, 3);
+
     rt.lastRoundOutcome = { winner, loser, kingWon };
     rt.state.phase = 'round_end';
     rt.state.phaseEndsAt = Date.now() + KOTH_ROUND_END_MS;
@@ -2574,6 +2748,14 @@ async function startServer() {
             : `Corona defendida por ${rt.state.king}. Esperando nuevo retador.`
           : 'Trono libre: entra a la cola para tomar la corona.';
         cleanupKothRoundState(rt, notice);
+        if (
+          rt.state.roomId !== KOTH_DEFAULT_ROOM_ID &&
+          Object.keys(rt.state.members).length === 0
+        ) {
+          clearKothTimers(rt);
+          kothRooms.delete(rt.state.roomId);
+          return;
+        }
         maybeStartKothIntro(rt);
         broadcastKothState(rt);
       }, KOTH_ROTATE_MS);
@@ -2581,6 +2763,7 @@ async function startServer() {
   };
 
   const removeUserFromKothRoom = (rt: KothRuntimeRoom, username: string) => {
+    clearKothDisconnectTimer(rt.state.roomId, username);
     if (!rt.state.members[username]) return false;
     const activeRound = rt.state.round;
     const wasInRound =
@@ -2615,6 +2798,17 @@ async function startServer() {
       rt.state.kingStreak = 0;
     }
     ensureKothKingFromQueue(rt);
+
+    if (
+      rt.state.roomId !== KOTH_DEFAULT_ROOM_ID &&
+      Object.keys(rt.state.members).length === 0 &&
+      rt.state.phase === 'waiting'
+    ) {
+      clearKothTimers(rt);
+      kothRooms.delete(rt.state.roomId);
+      return true;
+    }
+
     if (rt.state.phase === 'waiting') {
       maybeStartKothIntro(rt);
     }
@@ -3250,10 +3444,12 @@ async function startServer() {
             sendToUser(username, { type: 'pvp:invite', invite: inv });
           }
         }
-        // Sync King of the Room membership if user reconnected
+        // Sync King of the Room membership if user reconnected within grace window
         for (const rt of kothRooms.values()) {
           if (rt.state.members[username]) {
+            clearKothDisconnectTimer(rt.state.roomId, username);
             rt.state.members[username].connected = true;
+            rt.state.members[username].reconnectingUntil = null;
             rt.state.members[username].charId = seed.charId;
             rt.state.members[username].stageName = seed.stageName;
             rt.state.members[username].level = seed.level;
@@ -4364,6 +4560,7 @@ async function startServer() {
           sendToUser(currentUsername, { type: 'pvp:koth_state', state: rt.state });
           return;
         }
+        clearKothDisconnectTimer(rt.state.roomId, currentUsername);
         if (!rt.state.members[currentUsername]) {
           rt.state.members[currentUsername] = buildKothMember(meEntry.seed);
           if (!rt.state.king) {
@@ -4376,6 +4573,7 @@ async function startServer() {
           }
         } else {
           rt.state.members[currentUsername].connected = true;
+          rt.state.members[currentUsername].reconnectingUntil = null;
           rt.state.members[currentUsername].charId = meEntry.seed.charId;
           rt.state.members[currentUsername].stageName = meEntry.seed.stageName;
           rt.state.members[currentUsername].level = meEntry.seed.level;
@@ -4421,7 +4619,9 @@ async function startServer() {
           sendToUser(currentUsername, { type: 'pvp:koth_state', state: rt.state });
           return;
         }
+        clearKothDisconnectTimer(rt.state.roomId, existingMemberKey || currentUsername);
         member.connected = true;
+        member.reconnectingUntil = null;
         member.ready = Boolean(msg.ready);
         if (rt.state.phase === 'waiting') {
           maybeStartKothIntro(rt);
@@ -4675,10 +4875,28 @@ async function startServer() {
           }
         }
 
-        // Remove disconnected user from Rey de la Sala immediately to avoid dead queues
+        // Keep Rey de la Sala membership alive during a 12s reconnect grace window
         for (const rt of kothRooms.values()) {
-          if (rt.state.members[uname]) {
-            removeUserFromKothRoom(rt, uname);
+          const member = rt.state.members[uname];
+          if (member) {
+            const roomId = rt.state.roomId;
+            member.connected = false;
+            member.reconnectingUntil = Date.now() + KOTH_DISCONNECT_GRACE_MS;
+            broadcastKothState(rt);
+            clearKothDisconnectTimer(roomId, uname);
+            const timer = setTimeout(() => {
+              kothDisconnectTimers.delete(`${roomId}:${uname}`);
+              const latestRt = kothRooms.get(roomId);
+              if (!latestRt || !latestRt.state.members[uname]) return;
+              if (onlineUsers.has(uname)) {
+                latestRt.state.members[uname].connected = true;
+                latestRt.state.members[uname].reconnectingUntil = null;
+                broadcastKothState(latestRt);
+                return;
+              }
+              removeUserFromKothRoom(latestRt, uname);
+            }, KOTH_DISCONNECT_GRACE_MS);
+            kothDisconnectTimers.set(`${roomId}:${uname}`, timer);
           }
         }
 

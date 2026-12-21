@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  CalendarDays,
   Check,
   Dumbbell,
   FileText,
@@ -23,6 +24,12 @@ import {
   reorderArrayItem,
 } from '../utils/animefit';
 import { DraggableExerciseStrip } from './DraggableExerciseStrip';
+import {
+  formatAssignedDaysLabel,
+  normalizeAssignedDays,
+  toggleDayInAssignedDays,
+  WEEKDAY_OPTIONS,
+} from '../utils/trainingTools';
 
 interface RoutineBuilderOverlayProps {
   open: boolean;
@@ -191,9 +198,11 @@ export function RoutineBuilderOverlay({
         plannedSets: setsArr,
       };
     });
+    const cleanDays = normalizeAssignedDays(draft.assignedDays);
     onSave({
       ...draft,
       name: draft.name.trim(),
+      assignedDays: cleanDays.length > 0 ? cleanDays : undefined,
       exercises: normalizedExercises,
     });
   };
@@ -258,6 +267,56 @@ export function RoutineBuilderOverlay({
               ))}
             </select>
           )}
+
+          {/* Selector compacto de días de la semana */}
+          <div className="rounded-xl bg-[#0A0B0F] border border-[#1B1E26] p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-[#CBD5E1] inline-flex items-center gap-1.5">
+                <CalendarDays className="w-3.5 h-3.5 text-[#FACC15]" />
+                <span>Días asignados</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10.5px] font-bold text-[#94A3B8]">
+                  {formatAssignedDaysLabel(draft.assignedDays) || 'Sin día asignado'}
+                </span>
+                {normalizeAssignedDays(draft.assignedDays).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeDraft({ ...draft, assignedDays: undefined })}
+                    className="text-[10px] font-bold text-[#FCA5A5] hover:text-[#FECACA]"
+                  >
+                    Limpiar
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {WEEKDAY_OPTIONS.map((opt) => {
+                const active = normalizeAssignedDays(draft.assignedDays).includes(opt.id);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      const nextDays = toggleDayInAssignedDays(draft.assignedDays, opt.id);
+                      onChangeDraft({
+                        ...draft,
+                        assignedDays: nextDays.length > 0 ? nextDays : undefined,
+                      });
+                    }}
+                    className={`min-h-[34px] rounded-lg border text-[10.5px] font-black transition-colors ${
+                      active
+                        ? 'bg-[#E62129] border-[#E62129] text-[#FFFFFF]'
+                        : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9] hover:border-[#334155]'
+                    }`}
+                  >
+                    {opt.short}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Horizontal Exercise Bubbles Strip (Long-press to reorder) + Add (+) Circle */}

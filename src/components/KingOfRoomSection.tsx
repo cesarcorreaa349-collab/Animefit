@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Crown,
   Flame,
+  KeyRound,
   LogOut,
+  Plus,
   RefreshCw,
   Shield,
+  Smartphone,
   Sparkles,
   Swords,
+  Trophy,
   Users,
   WifiOff,
   Zap,
@@ -17,6 +23,7 @@ import type {
   KothActionType,
   KothFighterState,
   KothPhase,
+  KothRecentResult,
   KothRoomState,
   KothRoundEndPayload,
   UserProfile,
@@ -28,6 +35,7 @@ import {
   playTechniqueCombatSound,
   unlockPvpAudio,
 } from '../utils/animefit';
+import { getCombatAudioContext } from '../utils/combatAudio';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface KingOfRoomSectionProps {
@@ -37,12 +45,37 @@ interface KingOfRoomSectionProps {
   kothState: KothRoomState | null;
   kothLastRoundEnd: KothRoundEndPayload | null;
   kothUnsupported: boolean;
-  onSyncRoom?: () => boolean;
-  onJoinRoom?: () => boolean;
-  onLeaveRoom?: () => boolean;
-  onSetReady?: (ready: boolean) => boolean;
-  onSendAction?: (roundId: string, action: KothActionType) => boolean;
-  onForfeitRound?: (roundId: string) => boolean;
+  onSyncRoom?: (roomId?: string) => boolean;
+  onJoinRoom?: (roomId?: string) => boolean;
+  onLeaveRoom?: (roomId?: string) => boolean;
+  onSetReady?: (ready: boolean, roomId?: string) => boolean;
+  onSendAction?: (roundId: string, action: KothActionType, roomId?: string) => boolean;
+  onForfeitRound?: (roundId: string, roomId?: string) => boolean;
+}
+
+const KOTH_GLOBAL_ROOM_ID = 'koth_main';
+const KOTH_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateKothRoomCode(): string {
+  let code = '';
+  for (let i = 0; i < 5; i += 1) {
+    code += KOTH_CODE_CHARS[Math.floor(Math.random() * KOTH_CODE_CHARS.length)];
+  }
+  return code;
+}
+
+function normalizeKothCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+}
+
+function codeToRoomId(code: string): string {
+  const clean = normalizeKothCode(code);
+  return clean ? `koth_${clean.toLowerCase()}` : KOTH_GLOBAL_ROOM_ID;
+}
+
+function roomIdToCode(roomId: string): string | null {
+  if (!roomId || roomId === KOTH_GLOBAL_ROOM_ID) return null;
+  return roomId.startsWith('koth_') ? roomId.slice(5).toUpperCase() : roomId.toUpperCase();
 }
 
 const ACTION_COOLDOWN_MS: Record<KothActionType, number> = {
@@ -85,20 +118,94 @@ function getPhaseLabel(phase: KothPhase): string {
   }
 }
 
+type KothFlashKind = 'hit' | 'block' | null;
+
+function playKothSubtleSfx(
+  kind: 'hit' | 'special' | 'block' | 'guard'
+): void {
+  const ctx = getCombatAudioContext();
+  if (!ctx || ctx.state !== 'running') return;
+  try {
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (kind === 'block') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(410, now + 0.065);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.09, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (kind === 'guard') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(300, now);
+      osc.frequency.exponentialRampToValueAtTime(460, now + 0.07);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.085);
+    } else if (kind === 'special') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(58, now + 0.13);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(165, now);
+      osc.frequency.exponentialRampToValueAtTime(64, now + 0.075);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.11, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.085);
+    }
+  } catch {
+    // ignore Web Audio transient errors
+  }
+}
+
+function triggerKothHaptic(
+  pattern: number | number[],
+  enabled: boolean
+): void {
+  if (!enabled || typeof navigator === 'undefined') return;
+  try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // ignore unsupported haptic errors
+  }
+}
+
 interface FighterMeterProps {
   fighter: KothFighterState;
   roleLabel: 'REY' | 'RETADOR';
   isSelf: boolean;
-  isHitFlash: boolean;
+  flashKind: KothFlashKind;
   nowMs: number;
+  isActive: boolean;
+  stateUpdatedAt: number;
 }
 
 function FighterMeterCard({
   fighter,
   roleLabel,
   isSelf,
-  isHitFlash,
+  flashKind,
   nowMs,
+  isActive,
+  stateUpdatedAt,
 }: FighterMeterProps) {
   const hpPct = Math.max(
     0,
@@ -108,20 +215,27 @@ function FighterMeterCard({
     0,
     Math.min(100, Math.round((fighter.ki / Math.max(1, fighter.maxKi)) * 100))
   );
+  const elapsedSec =
+    isActive && nowMs > stateUpdatedAt
+      ? Math.min(0.65, (nowMs - stateUpdatedAt) / 1000)
+      : 0;
+  const smoothStamina = Math.min(
+    fighter.maxStamina,
+    fighter.stamina + elapsedSec * 14
+  );
   const stamPct = Math.max(
     0,
-    Math.min(
-      100,
-      Math.round((fighter.stamina / Math.max(1, fighter.maxStamina)) * 100)
-    )
+    Math.min(100, Math.round((smoothStamina / Math.max(1, fighter.maxStamina)) * 100))
   );
   const stunned = nowMs < fighter.hitstunUntil;
 
   return (
     <div
-      className={`rounded-xl border p-2.5 transition-transform duration-150 ${
-        isHitFlash
+      className={`rounded-xl border p-2.5 transition-all duration-150 ${
+        flashKind === 'hit'
           ? 'border-[#EF4444] bg-[#240A0E] scale-[0.985]'
+          : flashKind === 'block'
+          ? 'border-[#22C55E] bg-[#0B2218] scale-[0.992]'
           : roleLabel === 'REY'
           ? 'border-[#FACC15]/45 bg-[#0C0F18]'
           : 'border-[#1E2638] bg-[#090C14]'
@@ -236,7 +350,14 @@ export function KingOfRoomSection({
   onForfeitRound,
 }: KingOfRoomSectionProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [hitFlashUser, setHitFlashUser] = useState<string | null>(null);
+  const [activeRoomId, setActiveRoomId] = useState<string>(KOTH_GLOBAL_ROOM_ID);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [codeCopied, setCodeCopied] = useState(false);
+  const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  const [hitFlash, setHitFlash] = useState<{
+    username: string;
+    kind: Exclude<KothFlashKind, null>;
+  } | null>(null);
   const [localCooldowns, setLocalCooldowns] = useState<
     Record<KothActionType, number>
   >({
@@ -257,9 +378,10 @@ export function KingOfRoomSection({
 
   const activeInputRef = useRef<boolean>(false);
   const hitFlashTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const lastEventIdRef = useRef<string | null>(null);
   const lastRoundIdRef = useRef<string | null>(null);
-  const syncedOnConnectRef = useRef<boolean>(false);
+  const syncedRoomRef = useRef<string | null>(null);
 
   const clearDevBotTimers = useCallback(() => {
     for (const id of devTimersRef.current) {
@@ -274,7 +396,7 @@ export function KingOfRoomSection({
 
   const clearTransientCombatEffects = useCallback(() => {
     activeInputRef.current = false;
-    setHitFlashUser(null);
+    setHitFlash(null);
     if (hitFlashTimerRef.current !== null) {
       window.clearTimeout(hitFlashTimerRef.current);
       hitFlashTimerRef.current = null;
@@ -287,23 +409,25 @@ export function KingOfRoomSection({
     });
   }, []);
 
-  // Sync room state when entering the section or when WS connects
+  // Sync room state when entering the section, changing roomId, or when WS reconnects
   useEffect(() => {
     if (!connected) {
-      syncedOnConnectRef.current = false;
+      syncedRoomRef.current = null;
       return;
     }
-    if (!syncedOnConnectRef.current) {
-      syncedOnConnectRef.current = true;
-      onSyncRoom?.();
+    if (syncedRoomRef.current !== activeRoomId) {
+      syncedRoomRef.current = activeRoomId;
+      onSyncRoom?.(activeRoomId);
     }
-  }, [connected, onSyncRoom]);
+  }, [connected, activeRoomId, onSyncRoom]);
 
+  const scopedKothState: KothRoomState | null =
+    kothState && kothState.roomId === activeRoomId ? kothState : null;
   const effectiveState: KothRoomState | null =
-    isDevMode && devBotToggle && devPreviewState ? devPreviewState : kothState;
+    isDevMode && devBotToggle && devPreviewState ? devPreviewState : scopedKothState;
 
   // Cancel dev preview immediately if a second real player joins the server room or toggle is turned off
-  const serverMemberCount = Object.keys(kothState?.members ?? {}).length;
+  const serverMemberCount = Object.keys(scopedKothState?.members ?? {}).length;
   useEffect(() => {
     if (!isDevMode) return;
     if (!devBotToggle || serverMemberCount >= 2) {
@@ -334,55 +458,96 @@ export function KingOfRoomSection({
     return () => {
       clearTransientCombatEffects();
       clearDevBotTimers();
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
     };
   }, [clearTransientCombatEffects, clearDevBotTimers]);
 
-  // Lightweight UI clock tick only while in timed phases
+  // Lightweight UI clock tick (100ms in active combat for smooth stamina interpolation)
   useEffect(() => {
     if (phase !== 'intro' && phase !== 'active' && phase !== 'round_end' && phase !== 'rotate') {
       return;
     }
+    const intervalMs = phase === 'active' ? 100 : 180;
     const id = window.setInterval(() => {
       setNowMs(Date.now());
-    }, 150);
+    }, intervalMs);
     return () => window.clearInterval(id);
   }, [phase]);
 
-  // Trigger clean hit flash + SFX once per new round event
+  // Trigger clean hit/block flash + subtle SFX + haptic feedback once per new round event
   const lastEvent = effectiveState?.round?.lastEvent ?? null;
   useEffect(() => {
     if (!lastEvent || !lastEvent.id) return;
     if (lastEventIdRef.current === lastEvent.id) return;
     lastEventIdRef.current = lastEvent.id;
 
+    const lowerSelfName = currentUser.username.toLowerCase();
+    const isSelfActor = lastEvent.actor.toLowerCase() === lowerSelfName;
+    const isSelfTarget = Boolean(
+      lastEvent.target && lastEvent.target.toLowerCase() === lowerSelfName
+    );
+    const isParticipant = isSelfActor || isSelfTarget;
+
     if (lastEvent.target && (lastEvent.action === 'strike' || lastEvent.action === 'special')) {
-      setHitFlashUser(lastEvent.target);
+      const blocked = Boolean(lastEvent.blocked);
+      setHitFlash({
+        username: lastEvent.target,
+        kind: blocked ? 'block' : 'hit',
+      });
       if (hitFlashTimerRef.current !== null) {
         window.clearTimeout(hitFlashTimerRef.current);
       }
       hitFlashTimerRef.current = window.setTimeout(() => {
-        setHitFlashUser(null);
+        setHitFlash(null);
         hitFlashTimerRef.current = null;
-      }, 220);
+      }, blocked ? 200 : 220);
+
       if (soundEnabled) {
+        playKothSubtleSfx(
+          blocked ? 'block' : lastEvent.action === 'special' ? 'special' : 'hit'
+        );
         playTechniqueCombatSound({
           slot: lastEvent.action === 'special' ? 'special' : 'physical',
-          isBlocked: lastEvent.blocked,
+          isBlocked: blocked,
           eventKey: `koth:${lastEvent.id}`,
         });
       }
-    } else if (lastEvent.action === 'guard' && soundEnabled) {
-      playTechniqueCombatSound({
-        slot: 'guard',
-        eventKey: `koth:${lastEvent.id}`,
-      });
-    } else if (lastEvent.action === 'charge_ki' && soundEnabled) {
-      playTechniqueCombatSound({
-        slot: 'charge',
-        eventKey: `koth:${lastEvent.id}`,
-      });
+
+      if (isParticipant) {
+        if (blocked) {
+          triggerKothHaptic([10, 26, 10], hapticsEnabled);
+        } else if (lastEvent.action === 'special') {
+          triggerKothHaptic(isSelfTarget ? 34 : 24, hapticsEnabled);
+        } else {
+          triggerKothHaptic(isSelfTarget ? 20 : 14, hapticsEnabled);
+        }
+      }
+    } else if (lastEvent.action === 'guard') {
+      if (soundEnabled) {
+        playKothSubtleSfx('guard');
+        playTechniqueCombatSound({
+          slot: 'guard',
+          eventKey: `koth:${lastEvent.id}`,
+        });
+      }
+      if (isSelfActor) {
+        triggerKothHaptic(10, hapticsEnabled);
+      }
+    } else if (lastEvent.action === 'charge_ki') {
+      if (soundEnabled) {
+        playTechniqueCombatSound({
+          slot: 'charge',
+          eventKey: `koth:${lastEvent.id}`,
+        });
+      }
+      if (isSelfActor) {
+        triggerKothHaptic(8, hapticsEnabled);
+      }
     }
-  }, [lastEvent, soundEnabled]);
+  }, [lastEvent, soundEnabled, hapticsEnabled, currentUser.username]);
 
   const userLv = useMemo(() => getLevelInfo(currentUser.xp || 0), [currentUser.xp]);
   const userStage = useMemo(() => getActiveCharacterStage(currentUser), [currentUser]);
@@ -430,6 +595,68 @@ export function KingOfRoomSection({
   );
 
   const needsMorePlayers = !isDevPreviewActive && serverMemberCount < 2;
+  const activeRoomCode = roomIdToCode(activeRoomId);
+  const bestStreak = effectiveState?.bestStreak ?? null;
+  const recentResults: KothRecentResult[] = Array.isArray(effectiveState?.recentResults)
+    ? effectiveState.recentResults.slice(0, 3)
+    : [];
+
+  const switchRoom = useCallback(
+    (nextRoomId: string) => {
+      if (!nextRoomId || nextRoomId === activeRoomId) return;
+      clearTransientCombatEffects();
+      clearDevBotTimers();
+      setDevPreviewState(null);
+      setDevBotToggle(false);
+      setCodeCopied(false);
+      if (isInKothRoom && !isDevPreviewActive) {
+        onLeaveRoom?.(activeRoomId);
+      }
+      syncedRoomRef.current = nextRoomId;
+      setActiveRoomId(nextRoomId);
+      if (connected) {
+        onSyncRoom?.(nextRoomId);
+      }
+    },
+    [
+      activeRoomId,
+      clearTransientCombatEffects,
+      clearDevBotTimers,
+      isInKothRoom,
+      isDevPreviewActive,
+      onLeaveRoom,
+      onSyncRoom,
+      connected,
+    ]
+  );
+
+  const handleCreatePrivateRoom = () => {
+    const code = generateKothRoomCode();
+    setJoinCodeInput(code);
+    switchRoom(codeToRoomId(code));
+  };
+
+  const handleJoinPrivateRoom = () => {
+    const clean = normalizeKothCode(joinCodeInput);
+    if (clean.length < 2) return;
+    setJoinCodeInput(clean);
+    switchRoom(codeToRoomId(clean));
+  };
+
+  const handleCopyRoomCode = async () => {
+    if (!activeRoomCode) return;
+    try {
+      await navigator.clipboard.writeText(activeRoomCode);
+      setCodeCopied(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCodeCopied(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    } catch {
+      // ignore clipboard errors inside restricted frames
+    }
+  };
 
   const finishDevRound = useCallback(
     (winner: string, loser: string, reason: string) => {
@@ -439,10 +666,28 @@ export function KingOfRoomSection({
         if (prev.phase !== 'active' && prev.phase !== 'intro') return prev;
         const kingWon = winner === prev.round.king;
         const nextStreak = kingWon ? prev.kingStreak + 1 : 1;
+        const nextBest =
+          !prev.bestStreak || nextStreak > prev.bestStreak.streak
+            ? { username: winner, streak: nextStreak }
+            : prev.bestStreak;
+        const prevRecent = Array.isArray(prev.recentResults) ? prev.recentResults : [];
+        const nextRecent: KothRecentResult[] = [
+          {
+            roundId: prev.round.roundId,
+            winner,
+            loser,
+            kingWon,
+            streakAfter: nextStreak,
+            ts: Date.now(),
+          },
+          ...prevRecent,
+        ].slice(0, 3);
         return {
           ...prev,
           phase: 'round_end',
           phaseEndsAt: Date.now() + 1500,
+          bestStreak: nextBest,
+          recentResults: nextRecent,
           lastNotice: reason,
           round: {
             ...prev.round,
@@ -586,6 +831,8 @@ export function KingOfRoomSection({
         kingStreakAfter: prevStreak,
       },
       lastNotice: `[DEV] ${kingNameLocal} vs ${chalNameLocal}`,
+      bestStreak: devPreviewState?.bestStreak ?? null,
+      recentResults: devPreviewState?.recentResults ?? [],
       updatedAt: now,
     });
 
@@ -602,6 +849,7 @@ export function KingOfRoomSection({
                 endsAt: Date.now() + 30_000,
               },
               lastNotice: '[DEV] ¡A pelear!',
+              updatedAt: Date.now(),
             }
           : prev
       );
@@ -612,26 +860,60 @@ export function KingOfRoomSection({
           const bf = prev.round.fighters[botName];
           const mf = prev.round.fighters[currentUser.username];
           if (!bf || !mf) return prev;
+          const tickNow = Date.now();
           const nextBot = {
             ...bf,
-            stamina: Math.min(100, bf.stamina + 9),
+            stamina: Math.min(100, bf.stamina + 12),
           };
           const nextMe = {
             ...mf,
-            stamina: Math.min(100, mf.stamina + 9),
+            stamina: Math.min(100, mf.stamina + 12),
           };
-          if (Math.random() < 0.4 && nextBot.stamina >= 14 && Date.now() >= nextBot.hitstunUntil) {
+          const roll = Math.random();
+          if (
+            !nextBot.guarding &&
+            nextBot.stamina >= 8 &&
+            tickNow >= nextBot.hitstunUntil &&
+            roll < 0.28
+          ) {
+            nextBot.stamina -= 8;
+            nextBot.guarding = true;
+            return {
+              ...prev,
+              updatedAt: tickNow,
+              round: {
+                ...prev.round,
+                fighters: {
+                  ...prev.round.fighters,
+                  [botName]: nextBot,
+                  [currentUser.username]: nextMe,
+                },
+                lastEvent: {
+                  id: `dev_ev_${tickNow}`,
+                  actor: botName,
+                  action: 'guard',
+                  label: `🛡️ ${botName} levantó guardia`,
+                },
+              },
+            };
+          }
+          if (roll >= 0.28 && roll < 0.68 && nextBot.stamina >= 14 && tickNow >= nextBot.hitstunUntil) {
             nextBot.stamina -= 14;
-            const dmg = Math.max(4, Math.round(nextBot.baseAtk * (nextMe.guarding ? 0.35 : 0.6)));
+            nextBot.guarding = false;
+            const blocked = nextMe.guarding;
+            const dmg = Math.max(4, Math.round(nextBot.baseAtk * (blocked ? 0.35 : 0.6)));
             nextMe.hp = Math.max(0, nextMe.hp - dmg);
             nextMe.guarding = false;
             const ev = {
-              id: `dev_ev_${Date.now()}`,
+              id: `dev_ev_${tickNow}`,
               actor: botName,
               target: currentUser.username,
               action: 'strike' as const,
               damage: dmg,
-              label: `🤖 ${botName}: -${dmg} HP`,
+              blocked,
+              label: blocked
+                ? `🛡️ ¡Bloqueaste a ${botName}! (-${dmg} HP)`
+                : `🤖 ${botName}: -${dmg} HP`,
             };
             if (nextMe.hp <= 0) {
               window.setTimeout(
@@ -646,6 +928,7 @@ export function KingOfRoomSection({
             }
             return {
               ...prev,
+              updatedAt: tickNow,
               round: {
                 ...prev.round,
                 fighters: {
@@ -659,6 +942,7 @@ export function KingOfRoomSection({
           }
           return {
             ...prev,
+            updatedAt: tickNow,
             round: {
               ...prev.round,
               fighters: {
@@ -672,7 +956,7 @@ export function KingOfRoomSection({
       }, 900);
     }, 900);
     devTimersRef.current.push(tIntro);
-  }, [isDevMode, devBotToggle, clearDevBotTimers, currentUser.username, currentUser.charId, userStage.stageName, userLv.level, devPreviewState?.king, devPreviewState?.kingStreak, finishDevRound]);
+  }, [isDevMode, devBotToggle, clearDevBotTimers, currentUser.username, currentUser.charId, userStage.stageName, userLv.level, devPreviewState?.king, devPreviewState?.kingStreak, devPreviewState?.bestStreak, devPreviewState?.recentResults, finishDevRound]);
 
   const clockMsLeft =
     activeRound && phase === 'active'
@@ -729,11 +1013,16 @@ export function KingOfRoomSection({
           };
         }
         nextMe.guarding = false;
-        const dmg = action === 'special' ? 42 : 24;
+        const blocked = nextBot.guarding;
+        const baseDmg = action === 'special' ? 42 : 24;
+        const dmg = blocked
+          ? Math.max(5, Math.round(baseDmg * (action === 'special' ? 0.55 : 0.35)))
+          : baseDmg;
         if (action === 'special') nextMe.ki = Math.max(0, nextMe.ki - 40);
         else nextMe.ki = Math.min(100, nextMe.ki + 14);
+        nextBot.guarding = false;
         nextBot.hp = Math.max(0, nextBot.hp - dmg);
-        nextBot.hitstunUntil = t + (action === 'special' ? 420 : 250);
+        nextBot.hitstunUntil = t + (blocked ? 120 : action === 'special' ? 420 : 250);
         if (nextBot.hp <= 0) {
           window.setTimeout(
             () => finishDevRound(currentUser.username, botName, `[DEV] ¡KO! Gana ${currentUser.username}`),
@@ -742,6 +1031,7 @@ export function KingOfRoomSection({
         }
         return {
           ...prev,
+          updatedAt: t,
           round: {
             ...prev.round,
             fighters: { [currentUser.username]: nextMe, [botName]: nextBot },
@@ -751,7 +1041,12 @@ export function KingOfRoomSection({
               target: botName,
               action,
               damage: dmg,
-              label: action === 'special' ? `✨ Técnica: -${dmg} HP` : `👊 Golpe: -${dmg} HP`,
+              blocked,
+              label: blocked
+                ? `🛡️ ${botName} bloqueó (-${dmg} HP)`
+                : action === 'special'
+                ? `✨ Técnica: -${dmg} HP`
+                : `👊 Golpe: -${dmg} HP`,
             },
           },
         };
@@ -762,7 +1057,7 @@ export function KingOfRoomSection({
     if (!connected || !onSendAction) return;
     activeInputRef.current = true;
     if (soundEnabled) unlockPvpAudio();
-    const sent = onSendAction(activeRound.roundId, action);
+    const sent = onSendAction(activeRound.roundId, action, activeRoomId);
     if (sent) {
       setLocalCooldowns((prev) => ({
         ...prev,
@@ -774,7 +1069,7 @@ export function KingOfRoomSection({
 
   return (
     <div className="mx-auto w-full max-w-[460px] flex flex-col gap-3">
-      {/* Header: Title + Room Capacity */}
+      {/* Header: Title + Haptics Toggle + Room Capacity */}
       <section className="rounded-2xl bg-[#090C14] border border-[#1E2534] p-3.5 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -783,13 +1078,98 @@ export function KingOfRoomSection({
               REY DE LA SALA
             </h2>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#05070B] border border-[#1E2534] text-xs font-black text-[#F1F5F9] tabular-nums shrink-0">
-            <Users className="w-3.5 h-3.5 text-[#FACC15]" />
-            <span>
-              {memberCount}/{capacity}
-            </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setHapticsEnabled((prev) => !prev)}
+              aria-pressed={hapticsEnabled}
+              title={hapticsEnabled ? 'Desactivar vibración' : 'Activar vibración'}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-black transition-colors ${
+                hapticsEnabled
+                  ? 'bg-[#0D1E18] border-[#22C55E]/45 text-[#4ADE80]'
+                  : 'bg-[#0D1018] border-[#242B3D] text-[#64748B]'
+              }`}
+            >
+              <Smartphone className="w-3 h-3" />
+              <span className="hidden xs:inline">Vib</span>
+            </button>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#05070B] border border-[#1E2534] text-xs font-black text-[#F1F5F9] tabular-nums">
+              <Users className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>
+                {memberCount}/{capacity}
+              </span>
+            </div>
           </div>
         </div>
+
+        {/* Private room switcher */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <button
+            type="button"
+            onClick={() => switchRoom(KOTH_GLOBAL_ROOM_ID)}
+            className={`min-h-[30px] px-2.5 rounded-lg border text-[10px] font-black transition-colors ${
+              activeRoomId === KOTH_GLOBAL_ROOM_ID
+                ? 'bg-[#FACC15]/15 border-[#FACC15]/55 text-[#FACC15]'
+                : 'bg-[#05070B] border-[#1E2534] text-[#94A3B8]'
+            }`}
+          >
+            Global
+          </button>
+          <button
+            type="button"
+            onClick={handleCreatePrivateRoom}
+            className="min-h-[30px] px-2.5 rounded-lg bg-[#0B1220] border border-[#2A3752] text-[10px] font-black text-[#93C5FD] inline-flex items-center gap-1"
+          >
+            <Plus className="w-3 h-3" />
+            Crear sala
+          </button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleJoinPrivateRoom();
+            }}
+            className="flex items-center gap-1 flex-1 min-w-[135px]"
+          >
+            <div className="relative flex-1 min-w-0">
+              <KeyRound className="w-3 h-3 text-[#64748B] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(normalizeKothCode(e.target.value))}
+                placeholder="Código"
+                maxLength={8}
+                aria-label="Código de sala privada"
+                className="w-full min-h-[30px] pl-6 pr-2 rounded-lg bg-[#05070B] border border-[#1E2534] text-[11px] font-black tracking-wider text-[#F1F5F9] placeholder:text-[#475569] uppercase focus:outline-none focus:border-[#FACC15]/50"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={normalizeKothCode(joinCodeInput).length < 2}
+              className="min-h-[30px] px-2.5 rounded-lg bg-[#161B28] border border-[#2A3348] text-[10px] font-black text-[#E2E8F0] disabled:opacity-40"
+            >
+              Entrar
+            </button>
+          </form>
+        </div>
+
+        {activeRoomCode && (
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0D1322] border border-[#38BDF8]/35 px-2.5 py-1.5 text-[11px]">
+            <span className="font-bold text-[#BAE6FD] truncate">
+              Sala privada:{' '}
+              <strong className="font-black tracking-widest text-[#F1F5F9]">
+                {activeRoomCode}
+              </strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopyRoomCode()}
+              className="min-h-[26px] px-2 rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/45 text-[10px] font-black text-[#7DD3FC] inline-flex items-center gap-1 shrink-0"
+            >
+              {codeCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              <span>{codeCopied ? '¡Copiado!' : 'Copiar'}</span>
+            </button>
+          </div>
+        )}
 
         {/* Single-line rule strip (never blocks the queue) */}
         <p className="text-[11px] font-semibold text-[#94A3B8] truncate">
@@ -803,14 +1183,14 @@ export function KingOfRoomSection({
           </div>
         )}
 
-        {connected && kothUnsupported && !kothState && !isDevPreviewActive && (
+        {connected && kothUnsupported && !scopedKothState && !isDevPreviewActive && (
           <div className="flex items-center justify-between gap-2 rounded-lg bg-[#16100A] border border-amber-500/40 px-2.5 py-2 text-[11px] text-amber-200">
             <span className="font-semibold">
               El servidor actual aún no respondió al evento de Rey de la Sala.
             </span>
             <button
               type="button"
-              onClick={() => onSyncRoom?.()}
+              onClick={() => onSyncRoom?.(activeRoomId)}
               className="min-h-[30px] px-2 rounded-md bg-amber-500/20 border border-amber-400/50 text-[10px] font-black text-amber-200 inline-flex items-center gap-1 shrink-0"
             >
               <RefreshCw className="w-3 h-3" />
@@ -889,8 +1269,12 @@ export function KingOfRoomSection({
                 fighter={activeRound.fighters[activeRound.king]}
                 roleLabel="REY"
                 isSelf={activeRound.king === currentUser.username}
-                isHitFlash={hitFlashUser === activeRound.king}
+                flashKind={
+                  hitFlash?.username === activeRound.king ? hitFlash.kind : null
+                }
                 nowMs={nowMs}
+                isActive={phase === 'active'}
+                stateUpdatedAt={effectiveState?.updatedAt ?? nowMs}
               />
             )}
 
@@ -907,8 +1291,14 @@ export function KingOfRoomSection({
                 fighter={activeRound.fighters[activeRound.challenger]}
                 roleLabel="RETADOR"
                 isSelf={activeRound.challenger === currentUser.username}
-                isHitFlash={hitFlashUser === activeRound.challenger}
+                flashKind={
+                  hitFlash?.username === activeRound.challenger
+                    ? hitFlash.kind
+                    : null
+                }
                 nowMs={nowMs}
+                isActive={phase === 'active'}
+                stateUpdatedAt={effectiveState?.updatedAt ?? nowMs}
               />
             )}
           </div>
@@ -1038,7 +1428,7 @@ export function KingOfRoomSection({
                     if (isDevPreviewActive) {
                       finishDevRound('Bot_Prueba', currentUser.username, '[DEV] Retirada de prueba');
                     } else {
-                      onForfeitRound?.(activeRound.roundId);
+                      onForfeitRound?.(activeRound.roundId, activeRoomId);
                     }
                   }}
                   className="min-h-[34px] rounded-lg bg-[#0E1118] border border-[#242B3D] text-[11px] font-bold text-[#94A3B8] hover:text-[#FCA5A5]"
@@ -1078,7 +1468,12 @@ export function KingOfRoomSection({
                   {kingMember.username === currentUser.username ? ' (Tú)' : ''}
                 </div>
                 <div className="text-[11px] text-[#94A3B8] truncate">
-                  Nv.{kingMember.level} · {kingMember.ready ? 'Listo' : 'Preparándose'}
+                  Nv.{kingMember.level} ·{' '}
+                  {kingMember.connected === false
+                    ? 'Reconectando...'
+                    : kingMember.ready
+                    ? 'Listo'
+                    : 'Preparándose'}
                 </div>
               </div>
             </div>
@@ -1172,12 +1567,18 @@ export function KingOfRoomSection({
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
-                      entry?.ready
+                      entry?.connected === false
+                        ? 'bg-[#1F1707] text-[#FACC15] border border-[#FACC15]/35'
+                        : entry?.ready
                         ? 'bg-[#0D2318] text-[#4ADE80] border border-[#22C55E]/35'
                         : 'bg-[#10141F] text-[#94A3B8] border border-[#1E2534]'
                     }`}
                   >
-                    {entry?.ready ? 'Listo' : 'Espera'}
+                    {entry?.connected === false
+                      ? 'Reconectando'
+                      : entry?.ready
+                      ? 'Listo'
+                      : 'Espera'}
                   </span>
                 </div>
               );
@@ -1193,7 +1594,7 @@ export function KingOfRoomSection({
               disabled={!connected || memberCount >= capacity}
               onClick={() => {
                 if (soundEnabled) unlockPvpAudio();
-                onJoinRoom?.();
+                onJoinRoom?.(activeRoomId);
               }}
               className="col-span-2 min-h-[46px] rounded-xl af-crimson-btn text-white text-xs sm:text-sm font-black disabled:opacity-45"
             >
@@ -1209,7 +1610,7 @@ export function KingOfRoomSection({
                   if (isDevPreviewActive) {
                     startDevBotRound();
                   } else {
-                    onSetReady?.(!myMember?.ready);
+                    onSetReady?.(!myMember?.ready, activeRoomId);
                   }
                 }}
                 className={`min-h-[44px] rounded-xl border text-xs font-black inline-flex items-center justify-center gap-1.5 disabled:opacity-45 ${
@@ -1238,7 +1639,7 @@ export function KingOfRoomSection({
                     setDevPreviewState(null);
                     setDevBotToggle(false);
                   } else {
-                    onLeaveRoom?.();
+                    onLeaveRoom?.(activeRoomId);
                   }
                 }}
                 className="min-h-[44px] rounded-xl bg-[#10131C] border border-[#242B3D] text-xs font-bold text-[#CBD5E1] inline-flex items-center justify-center gap-1.5 disabled:opacity-45"
@@ -1250,6 +1651,46 @@ export function KingOfRoomSection({
           )}
         </div>
       </section>
+
+      {/* Compact in-memory room session summary */}
+      {(bestStreak || recentResults.length > 0) && (
+        <section className="rounded-2xl bg-[#090C14] border border-[#1E2534] p-3 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#E2E8F0]">
+              <Trophy className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>Resumen de la sala</span>
+            </div>
+            {bestStreak && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1A1405] border border-[#FACC15]/40 text-[10px] font-black text-[#FACC15] tabular-nums truncate max-w-[60%]">
+                <Flame className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {bestStreak.username} · x{bestStreak.streak}
+                </span>
+              </span>
+            )}
+          </div>
+          {recentResults.length > 0 && (
+            <div className="flex flex-col gap-1">
+              {recentResults.map((res) => (
+                <div
+                  key={`${res.roundId}_${res.ts}`}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-[#05070B] border border-[#181F2E] px-2.5 py-1.5 text-[11px]"
+                >
+                  <span className="font-bold text-[#E2E8F0] truncate">
+                    {res.kingWon ? '👑' : '⚔️'} {res.winner}{' '}
+                    <span className="text-[#64748B] font-semibold">
+                      vs {res.loser}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-black text-[#FACC15] tabular-nums shrink-0">
+                    x{res.streakAfter}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

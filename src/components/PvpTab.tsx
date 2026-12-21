@@ -467,12 +467,12 @@ interface PvpTabProps {
   kothState?: KothRoomState | null;
   kothLastRoundEnd?: KothRoundEndPayload | null;
   kothUnsupported?: boolean;
-  onSyncKothRoom?: () => boolean;
-  onJoinKothRoom?: () => boolean;
-  onLeaveKothRoom?: () => boolean;
-  onSetKothReady?: (ready: boolean) => boolean;
-  onSendKothAction?: (roundId: string, action: KothActionType) => boolean;
-  onForfeitKothRound?: (roundId: string) => boolean;
+  onSyncKothRoom?: (roomId?: string) => boolean;
+  onJoinKothRoom?: (roomId?: string) => boolean;
+  onLeaveKothRoom?: (roomId?: string) => boolean;
+  onSetKothReady?: (ready: boolean, roomId?: string) => boolean;
+  onSendKothAction?: (roundId: string, action: KothActionType, roomId?: string) => boolean;
+  onForfeitKothRound?: (roundId: string, roomId?: string) => boolean;
 }
 
 export function PvpTab({

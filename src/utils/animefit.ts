@@ -585,8 +585,16 @@ export function mergeRichUserProfiles(
       const mergedMap = new Map<string, Routine>();
       for (const r of serverRoutines) mergedMap.set(r.id, r);
       for (const r of localRoutines) {
-        if (!mergedMap.has(r.id)) {
+        const existing = mergedMap.get(r.id);
+        if (!existing) {
           mergedMap.set(r.id, r);
+          localHadExtraData = true;
+        } else if (
+          (!existing.assignedDays || existing.assignedDays.length === 0) &&
+          Array.isArray(r.assignedDays) &&
+          r.assignedDays.length > 0
+        ) {
+          mergedMap.set(r.id, { ...existing, assignedDays: r.assignedDays });
           localHadExtraData = true;
         }
       }
@@ -1869,8 +1877,12 @@ export function getRecentExerciseSessionsHistory(
       return n ? normalizeExerciseKey(n) === normName : false;
     });
     if (found && found.sets.length > 0) {
-      const doneSets = found.sets.filter((s) => s.done);
-      const source = doneSets.length > 0 ? doneSets : found.sets;
+      const doneSets = found.sets.filter((s) => s.done && s.setType !== 'warmup');
+      const source =
+        doneSets.length > 0
+          ? doneSets
+          : found.sets.filter((s) => s.setType !== 'warmup');
+      if (source.length === 0) continue;
       const mapped = source.map((s) => ({
         weight: s.weight,
         reps: s.reps,
@@ -1975,7 +1987,9 @@ export function getGlobalExerciseBaseline(
           normalizeExerciseKey(entryName) === normName);
       if (!matches) continue;
 
-      const doneSets = (ex.sets || []).filter((s) => s.done);
+      const doneSets = (ex.sets || []).filter(
+        (s) => s.done && s.setType !== 'warmup'
+      );
       if (doneSets.length > 0) {
         hasPriorRecord = true;
       }

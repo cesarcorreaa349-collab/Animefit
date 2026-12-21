@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   ArrowUp,
   Award,
+  Bell,
+  BellOff,
+  CalendarDays,
   Check,
   ChevronRight,
   Clock,
   Copy,
+  Download,
   Dumbbell,
   Eye,
   Flame,
@@ -27,6 +33,7 @@ import {
   Plus,
   Repeat,
   RotateCcw,
+  Share2,
   StickyNote,
   Timer,
   Trash2,
@@ -48,6 +55,7 @@ import {
   Routine,
   RoutineFolder,
   UserProfile,
+  WorkoutSetType,
   WorkoutSummaryInfo,
 } from '../types/animefit';
 import {
@@ -73,13 +81,22 @@ import {
   unlockRestAudio,
 } from '../utils/animefit';
 import { PedometerStatus } from '../hooks/useAutoPedometer';
+import { AchievementsPanel } from './AchievementsPanel';
 import { DraggableExerciseStrip } from './DraggableExerciseStrip';
 import { ExerciseSvg } from './ExerciseSvg';
+import { MesocyclePanel } from './MesocyclePanel';
 import { Modal } from './Modal';
+import { MuscleFatigueHeatmap } from './MuscleFatigueHeatmap';
+import { OneRmTrendModal } from './OneRmTrendModal';
 import { PostWorkoutToastCard } from './PostWorkoutToastCard';
 import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
+import { SleepPerformanceTrendCard } from './SleepPerformanceTrendCard';
+import { TempoMetronomeBar } from './TempoMetronomeBar';
+import { TodayRoutineShortcutCard } from './TodayRoutineShortcutCard';
+import { WarmupPrepChecklist } from './WarmupPrepChecklist';
 import {
   buildSleepHoursUpdate,
+  getLocalDateKey,
   WellnessTrackerSection,
 } from './WellnessTrackerSection';
 import {
@@ -113,6 +130,43 @@ import {
   getLastRecordedWeightFromHistory,
   isMainCompoundRampUpExercise,
 } from '../utils/trainingIntelligence';
+import {
+  buildSupersetSlotLabels,
+  computeRelativeStrength,
+  cycleSetType,
+  displayToKg,
+  evaluateDeloadSuggestion,
+  fetchSharedRoutineByCode,
+  formatAssignedDaysLabel,
+  getExerciseSubstitutions,
+  getRecentJointAlertForExercise,
+  getWeekdayLabel,
+  JOINT_META,
+  kgToDisplay,
+  loadDailyEnergyMap,
+  loadExerciseRestMap,
+  loadJointAlerts,
+  loadWeightUnit,
+  MUSCLE_RELATED_JOINTS,
+  normalizeAssignedDays,
+  saveDailyEnergyMap,
+  saveExerciseRestMap,
+  saveJointAlerts,
+  saveWeightUnit,
+  SET_TYPE_META,
+  shareRoutineByCode,
+  toggleDayInAssignedDays,
+  WEEKDAY_OPTIONS,
+  type DailyEnergyMap,
+  type JointAlertEntry,
+  type JointId,
+  type WeightUnit,
+} from '../utils/trainingTools';
+import {
+  loadRestBgAlertEnabled,
+  saveRestBgAlertEnabled,
+  triggerBackgroundRestNotification,
+} from '../utils/trainingAchievements';
 
 interface TrainTabProps {
   user: UserProfile;
@@ -308,6 +362,9 @@ export function TrainTab({
   const [expandedRoutineIds, setExpandedRoutineIds] = useState<
     Record<string, boolean>
   >({});
+  const [openDayPickerRoutineId, setOpenDayPickerRoutineId] = useState<
+    string | null
+  >(null);
   const [moveRoutineId, setMoveRoutineId] = useState<string | null>(null);
   const [aiFolderId, setAiFolderId] = useState<string>('');
   const [missionsExpanded, setMissionsExpanded] = useState(false);
@@ -380,6 +437,111 @@ export function TrainTab({
     Record<string, string>
   >({});
 
+  // Advanced training tools state (kg/lb, per-ex rest, tempo, swap, 1RM trend, share/import)
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>(() => loadWeightUnit());
+  const toggleWeightUnit = () => {
+    setWeightUnit((prev) => {
+      const next: WeightUnit = prev === 'kg' ? 'lb' : 'kg';
+      saveWeightUnit(next);
+      onToast(
+        next === 'lb'
+          ? 'Vista en libras (lb). Tus récords base siguen guardados en kg.'
+          : 'Vista en kilogramos (kg).'
+      );
+      return next;
+    });
+  };
+  const [exerciseRestMap, setExerciseRestMap] = useState<Record<string, number>>(
+    () => loadExerciseRestMap(user.username)
+  );
+  useEffect(() => {
+    setExerciseRestMap(loadExerciseRestMap(user.username));
+  }, [user.username]);
+  const updateExerciseRest = (exId: string, sec: number) => {
+    const clamped = Math.max(15, Math.min(420, Math.round(sec / 15) * 15));
+    setExerciseRestMap((prev) => {
+      const next = { ...prev, [exId]: clamped };
+      saveExerciseRestMap(user.username, next);
+      return next;
+    });
+  };
+  const [openTempoExKeys, setOpenTempoExKeys] = useState<Record<string, boolean>>({});
+  const [swapTargetIdx, setSwapTargetIdx] = useState<number | null>(null);
+  const [trendTarget, setTrendTarget] = useState<{ exId: string; exName: string } | null>(null);
+  const [shareModalState, setShareModalState] = useState<{
+    routineName: string;
+    code: string;
+  } | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importCodeInput, setImportCodeInput] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const deloadInfo = useMemo(() => evaluateDeloadSuggestion(user), [user]);
+  const [jointAlerts, setJointAlerts] = useState<JointAlertEntry[]>(() =>
+    loadJointAlerts(user.username)
+  );
+  const [openJointPickerKeys, setOpenJointPickerKeys] = useState<Record<string, boolean>>({});
+  const [energyMap, setEnergyMap] = useState<DailyEnergyMap>(() =>
+    loadDailyEnergyMap(user.username)
+  );
+  useEffect(() => {
+    setJointAlerts(loadJointAlerts(user.username));
+    setEnergyMap(loadDailyEnergyMap(user.username));
+  }, [user.username]);
+  const handleToggleJointAlert = (
+    joint: JointId,
+    exId: string,
+    exName: string
+  ) => {
+    setJointAlerts((prev) => {
+      const todayKey = getLocalDateKey();
+      const existingIdx = prev.findIndex(
+        (a) =>
+          a.joint === joint &&
+          a.exId === exId &&
+          a.dateIso.slice(0, 10) === todayKey
+      );
+      let next: JointAlertEntry[];
+      if (existingIdx >= 0) {
+        next = prev.filter((_, i) => i !== existingIdx);
+      } else {
+        next = [
+          ...prev,
+          {
+            joint,
+            exId,
+            exName,
+            dateIso: new Date().toISOString(),
+            severity: 'leve',
+          },
+        ];
+        onToast(`Molestia registrada en ${JOINT_META[joint].label}. Te avisaremos en la próxima sesión.`);
+      }
+      saveJointAlerts(user.username, next);
+      return next;
+    });
+  };
+  const handleClearJointAlert = (alert: JointAlertEntry) => {
+    setJointAlerts((prev) => {
+      const next = prev.filter(
+        (a) => !(a.joint === alert.joint && a.dateIso === alert.dateIso)
+      );
+      saveJointAlerts(user.username, next);
+      return next;
+    });
+    onToast(`Aviso de ${JOINT_META[alert.joint].label} marcado como resuelto.`);
+  };
+  const handleSetTodayEnergy = (level: number) => {
+    const key = getLocalDateKey();
+    setEnergyMap((prev) => {
+      const next = { ...prev, [key]: level };
+      saveDailyEnergyMap(user.username, next);
+      return next;
+    });
+    onToast(`Energía de hoy registrada: ${level}/5`);
+  };
+
   const dailyMissionsSnapshot = useMemo(
     () => loadDailyMissionsState(user.username),
     [user.username, user.workoutsDone, user.roomBestFloor, user.secondaryCoins, summaryInfo]
@@ -388,9 +550,46 @@ export function TrainTab({
   const restSoundEnabledRef = useRef(restSoundEnabled);
   restSoundEnabledRef.current = restSoundEnabled;
 
+  const [restBgAlertEnabled, setRestBgAlertEnabled] = useState<boolean>(() =>
+    loadRestBgAlertEnabled()
+  );
+  const restBgAlertEnabledRef = useRef(restBgAlertEnabled);
+  restBgAlertEnabledRef.current = restBgAlertEnabled;
+  const originalDocTitleRef = useRef<string | null>(null);
+
   const restHeaderRef = useRef<HTMLDivElement | null>(null);
   const [isRestHeaderVisible, setIsRestHeaderVisible] = useState(true);
   const lastBeepedRestEndRef = useRef<number | null>(null);
+
+  const toggleRestBgAlert = async () => {
+    const next = !restBgAlertEnabled;
+    if (next && typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'default') {
+        try {
+          const res = await Notification.requestPermission();
+          if (res !== 'granted') {
+            onToast(
+              'Notificación bloqueada: usaremos vibración y aviso en la pestaña al terminar el descanso.'
+            );
+          } else {
+            onToast('🔔 Alerta de descanso en segundo plano activada.');
+          }
+        } catch {
+          // ignore permission errors
+        }
+      } else if (Notification.permission === 'granted') {
+        onToast('🔔 Alerta de descanso en segundo plano activada.');
+      } else {
+        onToast(
+          'Permiso de notificaciones desactivado: usaremos vibración y aviso en la pestaña.'
+        );
+      }
+    } else if (!next) {
+      onToast('Alerta de descanso en segundo plano desactivada.');
+    }
+    setRestBgAlertEnabled(next);
+    saveRestBgAlertEnabled(next);
+  };
 
   const toggleRestSound = () => {
     setRestSoundEnabled((prev) => {
@@ -457,29 +656,77 @@ export function TrainTab({
     return () => observer.disconnect();
   }, [activeWorkout?.startedAt]);
 
-  // Live timer tick for active workout + rest countdown
+  // Live timer tick + background rest alert (real timestamp + visibilitychange + Notification/vibrate)
   useEffect(() => {
     if (!activeWorkout) {
       lastBeepedRestEndRef.current = null;
+      if (originalDocTitleRef.current) {
+        document.title = originalDocTitleRef.current;
+        originalDocTitleRef.current = null;
+      }
       return;
     }
+
+    const fireRestComplete = (targetEndAt: number) => {
+      if (lastBeepedRestEndRef.current === targetEndAt) return;
+      lastBeepedRestEndRef.current = targetEndAt;
+      onUpdateActiveWorkout((prev) =>
+        prev.restEndAt === targetEndAt ? { ...prev, restEndAt: null } : prev
+      );
+      onToast('⏰ ¡Descanso terminado! A por la siguiente serie.');
+      if (restSoundEnabledRef.current) {
+        beepRestDone();
+      }
+      if (restBgAlertEnabledRef.current) {
+        void triggerBackgroundRestNotification(activeWorkout.name);
+        if (typeof document !== 'undefined' && document.hidden) {
+          if (!originalDocTitleRef.current) {
+            originalDocTitleRef.current = document.title;
+          }
+          document.title = '⏰ ¡Descanso terminado! · ANIMEFIT';
+        }
+      }
+    };
+
     const id = window.setInterval(() => {
       const current = Date.now();
       setNow(current);
-      if (
-        activeWorkout.restEndAt &&
-        activeWorkout.restEndAt <= current &&
-        lastBeepedRestEndRef.current !== activeWorkout.restEndAt
-      ) {
-        lastBeepedRestEndRef.current = activeWorkout.restEndAt;
-        onUpdateActiveWorkout((prev) => ({ ...prev, restEndAt: null }));
-        onToast('⏰ ¡Descanso terminado! A por la siguiente serie.');
-        if (restSoundEnabledRef.current) {
-          beepRestDone();
-        }
+      if (activeWorkout.restEndAt && activeWorkout.restEndAt <= current) {
+        fireRestComplete(activeWorkout.restEndAt);
       }
     }, 400);
-    return () => window.clearInterval(id);
+
+    let bgTimeoutId: number | null = null;
+    if (activeWorkout.restEndAt) {
+      const msLeft = Math.max(0, activeWorkout.restEndAt - Date.now());
+      const endTs = activeWorkout.restEndAt;
+      bgTimeoutId = window.setTimeout(() => {
+        if (Date.now() >= endTs - 200) {
+          fireRestComplete(endTs);
+        }
+      }, msLeft);
+    }
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        const current = Date.now();
+        setNow(current);
+        if (originalDocTitleRef.current) {
+          document.title = originalDocTitleRef.current;
+          originalDocTitleRef.current = null;
+        }
+        if (activeWorkout.restEndAt && activeWorkout.restEndAt <= current) {
+          fireRestComplete(activeWorkout.restEndAt);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(id);
+      if (bgTimeoutId !== null) window.clearTimeout(bgTimeoutId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [activeWorkout, onToast, onUpdateActiveWorkout]);
 
   const allExercises = useMemo(() => getAllExercisesForUser(user), [user]);
@@ -518,7 +765,11 @@ export function TrainTab({
     setSelectorMode(mode);
   };
 
-  const openBuilder = (existing?: Routine, defaultFolderId?: string) => {
+  const openBuilder = (
+    existing?: Routine,
+    defaultFolderId?: string,
+    defaultDayId?: number
+  ) => {
     setBuilderSelectedIdx(0);
     if (existing) {
       setBuilderDraft(JSON.parse(JSON.stringify(existing)));
@@ -531,9 +782,28 @@ export function TrainTab({
         likes: 0,
         exercises: [],
         folderId: defaultFolderId || activeFolderId || undefined,
+        assignedDays:
+          typeof defaultDayId === 'number' ? [defaultDayId] : undefined,
       });
     }
     setBuilderOpen(true);
+  };
+
+  const handleToggleRoutineDay = (routineId: string, dayId: number) => {
+    const target = (user.routines || []).find((r) => r.id === routineId);
+    if (!target) return;
+    const prevDays = normalizeAssignedDays(target.assignedDays);
+    const nextDays = toggleDayInAssignedDays(prevDays, dayId);
+    onSaveRoutine({
+      ...target,
+      assignedDays: nextDays.length > 0 ? nextDays : undefined,
+    });
+    const dayMeta = getWeekdayLabel(dayId);
+    if (nextDays.includes(dayId)) {
+      onToast(`"${target.name}" asignada a los ${dayMeta.full.toLowerCase()}.`);
+    } else {
+      onToast(`Se quitó ${dayMeta.full.toLowerCase()} de "${target.name}".`);
+    }
   };
 
   const handlePickExercise = (ex: ExerciseDef) => {
@@ -598,6 +868,37 @@ export function TrainTab({
         ...builderDraft,
         exercises: nextExercises,
       });
+      setReplaceTargetIdx(null);
+      setSelectorMode(null);
+    } else if (
+      selectorMode === 'replace' &&
+      activeWorkout &&
+      replaceTargetIdx !== null
+    ) {
+      const baseline = getGlobalExerciseBaseline(user, ex.id, {
+        exName: ex.name,
+        isCardio: ex.isCardio,
+        isBodyweight: ex.isBodyweight,
+      });
+      const savedNote = user.exerciseNotes?.[ex.id] || '';
+      onUpdateActiveWorkout(
+        (prevW) => ({
+          ...prevW,
+          exercises: prevW.exercises.map((it, idx) =>
+            idx !== replaceTargetIdx
+              ? it
+              : {
+                  ...it,
+                  exId: ex.id,
+                  exName: ex.name,
+                  notes: savedNote || undefined,
+                  baselinePr: baseline.bestPr,
+                  baselineHasPrior: baseline.hasPriorRecord,
+                }
+          ),
+        }),
+        `Sustituido por ${ex.name}`
+      );
       setReplaceTargetIdx(null);
       setSelectorMode(null);
     }
@@ -846,6 +1147,31 @@ export function TrainTab({
               </button>
               <button
                 type="button"
+                aria-label={
+                  restBgAlertEnabled
+                    ? 'Desactivar alerta de descanso en segundo plano'
+                    : 'Activar alerta de descanso en segundo plano'
+                }
+                title={
+                  restBgAlertEnabled
+                    ? 'Alerta en segundo plano activada (notificación/vibración)'
+                    : 'Activar aviso en segundo plano al terminar el descanso'
+                }
+                onClick={() => void toggleRestBgAlert()}
+                className={`min-h-[34px] min-w-[34px] px-2 rounded-lg border inline-flex items-center justify-center transition-colors ${
+                  restBgAlertEnabled
+                    ? 'bg-[#FACC15]/15 border-[#FACC15]/55 text-[#FDE047]'
+                    : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2]'
+                }`}
+              >
+                {restBgAlertEnabled ? (
+                  <Bell className="w-3.5 h-3.5" />
+                ) : (
+                  <BellOff className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
                 aria-label="Detener descanso"
                 onClick={() =>
                   onUpdateActiveWorkout((prev) => ({ ...prev, restEndAt: null }))
@@ -870,6 +1196,18 @@ export function TrainTab({
             )}
           </div>
           <div className="w-full sm:w-auto flex flex-wrap items-center sm:justify-end gap-1.5 sm:gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={toggleWeightUnit}
+              title="Cambiar vista entre kg y lb (sin alterar tus récords base)"
+              className={`min-h-[38px] px-2.5 rounded-xl border text-[11px] font-black tabular-nums whitespace-nowrap shrink-0 transition-colors ${
+                weightUnit === 'lb'
+                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/55 text-[#7DD3FC]'
+                  : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#38BDF8]/45'
+              }`}
+            >
+              {weightUnit.toUpperCase()}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1141,6 +1479,10 @@ export function TrainTab({
           </div>
         ) : (
           <>
+            <WarmupPrepChecklist
+              sessionKey={String(activeWorkout.startedAt)}
+              muscles={sessionMuscleStats.byMuscle.map((m) => m.muscle)}
+            />
             <DraggableExerciseStrip
               items={activeWorkout.exercises}
               user={user}
@@ -1171,7 +1513,9 @@ export function TrainTab({
               addLabel="Añadir"
             />
             <div className="w-full min-w-0 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-            {activeWorkout.exercises.map((item, exIdx) => {
+            {(() => {
+              const supersetSlots = buildSupersetSlotLabels(activeWorkout.exercises);
+              return activeWorkout.exercises.map((item, exIdx) => {
               const ex = getExerciseById(item.exId, user);
               if (!ex) return null;
               const recentSessions = getRecentExerciseSessionsHistory(
@@ -1186,6 +1530,7 @@ export function TrainTab({
                 (activeWorkout.circuitMode && activeWorkout.exercises.length >= 2
                   ? 'Circuito'
                   : '');
+              const slotInfo = supersetSlots[exIdx] || null;
               const groupStyle = effectiveGroup
                 ? SUPERSET_GROUP_STYLES[effectiveGroup] || SUPERSET_GROUP_STYLES.Circuito
                 : null;
@@ -1203,6 +1548,19 @@ export function TrainTab({
                 item.exId,
                 ex.isCardio,
                 ex.name
+              );
+              const relStrength =
+                !ex.isCardio && !ex.isBodyweight && bestOneRm > 0
+                  ? computeRelativeStrength(
+                      bestOneRm,
+                      user.profileSetup?.weightKg,
+                      ex.name
+                    )
+                  : null;
+              const jointAlert = getRecentJointAlertForExercise(
+                jointAlerts,
+                ex.id,
+                ex.muscle
               );
               const metricUnit = ex.isCardio
                 ? 'min'
@@ -1424,7 +1782,7 @@ export function TrainTab({
                           <span
                             className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${groupStyle.badge}`}
                           >
-                            {groupStyle.label}
+                            {slotInfo ? `${slotInfo.slotCode} · ${effectiveGroup}` : groupStyle.label}
                           </span>
                         )}
                       </div>
@@ -1442,14 +1800,24 @@ export function TrainTab({
                         {prBest > 0 && (
                           <span className="text-[#FACC15] font-bold">
                             {' '}
-                            · 🏆 PR {prBest}
-                            {ex.isCardio ? ' min' : ' kg'}
+                            · 🏆 PR {ex.isCardio ? prBest : kgToDisplay(prBest, weightUnit)}
+                            {ex.isCardio ? ' min' : ` ${weightUnit}`}
                           </span>
                         )}
                         {!cleanWorkoutMode && !ex.isCardio && bestOneRm > 0 && (
                           <span className="text-[#FCA5A5] font-bold">
                             {' '}
-                            · 🏅 1RM {bestOneRm} kg
+                            · 🏅 1RM {kgToDisplay(bestOneRm, weightUnit)} {weightUnit}
+                          </span>
+                        )}
+                        {relStrength && (
+                          <span
+                            title="Fuerza relativa respecto a tu peso corporal"
+                            className="text-[#7DD3FC] font-extrabold"
+                          >
+                            {' '}
+                            · {relStrength.label}
+                            {relStrength.tierLabel ? ` (${relStrength.tierLabel})` : ''}
                           </span>
                         )}
                       </div>
@@ -1527,6 +1895,30 @@ export function TrainTab({
                       </button>
                       <button
                         type="button"
+                        aria-label={`Sustituir ${ex.name} si está ocupado`}
+                        title="Sustituir rápidamente por otro ejercicio del mismo músculo"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSwapTargetIdx(exIdx);
+                        }}
+                        className="min-h-[38px] min-w-[36px] px-2 flex items-center justify-center rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#38BDF8]/60 text-[#7DD3FC]"
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Ver tendencia 1RM de ${ex.name}`}
+                        title="Ver gráfica de tendencia de 1RM (90 días)"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setTrendTarget({ exId: ex.id, exName: ex.name });
+                        }}
+                        className="min-h-[38px] min-w-[36px] px-2 flex items-center justify-center rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#FACC15]/60 text-[#FACC15]"
+                      >
+                        <TrendingUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         aria-label={`Ver animación de cómo se hace ${ex.name}`}
                         title="Ver animación de cómo se hace el ejercicio"
                         onClick={() => setTutorialExId(ex.id)}
@@ -1551,6 +1943,200 @@ export function TrainTab({
                       </button>
                     </div>
                   </div>
+
+                  {/* Controles rápidos: descanso por ejercicio, tempo y unilateral */}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <div className="inline-flex items-center rounded-lg bg-[#07080B] border border-[#1B1E26] overflow-hidden">
+                      <button
+                        type="button"
+                        aria-label={`Bajar descanso de ${ex.name}`}
+                        onClick={() =>
+                          updateExerciseRest(
+                            ex.id,
+                            (exerciseRestMap[ex.id] || activeWorkout.restDuration || 90) - 15
+                          )
+                        }
+                        className="min-h-[28px] px-1.5 text-[10px] font-black text-[#94A3B8] hover:text-[#F1F5F9]"
+                      >
+                        -15
+                      </button>
+                      <span
+                        title="Descanso personalizado de este ejercicio"
+                        className={`px-1.5 text-[10px] font-black tabular-nums inline-flex items-center gap-1 ${
+                          exerciseRestMap[ex.id] ? 'text-[#FACC15]' : 'text-[#CBD5E1]'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        {exerciseRestMap[ex.id] || activeWorkout.restDuration || 90}s
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Subir descanso de ${ex.name}`}
+                        onClick={() =>
+                          updateExerciseRest(
+                            ex.id,
+                            (exerciseRestMap[ex.id] || activeWorkout.restDuration || 90) + 15
+                          )
+                        }
+                        className="min-h-[28px] px-1.5 text-[10px] font-black text-[#94A3B8] hover:text-[#F1F5F9]"
+                      >
+                        +15
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenTempoExKeys((prev) => ({
+                          ...prev,
+                          [noteKey]: !prev[noteKey],
+                        }))
+                      }
+                      className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-black inline-flex items-center gap-1 ${
+                        openTempoExKeys[noteKey]
+                          ? 'bg-[#E62129]/15 border-[#E62129]/55 text-[#FCA5A5]'
+                          : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                      }`}
+                    >
+                      <Timer className="w-3 h-3" />
+                      <span>Tempo</span>
+                    </button>
+
+                    {!ex.isCardio && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateActiveWorkout((prevW) => ({
+                            ...prevW,
+                            exercises: prevW.exercises.map((exItem, i) =>
+                              i === exIdx
+                                ? { ...exItem, unilateral: !exItem.unilateral }
+                                : exItem
+                            ),
+                          }))
+                        }
+                        title="Registrar repeticiones izquierda y derecha por separado"
+                        className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-black ${
+                          item.unilateral
+                            ? 'bg-[#A855F7]/18 border-[#A855F7]/55 text-[#D8B4FE]'
+                            : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        L/R
+                      </button>
+                    )}
+
+                    {exIdx < activeWorkout.exercises.length - 1 &&
+                      (!item.supersetGroup ||
+                        activeWorkout.exercises[exIdx + 1]?.supersetGroup !== item.supersetGroup) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextGroup =
+                              item.supersetGroup ||
+                              (activeWorkout.exercises.some((e) => e.supersetGroup === 'Sup. A')
+                                ? 'Sup. B'
+                                : 'Sup. A');
+                            onUpdateActiveWorkout((prevW) => ({
+                              ...prevW,
+                              exercises: prevW.exercises.map((exItem, i) =>
+                                i === exIdx || i === exIdx + 1
+                                  ? { ...exItem, supersetGroup: nextGroup }
+                                  : exItem
+                              ),
+                            }));
+                            onToast(`Biserie enlazada en ${nextGroup}: el descanso corre al cerrar el par.`);
+                          }}
+                          title="Agrupar este ejercicio con el siguiente en una biserie"
+                          className="min-h-[28px] px-2 rounded-lg border border-[#1B1E26] bg-[#07080B] hover:border-[#E62129]/50 text-[10px] font-black text-[#CBD5E1] inline-flex items-center gap-1"
+                        >
+                          <Link2 className="w-3 h-3 text-[#FCA5A5]" />
+                          <span>Enlazar sig.</span>
+                        </button>
+                      )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenJointPickerKeys((prev) => ({
+                          ...prev,
+                          [noteKey]: !prev[noteKey],
+                        }))
+                      }
+                      title="Marcar molestia o dolor articular"
+                      className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-black inline-flex items-center gap-1 ${
+                        openJointPickerKeys[noteKey] || jointAlert
+                          ? 'bg-amber-500/15 border-amber-500/55 text-[#FCD34D]'
+                          : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                      }`}
+                    >
+                      <AlertTriangle className="w-3 h-3" />
+                      <span>Molestia</span>
+                    </button>
+                  </div>
+
+                  {jointAlert && (
+                    <div className="mt-2 rounded-xl bg-[#1A1308] border border-amber-500/45 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                      <span className="text-[#FDE68A] font-bold leading-snug flex-1 min-w-[160px]">
+                        ⚠️ Molestia reciente en <strong>{JOINT_META[jointAlert.joint].label}</strong> ({new Date(jointAlert.dateIso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}). Considera bajar carga o cambiar ángulo.
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setSwapTargetIdx(exIdx)}
+                          className="min-h-[26px] px-2 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[#FEF08A] font-black"
+                        >
+                          Alternativa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleClearJointAlert(jointAlert)}
+                          className="min-h-[26px] px-2 rounded-lg bg-[#07080B] border border-[#1B1E26] text-[#94A3B8] font-bold"
+                        >
+                          Ya bien
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {openJointPickerKeys[noteKey] && (
+                    <div className="mt-2 rounded-xl bg-[#07080B] border border-[#1B1E26] px-2.5 py-2 flex flex-col gap-1.5">
+                      <span className="text-[10px] font-bold text-[#94A3B8]">
+                        ¿Sentiste molestia articular en este ejercicio?
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(MUSCLE_RELATED_JOINTS[ex.muscle] || ['hombro', 'rodilla', 'lumbar']).map(
+                          (jId) => {
+                            const todayKey = getLocalDateKey();
+                            const flaggedToday = jointAlerts.some(
+                              (a) =>
+                                a.joint === jId &&
+                                a.exId === ex.id &&
+                                a.dateIso.slice(0, 10) === todayKey
+                            );
+                            return (
+                              <button
+                                key={jId}
+                                type="button"
+                                onClick={() => handleToggleJointAlert(jId, ex.id, ex.name)}
+                                className={`min-h-[28px] px-2.5 rounded-lg border text-[10.5px] font-bold ${
+                                  flaggedToday
+                                    ? 'bg-amber-500/25 border-amber-400 text-[#FEF08A]'
+                                    : 'bg-[#101218] border-[#1B1E26] text-[#CBD5E1]'
+                                }`}
+                              >
+                                {JOINT_META[jId].label}
+                              </button>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {openTempoExKeys[noteKey] && (
+                    <TempoMetronomeBar soundEnabled={restSoundEnabled} />
+                  )}
 
                   {/* Notas rápidas por ejercicio (persistidas en localStorage por exId) */}
                   {(isNoteEditorOpen || persistentNote.trim().length > 0) && (
@@ -2425,7 +3011,7 @@ export function TrainTab({
                         ? 'Min'
                         : ex.isBodyweight
                         ? 'Lastre'
-                        : 'Peso kg'}
+                        : `Peso ${weightUnit}`}
                     </div>
                     <div>{ex.isCardio ? 'Km/Nv' : 'Reps'}</div>
                     <div>✓</div>
@@ -2438,13 +3024,17 @@ export function TrainTab({
                         (prevHist && prevHist.sets.length > 0
                           ? prevHist.sets[prevHist.sets.length - 1]
                           : null);
+                      const prevDisplayWeight =
+                        prevSet && prevSet.weight !== '' && !ex.isCardio
+                          ? kgToDisplay(Number(prevSet.weight) || 0, weightUnit)
+                          : prevSet?.weight;
                       const prevSetLabel = prevSet
-                        ? `${prevSet.weight === '' ? '—' : prevSet.weight}${
+                        ? `${prevDisplayWeight === '' ? '—' : prevDisplayWeight}${
                             prevSet.weight === ''
                               ? ''
                               : ex.isCardio
                               ? 'm'
-                              : 'kg'
+                              : weightUnit
                           }×${prevSet.reps === '' ? 0 : prevSet.reps}${
                             prevSet.rir !== undefined && prevSet.rir !== ''
                               ? ` · RIR ${prevSet.rir}`
@@ -2458,21 +3048,85 @@ export function TrainTab({
                           )
                         : 0;
                       const beatsOneRmNow =
-                        liveOneRm > 0 && bestOneRm > 0 && liveOneRm > bestOneRm;
+                        s.setType !== 'warmup' &&
+                        liveOneRm > 0 &&
+                        bestOneRm > 0 &&
+                        liveOneRm > bestOneRm;
+                      const setTypeMeta = SET_TYPE_META[s.setType || 'effective'];
+                      const displayedSetWeight =
+                        s.weight === '' || ex.isCardio
+                          ? s.weight
+                          : kgToDisplay(Number(s.weight) || 0, weightUnit);
+                      const leftR =
+                        s.repsLeft === '' || s.repsLeft === undefined
+                          ? null
+                          : Number(s.repsLeft);
+                      const rightR =
+                        s.repsRight === '' || s.repsRight === undefined
+                          ? null
+                          : Number(s.repsRight);
+                      const unilateralDiff =
+                        leftR !== null && rightR !== null
+                          ? Math.abs(leftR - rightR)
+                          : 0;
 
                       return (
                         <div
                           key={sIdx}
                           className={`rounded-xl border p-1 ${
                             s.done
-                              ? 'bg-[#22C55E]/10 border-[#22C55E]/35'
+                              ? s.setType === 'warmup'
+                                ? 'bg-[#38BDF8]/10 border-[#38BDF8]/35'
+                                : 'bg-[#22C55E]/10 border-[#22C55E]/35'
                               : 'bg-[#030406]/60 border-transparent'
                           }`}
                         >
                           <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center">
                           <div className="text-center font-extrabold text-xs text-[#FCA5A5] tabular-nums leading-tight">
-                            <span>{sIdx + 1}</span>
-                            {s.done && s.isPR && (
+                            <button
+                              type="button"
+                              title={`Tipo de serie: ${setTypeMeta.label} (toca para cambiar)`}
+                              onClick={() => {
+                                const nextType: WorkoutSetType = cycleSetType(s.setType);
+                                onUpdateActiveWorkout((prevW) => ({
+                                  ...prevW,
+                                  exercises: prevW.exercises.map((exItem, i) =>
+                                    i !== exIdx
+                                      ? exItem
+                                      : {
+                                          ...exItem,
+                                          sets: exItem.sets.map((setRow, j) =>
+                                            j !== sIdx
+                                              ? setRow
+                                              : {
+                                                  ...setRow,
+                                                  setType: nextType,
+                                                  isPR:
+                                                    nextType === 'warmup'
+                                                      ? false
+                                                      : setRow.isPR,
+                                                  isOneRmPR:
+                                                    nextType === 'warmup'
+                                                      ? false
+                                                      : setRow.isOneRmPR,
+                                                }
+                                          ),
+                                        }
+                                  ),
+                                }));
+                              }}
+                              className="w-full flex flex-col items-center leading-tight"
+                            >
+                              <span>{sIdx + 1}</span>
+                              {s.setType && s.setType !== 'effective' && (
+                                <span
+                                  className={`mt-0.5 px-1 rounded border text-[8px] font-black ${setTypeMeta.className}`}
+                                >
+                                  {setTypeMeta.shortLabel}
+                                </span>
+                              )}
+                            </button>
+                            {s.done && s.isPR && s.setType !== 'warmup' && (
                               <span
                                 title="PR superado (+15 XP por ejercicio)"
                                 className="block text-[9px] font-black text-[#FACC15]"
@@ -2495,15 +3149,16 @@ export function TrainTab({
                             step="0.5"
                             min="0"
                             placeholder="—"
-                            value={s.weight === '' ? '' : s.weight}
+                            value={displayedSetWeight === '' ? '' : displayedSetWeight}
                             onChange={(e) => {
                               const raw = e.target.value;
+                              const parsed = parseFloat(raw);
                               const val: number | '' =
-                                raw === ''
+                                raw === '' || Number.isNaN(parsed)
                                   ? ''
-                                  : Number.isNaN(parseFloat(raw))
-                                  ? ''
-                                  : parseFloat(raw);
+                                  : ex.isCardio
+                                  ? parsed
+                                  : displayToKg(parsed, weightUnit);
                               onUpdateActiveWorkout((prevW) => {
                                 const nextEx = prevW.exercises.map((exItem, i) =>
                                   i !== exIdx
@@ -2640,7 +3295,9 @@ export function TrainTab({
                                   ex.isCardio,
                                   ex.name
                                 );
+                                const isWarmupSet = targetSet.setType === 'warmup';
                                 const beatOneRm =
+                                  !isWarmupSet &&
                                   !ex.isCardio &&
                                   estOneRm > 0 &&
                                   estOneRm > prevBestOneRm;
@@ -2661,6 +3318,7 @@ export function TrainTab({
                                 }
 
                                 if (
+                                  !isWarmupSet &&
                                   score > 0 &&
                                   (beatStoredGlobalPr ||
                                     score > (user.prs[ex.id] || 0))
@@ -2674,7 +3332,7 @@ export function TrainTab({
                                   ? ' reps'
                                   : ' kg';
 
-                                if (beatSessionPrBonus) {
+                                if (!isWarmupSet && beatSessionPrBonus) {
                                   isPR = true;
                                   const alreadyClaimedBonusInSession =
                                     item.sets.some(
@@ -2799,13 +3457,17 @@ export function TrainTab({
                                         }
                                 );
 
+                                const customRestSec =
+                                  exerciseRestMap[ex.id] || prevW.restDuration || 90;
                                 return {
                                   ...prevW,
+                                  restDuration: nextDone
+                                    ? customRestSec
+                                    : prevW.restDuration,
                                   restEndAt: nextDone
                                     ? circuitPartner
                                       ? null
-                                      : Date.now() +
-                                        (prevW.restDuration || 90) * 1000
+                                      : Date.now() + customRestSec * 1000
                                     : prevW.restEndAt,
                                   exercises: nextEx,
                                 };
@@ -2897,16 +3559,119 @@ export function TrainTab({
                             </div>
                           )}
 
-                          {/* Selector rápido RIR 1-5 por serie + repetir / limpiar */}
+                          {/* Unilateral Izq/Der inputs when enabled */}
+                          {item.unilateral && !ex.isCardio && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 px-1.5 pt-1.5 mt-1 border-t border-[#1B1E26]/60">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-black text-[#D8B4FE]">
+                                  Izq
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  placeholder="L"
+                                  value={s.repsLeft === undefined ? '' : s.repsLeft}
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    const valL: number | '' =
+                                      raw === '' || Number.isNaN(Number(raw))
+                                        ? ''
+                                        : Number(raw);
+                                    onUpdateActiveWorkout((prevW) => ({
+                                      ...prevW,
+                                      exercises: prevW.exercises.map((exItem, i) =>
+                                        i !== exIdx
+                                          ? exItem
+                                          : {
+                                              ...exItem,
+                                              sets: exItem.sets.map((setRow, j) => {
+                                                if (j !== sIdx) return setRow;
+                                                const rVal = setRow.repsRight;
+                                                const synced =
+                                                  valL !== '' &&
+                                                  rVal !== '' &&
+                                                  rVal !== undefined
+                                                    ? Math.min(valL, Number(rVal))
+                                                    : valL !== ''
+                                                    ? valL
+                                                    : setRow.reps;
+                                                return {
+                                                  ...setRow,
+                                                  repsLeft: valL,
+                                                  reps: synced,
+                                                };
+                                              }),
+                                            }
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-12 min-h-[26px] rounded-md bg-[#07080B] border border-[#A855F7]/40 text-center text-[11px] font-bold text-[#F1F5F9] tabular-nums"
+                                />
+                                <span className="text-[10px] font-black text-[#D8B4FE]">
+                                  Der
+                                </span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  placeholder="R"
+                                  value={s.repsRight === undefined ? '' : s.repsRight}
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    const valR: number | '' =
+                                      raw === '' || Number.isNaN(Number(raw))
+                                        ? ''
+                                        : Number(raw);
+                                    onUpdateActiveWorkout((prevW) => ({
+                                      ...prevW,
+                                      exercises: prevW.exercises.map((exItem, i) =>
+                                        i !== exIdx
+                                          ? exItem
+                                          : {
+                                              ...exItem,
+                                              sets: exItem.sets.map((setRow, j) => {
+                                                if (j !== sIdx) return setRow;
+                                                const lVal = setRow.repsLeft;
+                                                const synced =
+                                                  lVal !== '' &&
+                                                  lVal !== undefined &&
+                                                  valR !== ''
+                                                    ? Math.min(Number(lVal), valR)
+                                                    : valR !== ''
+                                                    ? valR
+                                                    : setRow.reps;
+                                                return {
+                                                  ...setRow,
+                                                  repsRight: valR,
+                                                  reps: synced,
+                                                };
+                                              }),
+                                            }
+                                      ),
+                                    }));
+                                  }}
+                                  className="w-12 min-h-[26px] rounded-md bg-[#07080B] border border-[#A855F7]/40 text-center text-[11px] font-bold text-[#F1F5F9] tabular-nums"
+                                />
+                              </div>
+                              {unilateralDiff >= 2 && (
+                                <span className="text-[10px] font-bold text-[#FCD34D]">
+                                  ⚠️ Desbalance ({leftR} vs {rightR})
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Selector rápido RIR 0-5 por serie + repetir / limpiar */}
                           <div className="flex items-center justify-between gap-2 px-1.5 pt-1.5 pb-0.5 mt-1 border-t border-[#1B1E26]/60 flex-wrap">
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 flex-wrap">
                               <span
-                                title="Repeticiones en reserva (1 = casi al fallo, 5 = muy sobrado)"
+                                title="Repeticiones en reserva (0 = al fallo, 5 = muy sobrado)"
                                 className="text-[10px] font-extrabold text-[#8A92A2] mr-0.5"
                               >
                                 RIR
                               </span>
-                              {[1, 2, 3, 4, 5].map((rirVal) => {
+                              {[0, 1, 2, 3, 4, 5].map((rirVal) => {
                                 const selected = s.rir === rirVal;
                                 const isSleepSuggested =
                                   rirVal >= sleepReadiness.suggestedRirMin &&
@@ -2943,7 +3708,7 @@ export function TrainTab({
                                     }}
                                     className={`min-w-[26px] h-[24px] px-1 rounded-md border text-[11px] font-black tabular-nums transition-colors ${
                                       selected
-                                        ? rirVal === 1 &&
+                                        ? (rirVal === 0 || rirVal === 1) &&
                                           sleepReadiness.avoidRirOne
                                           ? 'bg-[#EF4444]/25 border-[#EF4444] text-[#FCA5A5]'
                                           : 'bg-[#E62129] border-[#E62129] text-[#F1F5F9]'
@@ -3003,7 +3768,7 @@ export function TrainTab({
                                   </button>
                                 );
                               }
-                              if (sleepReadiness.avoidRirOne && s.rir === 1) {
+                              if (sleepReadiness.avoidRirOne && (s.rir === 0 || s.rir === 1)) {
                                 return (
                                   <span className="text-[10px] font-bold text-[#FCA5A5]">
                                     Poco sueño: prefiere RIR {sleepReadiness.targetRirLabel}
@@ -3013,7 +3778,7 @@ export function TrainTab({
                               if (s.rir !== undefined && s.rir !== '') {
                                 return (
                                   <span className="text-[10px] font-bold text-[#FCA5A5] tabular-nums">
-                                    RIR {s.rir}
+                                    RIR {s.rir}{s.rir === 0 ? ' (Fallo)' : ''}
                                   </span>
                                 );
                               }
@@ -3209,7 +3974,11 @@ export function TrainTab({
                         className="w-full min-h-[40px] px-3 rounded-lg bg-[#A855F7]/20 border border-[#C084FC]/60 text-xs font-black text-[#F3E8FF] inline-flex items-center justify-between gap-2"
                       >
                         <span className="truncate">
-                          🔁 Siguiente en circuito: {circuitNextHint.targetName} (Serie{' '}
+                          🔁 Siguiente{' '}
+                          {supersetSlots[circuitNextHint.targetIdx]?.slotCode
+                            ? `(${supersetSlots[circuitNextHint.targetIdx].slotCode})`
+                            : 'en grupo'}
+                          : {circuitNextHint.targetName} (Serie{' '}
                           {circuitNextHint.nextSetNum})
                         </span>
                         <ArrowRight className="w-4 h-4 shrink-0" />
@@ -3218,7 +3987,8 @@ export function TrainTab({
                   </div>
                 </article>
               );
-            })}
+            });
+            })()}
             </div>
           </>
         )}
@@ -4124,6 +4894,187 @@ export function TrainTab({
             );
           })()}
         </Modal>
+
+        {/* 1RM Trend Chart Modal */}
+        <OneRmTrendModal
+          open={trendTarget !== null}
+          onClose={() => setTrendTarget(null)}
+          user={user}
+          exId={trendTarget?.exId ?? null}
+          exName={trendTarget?.exName ?? ''}
+          unit={weightUnit}
+        />
+
+        {/* Smart Substitution Modal (active workout) */}
+        <Modal
+          open={swapTargetIdx !== null && activeWorkout !== null}
+          title="Sustituir ejercicio ocupado"
+          onClose={() => setSwapTargetIdx(null)}
+        >
+          {(() => {
+            const item =
+              swapTargetIdx !== null && activeWorkout
+                ? activeWorkout.exercises[swapTargetIdx]
+                : null;
+            const targetDef = item ? getExerciseById(item.exId, user) : null;
+            const subs = targetDef
+              ? getExerciseSubstitutions(targetDef, allExercises, 4)
+              : [];
+            return (
+              <div className="flex flex-col gap-2.5">
+                <p className="text-xs text-[#8A92A2]">
+                  Alternativas para <strong className="text-[#F1F5F9]">{targetDef?.name || 'este ejercicio'}</strong> ({targetDef?.muscle}):
+                </p>
+                {subs.map((alt) => (
+                  <button
+                    key={alt.id}
+                    type="button"
+                    onClick={() => {
+                      if (swapTargetIdx === null) return;
+                      const baseline = getGlobalExerciseBaseline(user, alt.id, {
+                        exName: alt.name,
+                        isCardio: alt.isCardio,
+                        isBodyweight: alt.isBodyweight,
+                      });
+                      const savedNote = user.exerciseNotes?.[alt.id] || '';
+                      onUpdateActiveWorkout(
+                        (prevW) => ({
+                          ...prevW,
+                          exercises: prevW.exercises.map((it, idx) =>
+                            idx !== swapTargetIdx
+                              ? it
+                              : {
+                                  ...it,
+                                  exId: alt.id,
+                                  exName: alt.name,
+                                  notes: savedNote || undefined,
+                                  baselinePr: baseline.bestPr,
+                                  baselineHasPrior: baseline.hasPriorRecord,
+                                }
+                          ),
+                        }),
+                        `Cambiado a ${alt.name}`
+                      );
+                      setSwapTargetIdx(null);
+                    }}
+                    className="w-full text-left rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#38BDF8]/60 px-3 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-[#F1F5F9] truncate">
+                        {alt.name}
+                      </div>
+                      <div className="text-[10.5px] text-[#8A92A2]">
+                        {alt.type} · {alt.subTag}
+                      </div>
+                    </div>
+                    <ArrowLeftRight className="w-4 h-4 text-[#7DD3FC] shrink-0" />
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = swapTargetIdx;
+                    setSwapTargetIdx(null);
+                    if (idx !== null) openSelector('replace', idx);
+                  }}
+                  className="min-h-[38px] rounded-xl bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#FCA5A5]"
+                >
+                  Buscar en catálogo completo
+                </button>
+              </div>
+            );
+          })()}
+        </Modal>
+
+        {/* Share Routine Code Modal */}
+        <Modal
+          open={shareModalState !== null}
+          title="Compartir rutina con código"
+          onClose={() => setShareModalState(null)}
+        >
+          {shareModalState && (
+            <div className="flex flex-col items-center gap-3 text-center">
+              <p className="text-xs text-[#94A3B8]">
+                Comparte este código para importar <strong className="text-[#F1F5F9]">{shareModalState.routineName}</strong>:
+              </p>
+              <div className="px-6 py-3 rounded-2xl bg-[#07080B] border border-[#FACC15]/55 text-2xl font-black tracking-[0.25em] text-[#FACC15]">
+                {shareModalState.code}
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(shareModalState.code);
+                    setShareCopied(true);
+                    onToast('Código copiado.');
+                  } catch {
+                    onToast(`Código: ${shareModalState.code}`);
+                  }
+                }}
+                className="af-gold-btn min-h-[40px] px-5 rounded-xl text-xs font-black inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{shareCopied ? '¡Copiado!' : 'Copiar código'}</span>
+              </button>
+            </div>
+          )}
+        </Modal>
+
+        {/* Import Routine Code Modal */}
+        <Modal
+          open={importModalOpen}
+          title="Importar rutina por código"
+          onClose={() => setImportModalOpen(false)}
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setImportBusy(true);
+              setImportError(null);
+              const res = await fetchSharedRoutineByCode(importCodeInput);
+              setImportBusy(false);
+              if (!res.ok) {
+                setImportError(res.error);
+                return;
+              }
+              onSaveRoutine({
+                id: `r_imp_${Date.now()}`,
+                name: res.routine.name,
+                published: false,
+                author: res.routine.author || 'Atleta',
+                likes: 0,
+                exercises: res.routine.exercises,
+                folderId: activeFolderId || undefined,
+              });
+              setImportModalOpen(false);
+              setImportCodeInput('');
+              onToast(`Rutina "${res.routine.name}" importada.`);
+            }}
+            className="flex flex-col gap-3"
+          >
+            <input
+              type="text"
+              value={importCodeInput}
+              onChange={(e) =>
+                setImportCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))
+              }
+              placeholder="Ej: K8M2P"
+              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-4 text-center text-base font-black tracking-[0.2em] text-[#F1F5F9] uppercase focus:outline-none focus:border-[#38BDF8]"
+            />
+            {importError && (
+              <p className="text-xs font-semibold text-[#FCA5A5] text-center">
+                {importError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={importBusy || importCodeInput.trim().length < 4}
+              className="af-crimson-btn min-h-[42px] rounded-xl text-xs font-black text-white disabled:opacity-45"
+            >
+              {importBusy ? 'Buscando...' : 'Importar rutina'}
+            </button>
+          </form>
+        </Modal>
       </>
     );
   }
@@ -4249,6 +5200,18 @@ export function TrainTab({
           </div>
         </section>
       )}
+
+      <TodayRoutineShortcutCard
+        user={user}
+        routines={routines}
+        onStartRoutineWorkout={onStartRoutineWorkout}
+        onAssignRoutineToDay={handleToggleRoutineDay}
+        onScrollToRoutines={() => {
+          const el = document.getElementById('my-routines-section');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onCreateRoutineForDay={(dayId) => openBuilder(undefined, undefined, dayId)}
+      />
 
       <section className="af-card-hero rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3">
         {/* Top Row: Title + Streak Impulse Pill */}
@@ -4424,9 +5387,16 @@ export function TrainTab({
                     ? 'bg-slate-200/20 border-slate-200/70 text-slate-100 shadow-[0_0_10px_rgba(226,232,240,0.3)]'
                     : 'bg-amber-500/22 border-amber-400/75 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.35)]';
                 return (
-                  <div
+                  <button
                     key={rec.key}
-                    className={`rounded-xl border px-2 py-2 min-w-0 flex items-center gap-1.5 sm:gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] ${cardTone}`}
+                    type="button"
+                    onClick={() => {
+                      if (!rec.isCardio) {
+                        setTrendTarget({ exId: rec.key, exName: rec.name });
+                      }
+                    }}
+                    title="Ver curva de 1RM (90 días)"
+                    className={`rounded-xl border px-2 py-2 min-w-0 flex items-center gap-1.5 sm:gap-2 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] ${cardTone}`}
                   >
                     <span
                       className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border flex items-center justify-center shrink-0 ${medalBadge}`}
@@ -4439,13 +5409,25 @@ export function TrainTab({
                       </span>
                       <span className="text-[10.5px] sm:text-xs font-black text-[#FFFFFF] leading-tight whitespace-nowrap drop-shadow-[0_0_6px_rgba(250,204,21,0.28)]">
                         {rec.oneRm > 0
-                          ? `${Math.round(rec.oneRm)} kg 1RM`
+                          ? `${Math.round(kgToDisplay(rec.oneRm, weightUnit))} ${weightUnit} 1RM`
                           : rec.isCardio
                           ? `${rec.pr} min`
-                          : `${rec.pr} ${rec.isBodyweight ? 'reps' : 'kg'}`}
+                          : `${rec.isBodyweight ? rec.pr : kgToDisplay(rec.pr, weightUnit)} ${rec.isBodyweight ? 'reps' : weightUnit}`}
                       </span>
+                      {!rec.isCardio && !rec.isBodyweight && rec.oneRm > 0 && (() => {
+                        const rel = computeRelativeStrength(
+                          rec.oneRm,
+                          user.profileSetup?.weightKg,
+                          rec.name
+                        );
+                        return rel ? (
+                          <span className="text-[9px] font-bold text-[#7DD3FC] leading-tight">
+                            {rel.label}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -4615,7 +5597,30 @@ export function TrainTab({
         onToast={onToast}
       />
 
-      <section className="flex flex-col gap-3.5">
+      <SleepPerformanceTrendCard
+        user={user}
+        energyMap={energyMap}
+        onSetTodayEnergy={handleSetTodayEnergy}
+      />
+
+      {deloadInfo.needed && (
+        <div className="rounded-2xl bg-[#1A1308] border border-amber-500/45 px-3.5 py-2.5 flex flex-col gap-0.5">
+          <div className="text-xs font-black text-[#FCD34D]">
+            ⚠️ Sugerencia de semana de descarga (Deload)
+          </div>
+          <p className="text-[11px] text-[#FDE68A]/90">
+            {deloadInfo.reason} {deloadInfo.recommendation}
+          </p>
+        </div>
+      )}
+
+      <MuscleFatigueHeatmap user={user} />
+
+      <MesocyclePanel user={user} />
+
+      <AchievementsPanel user={user} onToast={onToast} />
+
+      <section id="my-routines-section" className="flex flex-col gap-3.5">
         {activeFolder ? (
           <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -4678,7 +5683,7 @@ export function TrainTab({
                 Organiza por carpetas o entrena en 1 toque
               </span>
             </div>
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={openCreateFolderModal}
@@ -4686,6 +5691,29 @@ export function TrainTab({
               >
                 <FolderPlus className="w-3.5 h-3.5 text-[#FCA5A5]" />
                 <span>+ Nueva carpeta</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportError(null);
+                  setImportCodeInput('');
+                  setImportModalOpen(true);
+                }}
+                className="af-chip-btn min-h-[36px] px-3 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-[#7DD3FC]" />
+                <span>Importar código</span>
+              </button>
+              <button
+                type="button"
+                onClick={toggleWeightUnit}
+                className={`min-h-[36px] px-3 rounded-xl border text-xs font-black tabular-nums ${
+                  weightUnit === 'lb'
+                    ? 'bg-[#38BDF8]/15 border-[#38BDF8]/55 text-[#7DD3FC]'
+                    : 'bg-[#0B0E15] border-[#1E2534] text-[#CBD5E1]'
+                }`}
+              >
+                {weightUnit.toUpperCase()}
               </button>
             </div>
           </div>
@@ -4832,6 +5860,11 @@ export function TrainTab({
               const hiddenCount = Math.max(0, allExerciseItems.length - 3);
               const isStoryRoutine =
                 (user.storyRoutineId || user.routines[0]?.id) === r.id;
+              const normalizedDays = normalizeAssignedDays(r.assignedDays);
+              const daysLabel = formatAssignedDaysLabel(normalizedDays);
+              const todayWeekday = new Date().getDay();
+              const isAssignedToday = normalizedDays.includes(todayWeekday);
+              const isDayPickerOpen = openDayPickerRoutineId === r.id;
 
               return (
                 <article
@@ -4841,9 +5874,23 @@ export function TrainTab({
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h4 className="text-base font-extrabold text-[#F8FAFC] leading-snug break-words">
-                          {r.name}
-                        </h4>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="text-base font-extrabold text-[#F8FAFC] leading-snug break-words">
+                            {r.name}
+                          </h4>
+                          {daysLabel && (
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-black whitespace-nowrap ${
+                                isAssignedToday
+                                  ? 'bg-[#E62129]/20 border-[#E62129]/60 text-[#FDE047]'
+                                  : 'bg-[#101218] border-[#1E2534] text-[#CBD5E1]'
+                              }`}
+                            >
+                              <CalendarDays className="w-3 h-3 shrink-0" />
+                              <span>{isAssignedToday ? `Hoy · ${daysLabel}` : daysLabel}</span>
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-[#8A92A2] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <span className="text-[#CBD5E1] font-semibold">
                             {r.exercises.length}{' '}
@@ -4920,6 +5967,47 @@ export function TrainTab({
                     )}
                   </div>
 
+                  {isDayPickerOpen && (
+                    <div className="rounded-xl bg-[#07080B] border border-[#1E2534] p-2.5 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="font-bold text-[#CBD5E1]">
+                          Asignar días a esta rutina
+                        </span>
+                        {normalizedDays.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveRoutine({ ...r, assignedDays: undefined })
+                            }
+                            className="text-[10px] font-bold text-[#FCA5A5]"
+                          >
+                            Quitar días
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {WEEKDAY_OPTIONS.map((opt) => {
+                          const active = normalizedDays.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => handleToggleRoutineDay(r.id, opt.id)}
+                              className={`min-h-[30px] rounded-lg border text-[10px] font-black transition-colors ${
+                                active
+                                  ? 'bg-[#E62129] border-[#E62129] text-[#FFFFFF]'
+                                  : 'bg-[#101218] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                              }`}
+                            >
+                              {opt.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[#1E2534]">
                     <button
                       type="button"
@@ -4928,6 +6016,19 @@ export function TrainTab({
                     >
                       <Pencil className="w-3 h-3" />
                       <span>Editar</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-active={isDayPickerOpen || normalizedDays.length > 0 ? 'true' : 'false'}
+                      onClick={() =>
+                        setOpenDayPickerRoutineId((prev) =>
+                          prev === r.id ? null : r.id
+                        )
+                      }
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <CalendarDays className="w-3 h-3 text-[#FACC15]" />
+                      <span>Días</span>
                     </button>
                     <button
                       type="button"
@@ -4953,6 +6054,22 @@ export function TrainTab({
                       } min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold`}
                     >
                       <span>{r.published ? '🌐 Pública' : 'Publicar'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await shareRoutineByCode(r, user.username);
+                        if (res.ok) {
+                          setShareCopied(false);
+                          setShareModalState({ routineName: r.name, code: res.code });
+                        } else {
+                          onToast(res.error);
+                        }
+                      }}
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <Share2 className="w-3 h-3 text-[#7DD3FC]" />
+                      <span>Código</span>
                     </button>
                     <button
                       type="button"

@@ -71,12 +71,23 @@ export interface Routine {
   likes: number;
   exercises: RoutineExerciseItem[];
   folderId?: string;
+  assignedDays?: number[];
 }
+
+export type WorkoutSetType =
+  | 'warmup'
+  | 'effective'
+  | 'drop'
+  | 'rest_pause'
+  | 'failure';
 
 export interface WorkoutSet {
   weight: number | '';
   reps: number | '';
   rir?: number | '';
+  setType?: WorkoutSetType;
+  repsLeft?: number | '';
+  repsRight?: number | '';
   done: boolean;
   isPR: boolean;
   isOneRmPR?: boolean;
@@ -88,6 +99,7 @@ export interface ActiveWorkoutExercise {
   targetReps: string;
   notes?: string;
   supersetGroup?: string;
+  unilateral?: boolean;
   baselinePr?: number;
   baselineHasPrior?: boolean;
   sets: WorkoutSet[];
@@ -795,7 +807,17 @@ export interface KothPlayerEntry {
   level: number;
   ready: boolean;
   connected: boolean;
+  reconnectingUntil?: number | null;
   auraColor?: string;
+}
+
+export interface KothRecentResult {
+  roundId: string;
+  winner: string;
+  loser: string;
+  kingWon: boolean;
+  streakAfter: number;
+  ts: number;
 }
 
 export interface KothFighterState {
@@ -854,6 +876,8 @@ export interface KothRoomState {
   phaseEndsAt: number | null;
   king: string | null;
   kingStreak: number;
+  bestStreak?: { username: string; streak: number } | null;
+  recentResults?: KothRecentResult[];
   queue: string[];
   members: Record<string, KothPlayerEntry>;
   round: KothRoundState | null;
