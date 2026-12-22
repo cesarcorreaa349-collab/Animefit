@@ -920,6 +920,152 @@ export type KothServerMessage =
   | { type: 'pvp:koth_rotated'; roomId: string; king: string | null; kingStreak: number; queue: string[] }
   | { type: 'pvp:koth_notice'; roomId: string; message: string };
 
+export type Duel3DArenaId = 'konoha' | 'wastelands' | 'grandline' | 'wisteria';
+
+export type Duel3DBoostKind =
+  | 'heal'
+  | 'fury'
+  | 'ki'
+  | 'shield'
+  | 'haste'
+  | 'meteor';
+
+export type Duel3DActionKind =
+  | 'shot'
+  | 'special'
+  | 'ultimate'
+  | 'dash'
+  | 'pet';
+
+export type Duel3DStatus =
+  | 'waiting'
+  | 'countdown'
+  | 'fighting'
+  | 'round_end'
+  | 'finished';
+
+export interface Duel3DObstacle {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Duel3DSkyDrop {
+  id: string;
+  kind: Duel3DBoostKind;
+  x: number;
+  y: number;
+  dropStartedAt: number;
+  landsAt: number;
+  expiresAt: number;
+  claimedBy?: string | null;
+}
+
+export interface Duel3DFighterState {
+  username: string;
+  charId: string;
+  stageName: string;
+  level: number;
+  auraColor: string;
+  petId: string | null;
+  baseAtk: number;
+  hp: number;
+  maxHp: number;
+  ki: number;
+  shieldCharges: number;
+  furyUntil: number;
+  hasteUntil: number;
+  x: number;
+  y: number;
+  facingAngle: number;
+  isMoving: boolean;
+  dashing: boolean;
+  petX: number;
+  petY: number;
+  lastHitAt: number;
+  lastAtkAt: number;
+  lastBoostText?: string | null;
+  lastBoostAt?: number;
+}
+
+export interface Duel3DMatchState {
+  matchId: string;
+  roomCode?: string | null;
+  arenaId: Duel3DArenaId;
+  status: Duel3DStatus;
+  bestOf: 3;
+  roundNumber: number;
+  roundStartedAt: number;
+  roundEndsAt: number;
+  phaseEndsAt: number | null;
+  suddenDeath: boolean;
+  stormRadius: number;
+  stormCenterX: number;
+  stormCenterY: number;
+  playerOrder: [string, string];
+  scores: Record<string, number>;
+  fighters: Record<string, Duel3DFighterState>;
+  skyDrops: Duel3DSkyDrop[];
+  obstacles: Duel3DObstacle[];
+  winner: string | null;
+  roundWinner: string | null;
+  reason: string | null;
+  lastBanner: string | null;
+  zeniRewarded?: Record<string, number>;
+  rematchRequestedBy?: string[];
+  updatedAt: number;
+}
+
+export interface Duel3DPosePayload {
+  username: string;
+  x: number;
+  y: number;
+  facingAngle: number;
+  isMoving: boolean;
+  dashing: boolean;
+  petX: number;
+  petY: number;
+  ts: number;
+}
+
+export interface Duel3DProjectileBroadcast {
+  id: string;
+  matchId: string;
+  from: string;
+  action: Duel3DActionKind;
+  x: number;
+  y: number;
+  angle: number;
+  color: string;
+  ts: number;
+}
+
+export interface Duel3DDropClaimedEvent {
+  matchId: string;
+  dropId: string;
+  kind: Duel3DBoostKind;
+  username: string;
+  label: string;
+  color: string;
+  meteorTarget?: { x: number; y: number } | null;
+  ts: number;
+}
+
+export interface Duel3DHitEvent {
+  matchId: string;
+  attacker: string;
+  target: string;
+  damage: number;
+  blocked: boolean;
+  suddenDeath: boolean;
+  action: Duel3DActionKind | 'storm' | 'meteor';
+  x: number;
+  y: number;
+  ts: number;
+}
+
 export interface CommunityGroup {
   id: string;
   name: string;

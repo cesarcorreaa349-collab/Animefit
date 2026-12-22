@@ -770,7 +770,8 @@ function buildStylizedHairGroup(
   secondaryColor: string | undefined,
   charId: string,
   stageIndex: number,
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] }
+  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] },
+  skinColor?: string
 ): { hairPivot: THREE.Group; hairLocks: THREE.Object3D[] } {
   const hairPivot = new THREE.Group();
   const hairLocks: THREE.Object3D[] = [];
@@ -781,19 +782,390 @@ function buildStylizedHairGroup(
   });
   const shadeMat = makeToonMat(shadeColor(hairColor, -0.14), { steps: 3, trackFlash });
 
-  if (style === 'bald' || style === 'freezer_dome') {
-    if (style === 'freezer_dome') {
-      const dome = new THREE.Mesh(
-        createSculptedOrbGeo(0.23, 0.12, 0.21, 14, 8),
-        makeToonMat(secondaryColor || '#7E22CE', { steps: 4, trackFlash })
+  const registerSway = (obj: THREE.Object3D) => {
+    obj.userData.baseRotX = obj.rotation.x;
+    obj.userData.baseRotY = obj.rotation.y;
+    obj.userData.baseRotZ = obj.rotation.z;
+    hairLocks.push(obj);
+  };
+
+  const addSpike = (
+    px: number,
+    py: number,
+    pz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    baseW: number,
+    len: number,
+    curve = 0.06,
+    sway = false,
+    useTip = false,
+    customMat?: THREE.MeshToonMaterial
+  ) => {
+    const spike = new THREE.Mesh(
+      createSculptedSpireGeo(baseW, baseW * 0.72, len, 6, curve),
+      customMat || (useTip ? tipMat : mainMat)
+    );
+    spike.position.set(px, py, pz);
+    spike.rotation.set(rx, ry, rz);
+    spike.castShadow = true;
+    hairPivot.add(spike);
+    if (sway) registerSway(spike);
+    return spike;
+  };
+
+  // ---- BALD / CALVOS (Saitama, Piccolo, Krilin, Tenshinhan, Roshi) ----
+  if (style === 'bald') {
+    if (charId === 'saitama') {
+      // Iconic glossy cartoon sheen highlight on Saitama's smooth bald head
+      const shine = new THREE.Mesh(
+        createSculptedOrbGeo(0.055, 0.022, 0.036, 10, 6),
+        new THREE.MeshBasicMaterial({
+          color: '#FFFFFF',
+          transparent: true,
+          opacity: 0.72,
+          depthWrite: false,
+        })
       );
-      dome.position.set(0, 0.17, -0.01);
-      hairPivot.add(dome);
+      shine.position.set(-0.085, 0.215, 0.145);
+      shine.rotation.set(-0.45, -0.32, 0.25);
+      shine.userData.isAnimeFaceDetail = true;
+      hairPivot.add(shine);
     }
     return { hairPivot, hairLocks };
   }
 
-  // Sculpted cranial hair cap hugging upper skull
+  // ---- MAJIN BUU (smooth pink dome + iconic thick curved head tentacle, ZERO hair cap/bangs!) ----
+  if (style === 'buu_tentacle' || charId === 'buu') {
+    const pinkTone = skinColor || hairColor || '#F078B6';
+    const tentacleMat = makeToonMat(pinkTone, { steps: 4, trackFlash });
+    const ventMat = makeToonMat('#701A75', { steps: 3 });
+
+    // Iconic curved tapered Majin head-tentacle (longer & sharper curve for Kid/Super Buu)
+    const isLeanBuu = stageIndex > 0;
+    const tentacleCurve = new THREE.CatmullRomCurve3(
+      isLeanBuu
+        ? [
+            new THREE.Vector3(0, 0.19, -0.02),
+            new THREE.Vector3(0, 0.42, -0.14),
+            new THREE.Vector3(0, 0.44, -0.38),
+            new THREE.Vector3(0, 0.26, -0.58),
+            new THREE.Vector3(0, 0.06, -0.64),
+          ]
+        : [
+            new THREE.Vector3(0, 0.2, -0.02),
+            new THREE.Vector3(0, 0.36, -0.11),
+            new THREE.Vector3(0, 0.39, -0.29),
+            new THREE.Vector3(0, 0.25, -0.44),
+            new THREE.Vector3(0, 0.13, -0.46),
+          ]
+    );
+    const tentaclePivot = new THREE.Group();
+    tentaclePivot.position.set(0, 0.02, 0);
+    const segs = 18;
+    const radSegs = 10;
+    const tentacleGeo = new THREE.TubeGeometry(tentacleCurve, segs, 0.068, radSegs, false);
+    const posAttr = tentacleGeo.attributes.position as THREE.BufferAttribute;
+    const ringSize = radSegs + 1;
+    const center = new THREE.Vector3();
+    for (let i = 0; i <= segs; i += 1) {
+      const t = i / segs;
+      tentacleCurve.getPointAt(t, center);
+      // Thick smooth fleshy root tapering cleanly toward rounded tip
+      const taper = t < 0.72 ? 1.18 - t * 0.42 : Math.max(0.28, (1 - t) * 2.2);
+      for (let j = 0; j < ringSize; j += 1) {
+        const idx = i * ringSize + j;
+        const dx = posAttr.getX(idx) - center.x;
+        const dy = posAttr.getY(idx) - center.y;
+        const dz = posAttr.getZ(idx) - center.z;
+        posAttr.setXYZ(idx, center.x + dx * taper, center.y + dy * taper, center.z + dz * taper);
+      }
+    }
+    posAttr.needsUpdate = true;
+    tentacleGeo.computeVertexNormals();
+    const tentacleMesh = new THREE.Mesh(tentacleGeo, tentacleMat);
+    tentacleMesh.castShadow = true;
+    tentaclePivot.add(tentacleMesh);
+
+    // Rounded fleshy tip bulb so tube end looks sculpted and seamless
+    const endPt = tentacleCurve.getPointAt(1);
+    const tipBulb = new THREE.Mesh(
+      createSculptedOrbGeo(0.022, 0.022, 0.022, 8, 6),
+      tentacleMat
+    );
+    tipBulb.position.copy(endPt);
+    tentaclePivot.add(tipBulb);
+
+    hairPivot.add(tentaclePivot);
+    registerSway(tentaclePivot);
+
+    // Classic Majin Buu forehead & temple steam vent holes
+    for (const s of [-1, 1] as const) {
+      for (const vy of [0.145, 0.195]) {
+        const vent = new THREE.Mesh(
+          createSculptedOrbGeo(0.015, 0.013, 0.008, 8, 5),
+          ventMat
+        );
+        vent.position.set(s * (vy > 0.16 ? 0.125 : 0.165), vy, 0.135);
+        vent.rotation.y = s * 0.52;
+        vent.userData.isAnimeFaceDetail = true;
+        hairPivot.add(vent);
+      }
+    }
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- FREEZER & HIT (smooth alien craniums — ZERO hair cap or bangs!) ----
+  if (style === 'freezer_dome') {
+    if (charId === 'hit') {
+      // Hit's iconic violet-indigo smooth ridged alien head
+      const ridgeMat = makeToonMat(shadeColor(skinColor || '#957CE0', -0.14), { steps: 3, trackFlash });
+      const centerRidge = new THREE.Mesh(
+        createSculptedLoftGeo(
+          [
+            { y: 0.02, rx: 0.042, rz: 0.248, zOff: -0.02 },
+            { y: 0.16, rx: 0.036, rz: 0.23, zOff: -0.015 },
+            { y: 0.26, rx: 0.026, rz: 0.15, zOff: -0.02 },
+          ],
+          10
+        ),
+        ridgeMat
+      );
+      hairPivot.add(centerRidge);
+      for (const s of [-1, 1] as const) {
+        const sideRidge = new THREE.Mesh(
+          createSculptedSlabGeo(0.028, 0.18, 0.36, 0.01, 0.012),
+          ridgeMat
+        );
+        sideRidge.position.set(s * 0.11, 0.15, -0.025);
+        sideRidge.rotation.set(0.18, 0, -s * 0.26);
+        hairPivot.add(sideRidge);
+      }
+      return { hairPivot, hairLocks };
+    }
+
+    // Freezer's smooth glossy purple crown bio-dome + sleek ear pods
+    const domeCol = stageIndex > 0 ? hairColor || secondaryColor || '#7E22CE' : '#7E22CE';
+    const domeMat = makeToonMat(domeCol, {
+      steps: 4,
+      emissive: domeCol,
+      emissiveIntensity: stageIndex > 0 ? 0.16 : 0.06,
+      trackFlash,
+    });
+    const dome = new THREE.Mesh(
+      createSculptedOrbGeo(0.205, 0.11, 0.215, 16, 10),
+      domeMat
+    );
+    dome.position.set(0, 0.185, -0.018);
+    hairPivot.add(dome);
+    for (const s of [-1, 1] as const) {
+      const earPod = new THREE.Mesh(
+        createSculptedOrbGeo(0.044, 0.088, 0.072, 10, 6),
+        domeMat
+      );
+      earPod.position.set(s * 0.242, -0.01, -0.005);
+      hairPivot.add(earPod);
+    }
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- CELL (iconic black-and-emerald sweeping V-crown bio-wings + forehead gem!) ----
+  if (style === 'cell_crown') {
+    const blackBio = makeToonMat('#1E293B', { steps: 4, trackFlash });
+    const greenBio = makeToonMat(skinColor || '#629E1E', { steps: 4, trackFlash });
+    const centerGem = new THREE.Mesh(
+      createSculptedOrbGeo(0.052, 0.04, 0.02, 10, 6),
+      makeToonMat('#F59E0B', { steps: 3, emissive: '#D97706', emissiveIntensity: 0.25, trackFlash })
+    );
+    centerGem.position.set(0, 0.18, 0.185);
+    hairPivot.add(centerGem);
+    // Smooth dark forehead band wrapping temples
+    const browCrown = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: 0.08, rx: 0.268, rz: 0.248, zOff: -0.015 },
+          { y: 0.21, rx: 0.242, rz: 0.228, zOff: -0.02 },
+        ],
+        14
+      ),
+      blackBio
+    );
+    hairPivot.add(browCrown);
+    // Iconic twin towering sweeping crown horns/wings
+    for (const s of [-1, 1] as const) {
+      const horn = new THREE.Mesh(
+        createSculptedSpireGeo(0.11, 0.048, 0.44, 6, 0.05),
+        blackBio
+      );
+      horn.position.set(s * 0.165, 0.165, -0.02);
+      horn.rotation.set(-0.24, s * 0.18, -s * 0.36);
+      horn.castShadow = true;
+      hairPivot.add(horn);
+      const innerRim = new THREE.Mesh(
+        createSculptedSpireGeo(0.058, 0.026, 0.34, 5, 0.03),
+        greenBio
+      );
+      innerRim.position.set(s * 0.142, 0.16, 0.035);
+      innerRim.rotation.set(-0.22, s * 0.18, -s * 0.32);
+      hairPivot.add(innerRim);
+    }
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- AFRO (Brook / volumetric sculpted round afro!) ----
+  if (style === 'afro') {
+    const afroMain = new THREE.Mesh(
+      createSculptedOrbGeo(0.41, 0.37, 0.39, 18, 12),
+      mainMat
+    );
+    afroMain.position.set(0, 0.18, -0.04);
+    afroMain.castShadow = true;
+    hairPivot.add(afroMain);
+    for (let i = 0; i < 10; i += 1) {
+      const a = (i / 10) * Math.PI * 2;
+      const puff = new THREE.Mesh(
+        createSculptedOrbGeo(0.16, 0.15, 0.15, 10, 8),
+        i % 2 === 0 ? shadeMat : mainMat
+      );
+      puff.position.set(Math.cos(a) * 0.25, 0.2 + (i % 3) * 0.07, -0.04 + Math.sin(a) * 0.23);
+      hairPivot.add(puff);
+    }
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- GEAR 5 LUFFY (luminous pure-white swirling cloud-flame hair!) ----
+  if (style === 'cloud_nika') {
+    const cloudMat = makeToonMat('#F8FAFC', {
+      steps: 4,
+      emissive: '#E0F2FE',
+      emissiveIntensity: 0.36,
+      trackFlash,
+    });
+    const cap = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: 0.0, rx: 0.275, rz: 0.26, zOff: -0.02 },
+          { y: 0.14, rx: 0.295, rz: 0.275, zOff: -0.02 },
+          { y: 0.27, rx: 0.23, rz: 0.22, zOff: -0.02 },
+        ],
+        16
+      ),
+      cloudMat
+    );
+    hairPivot.add(cap);
+    for (let i = 0; i < 9; i += 1) {
+      const ang = (i / 9) * Math.PI * 2;
+      addSpike(
+        Math.cos(ang) * 0.18,
+        0.2 + Math.sin(ang * 2) * 0.04,
+        -0.05 + Math.sin(ang) * 0.14,
+        Math.sin(ang) * 0.45 - 0.18,
+        0,
+        -Math.cos(ang) * 0.72,
+        0.095,
+        0.3 + (i % 2) * 0.08,
+        0.13,
+        true,
+        false,
+        cloudMat
+      );
+    }
+    addSpike(-0.08, 0.17, 0.21, 2.25, 0, 0.3, 0.06, 0.21, 0.08, true, false, cloudMat);
+    addSpike(0.08, 0.17, 0.21, 2.25, 0, -0.3, 0.06, 0.21, 0.08, true, false, cloudMat);
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- SPLIT HALF (Todoroki — crisp 50/50 dual-color hair!) ----
+  if (style === 'split_half') {
+    const leftCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.278, 16, 12, Math.PI * 0.5, Math.PI, 0, Math.PI * 0.68),
+      mainMat
+    );
+    leftCap.position.set(-0.004, 0.055, -0.015);
+    hairPivot.add(leftCap);
+    const rightCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.278, 16, 12, -Math.PI * 0.5, Math.PI, 0, Math.PI * 0.68),
+      tipMat
+    );
+    rightCap.position.set(0.004, 0.055, -0.015);
+    hairPivot.add(rightCap);
+    for (let i = -3; i <= 3; i += 1) {
+      if (i === 0) continue;
+      const isRight = i > 0;
+      const mat = isRight ? tipMat : mainMat;
+      addSpike(
+        i * 0.062,
+        0.15,
+        0.2 - Math.abs(i) * 0.022,
+        2.32,
+        0,
+        -i * 0.12,
+        0.048,
+        0.2 - Math.abs(i) * 0.012,
+        0.03,
+        true,
+        false,
+        mat
+      );
+      addSpike(
+        i * 0.075,
+        0.12,
+        -0.16 - (3 - Math.abs(i)) * 0.02,
+        -1.08,
+        0,
+        -i * 0.24,
+        0.068,
+        0.24,
+        0.04,
+        true,
+        false,
+        mat
+      );
+    }
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- BOWL CUT (Rock Lee / Might Guy — shiny rounded dome + straight fringe!) ----
+  if (style === 'bowl_cut') {
+    const bowl = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: 0.045, rx: 0.292, rz: 0.272, zOff: -0.018 },
+          { y: 0.135, rx: 0.298, rz: 0.276, zOff: -0.018 },
+          { y: 0.245, rx: 0.248, rz: 0.236, zOff: -0.018 },
+          { y: 0.305, rx: 0.125, rz: 0.12, zOff: -0.018 },
+          { y: 0.322, rx: 0.02, rz: 0.02, zOff: -0.018 },
+        ],
+        20
+      ),
+      mainMat
+    );
+    bowl.castShadow = true;
+    hairPivot.add(bowl);
+    // Crisp straight bowl fringe rim wrapping forehead
+    const ringBand = new THREE.Mesh(
+      createSculptedRingGeo(0.284, 0.026, 22, 1.35),
+      shadeMat
+    );
+    ringBand.position.set(0, 0.072, -0.014);
+    hairPivot.add(ringBand);
+    // Iconic glossy anime halo ring sheen on bowl cut
+    const sheenRing = new THREE.Mesh(
+      createSculptedRingGeo(0.205, 0.014, 20, 0.6),
+      new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    sheenRing.position.set(0, 0.228, -0.018);
+    hairPivot.add(sheenRing);
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- Standard sculpted cranial hair cap for haired characters ----
   const cap = new THREE.Mesh(
     createSculptedLoftGeo(
       [
@@ -809,37 +1181,102 @@ function buildStylizedHairGroup(
   );
   hairPivot.add(cap);
 
-  const addSpike = (
-    px: number,
-    py: number,
-    pz: number,
-    rx: number,
-    ry: number,
-    rz: number,
-    baseW: number,
-    len: number,
-    curve = 0.06,
-    sway = false,
-    useTip = false
-  ) => {
-    const spike = new THREE.Mesh(
-      createSculptedSpireGeo(baseW, baseW * 0.72, len, 6, curve),
-      useTip ? tipMat : mainMat
+  // ---- POMPADOUR (tall forward-swept classic wave!) ----
+  if (style === 'pompadour') {
+    const wave = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: 0.14, rx: 0.16, rz: 0.2, zOff: 0.02 },
+          { y: 0.28, rx: 0.19, rz: 0.26, zOff: 0.12 },
+          { y: 0.39, rx: 0.14, rz: 0.22, zOff: 0.19 },
+          { y: 0.42, rx: 0.05, rz: 0.09, zOff: 0.24 },
+        ],
+        14
+      ),
+      mainMat
     );
-    spike.position.set(px, py, pz);
-    spike.rotation.set(rx, ry, rz);
-    spike.userData.baseRotX = rx;
-    spike.userData.baseRotY = ry;
-    spike.userData.baseRotZ = rz;
-    spike.castShadow = true;
-    hairPivot.add(spike);
-    if (sway) {
-      hairLocks.push(spike);
-    }
-    return spike;
-  };
+    wave.castShadow = true;
+    hairPivot.add(wave);
+    return { hairPivot, hairLocks };
+  }
 
-  // Goku / Saiyan / Shonen wild spiky silhouettes (matching reference 1000174737.jpg)
+  // ---- MOSS CROP / SHORT CROP (Zoro & tight-cropped warriors) ----
+  if (style === 'moss_crop' || style === 'short_crop') {
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      addSpike(
+        Math.cos(a) * 0.19,
+        0.18 + (i % 2) * 0.05,
+        Math.sin(a) * 0.17 - 0.02,
+        Math.sin(a) * 0.45,
+        0,
+        -Math.cos(a) * 0.55,
+        0.068,
+        0.14,
+        0.02,
+        false
+      );
+    }
+    addSpike(0, 0.24, 0.05, 0.35, 0, 0, 0.08, 0.13, 0.02, false);
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- SANJI SWOOP (dramatic asymmetrical blonde bang covering left eye!) ----
+  if (style === 'sanji_swoop') {
+    for (let i = -2; i <= 2; i += 1) {
+      addSpike(
+        i * 0.08,
+        0.17,
+        -0.13,
+        -0.88,
+        0,
+        -i * 0.24,
+        0.072,
+        0.22,
+        0.03,
+        true
+      );
+    }
+    // Signature sweeping front lock draping fully across one eye
+    addSpike(-0.08, 0.19, 0.19, 2.28, -0.18, 0.48, 0.095, 0.32, 0.06, true);
+    addSpike(0.11, 0.18, 0.2, 2.38, 0, -0.32, 0.06, 0.17, 0.03, true);
+    addSpike(0.22, 0.13, 0.06, 0.2, 0, -0.75, 0.058, 0.2, 0.03, true);
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- GAROU HORNS (twin sharp outward-flared wolf-horn hair wings!) ----
+  if (style === 'garou_horns') {
+    for (const s of [-1, 1] as const) {
+      addSpike(s * 0.17, 0.18, 0.0, -0.18, 0, -s * 1.15, 0.105, 0.46, 0.09, true);
+      addSpike(s * 0.22, 0.09, -0.09, -0.38, 0, -s * 1.25, 0.082, 0.34, 0.06, true, true);
+      addSpike(s * 0.09, 0.17, 0.2, 2.35, 0, -s * 0.22, 0.05, 0.22, 0.03, true);
+    }
+    addSpike(0, 0.18, -0.16, -0.95, 0, 0, 0.095, 0.28, 0.04, true);
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- KAKASHI SLANT (dramatic gravity-defying silver sweep to one side!) ----
+  if (style === 'kakashi_slant') {
+    for (let i = 0; i < 7; i += 1) {
+      addSpike(
+        -0.08 + i * 0.038,
+        0.19 + (i % 2) * 0.05,
+        -0.06 + (i % 3 - 1) * 0.05,
+        -0.25 - (i % 2) * 0.18,
+        0,
+        -0.68 - (i % 3) * 0.14,
+        0.078,
+        0.34 + (i % 2) * 0.06,
+        0.07,
+        true,
+        i % 2 === 1
+      );
+    }
+    addSpike(-0.1, 0.15, 0.2, 2.38, 0, -0.32, 0.052, 0.2, 0.03, true);
+    return { hairPivot, hairLocks };
+  }
+
+  // ---- GOKU BASE / SAIYAN / SSJ / SSJ2 / BEAST / BROLY / ICHIGO / NARUTO ----
   const isSaiyanSpiky =
     style === 'spiky_saiyan' ||
     style === 'spiky_ssj' ||
@@ -850,121 +1287,362 @@ function buildStylizedHairGroup(
     style === 'broly_wild';
 
   if (isSaiyanSpiky) {
-    const isSSJ = style === 'spiky_ssj' || style === 'ssj2_spiky' || stageIndex > 0;
-    const extraTall = style === 'gohan_beast_hair' || style === 'ssj2_spiky' ? 1.24 : 1;
+    const isSSJ = style === 'spiky_ssj' || style === 'ssj2_spiky' || (stageIndex > 0 && style !== 'spiky_naruto');
+    const extraTall = style === 'gohan_beast_hair' ? 1.38 : style === 'ssj2_spiky' ? 1.2 : style === 'broly_wild' ? 1.25 : 1;
 
-    // Reference Goku back/side spiky fan clusters
-    const fanAngles = [-1.08, -0.68, -0.26, 0.24, 0.7, 1.12];
-    fanAngles.forEach((ang, idx) => {
-      const len = (0.34 + (idx % 2) * 0.08) * extraTall;
-      addSpike(
-        Math.sin(ang) * 0.17,
-        0.18 + (1 - Math.abs(ang) * 0.45) * 0.08,
-        -0.11 - Math.cos(ang) * 0.07,
-        -0.55 - (idx % 2) * 0.18,
-        0,
-        -ang * 0.72,
-        0.092,
-        len,
-        0.07,
-        true,
-        isSSJ && idx % 2 === 0
-      );
-    });
-
-    // Lower nape & side spikes (distinctive Goku silhouette from behind)
-    addSpike(-0.24, 0.07, -0.08, -0.35, 0, 1.18, 0.078, 0.28, 0.05, true);
-    addSpike(0.24, 0.07, -0.08, -0.35, 0, -1.18, 0.078, 0.28, 0.05, true);
-    addSpike(-0.18, -0.04, -0.18, -1.05, 0, 0.65, 0.068, 0.24, 0.04, true);
-    addSpike(0.18, -0.04, -0.18, -1.05, 0, -0.65, 0.068, 0.24, 0.04, true);
-
-    // Crown upright tufts
-    addSpike(0, 0.24, -0.04, -0.18, 0, 0.08, 0.088, 0.34 * extraTall, 0.05, true, true);
-    addSpike(-0.12, 0.22, 0.03, 0.12, 0, 0.42, 0.075, 0.27 * extraTall, 0.04, true);
-    addSpike(0.12, 0.22, 0.03, 0.12, 0, -0.42, 0.075, 0.27 * extraTall, 0.04, true);
-
-    // Signature sculpted anime bangs framing the face
-    addSpike(-0.14, 0.15, 0.19, 2.35, 0, 0.28, 0.052, 0.22, 0.04, true);
-    addSpike(-0.04, 0.17, 0.21, 2.42, 0, 0.08, 0.054, 0.24, 0.04, true, true);
-    addSpike(0.06, 0.17, 0.21, 2.42, 0, -0.12, 0.054, 0.23, 0.04, true);
-    addSpike(0.15, 0.15, 0.19, 2.35, 0, -0.3, 0.05, 0.21, 0.04, true);
-  } else if (style === 'vegeta_flame' || style === 'gojo_tall' || style === 'rengoku_flame' || style === 'tall_gon') {
-    const heightScale = style === 'tall_gon' ? 1.55 : style === 'vegeta_flame' ? 1.2 : 1.05;
-    for (let i = 0; i < 7; i += 1) {
-      const ang = (i - 3) * 0.34;
-      addSpike(
-        Math.sin(ang) * 0.13,
-        0.2,
-        -0.05 - Math.abs(ang) * 0.04,
-        -0.16 - Math.abs(ang) * 0.18,
-        0,
-        -ang * 0.48,
-        0.078,
-        (0.32 - Math.abs(ang) * 0.04) * heightScale,
-        0.05,
-        true,
-        i % 2 === 1
-      );
+    if (style === 'spiky_saiyan' && (charId === 'goku' || charId === 'gohan')) {
+      // Iconic asymmetric Goku base silhouette: 4 bold spikes fanning right, 3 left, upright crest + brow bangs
+      addSpike(-0.04, 0.26, -0.02, -0.14, 0, 0.18, 0.098, 0.36, 0.08, true);
+      // Viewer's right (classic 3-4 horizontal Saiyan wing spikes)
+      addSpike(0.18, 0.21, -0.02, -0.25, 0, -0.82, 0.1, 0.42, 0.08, true);
+      addSpike(0.24, 0.1, -0.05, -0.22, 0, -1.32, 0.105, 0.46, 0.07, true);
+      addSpike(0.22, -0.01, -0.09, -0.45, 0, -1.62, 0.084, 0.34, 0.05, true);
+      // Viewer's left (classic 2-3 wing spikes)
+      addSpike(-0.18, 0.18, -0.03, -0.26, 0, 0.92, 0.098, 0.42, 0.08, true);
+      addSpike(-0.23, 0.05, -0.07, -0.32, 0, 1.44, 0.095, 0.38, 0.06, true);
+      // Rear nape fan spikes
+      for (const nx of [-0.17, 0, 0.17]) {
+        addSpike(nx, -0.02, -0.19, -1.08, 0, -nx * 2.5, 0.075, 0.26, 0.04, true);
+      }
+      // Signature curtain bangs
+      addSpike(-0.13, 0.15, 0.195, 2.34, 0, 0.26, 0.052, 0.22, 0.04, true);
+      addSpike(-0.02, 0.17, 0.215, 2.42, 0, 0.05, 0.054, 0.24, 0.04, true);
+      addSpike(0.09, 0.16, 0.205, 2.38, 0, -0.22, 0.05, 0.22, 0.04, true);
+    } else if (style === 'spiky_naruto') {
+      // Naruto's shorter radial spiky sun-crown around the Konoha headband
+      for (let i = 0; i < 9; i += 1) {
+        const ang = (i / 9) * Math.PI * 2 + 0.15;
+        addSpike(
+          Math.sin(ang) * 0.175,
+          0.19,
+          Math.cos(ang) * -0.11 - 0.04,
+          -0.42 + Math.cos(ang) * 0.22,
+          0,
+          -Math.sin(ang) * 0.85,
+          0.078,
+          0.25 + (i % 2) * 0.05,
+          0.03,
+          true,
+          i % 2 === 1
+        );
+      }
+      for (const bx of [-0.11, 0, 0.11]) {
+        addSpike(bx, 0.16, 0.2, 2.4, 0, -bx * 1.4, 0.048, 0.16, 0.02, true);
+      }
+    } else if (style === 'ichigo_spiky') {
+      // Sharp forward-layered jagged orange blades
+      for (let i = -3; i <= 3; i += 1) {
+        addSpike(
+          i * 0.068,
+          0.19,
+          0.02 - Math.abs(i) * 0.04,
+          -0.08 + Math.abs(i) * 0.06,
+          0,
+          -i * 0.36 - 0.08,
+          0.072,
+          0.32 + (3 - Math.abs(i)) * 0.03,
+          0.05,
+          true,
+          i % 2 === 0
+        );
+      }
+      addSpike(-0.08, 0.15, 0.21, 2.38, 0, 0.15, 0.05, 0.21, 0.03, true);
+      addSpike(0.08, 0.15, 0.21, 2.38, 0, -0.15, 0.05, 0.21, 0.03, true);
+    } else {
+      // SSJ1 / SSJ2 / Gohan Beast / Broly Wild
+      const fanAngles = style === 'broly_wild' ? [-1.25, -0.82, -0.4, 0, 0.4, 0.82, 1.25] : [-1.08, -0.68, -0.26, 0.24, 0.7, 1.12];
+      fanAngles.forEach((ang, idx) => {
+        const len = (0.34 + (idx % 2) * 0.08) * extraTall;
+        addSpike(
+          Math.sin(ang) * 0.17,
+          0.18 + (1 - Math.abs(ang) * 0.45) * 0.08,
+          -0.11 - Math.cos(ang) * 0.07,
+          (style === 'ssj2_spiky' || style === 'gohan_beast_hair' ? -0.28 : -0.52) - (idx % 2) * 0.16,
+          0,
+          -ang * (style === 'broly_wild' ? 0.92 : 0.65),
+          style === 'broly_wild' ? 0.105 : 0.092,
+          len,
+          0.07,
+          true,
+          isSSJ && idx % 2 === 0
+        );
+      });
+      addSpike(-0.24, 0.07, -0.08, -0.35, 0, 1.18, 0.08, 0.29 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
+      addSpike(0.24, 0.07, -0.08, -0.35, 0, -1.18, 0.08, 0.29 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
+      addSpike(-0.18, -0.04, -0.18, -1.05, 0, 0.65, 0.07, 0.25, 0.04, true);
+      addSpike(0.18, -0.04, -0.18, -1.05, 0, -0.65, 0.07, 0.25, 0.04, true);
+      addSpike(0, 0.24, -0.03, -0.12, 0, 0.06, 0.092, 0.36 * extraTall, 0.05, true, true);
+      // Iconic single thick bang lock for SSJ2 / Gohan Beast
+      if (style === 'ssj2_spiky' || style === 'gohan_beast_hair') {
+        addSpike(0.015, 0.19, 0.215, 2.38, 0, -0.06, 0.062, 0.26, 0.04, true, true);
+        addSpike(-0.13, 0.16, 0.195, 2.32, 0, 0.24, 0.048, 0.2, 0.03, true);
+        addSpike(0.14, 0.16, 0.195, 2.32, 0, -0.24, 0.048, 0.2, 0.03, true);
+      } else {
+        addSpike(-0.14, 0.15, 0.19, 2.35, 0, 0.28, 0.052, 0.22, 0.04, true);
+        addSpike(-0.04, 0.17, 0.21, 2.42, 0, 0.08, 0.054, 0.24, 0.04, true, true);
+        addSpike(0.06, 0.17, 0.21, 2.42, 0, -0.12, 0.054, 0.23, 0.04, true);
+        addSpike(0.15, 0.15, 0.19, 2.35, 0, -0.3, 0.05, 0.21, 0.04, true);
+      }
     }
-    addSpike(-0.08, 0.14, 0.21, 2.45, 0, 0.16, 0.045, 0.18, 0.03);
-    addSpike(0.08, 0.14, 0.21, 2.45, 0, -0.16, 0.045, 0.18, 0.03);
+  } else if (style === 'vegeta_flame' || style === 'gojo_tall' || style === 'rengoku_flame' || style === 'tall_gon') {
+    if (charId === 'allmight') {
+      // Unmistakable twin towering golden V-antennas
+      for (const s of [-1, 1] as const) {
+        addSpike(s * 0.08, 0.2, 0.13, 0.42, -s * 0.14, -s * 0.28, 0.095, 0.44, 0.09, true);
+        addSpike(s * 0.19, 0.16, -0.05, -0.2, 0, -s * 0.65, 0.082, 0.28, 0.04, true);
+      }
+    } else if (style === 'rengoku_flame') {
+      // Iconic golden lion mane with crimson flame tips
+      const crimsonMat = makeToonMat('#DC2626', { steps: 4, trackFlash });
+      for (let i = -3; i <= 3; i += 1) {
+        const ang = i * 0.28;
+        addSpike(
+          Math.sin(ang) * 0.16,
+          0.19,
+          -0.08 - Math.abs(ang) * 0.04,
+          -0.38 - Math.abs(ang) * 0.14,
+          0,
+          -ang * 0.72,
+          0.084,
+          0.36,
+          0.06,
+          true,
+          false,
+          mainMat
+        );
+        // Crimson tip flare
+        addSpike(
+          Math.sin(ang) * 0.22,
+          0.26,
+          -0.16 - Math.abs(ang) * 0.05,
+          -0.55 - Math.abs(ang) * 0.14,
+          0,
+          -ang * 0.78,
+          0.052,
+          0.2,
+          0.05,
+          true,
+          false,
+          crimsonMat
+        );
+      }
+      for (const s of [-1, 1] as const) {
+        addSpike(s * 0.21, 0.02, 0.02, 2.75, 0, -s * 0.25, 0.078, 0.34, 0.04, true, false, crimsonMat);
+        addSpike(s * 0.1, 0.16, 0.21, 2.42, 0, -s * 0.2, 0.052, 0.21, 0.03, true, false, mainMat);
+      }
+    } else {
+      const heightScale = style === 'tall_gon' ? 1.85 : style === 'vegeta_flame' ? 1.28 : 1.05;
+      if (style === 'tall_gon') {
+        const col = new THREE.Mesh(
+          createSculptedLoftGeo(
+            [
+              { y: 0.14, rx: 0.19, rz: 0.18 },
+              { y: 0.65, rx: 0.14, rz: 0.14 },
+              { y: 1.25, rx: 0.12, rz: 0.12 },
+              { y: 1.55, rx: 0.03, rz: 0.03 },
+            ],
+            12
+          ),
+          mainMat
+        );
+        hairPivot.add(col);
+      }
+      for (let i = 0; i < 7; i += 1) {
+        const ang = (i - 3) * 0.34;
+        addSpike(
+          Math.sin(ang) * 0.13,
+          0.2,
+          -0.05 - Math.abs(ang) * 0.04,
+          -0.16 - Math.abs(ang) * 0.18,
+          0,
+          -ang * 0.48,
+          0.078,
+          (0.32 - Math.abs(ang) * 0.04) * heightScale,
+          0.05,
+          true,
+          i % 2 === 1
+        );
+      }
+      if (style === 'vegeta_flame') {
+        // Sharp widow's peak hairline dropping cleanly onto forehead
+        const peak = new THREE.Mesh(
+          createSculptedSpireGeo(0.068, 0.048, 0.14, 4, 0),
+          mainMat
+        );
+        peak.position.set(0, 0.16, 0.22);
+        peak.rotation.set(2.85, 0, 0);
+        hairPivot.add(peak);
+      } else {
+        addSpike(-0.08, 0.14, 0.21, 2.45, 0, 0.16, 0.045, 0.18, 0.03);
+        addSpike(0.08, 0.14, 0.21, 2.45, 0, -0.16, 0.045, 0.18, 0.03);
+      }
+    }
   } else if (style === 'long_wild' || style === 'madara_mane' || style === 'mitsuri_braids' || style === 'twintails') {
-    const count = style === 'twintails' ? 2 : 5;
+    const count = style === 'twintails' ? 2 : style === 'mitsuri_braids' ? 3 : 5;
+    const isMitsuri = style === 'mitsuri_braids';
+    const greenTipMat = makeToonMat('#84CC16', { steps: 4, trackFlash });
     for (let i = 0; i < count; i += 1) {
-      const frac = count === 2 ? (i === 0 ? -1 : 1) : (i - 2) * 0.52;
+      const frac = count === 2 ? (i === 0 ? -1 : 1) : count === 3 ? i - 1 : (i - 2) * 0.52;
       const lock = new THREE.Mesh(
         createSculptedLoftGeo(
           [
             { y: 0, rx: 0.032, rz: 0.028 },
-            { y: 0.25, rx: 0.072, rz: 0.055 },
-            { y: 0.56, rx: 0.068, rz: 0.05 },
+            { y: 0.25, rx: isMitsuri ? 0.065 : 0.082, rz: isMitsuri ? 0.055 : 0.062 },
+            { y: style === 'madara_mane' ? 0.72 : 0.56, rx: 0.072, rz: 0.056 },
           ],
           8
         ),
-        i === 0 || i === count - 1 ? tipMat : mainMat
+        isMitsuri ? greenTipMat : i === 0 || i === count - 1 ? tipMat : mainMat
       );
-      lock.position.set(frac * 0.19, 0.12, style === 'twintails' ? -0.08 : -0.2);
+      lock.position.set(
+        isMitsuri ? frac * 0.24 : frac * 0.19,
+        0.12,
+        style === 'twintails' || (isMitsuri && frac !== 0) ? -0.06 : -0.2
+      );
       lock.rotation.x = Math.PI - 0.18;
       lock.rotation.z = frac * 0.25;
-      lock.userData.baseRotX = lock.rotation.x;
-      lock.userData.baseRotZ = lock.rotation.z;
       hairPivot.add(lock);
-      hairLocks.push(lock);
+      registerSway(lock);
+    }
+    if (style === 'madara_mane') {
+      // Wild top crown spikes for Madara / Jiraiya / SSJ3 Goku
+      for (let i = -2; i <= 2; i += 1) {
+        addSpike(i * 0.09, 0.21, -0.02, -0.28, 0, -i * 0.35, 0.09, 0.34, 0.06, true);
+      }
+      addSpike(0.02, 0.19, 0.21, 2.38, 0, -0.05, 0.058, 0.25, 0.04, true);
     }
     addSpike(-0.1, 0.14, 0.2, 2.38, 0, 0.18, 0.05, 0.2, 0.03, true);
     addSpike(0.1, 0.14, 0.2, 2.38, 0, -0.18, 0.05, 0.2, 0.03, true);
   } else if (style === 'ponytail' || style === 'topknot') {
-    const tail = new THREE.Mesh(
-      createSculptedSpireGeo(0.075, 0.065, 0.42, 7, 0.08),
-      tipMat
-    );
-    tail.position.set(0, 0.19, -0.24);
-    tail.rotation.x = -2.25;
-    tail.userData.baseRotX = tail.rotation.x;
-    tail.userData.baseRotZ = tail.rotation.z;
-    hairPivot.add(tail);
-    hairLocks.push(tail);
+    if (style === 'topknot') {
+      // Shikamaru's high sharp upward pineapple topknot
+      const knot = new THREE.Mesh(
+        createSculptedSpireGeo(0.068, 0.055, 0.32, 7, 0.06),
+        mainMat
+      );
+      knot.position.set(0, 0.27, -0.08);
+      knot.rotation.x = -0.58;
+      hairPivot.add(knot);
+      registerSway(knot);
+    } else {
+      const tail = new THREE.Mesh(
+        createSculptedSpireGeo(0.075, 0.065, 0.42, 7, 0.08),
+        tipMat
+      );
+      tail.position.set(0, 0.19, -0.24);
+      tail.rotation.x = -2.25;
+      hairPivot.add(tail);
+      registerSway(tail);
+    }
     addSpike(-0.08, 0.15, 0.2, 2.4, 0, 0.15, 0.048, 0.19, 0.03, true);
     addSpike(0.08, 0.15, 0.2, 2.4, 0, -0.15, 0.048, 0.19, 0.03, true);
-  } else {
-    // Sleek anime swept/bob/undercut layered locks (Levi, Tanjiro, Sasuke, Jinwoo, Naruto, Luffy, etc.)
+  } else if (style === 'bob_cut') {
+    // Sleek smooth curved anime chin-length bob (Sakura, Android 17)
+    for (const s of [-1, 1] as const) {
+      const cheek = new THREE.Mesh(
+        createSculptedLoftGeo(
+          [
+            { y: -0.18, rx: 0.078, rz: 0.135 },
+            { y: 0.02, rx: 0.085, rz: 0.16 },
+            { y: 0.18, rx: 0.065, rz: 0.14 },
+          ],
+          10
+        ),
+        mainMat
+      );
+      cheek.position.set(s * 0.23, -0.02, -0.02);
+      hairPivot.add(cheek);
+    }
+    const backBob = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: -0.16, rx: 0.275, rz: 0.135, zOff: -0.14 },
+          { y: 0.06, rx: 0.275, rz: 0.16, zOff: -0.13 },
+        ],
+        14
+      ),
+      mainMat
+    );
+    hairPivot.add(backBob);
+    for (let b = -2; b <= 2; b += 1) {
+      addSpike(b * 0.068, 0.15, 0.205, 2.42, 0, -b * 0.1, 0.048, 0.17, 0.02, true);
+    }
+  } else if (style === 'deku_curls') {
+    // Fluffy layered green curl tufts bursting asymmetrically
+    for (let i = 0; i < 10; i += 1) {
+      const a = (i / 10) * Math.PI * 2;
+      const tuft = new THREE.Mesh(
+        createSculptedOrbGeo(0.098, 0.088, 0.095, 10, 8),
+        i % 2 === 0 ? mainMat : tipMat
+      );
+      tuft.position.set(Math.cos(a) * 0.21, 0.18 + (i % 3) * 0.045, Math.sin(a) * 0.18 - 0.03);
+      hairPivot.add(tuft);
+    }
+    addSpike(-0.1, 0.15, 0.21, 2.38, 0, 0.22, 0.056, 0.2, 0.04, true);
+    addSpike(0.08, 0.15, 0.21, 2.38, 0, -0.22, 0.056, 0.2, 0.04, true);
+  } else if (style === 'megumi_urchin') {
+    // Wild radial sea-urchin dark spikes
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2 + 0.15;
+      addSpike(
+        Math.cos(a) * 0.16,
+        0.19,
+        Math.sin(a) * 0.15 - 0.02,
+        Math.sin(a) * 0.62,
+        0,
+        -Math.cos(a) * 0.85,
+        0.082,
+        0.34,
+        0.05,
+        true
+      );
+    }
+    addSpike(0, 0.24, -0.02, -0.1, 0, 0, 0.08, 0.3, 0.03, true);
+  } else if (style === 'hisoka_slick') {
+    // Tall swept-back slick wave exposing painted forehead
+    addSpike(0, 0.2, -0.06, -0.78, 0, 0, 0.13, 0.36, 0.08, true);
+    addSpike(-0.14, 0.18, -0.08, -0.85, 0, 0.28, 0.095, 0.3, 0.06, true);
+    addSpike(0.14, 0.18, -0.08, -0.85, 0, -0.28, 0.095, 0.3, 0.06, true);
+  } else if (style === 'trunks_parted') {
+    // Sleek middle-parted curtain bangs + darker undercut nape
+    for (const s of [-1, 1] as const) {
+      addSpike(s * 0.11, 0.17, 0.205, 2.34, 0, -s * 0.26, 0.068, 0.27, 0.04, true);
+      addSpike(s * 0.21, 0.08, 0.07, 2.65, 0, -s * 0.18, 0.062, 0.26, 0.03, true);
+    }
+    const nape = new THREE.Mesh(
+      createSculptedSlabGeo(0.28, 0.18, 0.12, 0.02, 0.02),
+      shadeMat
+    );
+    nape.position.set(0, -0.01, -0.2);
+    hairPivot.add(nape);
+  } else if (style === 'sasuke_duckbutt') {
+    // Swept-back flared duckbutt spikes + long cheek-framing front locks
+    for (let i = -2; i <= 2; i += 1) {
+      addSpike(i * 0.085, 0.18, -0.15, -0.85, 0, -i * 0.26, 0.095, 0.38 - Math.abs(i) * 0.04, 0.08, true);
+    }
+    for (const s of [-1, 1] as const) {
+      addSpike(s * 0.16, 0.14, 0.18, 2.55, 0, -s * 0.12, 0.056, 0.32, 0.03, true);
+      addSpike(s * 0.05, 0.17, 0.21, 2.38, 0, -s * 0.18, 0.045, 0.2, 0.03, true);
+    }
+  } else if (style === 'killua_fluffy' || style === 'tanjiro_swept' || style === 'levi_undercut' || style === 'luffy_bangs' || style === 'jinwoo_monarch' || style === 'blindfold') {
+    // Sleek anime swept/layered styles tuned per character
     for (let i = -2; i <= 2; i += 1) {
       const ang = i * 0.36;
       addSpike(
         Math.sin(ang) * 0.15,
         0.16,
         -0.14 - Math.cos(ang) * 0.05,
-        -0.95 - (Math.abs(i) % 2) * 0.18,
+        (style === 'tanjiro_swept' ? -0.62 : -0.95) - (Math.abs(i) % 2) * 0.18,
         0,
         -ang * 0.55,
-        0.076,
+        style === 'killua_fluffy' ? 0.088 : 0.076,
         0.26 + (i === 0 ? 0.05 : 0),
         0.04,
         true
       );
     }
-    // Swept bangs
     for (let b = -2; b <= 2; b += 1) {
+      if (style === 'levi_undercut' && b === 0) continue; // crisp center part
       const bx = b * 0.072;
       addSpike(
         bx,
@@ -972,20 +1650,25 @@ function buildStylizedHairGroup(
         0.205 - Math.abs(b) * 0.012,
         2.32 + (b % 2) * 0.08,
         0,
-        -b * 0.16,
+        -b * (style === 'levi_undercut' ? 0.28 : 0.16),
         0.048,
-        0.19 - Math.abs(b) * 0.015,
+        (style === 'luffy_bangs' ? 0.17 : 0.2) - Math.abs(b) * 0.014,
         0.03,
-        true,
-        charId === 'luffy' && b === 0
+        true
       );
     }
-    if (style === 'sasuke_duckbutt') {
-      addSpike(0, 0.19, -0.16, -0.82, 0, 0, 0.105, 0.36, 0.08, true);
+  } else {
+    // Safe fallback swept anime locks
+    for (let i = -2; i <= 2; i += 1) {
+      const ang = i * 0.36;
+      addSpike(Math.sin(ang) * 0.15, 0.16, -0.14 - Math.cos(ang) * 0.05, -0.95, 0, -ang * 0.55, 0.076, 0.25, 0.04, true);
+    }
+    for (let b = -2; b <= 2; b += 1) {
+      addSpike(b * 0.072, 0.14, 0.205, 2.34, 0, -b * 0.15, 0.048, 0.18, 0.03, true);
     }
   }
 
-  // Subtle anisotropic-feel rim highlight sheen locks along upper crown to break flat silhouettes
+  // Subtle anisotropic-feel rim highlight sheen locks along upper crown
   const sheenMat = makeToonMat(shadeColor(secondaryColor || hairColor, 0.24), {
     steps: 4,
     emissive: secondaryColor || hairColor,
@@ -999,10 +1682,8 @@ function buildStylizedHairGroup(
     );
     sheen.position.set(s * 0.085, 0.235, 0.115);
     sheen.rotation.set(1.05, s * 0.22, -s * 0.48);
-    sheen.userData.baseRotX = sheen.rotation.x;
-    sheen.userData.baseRotZ = sheen.rotation.z;
     hairPivot.add(sheen);
-    hairLocks.push(sheen);
+    registerSway(sheen);
   }
 
   return { hairPivot, hairLocks };
@@ -1017,31 +1698,107 @@ const ANIME_EYE_TEX_CACHE = new Map<string, THREE.DataTexture>();
 function getAnimeEyeDataTexture(
   eyeColor: string,
   eyeShape: ChibiEyeShape | undefined,
-  side: -1 | 1
+  side: -1 | 1,
+  facialMark?: ChibiFacialMark
 ): THREE.DataTexture {
-  const key = `eye_${eyeColor}_${eyeShape || 'default'}_${side}`;
+  const effectiveMark = facialMark || 'none';
+  const key = `eye_${eyeColor}_${eyeShape || 'default'}_${side}_${effectiveMark}`;
   const cached = ANIME_EYE_TEX_CACHE.get(key);
   if (cached) return cached;
 
   const w = 128;
   const h = 96;
   const data = new Uint8Array(w * h * 4);
-  const cIris = new THREE.Color(eyeColor || '#1E293B');
+
+  const isSharingan = effectiveMark === 'sharingan' || effectiveMark === 'sharingan_tears';
+  const isRinnegan = effectiveMark === 'rinnegan';
+  const isByakugan = effectiveMark === 'byakugan';
+  const isSixEyes = effectiveMark === 'six_eyes';
+  const isSage = effectiveMark === 'sage_eyes';
+  const isDeadpan = effectiveMark === 'saitama_deadpan';
+  const isAllMight = effectiveMark === 'allmight_eyes';
+  const isMajin = effectiveMark === 'majin_eyes';
+  const isCyborg = effectiveMark === 'cyborg_eyes';
+  const isPower = effectiveMark === 'power_eyes';
+  const isHetero = effectiveMark === 'heterochromia';
+  const isDemon = eyeShape === 'demon';
+
+  const resolvedColorHex = isSharingan
+    ? '#DC2626'
+    : isRinnegan
+    ? '#A78BFA'
+    : isByakugan
+    ? '#E2E8F0'
+    : isSixEyes
+    ? '#38BDF8'
+    : isSage
+    ? '#FACC15'
+    : isPower
+    ? '#F59E0B'
+    : isHetero
+    ? side === -1
+      ? '#38BDF8'
+      : '#64748B'
+    : eyeColor || '#1E293B';
+
+  const cIris = new THREE.Color(resolvedColorHex);
   const cIrisDark = cIris.clone().multiplyScalar(0.32);
-  const cIrisBright = cIris.clone().lerp(new THREE.Color('#E0F2FE'), 0.45);
+  const cIrisBright = cIris.clone().lerp(new THREE.Color('#E0F2FE'), isSixEyes ? 0.62 : 0.45);
   const isNarrow = eyeShape === 'cool' || eyeShape === 'deadpan';
-  const isFierce = eyeShape === 'fierce' || eyeShape === 'demon';
+  const isFierce = eyeShape === 'fierce' || isDemon;
   const isWide = eyeShape === 'wide';
 
   for (let py = 0; py < h; py += 1) {
     // GL DataTexture v=0 is bottom -> map ny in [-1, 1] bottom-to-top
     const ny = (py / (h - 1)) * 2 - 1;
     for (let px = 0; px < w; px += 1) {
-      // Flip X so inner corner always faces center of nose
       const rawNx = (px / (w - 1)) * 2 - 1;
       const nx = side === -1 ? rawNx : -rawNx; // nx = +1 is inner (nose) side, -1 is outer corner
+      const idx = (py * w + px) * 4;
 
-      // Slanted almond eye contour (tapered inner/outer corners, flatter sharp upper lid)
+      // Iconic Majin Fat Buu happy/evil curved closed slit eyes
+      if (isMajin && !isDemon && !isFierce) {
+        const curveY = Math.cos(nx * 1.45) * 0.24 - 0.14;
+        const dist = Math.abs(ny - curveY);
+        if (Math.abs(nx) < 0.78 && dist < 0.11) {
+          data[idx] = 20;
+          data[idx + 1] = 10;
+          data[idx + 2] = 28;
+          data[idx + 3] = 255;
+        } else {
+          data[idx + 3] = 0;
+        }
+        continue;
+      }
+
+      // Iconic Saitama deadpan minimal oval eyes
+      if (isDeadpan) {
+        const ovalDist = Math.hypot(nx / 0.68, ny / 0.46);
+        if (ovalDist <= 1.0) {
+          if (ovalDist > 0.84) {
+            data[idx] = 14;
+            data[idx + 1] = 18;
+            data[idx + 2] = 30;
+          } else {
+            const pDist = Math.hypot(nx / 0.15, ny / 0.2);
+            if (pDist < 1.0) {
+              data[idx] = 10;
+              data[idx + 1] = 12;
+              data[idx + 2] = 20;
+            } else {
+              data[idx] = 248;
+              data[idx + 1] = 250;
+              data[idx + 2] = 252;
+            }
+          }
+          data[idx + 3] = 255;
+        } else {
+          data[idx + 3] = 0;
+        }
+        continue;
+      }
+
+      // Slanted almond eye contour
       const tilt = isFierce ? -0.18 : isNarrow ? -0.06 : -0.1;
       const ySlanted = ny - nx * tilt;
       const halfSpan = 0.86;
@@ -1050,7 +1807,6 @@ function getAnimeEyeDataTexture(
       const botLid = -(isWide ? 0.58 : isNarrow ? 0.34 : isFierce ? 0.44 : 0.48) * Math.pow(t, 0.72);
       const lashThick = (isFierce ? 0.19 : 0.15) * (0.6 + 0.55 * (1 - Math.max(0, nx)));
 
-      const idx = (py * w + px) * 4;
       const inOuterWing =
         nx < -0.58 &&
         nx > -0.98 &&
@@ -1065,25 +1821,41 @@ function getAnimeEyeDataTexture(
           data[idx + 1] = 12;
           data[idx + 2] = 22;
           data[idx + 3] = 255;
+        } else if (isAllMight) {
+          // Deep shadowed eye sockets with bright cyan spark pupil
+          const spark = Math.hypot((nx - 0.06) / 0.18, (ySlanted + 0.02) / 0.24);
+          if (spark < 1.0) {
+            data[idx] = 56;
+            data[idx + 1] = 189;
+            data[idx + 2] = 248;
+          } else {
+            data[idx] = 8;
+            data[idx + 1] = 10;
+            data[idx + 2] = 18;
+          }
+          data[idx + 3] = 255;
         } else {
-          // Base crisp white sclera with cool soft shadow right beneath upper eyelid
+          // Black sclera for Kid/Super Buu & cyborgs
+          const darkSclera = (isMajin && (isDemon || isFierce)) || isCyborg;
           const lidShadow = Math.min(1, Math.max(0, (topLid - lashThick - ySlanted) / 0.24));
-          let r = 232 + lidShadow * 20;
-          let g = 238 + lidShadow * 15;
-          let b = 248 + lidShadow * 7;
+          let r = darkSclera ? 14 : 232 + lidShadow * 20;
+          let g = darkSclera ? 10 : 238 + lidShadow * 15;
+          let b = darkSclera ? 22 : 248 + lidShadow * 7;
 
-          // Slightly inward-set sharp iris/pupil
           const ix = (nx - 0.06) / (isWide ? 0.34 : 0.3);
           const iy = (ySlanted + 0.02) / (isWide ? 0.48 : 0.44);
           const iDist = Math.hypot(ix, iy);
           if (iDist <= 1.0) {
-            if (iDist > 0.86) {
-              // Crisp dark iris outer ink ring
+            if (isRinnegan) {
+              const ripple = Math.sin(iDist * 22);
+              r = ripple > 0.35 ? 25 : 167;
+              g = ripple > 0.35 ? 18 : 139;
+              b = ripple > 0.35 ? 48 : 250;
+            } else if (iDist > 0.86) {
               r = 14;
               g = 18;
               b = 32;
             } else {
-              // Vertical gradient iris (dark top -> vibrant color -> bright bottom crescent)
               const vGrad = Math.max(0, Math.min(1, (iy + 0.9) / 1.8));
               const irisMix = vGrad < 0.34 ? cIrisBright : vGrad > 0.7 ? cIrisDark : cIris;
               const blend =
@@ -1096,21 +1868,53 @@ function getAnimeEyeDataTexture(
               g = Math.round(blend.g * 255);
               b = Math.round(blend.b * 255);
 
-              // Sharp oval/vertical anime pupil
-              const pDist = Math.hypot(ix / 0.4, (iy - 0.04) / 0.48);
-              if (pDist < 1.0) {
-                r = 8;
-                g = 10;
-                b = 18;
+              if (isSage) {
+                // Iconic horizontal toad Sage pupil bar
+                if (Math.abs(iy) < 0.17 && Math.abs(ix) < 0.72) {
+                  r = 12;
+                  g = 12;
+                  b = 18;
+                }
+              } else if (isPower) {
+                // Cross-shaped demon pupil
+                if ((Math.abs(iy) < 0.16 && Math.abs(ix) < 0.65) || (Math.abs(ix) < 0.16 && Math.abs(iy) < 0.65)) {
+                  r = 12;
+                  g = 12;
+                  b = 18;
+                }
+              } else if (!isByakugan) {
+                const pDist = Math.hypot(ix / 0.4, (iy - 0.04) / 0.48);
+                if (pDist < 1.0) {
+                  r = 8;
+                  g = 10;
+                  b = 18;
+                }
+              }
+              if (isSharingan) {
+                // Inner dark ring + 3 simple tomoe dots
+                if (iDist > 0.56 && iDist < 0.65) {
+                  r = 16;
+                  g = 8;
+                  b = 8;
+                }
+                for (let k = 0; k < 3; k += 1) {
+                  const ta = (k / 3) * Math.PI * 2 + 0.5;
+                  if (Math.hypot(ix - Math.cos(ta) * 0.6, iy - Math.sin(ta) * 0.6) < 0.16) {
+                    r = 16;
+                    g = 8;
+                    b = 8;
+                  }
+                }
               }
             }
-            // Small crisp primary catchlight (upper outer side) + tiny secondary dot
-            const h1 = Math.hypot((ix + 0.36) / 0.2, (iy - 0.42) / 0.16);
-            const h2 = Math.hypot((ix - 0.32) / 0.11, (iy + 0.32) / 0.1);
-            if (h1 < 1.0 || h2 < 1.0) {
-              r = 255;
-              g = 255;
-              b = 255;
+            if (!isAllMight && !isRinnegan && !isByakugan) {
+              const h1 = Math.hypot((ix + 0.36) / 0.2, (iy - 0.42) / 0.16);
+              const h2 = Math.hypot((ix - 0.32) / 0.11, (iy + 0.32) / 0.1);
+              if (h1 < 1.0 || h2 < 1.0) {
+                r = 255;
+                g = 255;
+                b = 255;
+              }
             }
           }
 
@@ -1171,6 +1975,10 @@ function buildExpressiveFace(
   const browMat = makeToonMat('#111827', { steps: 3 });
   const mouthMat = makeToonMat('#450A0A', { steps: 3 });
   const teethMat = makeToonMat('#F8FAFC', { steps: 3 });
+  const mark = (mesh: THREE.Object3D) => {
+    mesh.userData.isAnimeFaceDetail = true;
+    faceRoot.add(mesh);
+  };
 
   const eyeW = 0.132;
   const eyeH = eyeShape === 'wide' ? 0.104 : eyeShape === 'cool' || eyeShape === 'deadpan' ? 0.08 : 0.092;
@@ -1180,7 +1988,7 @@ function buildExpressiveFace(
   const curvedEyeGeo = createCurvedEyePlaneGeo(eyeW, eyeH, 0.019);
 
   for (const side of [-1, 1] as const) {
-    const eyeTex = getAnimeEyeDataTexture(eyeColor, eyeShape, side);
+    const eyeTex = getAnimeEyeDataTexture(eyeColor, eyeShape, side, facialMark);
     const eyeMat = new THREE.MeshBasicMaterial({
       map: eyeTex,
       transparent: true,
@@ -1198,50 +2006,88 @@ function buildExpressiveFace(
     eyeGroup.add(eyePlane);
   }
 
-  // Subtle sculpted anime nose ridge (no blob protrusion)
-  const nose = new THREE.Mesh(
-    createSculptedSpireGeo(0.013, 0.012, 0.028, 4, 0.008),
-    makeToonMat(shadeColor(skinColor, -0.09), { steps: 3, trackFlash })
-  );
-  nose.rotation.x = Math.PI * 0.38;
-  nose.position.set(0, -0.072, 0.232);
-  nose.userData.isAnimeFaceDetail = true;
-  faceRoot.add(nose);
+  // Nose (Usopp long nose, Chopper blue nose, or clean subtle anime nose ridge)
+  if (facialMark === 'long_nose') {
+    const longNose = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: 0, rx: 0.026, rz: 0.024 },
+          { y: 0.18, rx: 0.022, rz: 0.02 },
+          { y: 0.21, rx: 0.012, rz: 0.012 },
+        ],
+        8
+      ),
+      makeToonMat(skinColor, { steps: 3, trackFlash })
+    );
+    longNose.rotation.x = Math.PI * 0.5;
+    longNose.position.set(0, -0.072, 0.228);
+    mark(longNose);
+  } else if (facialMark === 'chopper_nose') {
+    const cNose = new THREE.Mesh(
+      createSculptedOrbGeo(0.032, 0.024, 0.028, 10, 6),
+      makeToonMat('#2563EB', { steps: 3, trackFlash })
+    );
+    cNose.position.set(0, -0.068, 0.236);
+    mark(cNose);
+  } else if (facialMark !== 'majin_eyes') {
+    const nose = new THREE.Mesh(
+      createSculptedSpireGeo(0.013, 0.012, 0.028, 4, 0.008),
+      makeToonMat(shadeColor(skinColor, -0.09), { steps: 3, trackFlash })
+    );
+    nose.rotation.x = Math.PI * 0.38;
+    nose.position.set(0, -0.072, 0.232);
+    mark(nose);
+  }
 
-  // Expressive Flush Angled Brows
+  // Eyebrows (bushy for Rock Lee/Guy, bold for Rengoku, hidden for SSJ3 & Majin Buu!)
+  const browH =
+    facialMark === 'bushy_brows'
+      ? 0.036
+      : facialMark === 'rengoku_brows'
+      ? 0.028
+      : 0.015;
+  const browW = facialMark === 'bushy_brows' ? 0.125 : 0.105;
   const leftBrow = new THREE.Mesh(
-    createSculptedSlabGeo(0.105, 0.015, 0.012, 0.002, 0.004),
+    createSculptedSlabGeo(browW, browH, 0.014, 0.002, 0.004),
     browMat
   );
   leftBrow.position.set(-eyeSpread, 0.041, 0.222);
   leftBrow.rotation.set(0, -0.2, -0.22);
-  leftBrow.userData.isAnimeFaceDetail = true;
-  faceRoot.add(leftBrow);
+  leftBrow.visible = facialMark !== 'no_brow_ssj3' && facialMark !== 'majin_eyes';
+  mark(leftBrow);
 
   const rightBrow = new THREE.Mesh(
-    createSculptedSlabGeo(0.105, 0.015, 0.012, 0.002, 0.004),
+    createSculptedSlabGeo(browW, browH, 0.014, 0.002, 0.004),
     browMat
   );
   rightBrow.position.set(eyeSpread, 0.041, 0.222);
   rightBrow.rotation.set(0, 0.2, 0.22);
-  rightBrow.userData.isAnimeFaceDetail = true;
-  faceRoot.add(rightBrow);
+  rightBrow.visible = facialMark !== 'no_brow_ssj3' && facialMark !== 'majin_eyes';
+  mark(rightBrow);
 
-  // Flush 3D Mouth Variants (Default neutral, Shout on attack/charge, Grimace on hit, Smirk fierce)
+  if (facialMark === 'no_brow_ssj3') {
+    // Pronounced iconic SSJ3 brow ridge
+    const ridge = new THREE.Mesh(
+      createSculptedSlabGeo(0.26, 0.032, 0.035, 0.008, 0.01),
+      makeToonMat(shadeColor(skinColor, -0.06), { steps: 3, trackFlash })
+    );
+    ridge.position.set(0, 0.044, 0.218);
+    mark(ridge);
+  }
+
+  // Mouth Variants
   const mouthDefault = new THREE.Mesh(
     createSculptedSlabGeo(0.068, 0.01, 0.008, 0.002, 0.003),
     browMat
   );
   mouthDefault.position.set(0, -0.145, 0.214);
-  mouthDefault.userData.isAnimeFaceDetail = true;
-  faceRoot.add(mouthDefault);
+  mark(mouthDefault);
 
   const mouthShout = new THREE.Mesh(
     createSculptedOrbGeo(0.044, 0.032, 0.01, 10, 6),
     mouthMat
   );
   mouthShout.position.set(0, -0.148, 0.214);
-  mouthShout.userData.isAnimeFaceDetail = true;
   const shoutTeeth = new THREE.Mesh(
     createSculptedSlabGeo(0.052, 0.012, 0.008, 0.001, 0.002),
     teethMat
@@ -1250,16 +2096,15 @@ function buildExpressiveFace(
   shoutTeeth.userData.isAnimeFaceDetail = true;
   mouthShout.add(shoutTeeth);
   mouthShout.visible = false;
-  faceRoot.add(mouthShout);
+  mark(mouthShout);
 
   const mouthGrimace = new THREE.Mesh(
     createSculptedSlabGeo(0.082, 0.018, 0.009, 0.002, 0.003),
     teethMat
   );
   mouthGrimace.position.set(0, -0.148, 0.214);
-  mouthGrimace.userData.isAnimeFaceDetail = true;
   mouthGrimace.visible = false;
-  faceRoot.add(mouthGrimace);
+  mark(mouthGrimace);
 
   const mouthSmirk = new THREE.Mesh(
     createSculptedSlabGeo(0.072, 0.011, 0.008, 0.002, 0.003),
@@ -1267,32 +2112,222 @@ function buildExpressiveFace(
   );
   mouthSmirk.position.set(0.012, -0.142, 0.214);
   mouthSmirk.rotation.z = 0.16;
-  mouthSmirk.userData.isAnimeFaceDetail = true;
   mouthSmirk.visible = false;
-  faceRoot.add(mouthSmirk);
+  mark(mouthSmirk);
 
-  // Facial scars / whiskers / marks
+  // Iconic Anime Facial Marks, Scars, Tattoos & Beards
   if (facialMark === 'whiskers' || facialMark === 'kurama_whiskers') {
     const wMat = makeToonMat('#1F2937', { steps: 3 });
     for (const s of [-1, 1] as const) {
       for (let k = -1; k <= 1; k += 1) {
-        const line = new THREE.Mesh(createSculptedSlabGeo(0.052, 0.007, 0.005, 0.001, 0.002), wMat);
+        const line = new THREE.Mesh(createSculptedSlabGeo(0.056, 0.008, 0.005, 0.001, 0.002), wMat);
         line.position.set(s * 0.142, -0.075 + k * 0.022, 0.205);
         line.rotation.y = s * 0.42;
         line.rotation.z = s * k * 0.12;
-        line.userData.isAnimeFaceDetail = true;
-        faceRoot.add(line);
+        mark(line);
       }
     }
-  } else if (facialMark === 'luffy_scar' || facialMark === 'scar' || facialMark === 'zoro_scar') {
-    const scar = new THREE.Mesh(
-      createSculptedSlabGeo(0.011, 0.068, 0.006, 0.001, 0.002),
-      makeToonMat('#991B1B', { steps: 3 })
+  } else if (facialMark === 'majin_m') {
+    // Bold dark 'M' forehead emblem for Majin Vegeta
+    const mMat = makeToonMat('#111827', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const leg = new THREE.Mesh(createSculptedSlabGeo(0.014, 0.068, 0.008, 0.001, 0.002), mMat);
+      leg.position.set(s * 0.036, 0.105, 0.228);
+      leg.rotation.z = -s * 0.16;
+      mark(leg);
+      const mid = new THREE.Mesh(createSculptedSlabGeo(0.014, 0.056, 0.008, 0.001, 0.002), mMat);
+      mid.position.set(s * 0.014, 0.098, 0.23);
+      mid.rotation.z = s * 0.48;
+      mark(mid);
+    }
+  } else if (facialMark === 'shaolin_dots') {
+    // Krilin's 6 forehead incense dots
+    const dotMat = makeToonMat('#92400E', { steps: 3 });
+    for (let r = 0; r < 2; r += 1) {
+      for (let c = -1; c <= 1; c += 1) {
+        const dot = new THREE.Mesh(createSculptedOrbGeo(0.011, 0.011, 0.006, 6, 4), dotMat);
+        dot.position.set(c * 0.038, 0.11 + r * 0.034, 0.226 - Math.abs(c) * 0.004);
+        mark(dot);
+      }
+    }
+  } else if (facialMark === 'third_eye') {
+    // Tenshinhan's vertical crimson third eye
+    const sclera = new THREE.Mesh(createSculptedOrbGeo(0.02, 0.038, 0.008, 8, 6), teethMat);
+    sclera.position.set(0, 0.105, 0.23);
+    mark(sclera);
+    const pupil = new THREE.Mesh(createSculptedOrbGeo(0.01, 0.018, 0.01, 8, 6), makeToonMat('#991B1B', { steps: 3 }));
+    pupil.position.set(0, 0.105, 0.234);
+    mark(pupil);
+  } else if (facialMark === 'byakugo_diamond') {
+    const diamond = new THREE.Mesh(
+      createSculptedSlabGeo(0.032, 0.032, 0.008, 0.001, 0.002),
+      makeToonMat('#7C3AED', { steps: 3, emissive: '#6D28D9', emissiveIntensity: 0.25 })
     );
-    scar.position.set(facialMark === 'luffy_scar' ? -0.095 : 0.095, -0.04, 0.228);
-    scar.rotation.z = 0.15;
-    scar.userData.isAnimeFaceDetail = true;
-    faceRoot.add(scar);
+    diamond.position.set(0, 0.1, 0.23);
+    diamond.rotation.z = Math.PI * 0.25;
+    mark(diamond);
+  } else if (facialMark === 'gaara_kanji') {
+    const kMat = makeToonMat('#B91C1C', { steps: 3 });
+    const kMark = new THREE.Mesh(createSculptedSlabGeo(0.056, 0.048, 0.008, 0.001, 0.002), kMat);
+    kMark.position.set(-0.088, 0.115, 0.214);
+    kMark.rotation.y = -0.25;
+    mark(kMark);
+    // Iconic dark under-eye rings
+    for (const s of [-1, 1] as const) {
+      const ring = new THREE.Mesh(createSculptedSlabGeo(0.118, 0.016, 0.006, 0.001, 0.002), browMat);
+      ring.position.set(s * eyeSpread, -0.068, 0.215);
+      ring.rotation.y = s * 0.22;
+      mark(ring);
+    }
+  } else if (facialMark === 'tanjiro_mark') {
+    const scarMat = makeToonMat('#B91C1C', { steps: 3 });
+    for (let i = 0; i < 3; i += 1) {
+      const flame = new THREE.Mesh(createSculptedSlabGeo(0.024, 0.052, 0.008, 0.001, 0.002), scarMat);
+      flame.position.set(-0.105 + i * 0.022, 0.11 + (i % 2) * 0.012, 0.215);
+      flame.rotation.z = -0.35 + i * 0.25;
+      mark(flame);
+    }
+  } else if (facialMark === 'todoroki_burn') {
+    const burn = new THREE.Mesh(
+      createSculptedOrbGeo(0.072, 0.066, 0.014, 10, 6),
+      makeToonMat('#DC2626', { steps: 3, transparent: true, opacity: 0.86 })
+    );
+    burn.position.set(0.1, -0.008, 0.212);
+    burn.rotation.y = 0.26;
+    mark(burn);
+  } else if (facialMark === 'sukuna') {
+    const sMat = makeToonMat('#111827', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const cheek = new THREE.Mesh(createSculptedSlabGeo(0.075, 0.016, 0.006, 0.001, 0.002), sMat);
+      cheek.position.set(s * 0.125, -0.078, 0.21);
+      cheek.rotation.y = s * 0.36;
+      cheek.rotation.z = s * -0.18;
+      mark(cheek);
+      const slit = new THREE.Mesh(createSculptedSlabGeo(0.088, 0.012, 0.006, 0.001, 0.002), sMat);
+      slit.position.set(s * eyeSpread, -0.068, 0.215);
+      mark(slit);
+      const browBand = new THREE.Mesh(createSculptedSlabGeo(0.085, 0.012, 0.006, 0.001, 0.002), sMat);
+      browBand.position.set(s * 0.07, 0.105, 0.22);
+      browBand.rotation.z = -s * 0.35;
+      mark(browBand);
+    }
+    const noseBand = new THREE.Mesh(createSculptedSlabGeo(0.16, 0.014, 0.006, 0.001, 0.002), sMat);
+    noseBand.position.set(0, -0.062, 0.226);
+    mark(noseBand);
+  } else if (facialMark === 'freezer_face') {
+    const pMat = makeToonMat('#6B21A8', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const line = new THREE.Mesh(createSculptedSlabGeo(0.012, 0.11, 0.006, 0.001, 0.002), pMat);
+      line.position.set(s * 0.102, -0.095, 0.212);
+      line.rotation.z = s * 0.16;
+      mark(line);
+    }
+  } else if (facialMark === 'cell_face') {
+    const pMat = makeToonMat('#312E81', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const line = new THREE.Mesh(createSculptedSlabGeo(0.018, 0.135, 0.008, 0.001, 0.002), pMat);
+      line.position.set(s * 0.125, -0.092, 0.205);
+      line.rotation.z = -s * 0.18;
+      mark(line);
+    }
+    const chin = new THREE.Mesh(createSculptedSlabGeo(0.14, 0.036, 0.038, 0.004, 0.006), makeToonMat('#1E293B', { steps: 3 }));
+    chin.position.set(0, -0.205, 0.17);
+    mark(chin);
+  } else if (facialMark === 'bamboo') {
+    // Nezuko's green bamboo muzzle + red ribbon
+    const bamboo = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: -0.09, rx: 0.034, rz: 0.034 },
+          { y: 0.09, rx: 0.034, rz: 0.034 },
+        ],
+        10
+      ),
+      makeToonMat('#16A34A', { steps: 4, trackFlash })
+    );
+    bamboo.rotation.z = Math.PI * 0.5;
+    bamboo.position.set(0, -0.135, 0.232);
+    mark(bamboo);
+    const strap = new THREE.Mesh(createSculptedRingGeo(0.256, 0.012, 18, 0.8), makeToonMat('#DC2626', { steps: 3 }));
+    strap.position.set(0, -0.135, 0);
+    mark(strap);
+  } else if (facialMark === 'beard_white' || facialMark === 'mustache_beard' || facialMark === 'beard_flame') {
+    const bCol = facialMark === 'beard_flame' ? '#EA580C' : '#F8FAFC';
+    const bMat = makeToonMat(bCol, { steps: 3, trackFlash });
+    for (const s of [-1, 1] as const) {
+      const must = new THREE.Mesh(createSculptedSpireGeo(0.036, 0.025, 0.15, 5, 0.03), bMat);
+      must.position.set(s * 0.022, -0.125, 0.23);
+      must.rotation.set(0.18, 0, -s * 1.42);
+      mark(must);
+    }
+    if (facialMark !== 'mustache_beard') {
+      const beard = new THREE.Mesh(createSculptedSpireGeo(0.088, 0.06, 0.19, 6, 0.02), bMat);
+      beard.position.set(0, -0.175, 0.195);
+      beard.rotation.x = Math.PI - 0.15;
+      mark(beard);
+    }
+  } else if (facialMark === 'jester_paint') {
+    const star = new THREE.Mesh(createSculptedOrbGeo(0.022, 0.022, 0.008, 5, 4), makeToonMat('#EC4899', { steps: 3 }));
+    star.position.set(0.125, -0.075, 0.21);
+    mark(star);
+    const tear = new THREE.Mesh(createSculptedOrbGeo(0.018, 0.028, 0.008, 6, 4), makeToonMat('#38BDF8', { steps: 3 }));
+    tear.position.set(-0.125, -0.075, 0.21);
+    mark(tear);
+  } else if (facialMark === 'tengen_tattoo') {
+    const tat = new THREE.Mesh(createSculptedOrbGeo(0.036, 0.036, 0.008, 6, 4), makeToonMat('#DC2626', { steps: 3 }));
+    tat.position.set(-0.105, -0.015, 0.216);
+    mark(tat);
+  } else if (facialMark === 'freckles' || facialMark === 'mitsuri_moles') {
+    const dMat = makeToonMat('#451A03', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const dots = facialMark === 'mitsuri_moles' ? 1 : 3;
+      for (let k = 0; k < dots; k += 1) {
+        const dot = new THREE.Mesh(createSculptedOrbGeo(0.008, 0.008, 0.005, 5, 4), dMat);
+        dot.position.set(s * (0.115 + k * 0.024), -0.078 - (k % 2) * 0.014, 0.212);
+        mark(dot);
+      }
+    }
+  } else if (facialMark === 'luffy_scar' || facialMark === 'scar' || facialMark === 'zoro_scar' || facialMark === 'shanks_scar' || facialMark === 'kakashi_scar' || facialMark === 'eye_scar' || facialMark === 'sanemi_scars') {
+    const sMat = makeToonMat('#991B1B', { steps: 3 });
+    if (facialMark === 'shanks_scar') {
+      for (let k = -1; k <= 1; k += 1) {
+        const scar = new THREE.Mesh(createSculptedSlabGeo(0.009, 0.095, 0.006, 0.001, 0.002), sMat);
+        scar.position.set(-0.088 + k * 0.022, -0.015, 0.224);
+        scar.rotation.z = 0.08;
+        mark(scar);
+      }
+    } else if (facialMark === 'sanemi_scars') {
+      const s1 = new THREE.Mesh(createSculptedSlabGeo(0.18, 0.012, 0.006, 0.001, 0.002), sMat);
+      s1.position.set(0, -0.04, 0.226);
+      s1.rotation.z = 0.35;
+      mark(s1);
+      const s2 = new THREE.Mesh(createSculptedSlabGeo(0.13, 0.011, 0.006, 0.001, 0.002), sMat);
+      s2.position.set(0.05, -0.095, 0.222);
+      s2.rotation.z = -0.25;
+      mark(s2);
+    } else {
+      const scar = new THREE.Mesh(createSculptedSlabGeo(0.011, 0.072, 0.006, 0.001, 0.002), sMat);
+      scar.position.set(facialMark === 'luffy_scar' ? -0.095 : 0.095, -0.04, 0.228);
+      scar.rotation.z = 0.15;
+      mark(scar);
+    }
+  } else if (facialMark === 'tear_lines' || facialMark === 'sharingan_tears' || facialMark === 'levi_eyes' || facialMark === 'hawks_mark') {
+    const tCol = facialMark === 'tear_lines' ? '#DC2626' : '#1E293B';
+    const tMat = makeToonMat(tCol, { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const line = new THREE.Mesh(createSculptedSlabGeo(0.011, 0.082, 0.006, 0.001, 0.002), tMat);
+      line.position.set(s * 0.082, -0.085, 0.218);
+      line.rotation.z = -s * 0.14;
+      mark(line);
+    }
+  } else if (facialMark === 'shark_grin') {
+    const grin = new THREE.Mesh(createSculptedSlabGeo(0.14, 0.026, 0.01, 0.002, 0.004), teethMat);
+    grin.position.set(0, -0.145, 0.216);
+    mark(grin);
+  } else if (facialMark === 'skull_face') {
+    const skull = new THREE.Mesh(createSculptedSlabGeo(0.16, 0.08, 0.012, 0.003, 0.005), teethMat);
+    skull.position.set(0, -0.12, 0.216);
+    mark(skull);
   }
 
   return {
@@ -1354,7 +2389,8 @@ function addHeadgear3D(
   headgear: ChibiHeadgear,
   primaryColor: string,
   secondaryColor: string,
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] }
+  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] },
+  charId?: string
 ): void {
   if (headgear === 'none') return;
   const accentMat = makeToonMat(secondaryColor, { steps: 4, trackFlash });
@@ -1373,6 +2409,38 @@ function addHeadgear3D(
     );
     plate.position.set(0, 0.095, 0.252);
     headGroup.add(plate);
+  } else if (headgear === 'bandana') {
+    if (charId === 'piccolo') {
+      // Iconic thick wrapped white Namekian turban + front crest + drooping cloth tail
+      const whiteMat = makeToonMat('#F8FAFC', { steps: 4, trackFlash });
+      const turban = new THREE.Mesh(
+        createSculptedLoftGeo(
+          [
+            { y: 0.08, rx: 0.295, rz: 0.282, zOff: -0.012 },
+            { y: 0.19, rx: 0.305, rz: 0.292, zOff: -0.012 },
+            { y: 0.29, rx: 0.24, rz: 0.23, zOff: -0.012 },
+            { y: 0.33, rx: 0.12, rz: 0.12, zOff: -0.012 },
+          ],
+          18
+        ),
+        whiteMat
+      );
+      headGroup.add(turban);
+      const wrapRing = new THREE.Mesh(createSculptedRingGeo(0.305, 0.036, 18, 1.25), whiteMat);
+      wrapRing.position.set(0, 0.145, -0.008);
+      headGroup.add(wrapRing);
+      const tail = new THREE.Mesh(createSculptedSlabGeo(0.12, 0.26, 0.026, 0.008, 0.012), whiteMat);
+      tail.position.set(0, 0.08, -0.29);
+      tail.rotation.x = 0.28;
+      headGroup.add(tail);
+    } else {
+      const band = new THREE.Mesh(
+        createSculptedRingGeo(0.262, 0.038, 20, 1.3),
+        makeToonMat(primaryColor, { steps: 3, trackFlash })
+      );
+      band.position.y = 0.1;
+      headGroup.add(band);
+    }
   } else if (headgear === 'straw_hat') {
     const brim = new THREE.Mesh(
       createSculptedDiscPlateGeo(0.46, 0.46, 0.026, 22),
@@ -1439,15 +2507,113 @@ function addHeadgear3D(
     );
     lens.position.set(0.11, -0.02, 0.24);
     headGroup.add(lens);
-  } else if (headgear === 'goggles' || headgear === 'sunglasses') {
+  } else if (headgear === 'goggles' || headgear === 'sunglasses' || headgear === 'glasses') {
+    const col = headgear === 'sunglasses' ? '#111827' : headgear === 'glasses' ? '#E2E8F0' : '#38BDF8';
     for (const s of [-1, 1] as const) {
       const lens = new THREE.Mesh(
-        createSculptedSlabGeo(0.095, 0.058, 0.025, 0.008, 0.018),
-        makeToonMat(headgear === 'sunglasses' ? '#111827' : '#38BDF8', { steps: 3, trackFlash })
+        createSculptedSlabGeo(0.095, headgear === 'glasses' ? 0.048 : 0.058, 0.025, 0.008, 0.018),
+        makeToonMat(col, { steps: 3, transparent: headgear === 'glasses', opacity: headgear === 'glasses' ? 0.52 : 1, trackFlash })
       );
       lens.position.set(s * 0.088, headgear === 'goggles' ? 0.1 : -0.022, 0.242);
       headGroup.add(lens);
     }
+    const bridge = new THREE.Mesh(
+      createSculptedSlabGeo(0.055, 0.012, 0.015, 0.002, 0.002),
+      makeToonMat('#1E293B', { steps: 3 })
+    );
+    bridge.position.set(0, headgear === 'goggles' ? 0.1 : -0.02, 0.244);
+    headGroup.add(bridge);
+  } else if (headgear === 'eyepatch') {
+    const patch = new THREE.Mesh(
+      createSculptedSlabGeo(0.1, 0.072, 0.02, 0.006, 0.01),
+      makeToonMat('#0F172A', { steps: 3 })
+    );
+    patch.position.set(0.094, -0.02, 0.238);
+    headGroup.add(patch);
+    const strap = new THREE.Mesh(createSculptedRingGeo(0.258, 0.012, 18, 0.7), makeToonMat('#0F172A', { steps: 3 }));
+    strap.position.y = -0.01;
+    strap.rotation.z = 0.22;
+    headGroup.add(strap);
+  } else if (headgear === 'tobi_mask') {
+    const mask = new THREE.Mesh(
+      createSculptedOrbGeo(0.262, 0.248, 0.135, 16, 10),
+      makeToonMat('#EA580C', { steps: 4, trackFlash })
+    );
+    mask.position.set(0, -0.015, 0.165);
+    headGroup.add(mask);
+    const hole = new THREE.Mesh(createSculptedOrbGeo(0.042, 0.036, 0.018, 10, 6), makeToonMat('#0F172A', { steps: 3 }));
+    hole.position.set(-0.085, -0.012, 0.285);
+    headGroup.add(hole);
+  } else if (headgear === 'boar_mask') {
+    // Inosuke's iconic boar head mask
+    const boarMat = makeToonMat('#94A3B8', { steps: 4, trackFlash });
+    const shell = new THREE.Mesh(createSculptedOrbGeo(0.3, 0.27, 0.31, 14, 10), boarMat);
+    shell.position.set(0, 0.02, 0.01);
+    headGroup.add(shell);
+    const snout = new THREE.Mesh(createSculptedOrbGeo(0.11, 0.085, 0.14, 10, 6), makeToonMat('#FECACA', { steps: 3 }));
+    snout.position.set(0, -0.075, 0.275);
+    headGroup.add(snout);
+    for (const s of [-1, 1] as const) {
+      const tusk = new THREE.Mesh(createSculptedSpireGeo(0.026, 0.016, 0.14, 5, 0.04), makeToonMat('#F8FAFC', { steps: 3 }));
+      tusk.position.set(s * 0.088, -0.08, 0.29);
+      tusk.rotation.set(-0.6, 0, -s * 0.45);
+      headGroup.add(tusk);
+      const eye = new THREE.Mesh(createSculptedOrbGeo(0.044, 0.044, 0.02, 8, 6), makeToonMat('#38BDF8', { steps: 3, emissive: '#0284C7', emissiveIntensity: 0.3 }));
+      eye.position.set(s * 0.105, 0.02, 0.272);
+      headGroup.add(eye);
+    }
+  } else if (headgear === 'chopper_hat') {
+    const pinkMat = makeToonMat('#EC4899', { steps: 4, trackFlash });
+    const brim = new THREE.Mesh(createSculptedDiscPlateGeo(0.38, 0.38, 0.04, 18), pinkMat);
+    brim.position.y = 0.2;
+    headGroup.add(brim);
+    const top = new THREE.Mesh(
+      createSculptedLoftGeo([{ y: 0, rx: 0.24, rz: 0.24 }, { y: 0.26, rx: 0.26, rz: 0.26 }], 16),
+      pinkMat
+    );
+    top.position.y = 0.22;
+    headGroup.add(top);
+    const xMat = makeToonMat('#F8FAFC', { steps: 3 });
+    for (const r of [0.78, -0.78]) {
+      const bar = new THREE.Mesh(createSculptedSlabGeo(0.14, 0.032, 0.016, 0.002, 0.002), xMat);
+      bar.position.set(0, 0.35, 0.248);
+      bar.rotation.z = r;
+      headGroup.add(bar);
+    }
+    for (const s of [-1, 1] as const) {
+      const antler = new THREE.Mesh(createSculptedSpireGeo(0.032, 0.022, 0.2, 5, 0.05), makeToonMat('#92400E', { steps: 3 }));
+      antler.position.set(s * 0.26, 0.19, 0);
+      antler.rotation.z = -s * 0.9;
+      headGroup.add(antler);
+    }
+  } else if (headgear === 'spotted_hat') {
+    // Trafalgar Law's iconic white spotted dome hat
+    const dome = new THREE.Mesh(createSculptedOrbGeo(0.28, 0.2, 0.27, 16, 10), makeToonMat('#F8FAFC', { steps: 4, trackFlash }));
+    dome.position.y = 0.2;
+    headGroup.add(dome);
+    const spotMat = makeToonMat('#1E293B', { steps: 3 });
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const spot = new THREE.Mesh(createSculptedOrbGeo(0.044, 0.036, 0.016, 8, 5), spotMat);
+      spot.position.set(Math.cos(a) * 0.22, 0.17, Math.sin(a) * 0.22);
+      spot.lookAt(0, 0.17, 0);
+      headGroup.add(spot);
+    }
+  } else if (headgear === 'pirate_hat' || headgear === 'student_cap') {
+    const hatMat = makeToonMat('#0F172A', { steps: 4, trackFlash });
+    const crown = new THREE.Mesh(createSculptedSlabGeo(0.46, 0.18, 0.36, 0.02, 0.04), hatMat);
+    crown.position.set(0, 0.23, 0.02);
+    headGroup.add(crown);
+    const visor = new THREE.Mesh(createSculptedSlabGeo(0.32, 0.032, 0.18, 0.008, 0.01), hatMat);
+    visor.position.set(0, 0.15, 0.21);
+    headGroup.add(visor);
+    const badge = new THREE.Mesh(createSculptedOrbGeo(0.042, 0.042, 0.018, 8, 6), makeToonMat('#FACC15', { steps: 3 }));
+    badge.position.set(0, 0.23, 0.2);
+    headGroup.add(badge);
+  } else if (headgear === 'knight_helm') {
+    const helm = new THREE.Mesh(createSculptedOrbGeo(0.285, 0.275, 0.285, 16, 12), metalMat);
+    helm.position.set(0, 0.07, -0.01);
+    headGroup.add(helm);
   }
 }
 
@@ -1469,9 +2635,12 @@ function addBackGearAndAccessories3D(
   const darkMetal = makeToonMat('#1E293B', { steps: 4, trackFlash });
   const bladeMat = makeToonMat('#E2E8F0', { steps: 4, emissive: '#94A3B8', emissiveIntensity: 0.14, trackFlash });
 
-  // Flowing obi / belt tails or haori coat flaps matching reference 1000174737.jpg
+  // Flowing obi / belt tails or haori coat flaps (skipped for bare/bio-carapace characters: Buu, Freezer, Cell)
+  const isAlienBare = charId === 'buu' || charId === 'freezer' || charId === 'cell';
   const isMartialGi = outfitStyle === 'gi_orange' || outfitStyle === 'gi_purple' || charId === 'goku';
-  if (isMartialGi || outfitStyle === 'shihakusho' || outfitStyle === 'sage_robe') {
+  if (isAlienBare) {
+    // Keep bare/carapace silhouette clean with no dangling karate sash or haori flaps
+  } else if (isMartialGi || outfitStyle === 'shihakusho' || outfitStyle === 'sage_robe') {
     const obiKnot = new THREE.Mesh(
       createSculptedOrbGeo(0.072, 0.055, 0.062, 10, 6),
       accentMat
@@ -1541,16 +2710,31 @@ function addBackGearAndAccessories3D(
 
   // Back gear
   if (backGear === 'cape' || outfitStyle === 'akatsuki_cloak' || outfitStyle === 'shadow_coat') {
+    const capeColor =
+      charId === 'buu'
+        ? '#9333EA'
+        : charId === 'piccolo'
+        ? '#F8FAFC'
+        : secondaryColor;
     const cape = new THREE.Mesh(
-      createSculptedSlabGeo(0.44, 0.54, 0.032, 0.01, 0.02),
-      makeToonMat(secondaryColor, { steps: 4, trackFlash })
+      createSculptedSlabGeo(0.46, 0.56, 0.032, 0.01, 0.02),
+      makeToonMat(capeColor, { steps: 4, trackFlash })
     );
     cape.position.set(0, -0.08, -0.19);
     cape.rotation.x = 0.22;
     backPivot.add(cape);
     clothPanels.push(cape);
+    if (charId === 'piccolo') {
+      // Piccolo's iconic broad white weighted shoulder cape mantle
+      const mantle = new THREE.Mesh(
+        createSculptedSlabGeo(0.76, 0.14, 0.24, 0.03, 0.04),
+        makeToonMat('#F8FAFC', { steps: 4, trackFlash })
+      );
+      mantle.position.set(0, 0.18, -0.04);
+      backPivot.add(mantle);
+    }
   } else if (backGear === 'sword' || backGear === 'dual_swords' || backGear === 'katana_3') {
-    const angles = backGear === 'sword' ? [0.45] : [-0.45, 0.45];
+    const angles = backGear === 'sword' ? [0.45] : backGear === 'katana_3' ? [-0.65, 0, 0.65] : [-0.45, 0.45];
     angles.forEach((ang, idx) => {
       const sheath = new THREE.Mesh(
         createSculptedBladeGeo(0.76, 0.06, 0.03),
@@ -1560,6 +2744,48 @@ function addBackGearAndAccessories3D(
       sheath.rotation.z = ang;
       backPivot.add(sheath);
     });
+  } else if (backGear === 'turtle_shell') {
+    // Master Roshi's iconic purple tortoise shell
+    const shell = new THREE.Mesh(
+      createSculptedOrbGeo(0.28, 0.34, 0.16, 14, 10),
+      makeToonMat('#7C3AED', { steps: 4, trackFlash })
+    );
+    shell.position.set(0, 0.02, -0.22);
+    backPivot.add(shell);
+    const rim = new THREE.Mesh(
+      createSculptedRingGeo(0.28, 0.038, 16, 0.8),
+      makeToonMat('#F8FAFC', { steps: 3 })
+    );
+    rim.rotation.x = Math.PI * 0.5;
+    rim.position.set(0, 0.02, -0.18);
+    backPivot.add(rim);
+  } else if (backGear === 'gourd') {
+    // Gaara's iconic giant sand gourd
+    const gourdMat = makeToonMat('#D6B98C', { steps: 4, trackFlash });
+    const bot = new THREE.Mesh(createSculptedOrbGeo(0.2, 0.24, 0.18, 12, 8), gourdMat);
+    bot.position.set(-0.08, -0.06, -0.28);
+    backPivot.add(bot);
+    const top = new THREE.Mesh(createSculptedOrbGeo(0.14, 0.17, 0.14, 12, 8), gourdMat);
+    top.position.set(-0.02, 0.24, -0.28);
+    backPivot.add(top);
+  } else if (backGear === 'scroll') {
+    // Jiraiya / Naruto giant red summoning scroll
+    const scroll = new THREE.Mesh(
+      createSculptedLoftGeo([{ y: -0.34, rx: 0.1, rz: 0.1 }, { y: 0.34, rx: 0.1, rz: 0.1 }], 12),
+      makeToonMat('#DC2626', { steps: 4, trackFlash })
+    );
+    scroll.rotation.z = Math.PI * 0.42;
+    scroll.position.set(0, 0.04, -0.24);
+    backPivot.add(scroll);
+  } else if (backGear === 'nika_cloud') {
+    // Gear 5 Luffy swirling white cloud scarf halo
+    const cloudMat = makeToonMat('#F8FAFC', { steps: 3, emissive: '#E0F2FE', emissiveIntensity: 0.35 });
+    for (let i = 0; i < 8; i += 1) {
+      const a = -1.35 + (i / 7) * 2.7;
+      const puff = new THREE.Mesh(createSculptedOrbGeo(0.11, 0.095, 0.095, 10, 8), cloudMat);
+      puff.position.set(Math.sin(a) * 0.46, 0.16 + Math.cos(a) * 0.28, -0.22);
+      backPivot.add(puff);
+    }
   } else if (
     backGear === 'wings_crimson' ||
     backGear === 'wings_butterfly' ||
@@ -1600,18 +2826,24 @@ function addBackGearAndAccessories3D(
       backPivot.add(orb);
     }
   } else if (backGear === 'tail') {
+    const tailCol = charId === 'freezer' ? '#EAE6F3' : '#78350F';
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.18, -0.15),
-      new THREE.Vector3(0.16, -0.16, -0.34),
-      new THREE.Vector3(0.28, 0.02, -0.3),
-      new THREE.Vector3(0.18, 0.18, -0.22),
+      new THREE.Vector3(0, -0.22, -0.15),
+      new THREE.Vector3(0.18, -0.2, -0.36),
+      new THREE.Vector3(0.32, -0.02, -0.34),
+      new THREE.Vector3(0.22, 0.16, -0.24),
     ]);
     const tail = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 14, 0.028, 6, false),
-      makeToonMat('#78350F', { steps: 3, trackFlash })
+      new THREE.TubeGeometry(curve, 14, charId === 'freezer' ? 0.036 : 0.028, 8, false),
+      makeToonMat(tailCol, { steps: 3, trackFlash })
     );
     backPivot.add(tail);
     clothPanels.push(tail);
+  } else if (backGear === 'chainsaw') {
+    const blade = new THREE.Mesh(createSculptedBladeGeo(0.68, 0.12, 0.04), bladeMat);
+    blade.position.set(0, 0.12, -0.2);
+    blade.rotation.z = 0.25;
+    backPivot.add(blade);
   }
 
   // Equipped accessory visual highlight halo/crest
@@ -1777,72 +3009,121 @@ export function buildSemiChibiRig3D(params: {
   const torsoGroup = new THREE.Group();
   bodyGroup.add(torsoGroup);
 
-  // Pelvis / Hips (sculpted loft, no box/cylinder)
+  const isBuu = charId === 'buu';
+  const isFatBuu = isBuu && stageIndex === 0;
+  const pantsMat = isBuu ? makeToonMat('#F8FAFC', { steps: 4, trackFlash }) : primaryMat;
+
+  // Pelvis / Hips (puffy white Majin pants for Buu!)
   const pelvisMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: -0.14, rx: 0.165 * buildFactor, rz: 0.132 },
-        { y: -0.06, rx: 0.175 * buildFactor, rz: 0.142 },
-        { y: 0.02, rx: 0.155 * buildFactor, rz: 0.128 },
+        { y: -0.14, rx: (isBuu ? 0.2 : 0.165) * buildFactor, rz: isBuu ? 0.175 : 0.132 },
+        { y: -0.06, rx: (isBuu ? 0.215 : 0.175) * buildFactor, rz: isBuu ? 0.185 : 0.142 },
+        { y: 0.02, rx: (isBuu ? 0.195 : 0.155) * buildFactor, rz: isBuu ? 0.16 : 0.128 },
       ],
       12
     ),
-    primaryMat
+    pantsMat
   );
   pelvisMesh.castShadow = true;
   torsoGroup.add(pelvisMesh);
 
-  // Waist / Obi Belt wrap + dimensional front buckle/knot
+  // Waist / Obi Belt wrap + dimensional front buckle/knot (Majin gold/black M belt for Buu!)
   const beltMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: -0.025, rx: 0.16 * buildFactor, rz: 0.135 },
-        { y: 0.072, rx: 0.168 * buildFactor, rz: 0.14 },
+        { y: -0.025, rx: (isFatBuu ? 0.22 : 0.16) * buildFactor, rz: isFatBuu ? 0.185 : 0.135 },
+        { y: 0.072, rx: (isFatBuu ? 0.225 : 0.168) * buildFactor, rz: isFatBuu ? 0.19 : 0.14 },
       ],
       14
     ),
-    secondaryMat
+    isBuu ? makeToonMat('#111827', { steps: 3, trackFlash }) : secondaryMat
   );
   beltMesh.castShadow = true;
   torsoGroup.add(beltMesh);
 
   const bucklePlate = new THREE.Mesh(
     createSculptedSlabGeo(0.092 * buildFactor, 0.068, 0.036, 0.008, 0.014),
-    trimMat
+    isBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : trimMat
   );
-  bucklePlate.position.set(0, 0.024, 0.136);
+  bucklePlate.position.set(0, 0.024, isFatBuu ? 0.188 : 0.136);
   torsoGroup.add(bucklePlate);
 
-  // Heroic V-Tapered Athletic Chest & Sculpted Pectoral Planes
+  if (isBuu) {
+    // Iconic dark 'M' embossed on Majin Buu's golden belt buckle
+    const mMat = makeToonMat('#111827', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const mLeg = new THREE.Mesh(createSculptedSlabGeo(0.012, 0.044, 0.012, 0.001, 0.002), mMat);
+      mLeg.position.set(s * 0.022, 0.024, isFatBuu ? 0.206 : 0.154);
+      torsoGroup.add(mLeg);
+    }
+    const mMid = new THREE.Mesh(createSculptedSlabGeo(0.026, 0.014, 0.012, 0.001, 0.002), mMat);
+    mMid.position.set(0, 0.03, isFatBuu ? 0.206 : 0.154);
+    torsoGroup.add(mMid);
+  }
+
+  // Torso (Round chubby pink belly for Fat Buu; bare pink torso for Kid/Super Buu; athletic V-taper for others!)
+  const chestMat = isBuu ? skinMat : primaryMat;
   const chestMesh = new THREE.Mesh(
     createSculptedLoftGeo(
-      [
-        { y: 0.05, rx: 0.142 * buildFactor, rz: 0.118 },
-        { y: 0.19, rx: 0.232 * buildFactor, rz: 0.156 },
-        { y: 0.35, rx: 0.272 * buildFactor, rz: 0.168 },
-        { y: 0.435, rx: 0.172 * buildFactor, rz: 0.122 },
-      ],
+      isFatBuu
+        ? [
+            { y: 0.05, rx: 0.235 * buildFactor, rz: 0.205 },
+            { y: 0.19, rx: 0.295 * buildFactor, rz: 0.245 },
+            { y: 0.34, rx: 0.27 * buildFactor, rz: 0.198 },
+            { y: 0.435, rx: 0.18 * buildFactor, rz: 0.135 },
+          ]
+        : [
+            { y: 0.05, rx: 0.142 * buildFactor, rz: 0.118 },
+            { y: 0.19, rx: 0.232 * buildFactor, rz: 0.156 },
+            { y: 0.35, rx: 0.272 * buildFactor, rz: 0.168 },
+            { y: 0.435, rx: 0.172 * buildFactor, rz: 0.122 },
+          ],
       14
     ),
-    primaryMat
+    chestMat
   );
   chestMesh.castShadow = true;
   torsoGroup.add(chestMesh);
 
-  for (const s of [-1, 1] as const) {
-    const pec = new THREE.Mesh(
-      createSculptedOrbGeo(0.098 * buildFactor, 0.068, 0.054, 8, 5),
-      profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
+  if (isFatBuu) {
+    // Open black & gold-trimmed Majin vest sides over Fat Buu's pink belly
+    const vestMat = makeToonMat('#1E293B', { steps: 4, trackFlash });
+    for (const s of [-1, 1] as const) {
+      const panel = new THREE.Mesh(
+        createSculptedSlabGeo(0.145 * buildFactor, 0.33, 0.055, 0.014, 0.02),
+        vestMat
+      );
+      panel.position.set(s * 0.19 * buildFactor, 0.26, 0.145);
+      panel.rotation.y = s * -0.42;
+      torsoGroup.add(panel);
+    }
+  } else if (!isBuu) {
+    for (const s of [-1, 1] as const) {
+      const pec = new THREE.Mesh(
+        createSculptedOrbGeo(0.098 * buildFactor, 0.068, 0.054, 8, 5),
+        profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
+      );
+      pec.position.set(s * 0.094 * buildFactor, 0.262, 0.132);
+      pec.rotation.y = s * -0.18;
+      torsoGroup.add(pec);
+    }
+  }
+
+  // Freezer chest purple carapace core
+  if (charId === 'freezer') {
+    const core = new THREE.Mesh(
+      createSculptedOrbGeo(0.115 * buildFactor, 0.09, 0.045, 10, 6),
+      makeToonMat(profile.hairColor || '#7E22CE', { steps: 4, trackFlash })
     );
-    pec.position.set(s * 0.094 * buildFactor, 0.262, 0.132);
-    pec.rotation.y = s * -0.18;
-    torsoGroup.add(pec);
+    core.position.set(0, 0.27, 0.155);
+    torsoGroup.add(core);
   }
 
   // Undershirt / Gi collar V-neck & chest trim
   const collarMesh = new THREE.Mesh(
     createSculptedRingGeo(0.128 * buildFactor, 0.032, 14, 0.85),
-    secondaryMat
+    isFatBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : isBuu ? skinMat : secondaryMat
   );
   collarMesh.position.set(0, 0.402, 0.028);
   collarMesh.rotation.x = 0.3;
@@ -1862,29 +3143,57 @@ export function buildSemiChibiRig3D(params: {
   );
   torsoGroup.add(neckMesh);
 
-  // Head Group (heroic fighting anime proportions: sharper silhouette, slightly slimmer head)
+  // Head Group
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 0.69, 0.014);
   headGroup.scale.setScalar(0.91);
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
-    createSculptedAnimeHeadGeo(profile.headShape || 'balanced'),
+    createSculptedAnimeHeadGeo(isFatBuu ? 'balanced' : profile.headShape || 'balanced'),
     skinMat
   );
+  if (isFatBuu) {
+    headMesh.scale.set(1.09, 0.96, 1.06);
+  }
   headMesh.castShadow = true;
   headGroup.add(headMesh);
 
-  // Sculpted Anime Ears
-  for (const s of [-1, 1] as const) {
-    const ear = new THREE.Mesh(
-      createSculptedOrbGeo(0.03, 0.052, 0.024, 8, 5),
-      skinMat
-    );
-    ear.position.set(s * 0.252, -0.02, -0.01);
-    ear.rotation.z = s * -0.18;
-    ear.userData.isAnimeFaceDetail = true;
-    headGroup.add(ear);
+  // Character-accurate Ears (NO human ears on Majin Buu, Freezer, or Hit! Pointed Namekian ears + antennae on Piccolo!)
+  if (isBuu) {
+    // Iconic side ear-hole vents on Majin Buu
+    const ventMat = makeToonMat('#701A75', { steps: 3 });
+    for (const s of [-1, 1] as const) {
+      const vent = new THREE.Mesh(createSculptedOrbGeo(0.018, 0.044, 0.036, 8, 6), ventMat);
+      vent.position.set(s * (isFatBuu ? 0.275 : 0.252), -0.02, -0.01);
+      vent.userData.isAnimeFaceDetail = true;
+      headGroup.add(vent);
+    }
+  } else if (charId === 'piccolo') {
+    // Pointed Namekian ears + iconic twin forehead antennae!
+    for (const s of [-1, 1] as const) {
+      const ear = new THREE.Mesh(createSculptedSpireGeo(0.032, 0.022, 0.14, 5, 0.02), skinMat);
+      ear.position.set(s * 0.252, -0.01, -0.01);
+      ear.rotation.set(-0.2, 0, -s * 1.15);
+      ear.userData.isAnimeFaceDetail = true;
+      headGroup.add(ear);
+      const ant = new THREE.Mesh(createSculptedSpireGeo(0.016, 0.014, 0.22, 5, 0.04), skinMat);
+      ant.position.set(s * 0.068, 0.135, 0.205);
+      ant.rotation.set(0.82, 0, -s * 0.24);
+      ant.userData.isAnimeFaceDetail = true;
+      headGroup.add(ant);
+    }
+  } else if (charId !== 'freezer' && charId !== 'hit') {
+    for (const s of [-1, 1] as const) {
+      const ear = new THREE.Mesh(
+        createSculptedOrbGeo(0.03, 0.052, 0.024, 8, 5),
+        skinMat
+      );
+      ear.position.set(s * 0.252, -0.02, -0.01);
+      ear.rotation.z = s * -0.18;
+      ear.userData.isAnimeFaceDetail = true;
+      headGroup.add(ear);
+    }
   }
 
   // Face + Expressions
@@ -1897,14 +3206,15 @@ export function buildSemiChibiRig3D(params: {
   );
   headGroup.add(faceData.faceRoot);
 
-  // Multi-layered Hair
+  // Multi-layered Hair / Iconic Alien Cranium / Majin Tentacle
   const { hairPivot, hairLocks } = buildStylizedHairGroup(
     profile.hairStyle,
     profile.hairColor || '#111827',
     profile.hairSecondaryColor,
     charId,
     stageIndex,
-    trackFlash
+    trackFlash,
+    profile.skinColor
   );
   headGroup.add(hairPivot);
 
@@ -1914,7 +3224,8 @@ export function buildSemiChibiRig3D(params: {
     profile.headgear,
     profile.primaryColor || '#F97316',
     profile.secondaryColor || '#1E3A8A',
-    trackFlash
+    trackFlash,
+    charId
   );
 
   // Articulated Upper + Lower Arms (Shoulder -> Upper Arm -> Elbow Pivot -> Forearm + Gauntlet/Wristband + Fist)
@@ -1925,7 +3236,11 @@ export function buildSemiChibiRig3D(params: {
 
     const shoulderCap = new THREE.Mesh(
       createSculptedOrbGeo(0.106 * buildFactor, 0.094, 0.096, 10, 6),
-      profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
+      isBuu || charId === 'freezer'
+        ? skinMat
+        : profile.outfitStyle === 'saiyan_armor'
+        ? trimMat
+        : primaryMat
     );
     shoulderCap.castShadow = true;
     shoulderPivot.add(shoulderCap);
@@ -1933,9 +3248,10 @@ export function buildSemiChibiRig3D(params: {
     // Sculpted deltoid/bicep ridge for crisp shonen silhouette
     const deltoidAccent = new THREE.Mesh(
       createSculptedRingGeo(0.072 * buildFactor, 0.016, 10, 0.65),
-      secondaryMat
+      isBuu ? skinMat : secondaryMat
     );
     deltoidAccent.position.set(0, -0.055, 0);
+    deltoidAccent.visible = !isBuu;
     shoulderPivot.add(deltoidAccent);
 
     const upperArm = new THREE.Mesh(
@@ -1947,7 +3263,11 @@ export function buildSemiChibiRig3D(params: {
         ],
         10
       ),
-      profile.outfitStyle === 'gi_orange' && charId === 'goku' ? skinMat : primaryMat
+      isBuu ||
+        charId === 'freezer' ||
+        (profile.outfitStyle === 'gi_orange' && charId === 'goku')
+        ? skinMat
+        : primaryMat
     );
     upperArm.castShadow = true;
     shoulderPivot.add(upperArm);
@@ -1984,20 +3304,28 @@ export function buildSemiChibiRig3D(params: {
         ],
         10
       ),
-      secondaryMat
+      isFatBuu
+        ? makeToonMat('#FACC15', { steps: 4, trackFlash })
+        : isBuu
+        ? makeToonMat('#111827', { steps: 3, trackFlash })
+        : secondaryMat
     );
     forearmPivot.add(wristband);
 
     const wristRim = new THREE.Mesh(
       createSculptedRingGeo(0.063 * buildFactor, 0.011, 10, 0.7),
-      trimMat
+      isBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : trimMat
     );
     wristRim.position.y = -0.105;
     forearmPivot.add(wristRim);
 
     const hand = new THREE.Mesh(
       createSculptedOrbGeo(0.066 * buildFactor, 0.07, 0.07, 10, 6),
-      profile.outfitStyle === 'saiyan_armor' ? bootMat : skinMat
+      isFatBuu
+        ? makeToonMat('#FACC15', { steps: 4, trackFlash })
+        : profile.outfitStyle === 'saiyan_armor'
+        ? bootMat
+        : skinMat
     );
     hand.position.set(0, -0.235, 0.01);
     hand.castShadow = true;
@@ -2023,13 +3351,13 @@ export function buildSemiChibiRig3D(params: {
     const thigh = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.28, rx: 0.088 * buildFactor, rz: 0.088 * buildFactor },
-          { y: -0.14, rx: 0.118 * buildFactor, rz: 0.112 * buildFactor },
-          { y: 0, rx: 0.106 * buildFactor, rz: 0.102 * buildFactor },
+          { y: -0.28, rx: (isBuu ? 0.118 : 0.088) * buildFactor, rz: isBuu ? 0.118 : 0.088 * buildFactor },
+          { y: -0.14, rx: (isBuu ? 0.142 : 0.118) * buildFactor, rz: isBuu ? 0.138 : 0.112 * buildFactor },
+          { y: 0, rx: (isBuu ? 0.125 : 0.106) * buildFactor, rz: isBuu ? 0.122 : 0.102 * buildFactor },
         ],
         12
       ),
-      primaryMat
+      isBuu ? pantsMat : charId === 'freezer' ? skinMat : primaryMat
     );
     thigh.castShadow = true;
     hipPivot.add(thigh);
@@ -2040,7 +3368,7 @@ export function buildSemiChibiRig3D(params: {
 
     const kneePad = new THREE.Mesh(
       createSculptedOrbGeo(0.08 * buildFactor, 0.072, 0.082, 10, 6),
-      primaryMat
+      isBuu ? pantsMat : charId === 'freezer' ? skinMat : primaryMat
     );
     shinPivot.add(kneePad);
 
@@ -2048,20 +3376,20 @@ export function buildSemiChibiRig3D(params: {
       createSculptedLoftGeo(
         [
           { y: -0.24, rx: 0.068 * buildFactor, rz: 0.072 * buildFactor },
-          { y: -0.1, rx: 0.084 * buildFactor, rz: 0.086 * buildFactor },
-          { y: 0, rx: 0.082 * buildFactor, rz: 0.082 * buildFactor },
+          { y: -0.1, rx: (isBuu ? 0.1 : 0.084) * buildFactor, rz: (isBuu ? 0.1 : 0.086) * buildFactor },
+          { y: 0, rx: (isBuu ? 0.105 : 0.082) * buildFactor, rz: (isBuu ? 0.105 : 0.082) * buildFactor },
         ],
         12
       ),
-      secondaryMat
+      isBuu ? makeToonMat('#78350F', { steps: 3, trackFlash }) : charId === 'freezer' ? skinMat : secondaryMat
     );
     shin.castShadow = true;
     shinPivot.add(shin);
 
-    // Boot trim band (iconic martial anime boot cuff)
+    // Boot trim band (iconic golden boot cuff on Majin Buu!)
     const bootCuff = new THREE.Mesh(
       createSculptedRingGeo(0.078 * buildFactor, 0.018, 12, 0.9),
-      trimMat
+      isBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : trimMat
     );
     bootCuff.position.y = -0.11;
     shinPivot.add(bootCuff);
@@ -2075,7 +3403,7 @@ export function buildSemiChibiRig3D(params: {
         ],
         12
       ),
-      bootMat
+      isBuu ? makeToonMat('#78350F', { steps: 3, trackFlash }) : charId === 'freezer' ? skinMat : bootMat
     );
     foot.castShadow = true;
     shinPivot.add(foot);
@@ -2100,16 +3428,18 @@ export function buildSemiChibiRig3D(params: {
   torsoGroup.add(backGearPivot);
 
   const clothPanels: THREE.Object3D[] = [];
-  for (const s of [-1, 1] as const) {
-    const hemPanel = new THREE.Mesh(
-      createSculptedSlabGeo(0.11 * buildFactor, 0.21, 0.026, 0.008, 0.015),
-      s === -1 ? secondaryMat : primaryMat
-    );
-    hemPanel.position.set(s * 0.155 * buildFactor, -0.095, -0.035);
-    hemPanel.rotation.z = s * 0.18;
-    hemPanel.castShadow = true;
-    torsoGroup.add(hemPanel);
-    clothPanels.push(hemPanel);
+  if (!isBuu && charId !== 'freezer' && charId !== 'cell') {
+    for (const s of [-1, 1] as const) {
+      const hemPanel = new THREE.Mesh(
+        createSculptedSlabGeo(0.11 * buildFactor, 0.21, 0.026, 0.008, 0.015),
+        s === -1 ? secondaryMat : primaryMat
+      );
+      hemPanel.position.set(s * 0.155 * buildFactor, -0.095, -0.035);
+      hemPanel.rotation.z = s * 0.18;
+      hemPanel.castShadow = true;
+      torsoGroup.add(hemPanel);
+      clothPanels.push(hemPanel);
+    }
   }
   addBackGearAndAccessories3D(
     backGearPivot,

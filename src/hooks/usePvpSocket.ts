@@ -6,6 +6,14 @@ import {
 } from '../data/shopCatalog';
 import {
   DailyPvpXpTracker,
+  Duel3DActionKind,
+  Duel3DArenaId,
+  Duel3DDropClaimedEvent,
+  Duel3DHitEvent,
+  Duel3DMatchState,
+  Duel3DPosePayload,
+  Duel3DProjectileBroadcast,
+  Duel3DSkyDrop,
   FriendNotification,
   KothActionType,
   KothRoomState,
@@ -43,6 +51,7 @@ interface UsePvpSocketOptions {
   onReward: (payload: {
     xpEarned: number;
     coinsEarned?: number;
+    zeniEarned?: number;
     matchKind?: PvpMatchKind;
     xpCapReached?: boolean;
     dailyXpEarned?: number;
@@ -99,6 +108,50 @@ export function usePvpSocket({
   const activeMatchRef = useRef<PvpMatchState | null>(null);
   activeMatchRef.current = activeMatch;
   const rivalPoseListenersRef = useRef<Set<(pose: PvpRealtimePose) => void>>(new Set());
+
+  // === Duelo 3D 1vs1 state & low-latency event streams ===
+  const [duel3dState, setDuel3dState] = useState<Duel3DMatchState | null>(null);
+  const [duel3dQueued, setDuel3dQueued] = useState(false);
+  const [duel3dQueueSize, setDuel3dQueueSize] = useState(0);
+  const [duel3dRoomCode, setDuel3dRoomCode] = useState<string | null>(null);
+  const duel3dListenersRef = useRef<{
+    pose: Set<(p: Duel3DPosePayload) => void>;
+    projectile: Set<(e: Duel3DProjectileBroadcast) => void>;
+    hit: Set<(e: Duel3DHitEvent) => void>;
+    dropSpawned: Set<(d: Duel3DSkyDrop) => void>;
+    dropClaimed: Set<(e: Duel3DDropClaimedEvent) => void>;
+  }>({
+    pose: new Set(),
+    projectile: new Set(),
+    hit: new Set(),
+    dropSpawned: new Set(),
+    dropClaimed: new Set(),
+  });
+
+  const subscribeDuel3dEvents = useCallback(
+    (handlers: {
+      onPose?: (p: Duel3DPosePayload) => void;
+      onProjectile?: (e: Duel3DProjectileBroadcast) => void;
+      onHit?: (e: Duel3DHitEvent) => void;
+      onDropSpawned?: (d: Duel3DSkyDrop) => void;
+      onDropClaimed?: (e: Duel3DDropClaimedEvent) => void;
+    }) => {
+      const reg = duel3dListenersRef.current;
+      if (handlers.onPose) reg.pose.add(handlers.onPose);
+      if (handlers.onProjectile) reg.projectile.add(handlers.onProjectile);
+      if (handlers.onHit) reg.hit.add(handlers.onHit);
+      if (handlers.onDropSpawned) reg.dropSpawned.add(handlers.onDropSpawned);
+      if (handlers.onDropClaimed) reg.dropClaimed.add(handlers.onDropClaimed);
+      return () => {
+        if (handlers.onPose) reg.pose.delete(handlers.onPose);
+        if (handlers.onProjectile) reg.projectile.delete(handlers.onProjectile);
+        if (handlers.onHit) reg.hit.delete(handlers.onHit);
+        if (handlers.onDropSpawned) reg.dropSpawned.delete(handlers.onDropSpawned);
+        if (handlers.onDropClaimed) reg.dropClaimed.delete(handlers.onDropClaimed);
+      };
+    },
+    []
+  );
 
   const subscribeRivalPose = useCallback((fn: (pose: PvpRealtimePose) => void) => {
     rivalPoseListenersRef.current.add(fn);
@@ -346,6 +399,8 @@ export function usePvpSocket({
           onRewardRef.current({
             xpEarned: Number(msg.xpEarned || 0),
             coinsEarned: Number(msg.coinsEarned || 0),
+            zeniEarned:
+              typeof msg.zeniEarned === 'number' ? msg.zeniEarned : undefined,
             matchKind:
               typeof msg.matchKind === 'string'
                 ? (msg.matchKind as PvpMatchKind)
@@ -426,6 +481,49 @@ export function usePvpSocket({
         } else if (type === 'pvp:koth_notice') {
           const notice = String(msg.message || '');
           if (notice) onNotifyRef.current(notice);
+        } else if (type === 'pvp:d3d_queue') {
+          setDuel3dQueued(Boolean(msg.queued));
+          setDuel3dQueueSize(Number(msg.queueSize || 0));
+        } else if (type === 'pvp:d3d_room') {
+          setDuel3dRoomCode(
+            typeof msg.roomCode === 'string' && msg.roomCode ? msg.roomCode : null
+          );
+        } else if (type === 'pvp:d3d_cleared') {
+          setDuel3dState(null);
+          setDuel3dQueued(false);
+          setDuel3dRoomCode(null);
+        } else if (type === 'pvp:d3d_state') {
+          const match = msg.match as Duel3DMatchState | undefined;
+          if (match && match.matchId) {
+            setDuel3dState(match);
+            setDuel3dQueued(false);
+            setDuel3dRoomCode(null);
+          }
+        } else if (type === 'pvp:d3d_pose') {
+          const pose = msg.pose as Duel3DPosePayload | undefined;
+          if (pose && pose.username) {
+            for (const fn of duel3dListenersRef.current.pose) fn(pose);
+          }
+        } else if (type === 'pvp:d3d_projectile') {
+          const ev = msg.event as Duel3DProjectileBroadcast | undefined;
+          if (ev && ev.id) {
+            for (const fn of duel3dListenersRef.current.projectile) fn(ev);
+          }
+        } else if (type === 'pvp:d3d_hit') {
+          const ev = msg.event as Duel3DHitEvent | undefined;
+          if (ev) {
+            for (const fn of duel3dListenersRef.current.hit) fn(ev);
+          }
+        } else if (type === 'pvp:d3d_drop_spawned') {
+          const drop = msg.drop as Duel3DSkyDrop | undefined;
+          if (drop && drop.id) {
+            for (const fn of duel3dListenersRef.current.dropSpawned) fn(drop);
+          }
+        } else if (type === 'pvp:d3d_drop_claimed') {
+          const ev = msg.event as Duel3DDropClaimedEvent | undefined;
+          if (ev && ev.dropId) {
+            for (const fn of duel3dListenersRef.current.dropClaimed) fn(ev);
+          }
         } else if (type === 'pvp:error') {
           const code = String(msg.code || '');
           const message = String(msg.message || 'Error en PvP.');
@@ -673,5 +771,51 @@ export function usePvpSocket({
     ) => send({ type: 'pvp:koth_action', roomId, roundId, action }),
     forfeitKothRound: (roundId: string, roomId = 'koth_main') =>
       send({ type: 'pvp:koth_forfeit', roomId, roundId }),
+    // === Duelo 3D 1vs1 ===
+    duel3dState,
+    duel3dQueued,
+    duel3dQueueSize,
+    duel3dRoomCode,
+    subscribeDuel3dEvents,
+    joinDuel3dQueue: (arenaId: Duel3DArenaId, petId?: string | null) =>
+      send({ type: 'pvp:d3d_join_queue', arenaId, petId: petId || null }),
+    createDuel3dRoom: (arenaId: Duel3DArenaId, petId?: string | null) =>
+      send({ type: 'pvp:d3d_create_room', arenaId, petId: petId || null }),
+    joinDuel3dRoom: (roomCode: string, petId?: string | null) =>
+      send({ type: 'pvp:d3d_join_room', roomCode, petId: petId || null }),
+    leaveDuel3d: () => {
+      setDuel3dState(null);
+      setDuel3dQueued(false);
+      setDuel3dRoomCode(null);
+      return send({ type: 'pvp:d3d_leave' });
+    },
+    sendDuel3dPose: (
+      matchId: string,
+      pose: {
+        x: number;
+        y: number;
+        facingAngle: number;
+        isMoving: boolean;
+        dashing: boolean;
+        petX: number;
+        petY: number;
+      }
+    ) => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'pvp:d3d_pose', matchId, ...pose }));
+        return true;
+      }
+      return false;
+    },
+    sendDuel3dAction: (matchId: string, action: Duel3DActionKind, angle: number) =>
+      send({ type: 'pvp:d3d_action', matchId, action, angle }),
+    reportDuel3dHit: (matchId: string, action: Duel3DActionKind) =>
+      send({ type: 'pvp:d3d_hit', matchId, action }),
+    claimDuel3dDrop: (matchId: string, dropId: string) =>
+      send({ type: 'pvp:d3d_claim_drop', matchId, dropId }),
+    forfeitDuel3d: (matchId: string) =>
+      send({ type: 'pvp:d3d_forfeit', matchId }),
+    requestDuel3dRematch: (matchId: string) =>
+      send({ type: 'pvp:d3d_rematch', matchId }),
   };
 }

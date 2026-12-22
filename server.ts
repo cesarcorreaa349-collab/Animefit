@@ -23,6 +23,13 @@ import type {
   DailyPvpXpTracker,
   DailyShopPurchaseTracker,
   DailySurvivalCoinTracker,
+  Duel3DActionKind,
+  Duel3DArenaId,
+  Duel3DBoostKind,
+  Duel3DFighterState,
+  Duel3DMatchState,
+  Duel3DObstacle,
+  Duel3DSkyDrop,
   EquippedAccessories,
   EquippedCosmetics,
   FriendNotification,
@@ -2816,6 +2823,645 @@ async function startServer() {
     return true;
   };
 
+  // === Duelo 3D 1vs1 (Real-Time Three.js Arena with Sky Boosts & Sudden Death Ki Storm) ===
+  const D3D_ARENA_W = 420;
+  const D3D_ARENA_H = 660;
+  const D3D_WALL_PAD = 20;
+  const D3D_WALL_TOP = 42;
+  const D3D_CENTER_X = D3D_ARENA_W / 2;
+  const D3D_CENTER_Y = (D3D_WALL_TOP + (D3D_ARENA_H - D3D_WALL_PAD)) / 2;
+  const D3D_ROUND_DURATION_MS = 55_000;
+  const D3D_SUDDEN_DEATH_MS = 18_000;
+  const D3D_COUNTDOWN_MS = 2_400;
+  const D3D_ROUND_END_MS = 2_400;
+  const D3D_STORM_START_R = 240;
+  const D3D_STORM_END_R = 68;
+  const D3D_DROP_FALL_MS = 1_600;
+  const D3D_DROP_EXPIRE_MS = 14_000;
+  const D3D_VALID_ARENAS: Duel3DArenaId[] = [
+    'konoha',
+    'wastelands',
+    'grandline',
+    'wisteria',
+  ];
+
+  const D3D_BOOST_META: Record<
+    Duel3DBoostKind,
+    { label: string; color: string }
+  > = {
+    heal: { label: '+28% HP Senzu', color: '#34D399' },
+    fury: { label: '🔥 Furia ×1.45 (7s)', color: '#FB7185' },
+    ki: { label: '⚡ +55% Energía', color: '#FACC15' },
+    shield: { label: '🛡️ Escudo +2', color: '#38BDF8' },
+    haste: { label: '💨 Prisa Shunpo (6s)', color: '#A78BFA' },
+    meteor: { label: '☄️ ¡Meteorito al rival!', color: '#F97316' },
+  };
+
+  interface D3DQueueEntry {
+    username: string;
+    arenaId: Duel3DArenaId;
+    petId: string | null;
+    joinedAt: number;
+  }
+
+  interface D3DPrivateRoom {
+    code: string;
+    host: string;
+    arenaId: Duel3DArenaId;
+    hostPetId: string | null;
+    createdAt: number;
+  }
+
+  interface D3DRuntimeMatch {
+    state: Duel3DMatchState;
+    isPublic: boolean;
+    tickTimer: NodeJS.Timeout | null;
+    phaseTimer: NodeJS.Timeout | null;
+    nextDropAt: number;
+    dropCounter: number;
+    cooldowns: Map<string, Record<string, number>>;
+    rewardsGranted: boolean;
+  }
+
+  const d3dPublicQueue: D3DQueueEntry[] = [];
+  const d3dPrivateRooms = new Map<string, D3DPrivateRoom>();
+  const d3dMatches = new Map<string, D3DRuntimeMatch>();
+  const d3dUserMatch = new Map<string, string>();
+  let d3dMatchCounter = 0;
+
+  const pickD3DArenaId = (raw?: unknown): Duel3DArenaId => {
+    const val = String(raw || '') as Duel3DArenaId;
+    return D3D_VALID_ARENAS.includes(val) ? val : 'konoha';
+  };
+
+  const buildD3DObstacles = (arenaId: Duel3DArenaId): Duel3DObstacle[] => {
+    if (arenaId === 'wastelands') {
+      return [
+        { id: 'd3d_p1', x: 78, y: 210, w: 46, h: 36 },
+        { id: 'd3d_p2', x: 296, y: 210, w: 46, h: 36 },
+        { id: 'd3d_p3', x: 78, y: 444, w: 46, h: 36 },
+        { id: 'd3d_p4', x: 296, y: 444, w: 46, h: 36 },
+      ];
+    }
+    if (arenaId === 'grandline') {
+      return [
+        { id: 'd3d_c1', x: 176, y: 318, w: 68, h: 32 },
+        { id: 'd3d_p1', x: 64, y: 220, w: 38, h: 38 },
+        { id: 'd3d_p2', x: 318, y: 430, w: 38, h: 38 },
+      ];
+    }
+    if (arenaId === 'wisteria') {
+      return [
+        { id: 'd3d_p1', x: 96, y: 230, w: 36, h: 42 },
+        { id: 'd3d_p2', x: 288, y: 230, w: 36, h: 42 },
+        { id: 'd3d_p3', x: 96, y: 420, w: 36, h: 42 },
+        { id: 'd3d_p4', x: 288, y: 420, w: 36, h: 42 },
+      ];
+    }
+    return [
+      { id: 'd3d_p1', x: 88, y: 260, w: 42, h: 42 },
+      { id: 'd3d_p2', x: 290, y: 380, w: 42, h: 42 },
+    ];
+  };
+
+  const buildD3DFighter = (
+    seed: FighterSeed,
+    spawnIdx: 0 | 1,
+    petId: string | null
+  ): Duel3DFighterState => {
+    const ch =
+      CHARACTERS.find((c) => c.id === seed.charId) || CHARACTERS[0];
+    const lv = Math.max(1, Math.min(100, Number(seed.level || 1)));
+    const workouts = Math.max(0, Number(seed.workoutsDone || 0));
+    const maxHp = Math.round(320 + lv * 14 + Math.min(180, workouts * 3));
+    const baseAtk = Math.round(28 + lv * 1.4 + Math.min(18, workouts * 0.25));
+    const spawnX = D3D_CENTER_X;
+    const spawnY = spawnIdx === 0 ? 545 : 145;
+    return {
+      username: seed.username,
+      charId: ch.id,
+      stageName: seed.stageName || ch.stages[0]?.phase || 'Base',
+      level: lv,
+      auraColor: ch.auraColor || '#38BDF8',
+      petId,
+      baseAtk,
+      hp: maxHp,
+      maxHp,
+      ki: 35,
+      shieldCharges: 0,
+      furyUntil: 0,
+      hasteUntil: 0,
+      x: spawnX,
+      y: spawnY,
+      facingAngle: spawnIdx === 0 ? -Math.PI / 2 : Math.PI / 2,
+      isMoving: false,
+      dashing: false,
+      petX: spawnX + (spawnIdx === 0 ? 32 : -32),
+      petY: spawnY,
+      lastHitAt: 0,
+      lastAtkAt: 0,
+      lastBoostText: null,
+      lastBoostAt: 0,
+    };
+  };
+
+  const clearD3DTimers = (rt: D3DRuntimeMatch) => {
+    if (rt.tickTimer) {
+      clearInterval(rt.tickTimer);
+      rt.tickTimer = null;
+    }
+    if (rt.phaseTimer) {
+      clearTimeout(rt.phaseTimer);
+      rt.phaseTimer = null;
+    }
+  };
+
+  const broadcastD3D = (
+    rt: D3DRuntimeMatch,
+    payload: Record<string, unknown>
+  ) => {
+    for (const uname of rt.state.playerOrder) {
+      sendToUser(uname, payload);
+    }
+  };
+
+  const broadcastD3DState = (rt: D3DRuntimeMatch) => {
+    rt.state.updatedAt = Date.now();
+    broadcastD3D(rt, { type: 'pvp:d3d_state', match: rt.state });
+  };
+
+  const broadcastD3DQueueSize = () => {
+    for (const entry of d3dPublicQueue) {
+      sendToUser(entry.username, {
+        type: 'pvp:d3d_queue',
+        queued: true,
+        queueSize: d3dPublicQueue.length,
+        arenaId: entry.arenaId,
+      });
+    }
+  };
+
+  const removeFromD3DQueue = (username: string) => {
+    const idx = d3dPublicQueue.findIndex((e) => e.username === username);
+    if (idx >= 0) {
+      d3dPublicQueue.splice(idx, 1);
+      return true;
+    }
+    return false;
+  };
+
+  const generateD3DRoomCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      if (!d3dPrivateRooms.has(code)) return code;
+    }
+    return String(Date.now()).slice(-4);
+  };
+
+  const spawnD3DSkyDrop = (rt: D3DRuntimeMatch, now: number) => {
+    const s = rt.state;
+    const maxDrops = s.suddenDeath ? 3 : 2;
+    const activeDrops = s.skyDrops.filter(
+      (d) => !d.claimedBy && d.expiresAt > now
+    );
+    if (activeDrops.length >= maxDrops) return;
+
+    const pool: Duel3DBoostKind[] = s.suddenDeath
+      ? ['heal', 'heal', 'fury', 'fury', 'meteor', 'meteor', 'ki', 'shield', 'haste']
+      : ['heal', 'fury', 'ki', 'shield', 'haste', 'meteor'];
+    const kind = pool[Math.floor(Math.random() * pool.length)];
+
+    // Spawn inside current storm circle (so drops stay reachable!)
+    const maxR = Math.max(40, Math.min(s.stormRadius - 26, 150));
+    let x = D3D_CENTER_X;
+    let y = D3D_CENTER_Y;
+    for (let tries = 0; tries < 14; tries++) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 28 + Math.random() * (maxR - 28);
+      const cx = Math.max(
+        D3D_WALL_PAD + 34,
+        Math.min(D3D_ARENA_W - D3D_WALL_PAD - 34, D3D_CENTER_X + Math.cos(ang) * dist)
+      );
+      const cy = Math.max(
+        D3D_WALL_TOP + 38,
+        Math.min(D3D_ARENA_H - D3D_WALL_PAD - 38, D3D_CENTER_Y + Math.sin(ang) * dist)
+      );
+      const hitsObs = s.obstacles.some(
+        (o) => cx > o.x - 18 && cx < o.x + o.w + 18 && cy > o.y - 18 && cy < o.y + o.h + 18
+      );
+      if (!hitsObs) {
+        x = Math.round(cx);
+        y = Math.round(cy);
+        break;
+      }
+    }
+
+    rt.dropCounter += 1;
+    const drop: Duel3DSkyDrop = {
+      id: `drop_${s.roundNumber}_${rt.dropCounter}_${now.toString(36)}`,
+      kind,
+      x,
+      y,
+      dropStartedAt: now,
+      landsAt: now + D3D_DROP_FALL_MS,
+      expiresAt: now + D3D_DROP_FALL_MS + D3D_DROP_EXPIRE_MS,
+      claimedBy: null,
+    };
+    s.skyDrops = [...activeDrops, drop];
+    broadcastD3D(rt, {
+      type: 'pvp:d3d_drop_spawned',
+      matchId: s.matchId,
+      drop,
+    });
+  };
+
+  const finishD3DMatch = (
+    rt: D3DRuntimeMatch,
+    winner: string,
+    reason: string
+  ) => {
+    const s = rt.state;
+    if (s.status === 'finished') return;
+    clearD3DTimers(rt);
+    s.status = 'finished';
+    s.winner = winner;
+    s.reason = reason;
+    s.lastBanner = `🏆 ¡${winner} gana el Duelo 3D!`;
+    s.phaseEndsAt = null;
+
+    if (!rt.rewardsGranted) {
+      rt.rewardsGranted = true;
+      const zeniMap: Record<string, number> = {};
+      const db = readPersistedState();
+      for (const uname of s.playerOrder) {
+        const won = uname === winner;
+        const u = db?.users?.[uname];
+        const dateKey =
+          sanitizeDateKey(lastKnownSeeds.get(uname)?.localDateKey) ||
+          getLocalServerDateKey();
+
+        let xpEarned = 0;
+        let coinsEarned = 0;
+        let zeniEarned = 0;
+        let xpCapReached = false;
+        let dailyXpEarned = 0;
+        let notice: string | undefined;
+
+        if (rt.isPublic) {
+          const baseXp = won ? 95 : 40;
+          const prevXpTracker = u?.pvpDailyXp;
+          const prevXpToday =
+            prevXpTracker && prevXpTracker.dateKey === dateKey
+              ? Math.max(0, Number(prevXpTracker.xpEarned || 0))
+              : 0;
+          const remainingXp = Math.max(0, DAILY_PVP_XP_CAP - prevXpToday);
+          xpEarned = Math.min(baseXp, remainingXp);
+          dailyXpEarned = prevXpToday + xpEarned;
+          xpCapReached = dailyXpEarned >= DAILY_PVP_XP_CAP;
+
+          const baseCoins = won ? 18 : 6;
+          const prevCoinTracker = u?.pvpDailyCoinTracker;
+          const prevCoinsToday =
+            prevCoinTracker && prevCoinTracker.dateKey === dateKey
+              ? Math.max(0, Number(prevCoinTracker.coinsEarned || 0))
+              : 0;
+          const remainingCoins = Math.max(0, DAILY_PVP_COIN_CAP - prevCoinsToday);
+          coinsEarned = Math.min(baseCoins, remainingCoins);
+
+          zeniEarned = won ? 30 : 14;
+          if (u) {
+            u.pvpDailyXp = { dateKey, xpEarned: dailyXpEarned };
+            u.pvpDailyCoinTracker = {
+              dateKey,
+              coinsEarned: prevCoinsToday + coinsEarned,
+            };
+          }
+        } else {
+          notice =
+            'Sala privada de Duelo 3D: 0 XP / 0 monedas / 0 Zeni (anti-farmeo). Busca en cola pública para ganar recompensas.';
+        }
+
+        zeniMap[uname] = zeniEarned;
+        let totalXp: number | undefined;
+        let totalCoins: number | undefined;
+        let pvpWins: number | undefined;
+        let pvpLosses: number | undefined;
+        if (u) {
+          u.xp = Number(u.xp || 0) + xpEarned;
+          u.coins = Math.max(0, Number(u.coins || 0)) + coinsEarned;
+          u.pvpWins = Number(u.pvpWins || 0) + (won ? 1 : 0);
+          u.pvpLosses = Number(u.pvpLosses || 0) + (won ? 0 : 1);
+          totalXp = u.xp;
+          totalCoins = u.coins;
+          pvpWins = u.pvpWins;
+          pvpLosses = u.pvpLosses;
+        }
+        sendToUser(uname, {
+          type: 'pvp:reward',
+          matchId: s.matchId,
+          matchKind: rt.isPublic ? 'public_random' : 'private_room',
+          won,
+          xpEarned,
+          coinsEarned,
+          zeniEarned,
+          xpCapReached,
+          dailyXpEarned,
+          dailyXpCap: DAILY_PVP_XP_CAP,
+          notice,
+          totalXp,
+          totalCoins,
+          pvpWins,
+          pvpLosses,
+          pvpDailyXp: u?.pvpDailyXp,
+        });
+      }
+      s.zeniRewarded = zeniMap;
+      if (db) {
+        try {
+          writePersistedState(db);
+        } catch {
+          // ignore disk errors
+        }
+      }
+    }
+
+    broadcastD3DState(rt);
+  };
+
+  const concludeD3DRound = (
+    rt: D3DRuntimeMatch,
+    winner: string,
+    reason: string
+  ) => {
+    const s = rt.state;
+    if (s.status !== 'fighting') return;
+    clearD3DTimers(rt);
+    s.scores[winner] = (s.scores[winner] || 0) + 1;
+    s.roundWinner = winner;
+    s.reason = reason;
+    s.lastBanner = `Ronda ${s.roundNumber}: ¡Gana ${winner}!`;
+
+    if ((s.scores[winner] || 0) >= 2) {
+      finishD3DMatch(rt, winner, reason);
+      return;
+    }
+
+    s.status = 'round_end';
+    s.phaseEndsAt = Date.now() + D3D_ROUND_END_MS;
+    broadcastD3DState(rt);
+
+    rt.phaseTimer = setTimeout(() => {
+      rt.phaseTimer = null;
+      if (s.status !== 'round_end') return;
+      startD3DRound(rt, s.roundNumber + 1);
+    }, D3D_ROUND_END_MS);
+  };
+
+  const startD3DRound = (rt: D3DRuntimeMatch, roundNumber: number) => {
+    clearD3DTimers(rt);
+    const s = rt.state;
+    const now = Date.now();
+    s.roundNumber = roundNumber;
+    s.status = 'countdown';
+    s.roundWinner = null;
+    s.suddenDeath = false;
+    s.stormRadius = D3D_STORM_START_R;
+    s.skyDrops = [];
+    s.lastBanner = `¡Ronda ${roundNumber}! Prepárate...`;
+    s.phaseEndsAt = now + D3D_COUNTDOWN_MS;
+
+    s.playerOrder.forEach((uname, idx) => {
+      const f = s.fighters[uname];
+      if (!f) return;
+      f.hp = f.maxHp;
+      f.ki = 35;
+      f.shieldCharges = 0;
+      f.furyUntil = 0;
+      f.hasteUntil = 0;
+      f.x = D3D_CENTER_X;
+      f.y = idx === 0 ? 545 : 145;
+      f.facingAngle = idx === 0 ? -Math.PI / 2 : Math.PI / 2;
+      f.isMoving = false;
+      f.dashing = false;
+      f.lastBoostText = null;
+    });
+
+    broadcastD3DState(rt);
+
+    rt.phaseTimer = setTimeout(() => {
+      rt.phaseTimer = null;
+      if (s.status !== 'countdown') return;
+      const fightNow = Date.now();
+      s.status = 'fighting';
+      s.roundStartedAt = fightNow;
+      s.roundEndsAt = fightNow + D3D_ROUND_DURATION_MS;
+      s.phaseEndsAt = s.roundEndsAt;
+      s.lastBanner = '¡A LUCHAR!';
+      rt.nextDropAt = fightNow + 4_200;
+      broadcastD3DState(rt);
+
+      rt.tickTimer = setInterval(() => {
+        if (s.status !== 'fighting') {
+          clearD3DTimers(rt);
+          return;
+        }
+        const t = Date.now();
+        const remMs = Math.max(0, s.roundEndsAt - t);
+        let stateDirty = false;
+
+        // Clean expired drops
+        const beforeDrops = s.skyDrops.length;
+        s.skyDrops = s.skyDrops.filter((d) => !d.claimedBy && d.expiresAt > t);
+        if (s.skyDrops.length !== beforeDrops) stateDirty = true;
+
+        // Spawn sky boosts faster during Sudden Death!
+        if (t >= rt.nextDropAt) {
+          spawnD3DSkyDrop(rt, t);
+          rt.nextDropAt = t + (s.suddenDeath ? 3_400 : 6_200);
+          stateDirty = true;
+        }
+
+        // Passive Ki regen (faster in Sudden Death!)
+        const kiGain = s.suddenDeath ? 3.2 : 1.6;
+        for (const uname of s.playerOrder) {
+          const f = s.fighters[uname];
+          if (f && f.ki < 100) {
+            f.ki = Math.min(100, Number((f.ki + kiGain).toFixed(1)));
+          }
+        }
+
+        // Sudden Death Ki Storm (last 18s)
+        if (remMs <= D3D_SUDDEN_DEATH_MS) {
+          if (!s.suddenDeath) {
+            s.suddenDeath = true;
+            s.lastBanner = '🌪️ ¡TORMENTA DE KI! Daño ×1.75 y boosts acelerados';
+            rt.nextDropAt = Math.min(rt.nextDropAt, t + 900);
+            stateDirty = true;
+          }
+          const progress = Math.min(
+            1,
+            1 - remMs / D3D_SUDDEN_DEATH_MS
+          );
+          s.stormRadius = Math.round(
+            D3D_STORM_START_R - (D3D_STORM_START_R - D3D_STORM_END_R) * progress
+          );
+          stateDirty = true;
+
+          // Apply storm burn tick every ~1s to fighters outside the safe circle
+          if (Math.floor(t / 1000) !== Math.floor((t - 250) / 1000)) {
+            for (const uname of s.playerOrder) {
+              const f = s.fighters[uname];
+              if (!f || f.hp <= 0) continue;
+              const dist = Math.hypot(f.x - D3D_CENTER_X, f.y - D3D_CENTER_Y);
+              if (dist > s.stormRadius) {
+                const stormDmg = Math.max(8, Math.round(f.maxHp * 0.055));
+                f.hp = Math.max(0, f.hp - stormDmg);
+                f.lastHitAt = t;
+                broadcastD3D(rt, {
+                  type: 'pvp:d3d_hit',
+                  event: {
+                    matchId: s.matchId,
+                    attacker: 'STORM',
+                    target: uname,
+                    damage: stormDmg,
+                    blocked: false,
+                    suddenDeath: true,
+                    action: 'storm',
+                    x: f.x,
+                    y: f.y,
+                    ts: t,
+                  },
+                });
+                if (f.hp <= 0) {
+                  const other = s.playerOrder.find((n) => n !== uname) || uname;
+                  concludeD3DRound(
+                    rt,
+                    other,
+                    `🌪️ ${uname} cayó en la Tormenta de Ki`
+                  );
+                  return;
+                }
+              }
+            }
+          }
+        }
+
+        // Round timer expired
+        if (remMs <= 0) {
+          const [uA, uB] = s.playerOrder;
+          const fA = s.fighters[uA];
+          const fB = s.fighters[uB];
+          const pctA = fA ? fA.hp / Math.max(1, fA.maxHp) : 0;
+          const pctB = fB ? fB.hp / Math.max(1, fB.maxHp) : 0;
+          const winUser = pctA >= pctB ? uA : uB;
+          concludeD3DRound(
+            rt,
+            winUser,
+            `⏱️ Tiempo agotado: ${winUser} conservó más HP`
+          );
+          return;
+        }
+
+        if (stateDirty || Math.floor(t / 500) !== Math.floor((t - 250) / 500)) {
+          broadcastD3DState(rt);
+        }
+      }, 250);
+    }, D3D_COUNTDOWN_MS);
+  };
+
+  const createD3DMatch = (
+    pA: { username: string; petId: string | null },
+    pB: { username: string; petId: string | null },
+    arenaId: Duel3DArenaId,
+    isPublic: boolean,
+    roomCode?: string | null
+  ): D3DRuntimeMatch | null => {
+    const seedA = onlineUsers.get(pA.username)?.seed || lastKnownSeeds.get(pA.username);
+    const seedB = onlineUsers.get(pB.username)?.seed || lastKnownSeeds.get(pB.username);
+    if (!seedA || !seedB) return null;
+
+    d3dMatchCounter += 1;
+    const matchId = `d3d_${Date.now().toString(36)}_${d3dMatchCounter}`;
+    const state: Duel3DMatchState = {
+      matchId,
+      roomCode: roomCode || null,
+      arenaId,
+      status: 'countdown',
+      bestOf: 3,
+      roundNumber: 1,
+      roundStartedAt: Date.now(),
+      roundEndsAt: Date.now() + D3D_ROUND_DURATION_MS,
+      phaseEndsAt: Date.now() + D3D_COUNTDOWN_MS,
+      suddenDeath: false,
+      stormRadius: D3D_STORM_START_R,
+      stormCenterX: D3D_CENTER_X,
+      stormCenterY: D3D_CENTER_Y,
+      playerOrder: [pA.username, pB.username],
+      scores: { [pA.username]: 0, [pB.username]: 0 },
+      fighters: {
+        [pA.username]: buildD3DFighter(seedA, 0, pA.petId),
+        [pB.username]: buildD3DFighter(seedB, 1, pB.petId),
+      },
+      skyDrops: [],
+      obstacles: buildD3DObstacles(arenaId),
+      winner: null,
+      roundWinner: null,
+      reason: null,
+      lastBanner: '¡Duelo 3D iniciado!',
+      rematchRequestedBy: [],
+      updatedAt: Date.now(),
+    };
+    const rt: D3DRuntimeMatch = {
+      state,
+      isPublic,
+      tickTimer: null,
+      phaseTimer: null,
+      nextDropAt: Date.now() + 4_500,
+      dropCounter: 0,
+      cooldowns: new Map(),
+      rewardsGranted: false,
+    };
+    d3dMatches.set(matchId, rt);
+    d3dUserMatch.set(pA.username, matchId);
+    d3dUserMatch.set(pB.username, matchId);
+    startD3DRound(rt, 1);
+    return rt;
+  };
+
+  const leaveD3DForUser = (username: string, reason?: string) => {
+    removeFromD3DQueue(username);
+    broadcastD3DQueueSize();
+    for (const [code, room] of d3dPrivateRooms.entries()) {
+      if (room.host === username) {
+        d3dPrivateRooms.delete(code);
+      }
+    }
+    const activeId = d3dUserMatch.get(username);
+    if (activeId) {
+      d3dUserMatch.delete(username);
+      const rt = d3dMatches.get(activeId);
+      if (rt && rt.state.status !== 'finished') {
+        const opp = rt.state.playerOrder.find((n) => n !== username) || username;
+        finishD3DMatch(
+          rt,
+          opp,
+          reason || `🏳️ ${username} salió del Duelo 3D.`
+        );
+      }
+      if (rt && rt.state.status === 'finished') {
+        const stillIn = rt.state.playerOrder.some((n) => d3dUserMatch.get(n) === activeId);
+        if (!stillIn) {
+          clearD3DTimers(rt);
+          d3dMatches.delete(activeId);
+        }
+      }
+    }
+  };
+
   const removeFromPublicQueue = (username: string) => {
     const idx = publicQueue.indexOf(username);
     if (idx !== -1) {
@@ -4797,6 +5443,377 @@ async function startServer() {
           return;
         }
       }
+
+      // === Duelo 3D 1vs1 WebSocket Handlers ===
+      if (type === 'pvp:d3d_join_queue') {
+        const arenaId = pickD3DArenaId(msg.arenaId);
+        const petId = typeof msg.petId === 'string' && msg.petId ? msg.petId : null;
+        leaveD3DForUser(currentUsername);
+        d3dPublicQueue.push({
+          username: currentUsername,
+          arenaId,
+          petId,
+          joinedAt: Date.now(),
+        });
+        if (d3dPublicQueue.length >= 2) {
+          const pA = d3dPublicQueue.shift()!;
+          const pB = d3dPublicQueue.shift()!;
+          broadcastD3DQueueSize();
+          sendToUser(pA.username, { type: 'pvp:d3d_queue', queued: false, queueSize: d3dPublicQueue.length });
+          sendToUser(pB.username, { type: 'pvp:d3d_queue', queued: false, queueSize: d3dPublicQueue.length });
+          createD3DMatch(
+            { username: pA.username, petId: pA.petId },
+            { username: pB.username, petId: pB.petId },
+            pA.arenaId,
+            true,
+            null
+          );
+        } else {
+          broadcastD3DQueueSize();
+        }
+        return;
+      }
+
+      if (type === 'pvp:d3d_create_room') {
+        const arenaId = pickD3DArenaId(msg.arenaId);
+        const petId = typeof msg.petId === 'string' && msg.petId ? msg.petId : null;
+        leaveD3DForUser(currentUsername);
+        const code = generateD3DRoomCode();
+        d3dPrivateRooms.set(code, {
+          code,
+          host: currentUsername,
+          arenaId,
+          hostPetId: petId,
+          createdAt: Date.now(),
+        });
+        sendToUser(currentUsername, {
+          type: 'pvp:d3d_room',
+          roomCode: code,
+          arenaId,
+        });
+        return;
+      }
+
+      if (type === 'pvp:d3d_join_room') {
+        const code = String(msg.roomCode || '').trim().toUpperCase();
+        const petId = typeof msg.petId === 'string' && msg.petId ? msg.petId : null;
+        const room = d3dPrivateRooms.get(code);
+        if (!room || room.host === currentUsername) {
+          sendToUser(currentUsername, {
+            type: 'pvp:error',
+            message: 'Sala de Duelo 3D no encontrada o inválida.',
+          });
+          return;
+        }
+        d3dPrivateRooms.delete(code);
+        leaveD3DForUser(currentUsername);
+        sendToUser(room.host, { type: 'pvp:d3d_room', roomCode: null });
+        createD3DMatch(
+          { username: room.host, petId: room.hostPetId },
+          { username: currentUsername, petId },
+          room.arenaId,
+          false,
+          code
+        );
+        return;
+      }
+
+      if (type === 'pvp:d3d_leave') {
+        leaveD3DForUser(currentUsername, `🏳️ ${currentUsername} salió del Duelo 3D.`);
+        sendToUser(currentUsername, { type: 'pvp:d3d_queue', queued: false, queueSize: d3dPublicQueue.length });
+        sendToUser(currentUsername, { type: 'pvp:d3d_room', roomCode: null });
+        sendToUser(currentUsername, { type: 'pvp:d3d_cleared' });
+        return;
+      }
+
+      if (type === 'pvp:d3d_pose') {
+        const matchId = String(msg.matchId || '');
+        const rt = d3dMatches.get(matchId);
+        if (!rt || (rt.state.status !== 'fighting' && rt.state.status !== 'countdown')) return;
+        const f = rt.state.fighters[currentUsername];
+        if (!f) return;
+        const nx = Number(msg.x);
+        const ny = Number(msg.y);
+        f.x = Number.isFinite(nx)
+          ? Math.max(D3D_WALL_PAD + 14, Math.min(D3D_ARENA_W - D3D_WALL_PAD - 14, nx))
+          : f.x;
+        f.y = Number.isFinite(ny)
+          ? Math.max(D3D_WALL_TOP + 14, Math.min(D3D_ARENA_H - D3D_WALL_PAD - 14, ny))
+          : f.y;
+        f.facingAngle = Number.isFinite(Number(msg.facingAngle))
+          ? Number(msg.facingAngle)
+          : f.facingAngle;
+        f.isMoving = Boolean(msg.isMoving);
+        f.dashing = Boolean(msg.dashing);
+        if (Number.isFinite(Number(msg.petX))) f.petX = Number(msg.petX);
+        if (Number.isFinite(Number(msg.petY))) f.petY = Number(msg.petY);
+
+        const opp = rt.state.playerOrder.find((n) => n !== currentUsername);
+        if (opp) {
+          sendToUser(opp, {
+            type: 'pvp:d3d_pose',
+            matchId,
+            pose: {
+              username: currentUsername,
+              x: f.x,
+              y: f.y,
+              facingAngle: f.facingAngle,
+              isMoving: f.isMoving,
+              dashing: f.dashing,
+              petX: f.petX,
+              petY: f.petY,
+              ts: Date.now(),
+            },
+          });
+        }
+        return;
+      }
+
+      if (type === 'pvp:d3d_action') {
+        const matchId = String(msg.matchId || '');
+        const action = String(msg.action || '') as Duel3DActionKind;
+        const rt = d3dMatches.get(matchId);
+        if (!rt || rt.state.status !== 'fighting') return;
+        const attacker = rt.state.fighters[currentUsername];
+        const oppName = rt.state.playerOrder.find((n) => n !== currentUsername);
+        const defender = oppName ? rt.state.fighters[oppName] : undefined;
+        if (!attacker || !defender || !oppName) return;
+
+        const now = Date.now();
+        const cdMap = rt.cooldowns.get(currentUsername) || {};
+        const hasteMult = attacker.hasteUntil > now ? 0.62 : 1;
+        const baseCds: Record<Duel3DActionKind, number> = {
+          shot: 280,
+          special: 1600,
+          ultimate: 2500,
+          dash: 950,
+          pet: 2600,
+        };
+        const minCd = baseCds[action];
+        if (!minCd) return;
+        if ((cdMap[action] || 0) + minCd * hasteMult > now) return;
+
+        if (action === 'special' && attacker.ki < 35) return;
+        if (action === 'ultimate' && attacker.ki < 100) return;
+
+        cdMap[action] = now;
+        rt.cooldowns.set(currentUsername, cdMap);
+        attacker.lastAtkAt = now;
+
+        if (action === 'shot') attacker.ki = Math.min(100, attacker.ki + 7);
+        if (action === 'special') attacker.ki = Math.max(0, attacker.ki - 35);
+        if (action === 'ultimate') attacker.ki = 0;
+
+        const angle = Number.isFinite(Number(msg.angle))
+          ? Number(msg.angle)
+          : Math.atan2(defender.y - attacker.y, defender.x - attacker.x);
+        const color =
+          action === 'ultimate'
+            ? '#FACC15'
+            : action === 'special'
+              ? attacker.auraColor || '#FB7185'
+              : '#38BDF8';
+
+        broadcastD3D(rt, {
+          type: 'pvp:d3d_projectile',
+          event: {
+            id: `prj_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            matchId,
+            from: currentUsername,
+            action,
+            x: attacker.x,
+            y: attacker.y,
+            angle,
+            color,
+            ts: now,
+          },
+        });
+        return;
+      }
+
+      if (type === 'pvp:d3d_hit') {
+        const matchId = String(msg.matchId || '');
+        const action = String(msg.action || 'shot') as Duel3DActionKind;
+        const rt = d3dMatches.get(matchId);
+        if (!rt || rt.state.status !== 'fighting') return;
+        const attacker = rt.state.fighters[currentUsername];
+        const oppName = rt.state.playerOrder.find((n) => n !== currentUsername);
+        const defender = oppName ? rt.state.fighters[oppName] : undefined;
+        if (!attacker || !defender || !oppName) return;
+
+        const now = Date.now();
+        // Server-authoritative damage calculation
+        const baseMult =
+          action === 'ultimate'
+            ? 2.85
+            : action === 'special'
+              ? 1.65
+              : action === 'pet'
+                ? 0.65
+                : 0.58;
+        const furyMult = attacker.furyUntil > now ? 1.45 : 1;
+        const sdMult = rt.state.suddenDeath ? 1.75 : 1;
+        let dmg = Math.max(6, Math.round(attacker.baseAtk * baseMult * furyMult * sdMult));
+        let blocked = false;
+        if (defender.shieldCharges > 0) {
+          defender.shieldCharges -= 1;
+          dmg = Math.round(dmg * 0.25);
+          blocked = true;
+        }
+        defender.hp = Math.max(0, defender.hp - dmg);
+        defender.lastHitAt = now;
+
+        broadcastD3D(rt, {
+          type: 'pvp:d3d_hit',
+          event: {
+            matchId,
+            attacker: currentUsername,
+            target: oppName,
+            damage: dmg,
+            blocked,
+            suddenDeath: rt.state.suddenDeath,
+            action,
+            x: defender.x,
+            y: defender.y,
+            ts: now,
+          },
+        });
+
+        if (defender.hp <= 0) {
+          concludeD3DRound(
+            rt,
+            currentUsername,
+            action === 'ultimate'
+              ? `👑 ¡KO definitivo de ${currentUsername}!`
+              : `💥 ¡${currentUsername} derribó a ${oppName}!`
+          );
+          return;
+        }
+        broadcastD3DState(rt);
+        return;
+      }
+
+      if (type === 'pvp:d3d_claim_drop') {
+        const matchId = String(msg.matchId || '');
+        const dropId = String(msg.dropId || '');
+        const rt = d3dMatches.get(matchId);
+        if (!rt || rt.state.status !== 'fighting') return;
+        const f = rt.state.fighters[currentUsername];
+        const oppName = rt.state.playerOrder.find((n) => n !== currentUsername);
+        const opp = oppName ? rt.state.fighters[oppName] : undefined;
+        if (!f) return;
+
+        const now = Date.now();
+        const drop = rt.state.skyDrops.find((d) => d.id === dropId);
+        if (!drop || drop.claimedBy || now < drop.landsAt || now > drop.expiresAt) {
+          return;
+        }
+        const dist = Math.hypot(f.x - drop.x, f.y - drop.y);
+        if (dist > 56) return;
+
+        drop.claimedBy = currentUsername;
+        const meta = D3D_BOOST_META[drop.kind];
+        let meteorTarget: { x: number; y: number } | null = null;
+
+        if (drop.kind === 'heal') {
+          f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.28));
+        } else if (drop.kind === 'fury') {
+          f.furyUntil = Math.max(f.furyUntil, now) + 7_000;
+        } else if (drop.kind === 'ki') {
+          f.ki = Math.min(100, f.ki + 55);
+        } else if (drop.kind === 'shield') {
+          f.shieldCharges = Math.min(4, f.shieldCharges + 2);
+        } else if (drop.kind === 'haste') {
+          f.hasteUntil = Math.max(f.hasteUntil, now) + 6_000;
+        } else if (drop.kind === 'meteor' && opp) {
+          meteorTarget = { x: opp.x, y: opp.y };
+          const sdMult = rt.state.suddenDeath ? 1.5 : 1;
+          const mDmg = Math.round(Math.max(36, opp.maxHp * 0.16) * sdMult);
+          opp.hp = Math.max(0, opp.hp - mDmg);
+          opp.lastHitAt = now;
+          broadcastD3D(rt, {
+            type: 'pvp:d3d_hit',
+            event: {
+              matchId,
+              attacker: currentUsername,
+              target: opp.username,
+              damage: mDmg,
+              blocked: false,
+              suddenDeath: rt.state.suddenDeath,
+              action: 'meteor',
+              x: opp.x,
+              y: opp.y,
+              ts: now,
+            },
+          });
+        }
+
+        f.lastBoostText = meta.label;
+        f.lastBoostAt = now;
+        rt.state.lastBanner = `${currentUsername} tomó ${meta.label}!`;
+        rt.state.skyDrops = rt.state.skyDrops.filter((d) => d.id !== drop.id);
+
+        broadcastD3D(rt, {
+          type: 'pvp:d3d_drop_claimed',
+          event: {
+            matchId,
+            dropId: drop.id,
+            kind: drop.kind,
+            username: currentUsername,
+            label: meta.label,
+            color: meta.color,
+            meteorTarget,
+            ts: now,
+          },
+        });
+
+        if (opp && opp.hp <= 0) {
+          concludeD3DRound(
+            rt,
+            currentUsername,
+            `☄️ ¡Meteorito orbital de ${currentUsername}!`
+          );
+          return;
+        }
+        broadcastD3DState(rt);
+        return;
+      }
+
+      if (type === 'pvp:d3d_forfeit') {
+        const matchId = String(msg.matchId || '');
+        const rt = d3dMatches.get(matchId);
+        if (!rt || rt.state.status === 'finished') return;
+        const opp = rt.state.playerOrder.find((n) => n !== currentUsername) || currentUsername;
+        finishD3DMatch(rt, opp, `🏳️ ${currentUsername} se rindió en Duelo 3D.`);
+        return;
+      }
+
+      if (type === 'pvp:d3d_rematch') {
+        const matchId = String(msg.matchId || '');
+        const rt = d3dMatches.get(matchId);
+        if (!rt || rt.state.status !== 'finished') return;
+        const reqs = new Set(rt.state.rematchRequestedBy || []);
+        reqs.add(currentUsername);
+        rt.state.rematchRequestedBy = Array.from(reqs);
+        if (rt.state.playerOrder.every((n) => reqs.has(n))) {
+          const [pA, pB] = rt.state.playerOrder;
+          const fA = rt.state.fighters[pA];
+          const fB = rt.state.fighters[pB];
+          const arena = rt.state.arenaId;
+          clearD3DTimers(rt);
+          d3dMatches.delete(matchId);
+          createD3DMatch(
+            { username: pA, petId: fA?.petId || null },
+            { username: pB, petId: fB?.petId || null },
+            arena,
+            false,
+            rt.state.roomCode
+          );
+        } else {
+          broadcastD3DState(rt);
+        }
+        return;
+      }
     });
 
     ws.on('close', () => {
@@ -4899,6 +5916,9 @@ async function startServer() {
             kothDisconnectTimers.set(`${roomId}:${uname}`, timer);
           }
         }
+
+        // Clean up Duelo 3D queue / rooms / match on disconnect
+        leaveD3DForUser(uname, `📡 ${uname} se desconectó del Duelo 3D.`);
 
         broadcastPresence();
       }

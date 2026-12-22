@@ -44,6 +44,14 @@ import {
 import { OnlinePvpUser } from '../hooks/usePvpSocket';
 import {
   CommunityGroup,
+  Duel3DActionKind,
+  Duel3DArenaId,
+  Duel3DDropClaimedEvent,
+  Duel3DHitEvent,
+  Duel3DMatchState,
+  Duel3DPosePayload,
+  Duel3DProjectileBroadcast,
+  Duel3DSkyDrop,
   KothActionType,
   KothRoomState,
   KothRoundEndPayload,
@@ -87,7 +95,7 @@ import {
   type PetPackOption,
 } from './PetPackOpenerSection';
 import { getTodayTrainingSessionBonus } from '../utils/trainingDailyBonus';
-import { KingOfRoomSection } from './KingOfRoomSection';
+import { Duel3DArenaSection } from './Duel3DArenaSection';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
 import { RankingTab } from './RankingTab';
 
@@ -474,6 +482,38 @@ interface PvpTabProps {
   onSetKothReady?: (ready: boolean, roomId?: string) => boolean;
   onSendKothAction?: (roundId: string, action: KothActionType, roomId?: string) => boolean;
   onForfeitKothRound?: (roundId: string, roomId?: string) => boolean;
+  duel3dState?: Duel3DMatchState | null;
+  duel3dQueued?: boolean;
+  duel3dQueueSize?: number;
+  duel3dRoomCode?: string | null;
+  onSubscribeDuel3dEvents?: (handlers: {
+    onPose?: (p: Duel3DPosePayload) => void;
+    onProjectile?: (e: Duel3DProjectileBroadcast) => void;
+    onHit?: (e: Duel3DHitEvent) => void;
+    onDropSpawned?: (d: Duel3DSkyDrop) => void;
+    onDropClaimed?: (e: Duel3DDropClaimedEvent) => void;
+  }) => () => void;
+  onJoinDuel3dQueue?: (arenaId: Duel3DArenaId, petId?: string | null) => boolean;
+  onCreateDuel3dRoom?: (arenaId: Duel3DArenaId, petId?: string | null) => boolean;
+  onJoinDuel3dRoom?: (roomCode: string, petId?: string | null) => boolean;
+  onLeaveDuel3d?: () => boolean;
+  onSendDuel3dPose?: (
+    matchId: string,
+    pose: {
+      x: number;
+      y: number;
+      facingAngle: number;
+      isMoving: boolean;
+      dashing: boolean;
+      petX: number;
+      petY: number;
+    }
+  ) => boolean;
+  onSendDuel3dAction?: (matchId: string, action: Duel3DActionKind, angle: number) => boolean;
+  onReportDuel3dHit?: (matchId: string, action: Duel3DActionKind) => boolean;
+  onClaimDuel3dDrop?: (matchId: string, dropId: string) => boolean;
+  onForfeitDuel3d?: (matchId: string) => boolean;
+  onRequestDuel3dRematch?: (matchId: string) => boolean;
 }
 
 export function PvpTab({
@@ -522,15 +562,30 @@ export function PvpTab({
   onClearMatch,
   onToast,
   onOpenShop,
-  kothState = null,
-  kothLastRoundEnd = null,
-  kothUnsupported = false,
-  onSyncKothRoom,
-  onJoinKothRoom,
-  onLeaveKothRoom,
-  onSetKothReady,
-  onSendKothAction,
-  onForfeitKothRound,
+  kothState: _kothState = null,
+  kothLastRoundEnd: _kothLastRoundEnd = null,
+  kothUnsupported: _kothUnsupported = false,
+  onSyncKothRoom: _onSyncKothRoom,
+  onJoinKothRoom: _onJoinKothRoom,
+  onLeaveKothRoom: _onLeaveKothRoom,
+  onSetKothReady: _onSetKothReady,
+  onSendKothAction: _onSendKothAction,
+  onForfeitKothRound: _onForfeitKothRound,
+  duel3dState = null,
+  duel3dQueued = false,
+  duel3dQueueSize = 0,
+  duel3dRoomCode = null,
+  onSubscribeDuel3dEvents,
+  onJoinDuel3dQueue,
+  onCreateDuel3dRoom,
+  onJoinDuel3dRoom,
+  onLeaveDuel3d,
+  onSendDuel3dPose,
+  onSendDuel3dAction,
+  onReportDuel3dHit,
+  onClaimDuel3dDrop,
+  onForfeitDuel3d,
+  onRequestDuel3dRematch,
 }: PvpTabProps) {
   const [subTab, setSubTab] = useState<PvpLobbySubTab>(initialSubTab);
   const [joinCode, setJoinCode] = useState('');
@@ -2212,9 +2267,9 @@ export function PvpTab({
             { id: 'combate', label: 'Combate', icon: Swords },
             {
               id: 'rey',
-              label: 'Rey de la Sala',
-              shortLabel: 'Rey de Sala',
-              icon: Crown,
+              label: 'Duelo 3D 1vs1',
+              shortLabel: 'Duelo 3D',
+              icon: Flame,
             },
             {
               id: 'ranking',
@@ -2618,19 +2673,26 @@ export function PvpTab({
       )}
 
       {subTab === 'rey' && (
-        <KingOfRoomSection
+        <Duel3DArenaSection
           currentUser={currentUser}
           connected={connected}
+          onlineCount={onlineUsers.length}
           soundEnabled={soundEnabled}
-          kothState={kothState}
-          kothLastRoundEnd={kothLastRoundEnd}
-          kothUnsupported={kothUnsupported}
-          onSyncRoom={onSyncKothRoom}
-          onJoinRoom={onJoinKothRoom}
-          onLeaveRoom={onLeaveKothRoom}
-          onSetReady={onSetKothReady}
-          onSendAction={onSendKothAction}
-          onForfeitRound={onForfeitKothRound}
+          duel3dState={duel3dState}
+          duel3dQueued={duel3dQueued}
+          duel3dQueueSize={duel3dQueueSize}
+          duel3dRoomCode={duel3dRoomCode}
+          onSubscribeEvents={onSubscribeDuel3dEvents}
+          onJoinQueue={onJoinDuel3dQueue}
+          onCreateRoom={onCreateDuel3dRoom}
+          onJoinRoom={onJoinDuel3dRoom}
+          onLeave={onLeaveDuel3d}
+          onSendPose={onSendDuel3dPose}
+          onSendAction={onSendDuel3dAction}
+          onReportHit={onReportDuel3dHit}
+          onClaimDrop={onClaimDuel3dDrop}
+          onForfeit={onForfeitDuel3d}
+          onRequestRematch={onRequestDuel3dRematch}
         />
       )}
 

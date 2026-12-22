@@ -459,6 +459,7 @@ export default function App() {
     (payload: {
       xpEarned: number;
       coinsEarned?: number;
+      zeniEarned?: number;
       matchKind?: PvpMatchKind;
       xpCapReached?: boolean;
       dailyXpEarned?: number;
@@ -482,9 +483,13 @@ export default function App() {
       const nextStage = getActiveCharacterStage({ ...currentUser, xp: nextXpEst });
       const evolved = nextStage.stageName !== prevStage.stageName;
 
+      const zeniGain = Math.max(0, Math.floor(Number(payload.zeniEarned || 0)));
+      const bpPreview = zeniGain > 0 ? addBattlePassZeni(currentUser, zeniGain) : null;
+
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
         if (!u) return prev;
+        const bpNext = zeniGain > 0 ? addBattlePassZeni(u, zeniGain).nextState : u.battlePass;
         return {
           ...prev,
           users: {
@@ -508,6 +513,7 @@ export default function App() {
                   ? payload.pvpLosses
                   : (u.pvpLosses || 0) + (payload.won ? 0 : 1),
               pvpDailyXp: payload.pvpDailyXp ?? u.pvpDailyXp,
+              battlePass: bpNext,
             },
           },
         };
@@ -533,12 +539,24 @@ export default function App() {
       }
 
       const coinsGained = Math.max(0, Number(payload.coinsEarned || 0));
+      if (bpPreview?.unlockedNewTier) {
+        const tier = Math.min(
+          BATTLE_PASS_MAX_TIER,
+          Math.floor(bpPreview.nextState.zeniXp / BATTLE_PASS_XP_PER_TIER)
+        );
+        pushToast(
+          `🏆 ¡Pase de Batalla Nivel ${tier} desbloqueado! (${BATTLE_PASS_TOKEN_ICON} +${zeniGain} ${BATTLE_PASS_TOKEN_NAME}).`
+        );
+      }
       if (payload.notice) {
         pushToast(payload.notice);
       } else {
         const rewardParts: string[] = [];
         if (payload.xpEarned > 0) rewardParts.push(`+${payload.xpEarned} XP`);
         if (coinsGained > 0) rewardParts.push(`+${coinsGained} monedas`);
+        if (zeniGain > 0) {
+          rewardParts.push(`${BATTLE_PASS_TOKEN_ICON} +${zeniGain} ${BATTLE_PASS_TOKEN_NAME}`);
+        }
         const suffix = rewardParts.length > 0 ? rewardParts.join(' · ') : '0 XP / 0 monedas';
         pushToast(
           payload.won
@@ -4215,6 +4233,21 @@ export default function App() {
             onSetKothReady={pvp.setKothReady}
             onSendKothAction={pvp.sendKothAction}
             onForfeitKothRound={pvp.forfeitKothRound}
+            duel3dState={pvp.duel3dState}
+            duel3dQueued={pvp.duel3dQueued}
+            duel3dQueueSize={pvp.duel3dQueueSize}
+            duel3dRoomCode={pvp.duel3dRoomCode}
+            onSubscribeDuel3dEvents={pvp.subscribeDuel3dEvents}
+            onJoinDuel3dQueue={pvp.joinDuel3dQueue}
+            onCreateDuel3dRoom={pvp.createDuel3dRoom}
+            onJoinDuel3dRoom={pvp.joinDuel3dRoom}
+            onLeaveDuel3d={pvp.leaveDuel3d}
+            onSendDuel3dPose={pvp.sendDuel3dPose}
+            onSendDuel3dAction={pvp.sendDuel3dAction}
+            onReportDuel3dHit={pvp.reportDuel3dHit}
+            onClaimDuel3dDrop={pvp.claimDuel3dDrop}
+            onForfeitDuel3d={pvp.forfeitDuel3d}
+            onRequestDuel3dRematch={pvp.requestDuel3dRematch}
           />
         )}
 
