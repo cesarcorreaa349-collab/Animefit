@@ -47,7 +47,29 @@ import type {
   UserProfile,
 } from './src/types/animefit.ts';
 
-const PORT = Number(process.env.PORT || 3000);
+function parseCliFlag(flag: string): string | null {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === flag && i + 1 < args.length) {
+      return args[i + 1];
+    }
+    if (arg.startsWith(`${flag}=`)) {
+      return arg.slice(flag.length + 1);
+    }
+  }
+  return null;
+}
+
+const CLI_PORT = Number(parseCliFlag('--port'));
+const ENV_PORT = Number(process.env.PORT);
+const PORT =
+  Number.isFinite(CLI_PORT) && CLI_PORT > 0
+    ? CLI_PORT
+    : Number.isFinite(ENV_PORT) && ENV_PORT > 0
+    ? ENV_PORT
+    : 3000;
+const HOST = parseCliFlag('--host') || process.env.HOST || '0.0.0.0';
 const CWD_DATA_FILE = path.join(process.cwd(), '.animefit_db.json');
 const TMP_DATA_FILE = path.join(os.tmpdir(), '.animefit_db.json');
 const CWD_SESSIONS_FILE = path.join(process.cwd(), '.animefit_sessions.json');
@@ -5948,9 +5970,12 @@ async function startServer() {
     }
   });
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`AnimeFit server running on http://0.0.0.0:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`AnimeFit server running on http://${HOST}:${PORT}`);
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start AnimeFit server:', err);
+  process.exit(1);
+});
