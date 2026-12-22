@@ -191,8 +191,11 @@ export function ShopTab({
   };
 
   const todayKey = toShopLocalDateKey(now);
-  const rotation = useMemo(() => getDailyShopRotation(todayKey), [todayKey]);
   const unlockedCharIds = useMemo(() => getUnlockedCharacterIds(user), [user]);
+  const rotation = useMemo(
+    () => getDailyShopRotation(todayKey, unlockedCharIds),
+    [todayKey, unlockedCharIds]
+  );
   const unlockedSet = useMemo(() => new Set(unlockedCharIds), [unlockedCharIds]);
   const dailyFeaturedCharIds = useMemo(
     () => new Set(rotation.characters.map((c) => c.id)),

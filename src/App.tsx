@@ -61,6 +61,7 @@ import {
   BATTLE_PASS_MAX_TIER,
   BATTLE_PASS_TOKEN_ICON,
   BATTLE_PASS_TOKEN_NAME,
+  BATTLE_PASS_XP_PER_TIER,
   computeBattlePassZeniReward,
   getActiveBattlePassSeason,
   isValidBodegaChestKind,
@@ -117,6 +118,7 @@ import {
   type AnimeFitUserBackupPayload,
 } from './utils/backupJson';
 import {
+  replaceEquipmentLoadouts,
   saveLastBackupAt,
   shouldShowBackupReminder,
   snoozeBackupReminder,
@@ -125,8 +127,10 @@ import {
   applyVisualPreferencesToDocument,
   loadVisualPreferences,
   resolveActiveThemeAccent,
+  saveVisualPreferences,
   subscribeVisualPreferences,
 } from './utils/visualPreferences';
+import { saveFeaturedBadgeId } from './utils/trainingAchievements';
 import { saveBilboState } from './utils/bilboMethod';
 import {
   progressDailyMissions,
@@ -1913,6 +1917,7 @@ export default function App() {
           nextBossMilestones: [],
           milestoneChest: null,
           bodegaMilestoneChest: null,
+          zeniEarned: 0,
         };
       }
       const latestUser = latestDbRef.current.users[currentUser.username] || currentUser;
@@ -2016,7 +2021,16 @@ export default function App() {
         mode: 'salas',
         rewardMult,
       });
-      if (salasZeniEarned > 0 && clearedRoom % 5 === 0) {
+      const salasBpPreview = addBattlePassZeni(latestUser, salasZeniEarned);
+      if (salasBpPreview.unlockedNewTier) {
+        const unlockedTier = Math.min(
+          BATTLE_PASS_MAX_TIER,
+          Math.floor(salasBpPreview.nextState.zeniXp / BATTLE_PASS_XP_PER_TIER)
+        );
+        pushToast(
+          `🏆 ¡Pase de Batalla Nivel ${unlockedTier} desbloqueado! (${BATTLE_PASS_TOKEN_ICON} +${salasZeniEarned} ${BATTLE_PASS_TOKEN_NAME}).`
+        );
+      } else if (salasZeniEarned > 0 && clearedRoom % 5 === 0) {
         pushToast(
           `${BATTLE_PASS_TOKEN_ICON} +${salasZeniEarned} ${BATTLE_PASS_TOKEN_NAME} para tu Pase de Batalla (Sala ${clearedRoom}).`
         );
@@ -2071,6 +2085,7 @@ export default function App() {
         milestoneChest: null,
         bodegaMilestoneChest,
         bossMilestoneDrop,
+        zeniEarned: salasZeniEarned,
       };
     },
     [currentUser, pushToast, updateDb]
@@ -2294,6 +2309,7 @@ export default function App() {
           coinsEarned: 0,
           towerCompletedNow: false,
           blockCompletedNow: false,
+          zeniEarned: 0,
         };
       }
       const latestUser =
@@ -2440,7 +2456,16 @@ export default function App() {
         mode: 'torre',
         rewardMult,
       });
-      if (torreZeniEarned > 0 && clearedFloor % 5 === 0) {
+      const torreBpPreview = addBattlePassZeni(latestUser, torreZeniEarned);
+      if (torreBpPreview.unlockedNewTier) {
+        const unlockedTier = Math.min(
+          BATTLE_PASS_MAX_TIER,
+          Math.floor(torreBpPreview.nextState.zeniXp / BATTLE_PASS_XP_PER_TIER)
+        );
+        pushToast(
+          `🏆 ¡Pase de Batalla Nivel ${unlockedTier} desbloqueado! (${BATTLE_PASS_TOKEN_ICON} +${torreZeniEarned} ${BATTLE_PASS_TOKEN_NAME}).`
+        );
+      } else if (torreZeniEarned > 0 && clearedFloor % 5 === 0) {
         pushToast(
           `${BATTLE_PASS_TOKEN_ICON} +${torreZeniEarned} ${BATTLE_PASS_TOKEN_NAME} para tu Pase de Batalla (Piso ${clearedFloor}).`
         );
@@ -2510,6 +2535,7 @@ export default function App() {
         milestoneChest: null,
         bodegaMilestoneChest,
         bossMilestoneDrop,
+        zeniEarned: torreZeniEarned,
       };
     },
     [currentUser, pushToast, triggerLevelUpCelebration, updateDb]
@@ -2711,6 +2737,160 @@ export default function App() {
     },
     [currentUser, pushAchievementToast, updateDb]
   );
+
+  const handleClaimAllBattlePassTiers = useCallback(() => {
+    if (!currentUser) return;
+    const activeSeason = getActiveBattlePassSeason();
+    let totalCoins = 0;
+    let totalBerries = 0;
+    let totalItems = 0;
+    let totalChests = 0;
+    let totalPets = 0;
+    let totalAcc = 0;
+    let totalChars = 0;
+    let claimedCount = 0;
+
+    updateDb((prev) => {
+      const u = prev.users[currentUser.username];
+      if (!u) return prev;
+      const bp = normalizeBattlePassState(u.battlePass);
+      const claimedSet = new Set(bp.claimedTiers);
+      const claimable = activeSeason.tiers.filter(
+        (t) => bp.zeniXp >= t.zeniRequired && !claimedSet.has(t.tier)
+      );
+      if (claimable.length === 0) return prev;
+
+      claimedCount = claimable.length;
+      let nextCoins = Math.max(0, Number(u.coins || 0));
+      let nextBerries = Math.max(0, Number(u.secondaryCoins || 0));
+      const nextInv = [...(u.inventory || [])];
+      const nextPets = [...(u.ownedPets || [])];
+      const nextPetDup = { ...(u.petDuplicates || {}) };
+      const nextAcc = [...getOwnedAccessoryIds(u)];
+      const nextAccDup = { ...(u.accessoryDuplicates || {}) };
+      const nextUnlockedChars = [...getUnlockedCharacterIds(u)];
+      const nextCharOffsets = { ...(u.charXpOffsets || {}) };
+      const nextChests = [...(u.bodegaChests || [])];
+      const nextClaimed = new Set(bp.claimedTiers);
+
+      for (const tierDef of claimable) {
+        nextClaimed.add(tierDef.tier);
+        for (const r of tierDef.rewards) {
+          if (r.kind === 'coins') {
+            const amt = Math.max(0, r.qty || 0);
+            nextCoins += amt;
+            totalCoins += amt;
+          } else if (r.kind === 'berries') {
+            const amt = Math.max(0, r.qty || 0);
+            nextBerries += amt;
+            totalBerries += amt;
+          } else if (r.kind === 'item' && r.id) {
+            const qty = Math.max(1, r.qty || 1);
+            totalItems += qty;
+            const idx = nextInv.findIndex((e) => e.itemId === r.id);
+            const def = getShopItemById(r.id);
+            if (idx >= 0) {
+              nextInv[idx] = {
+                ...nextInv[idx],
+                quantity: (nextInv[idx].quantity || 0) + qty,
+              };
+            } else {
+              nextInv.push({
+                itemId: r.id,
+                quantity: qty,
+                lastBuyPrice: def?.price || 50,
+              });
+            }
+          } else if (r.kind === 'chest' && isValidBodegaChestKind(r.id)) {
+            totalChests += 1;
+            nextChests.push(
+              createBodegaChestItem({
+                kind: r.id,
+                origin: `Pase de Batalla · Nivel ${tierDef.tier}`,
+                milestoneValue: tierDef.tier,
+              })
+            );
+          } else if (r.kind === 'pet' && r.id) {
+            if (!nextPets.includes(r.id)) {
+              nextPets.push(r.id);
+              totalPets += 1;
+            } else {
+              nextPetDup[r.id] = (nextPetDup[r.id] || 0) + 1;
+              nextBerries += 120;
+              nextCoins += 200;
+              totalBerries += 120;
+              totalCoins += 200;
+            }
+          } else if (r.kind === 'accessory' && r.id) {
+            if (!nextAcc.includes(r.id)) {
+              nextAcc.push(r.id);
+              totalAcc += 1;
+            } else {
+              nextAccDup[r.id] = Math.min(
+                ACCESSORY_MAX_MASTERY,
+                (nextAccDup[r.id] || 0) + 1
+              );
+              nextBerries += 140;
+              totalBerries += 140;
+            }
+          } else if (r.kind === 'character' && r.id) {
+            if (!nextUnlockedChars.includes(r.id)) {
+              nextUnlockedChars.push(r.id);
+              nextCharOffsets[r.id] = Math.max(0, Number(u.xp || 0));
+              totalChars += 1;
+            } else {
+              nextCoins += 350;
+              nextBerries += 180;
+              totalCoins += 350;
+              totalBerries += 180;
+            }
+          }
+        }
+      }
+
+      return {
+        ...prev,
+        users: {
+          ...prev.users,
+          [currentUser.username]: {
+            ...u,
+            coins: nextCoins,
+            secondaryCoins: nextBerries,
+            inventory: nextInv,
+            ownedPets: nextPets,
+            petDuplicates: nextPetDup,
+            ownedAccessories: nextAcc,
+            accessoryDuplicates: nextAccDup,
+            unlockedChars: nextUnlockedChars,
+            charXpOffsets: nextCharOffsets,
+            bodegaChests: nextChests,
+            battlePass: {
+              ...bp,
+              claimedTiers: Array.from(nextClaimed).sort((a, b) => a - b),
+              lastUpdatedAt: new Date().toISOString(),
+            },
+          },
+        },
+      };
+    }, true);
+
+    if (claimedCount > 0) {
+      const parts: string[] = [];
+      if (totalCoins > 0) parts.push(`+${totalCoins} 🪙`);
+      if (totalBerries > 0) parts.push(`+${totalBerries} ${SECONDARY_CURRENCY_ICON}`);
+      if (totalChars > 0) parts.push(`${totalChars} guerrero${totalChars > 1 ? 's' : ''}`);
+      if (totalPets > 0) parts.push(`${totalPets} mascota${totalPets > 1 ? 's' : ''}`);
+      if (totalAcc > 0) parts.push(`${totalAcc} accesorio${totalAcc > 1 ? 's' : ''}`);
+      if (totalChests > 0) parts.push(`${totalChests} cofre${totalChests > 1 ? 's' : ''}`);
+      if (totalItems > 0) parts.push(`${totalItems} ítem${totalItems > 1 ? 's' : ''}`);
+      playShopCoinSound('buy');
+      pushAchievementToast(
+        `Pase de Batalla · ${claimedCount} niveles`,
+        parts.join(' · ') || 'Todas las recompensas añadidas',
+        'Todo reclamado'
+      );
+    }
+  }, [currentUser, pushAchievementToast, updateDb]);
 
   const handleSellInventoryItem = useCallback(
     (itemId: string) => {
@@ -3975,6 +4155,7 @@ export default function App() {
             onConsumeSalasWorkoutBoost={handleConsumeSalasWorkoutBoost}
             onSwitchCharacter={handleSwitchCharacter}
             onClaimBattlePassTier={handleClaimBattlePassTier}
+            onClaimAllBattlePassTiers={handleClaimAllBattlePassTiers}
           />
         )}
 
@@ -4114,6 +4295,18 @@ export default function App() {
               }
               if (payload.dailyMissions) {
                 saveDailyMissionsState(currentUser.username, payload.dailyMissions);
+              }
+              if (payload.visualPrefs) {
+                saveVisualPreferences(payload.visualPrefs);
+              }
+              if (payload.equipmentLoadouts) {
+                replaceEquipmentLoadouts(
+                  currentUser.username,
+                  payload.equipmentLoadouts
+                );
+              }
+              if (payload.featuredBadgeId !== undefined) {
+                saveFeaturedBadgeId(currentUser.username, payload.featuredBadgeId);
               }
               pushToast('✅ Respaldo JSON restaurado correctamente sin perder tu sesión.');
               return true;

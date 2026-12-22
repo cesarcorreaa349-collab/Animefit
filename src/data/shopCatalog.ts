@@ -617,7 +617,8 @@ export interface DailyShopRotation {
 }
 
 export function getDailyShopRotation(
-  dateKey: string = toShopLocalDateKey(new Date())
+  dateKey: string = toShopLocalDateKey(new Date()),
+  unlockedCharIds?: string[]
 ): DailyShopRotation {
   const safeKey = /^\d{4}-\d{2}-\d{2}$/.test(dateKey)
     ? dateKey
@@ -681,11 +682,20 @@ export function getDailyShopRotation(
     pushUnique(item);
   }
 
+  const unlockedSet =
+    unlockedCharIds && unlockedCharIds.length > 0
+      ? new Set(unlockedCharIds)
+      : null;
   const charPool = seededShuffle(
     CHARACTERS.filter((c) => !BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(c.id)),
     rand
   );
-  const characters = charPool.slice(0, 2);
+  const characters = unlockedSet
+    ? [
+        ...charPool.filter((c) => !unlockedSet.has(c.id)),
+        ...charPool.filter((c) => unlockedSet.has(c.id)),
+      ].slice(0, 2)
+    : charPool.slice(0, 2);
 
   return {
     dateKey: safeKey,

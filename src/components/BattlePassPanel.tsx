@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Gift, Lock, Trophy } from 'lucide-react';
 import {
   BATTLE_PASS_MAX_TIER,
@@ -16,14 +16,30 @@ import { Modal } from './Modal';
 interface BattlePassPanelProps {
   user: UserProfile;
   onClaimTier?: (tier: number) => void;
+  onClaimAllTiers?: () => void;
 }
 
-export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
+export function BattlePassPanel({
+  user,
+  onClaimTier,
+  onClaimAllTiers,
+}: BattlePassPanelProps) {
   const [open, setOpen] = useState(false);
-  const progress = useMemo(() => getBattlePassProgress(user), [user]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const progress = useMemo(() => getBattlePassProgress(user, nowMs), [user, nowMs]);
   const { season, countdown } = progress;
 
   const handleClaimAll = () => {
+    if (onClaimAllTiers) {
+      onClaimAllTiers();
+      return;
+    }
     if (!onClaimTier) return;
     for (const tier of progress.unclaimedTiers) {
       onClaimTier(tier.tier);
@@ -138,7 +154,7 @@ export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
               </p>
             </div>
 
-            {progress.unclaimedCount > 1 && onClaimTier && (
+            {progress.unclaimedCount > 1 && (onClaimAllTiers || onClaimTier) && (
               <button
                 type="button"
                 onClick={handleClaimAll}

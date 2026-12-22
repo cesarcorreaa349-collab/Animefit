@@ -14,6 +14,7 @@ import {
   Eye,
   Lock,
   PackageOpen,
+  Scale,
   Search,
   Sparkles,
   Star,
@@ -33,9 +34,11 @@ import {
   PET_TACTICAL_ROLE_META,
   PET_WAVE_2_IDS,
   type MiniPetDef,
+  type PetElementEffect,
   type PetFranchise,
   type PetPackDefinition,
   type PetPackId,
+  type PetRarity,
   type PetTacticalRole,
 } from '../data/petsCatalog';
 import type { UserProfile } from '../types/animefit';
@@ -48,13 +51,57 @@ export const PET_PACK_OPTIONS: PetPackOption[] = PET_PACK_DEFINITIONS;
 const INITIAL_VISIBLE_COUNT = 18;
 const LOAD_MORE_STEP = 18;
 
-const RARITY_COLOR_MAP: Record<string, string> = {
-  Común: '#94A3B8',
-  Rara: '#38BDF8',
-  Épica: '#C084FC',
-  Legendaria: '#FACC15',
-  Mítica: '#FB7185',
+const RARITY_COLOR_MAP: Record<PetRarity, string> = {
+  común: '#94A3B8',
+  raro: '#38BDF8',
+  épico: '#C084FC',
+  legendario: '#FACC15',
+  mítico: '#FB7185',
 };
+
+const RARITY_LABEL_MAP: Record<PetRarity, string> = {
+  común: 'Común',
+  raro: 'Raro',
+  épico: 'Épico',
+  legendario: 'Legendario',
+  mítico: 'Mítico',
+};
+
+const ELEMENT_META: Record<
+  PetElementEffect,
+  { label: string; icon: string; color: string }
+> = {
+  none: { label: 'Neutro', icon: '•', color: '#94A3B8' },
+  burn: { label: 'Quemadura', icon: '🔥', color: '#FB923C' },
+  chill: { label: 'Escarcha', icon: '❄️', color: '#38BDF8' },
+  shock: { label: 'Choque', icon: '⚡', color: '#FACC15' },
+  poison: { label: 'Veneno', icon: '☠️', color: '#A3E635' },
+};
+
+const RARITY_FILTER_OPTIONS: Array<{
+  id: 'all' | PetRarity;
+  label: string;
+  color: string;
+}> = [
+  { id: 'all', label: 'Toda rareza', color: '#CBD5E1' },
+  { id: 'común', label: 'Común', color: RARITY_COLOR_MAP.común },
+  { id: 'raro', label: 'Raro', color: RARITY_COLOR_MAP.raro },
+  { id: 'épico', label: 'Épico', color: RARITY_COLOR_MAP.épico },
+  { id: 'legendario', label: 'Legendario', color: RARITY_COLOR_MAP.legendario },
+  { id: 'mítico', label: 'Mítico', color: RARITY_COLOR_MAP.mítico },
+];
+
+const ELEMENT_FILTER_OPTIONS: Array<{
+  id: 'all' | Exclude<PetElementEffect, 'none'>;
+  label: string;
+  color: string;
+}> = [
+  { id: 'all', label: 'Todo elemento', color: '#CBD5E1' },
+  { id: 'burn', label: '🔥 Burn', color: ELEMENT_META.burn.color },
+  { id: 'chill', label: '❄️ Chill', color: ELEMENT_META.chill.color },
+  { id: 'shock', label: '⚡ Shock', color: ELEMENT_META.shock.color },
+  { id: 'poison', label: '☠️ Poison', color: ELEMENT_META.poison.color },
+];
 
 // Shared precomputed catalog metadata index so filtering never recalculates roles/search strings.
 const PRECOMPUTED_PET_INDEX = MINI_PETS_CATALOG.map((pet) => {
@@ -106,6 +153,10 @@ export function PetPackOpenerSection({
     'all'
   );
   const [roleFilter, setRoleFilter] = useState<'all' | PetTacticalRole>('all');
+  const [rarityFilter, setRarityFilter] = useState<'all' | PetRarity>('all');
+  const [elementFilter, setElementFilter] = useState<'all' | PetElementEffect>(
+    'all'
+  );
   const [ownershipFilter, setOwnershipFilter] = useState<
     'all' | 'owned' | 'favorites' | 'new_wave'
   >('all');
@@ -115,6 +166,7 @@ export function PetPackOpenerSection({
   const [expandedPackId, setExpandedPackId] = useState<PetPackId | null>(null);
   const [lastRoll, setLastRoll] = useState<PetPackOpenResult | null>(null);
   const [detailPet, setDetailPet] = useState<MiniPetDef | null>(null);
+  const [comparePet, setComparePet] = useState<MiniPetDef | null>(null);
   const [isPending, startTransition] = useTransition();
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -161,6 +213,41 @@ export function PetPackOpenerSection({
     });
   }, []);
 
+  const applyRarity = useCallback((rarity: 'all' | PetRarity) => {
+    startTransition(() => {
+      setRarityFilter(rarity);
+      setVisibleCount(INITIAL_VISIBLE_COUNT);
+    });
+  }, []);
+
+  const applyElement = useCallback((el: 'all' | PetElementEffect) => {
+    startTransition(() => {
+      setElementFilter(el);
+      setVisibleCount(INITIAL_VISIBLE_COUNT);
+    });
+  }, []);
+
+  const hasActiveFilters =
+    franchiseFilter !== 'all' ||
+    roleFilter !== 'all' ||
+    rarityFilter !== 'all' ||
+    elementFilter !== 'all' ||
+    ownershipFilter !== 'all' ||
+    Boolean(debouncedQuery);
+
+  const resetAllFilters = useCallback(() => {
+    setSearchInput('');
+    startTransition(() => {
+      setFranchiseFilter('all');
+      setRoleFilter('all');
+      setRarityFilter('all');
+      setElementFilter('all');
+      setOwnershipFilter('all');
+      setDebouncedQuery('');
+      setVisibleCount(INITIAL_VISIBLE_COUNT);
+    });
+  }, []);
+
   const filteredEntries = useMemo(() => {
     const list = PRECOMPUTED_PET_INDEX.filter((entry) => {
       const { pet, role, isWave2, searchKey } = entry;
@@ -168,6 +255,12 @@ export function PetPackOpenerSection({
         return false;
       }
       if (roleFilter !== 'all' && role !== roleFilter) {
+        return false;
+      }
+      if (rarityFilter !== 'all' && pet.rarity !== rarityFilter) {
+        return false;
+      }
+      if (elementFilter !== 'all' && pet.elementEffect !== elementFilter) {
         return false;
       }
       if (ownershipFilter === 'owned' && !ownedSet.has(pet.id)) {
@@ -196,6 +289,8 @@ export function PetPackOpenerSection({
   }, [
     franchiseFilter,
     roleFilter,
+    rarityFilter,
+    elementFilter,
     ownershipFilter,
     debouncedQuery,
     ownedSet,
@@ -669,45 +764,99 @@ export function PetPackOpenerSection({
             </div>
           </div>
 
-          {/* Quick Role Filters */}
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'all', label: 'Todos los roles', color: '#CBD5E1' },
-                {
-                  id: 'hostigamiento',
-                  label: '⚡ Hostigamiento',
-                  color: PET_TACTICAL_ROLE_META.hostigamiento.color,
-                },
-                {
-                  id: 'apoyo',
-                  label: '🛡️ Apoyo',
-                  color: PET_TACTICAL_ROLE_META.apoyo.color,
-                },
-                {
-                  id: 'control',
-                  label: '💥 Control',
-                  color: PET_TACTICAL_ROLE_META.control.color,
-                },
-              ] as const
-            ).map((rf) => {
-              const active = roleFilter === rf.id;
-              return (
+          {/* Quick Role, Rarity & Element Filters */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'Todos los roles', color: '#CBD5E1' },
+                  {
+                    id: 'hostigamiento',
+                    label: '⚡ Hostigamiento',
+                    color: PET_TACTICAL_ROLE_META.hostigamiento.color,
+                  },
+                  {
+                    id: 'apoyo',
+                    label: '🛡️ Apoyo',
+                    color: PET_TACTICAL_ROLE_META.apoyo.color,
+                  },
+                  {
+                    id: 'control',
+                    label: '💥 Control',
+                    color: PET_TACTICAL_ROLE_META.control.color,
+                  },
+                ] as const
+              ).map((rf) => {
+                const active = roleFilter === rf.id;
+                return (
+                  <button
+                    key={rf.id}
+                    type="button"
+                    onClick={() => applyRole(rf.id)}
+                    className="min-h-[32px] px-2.5 rounded-lg border text-[10.5px] font-black"
+                    style={{
+                      borderColor: active ? rf.color : 'rgba(72, 86, 118, 0.45)',
+                      backgroundColor: active ? `${rf.color}22` : '#080B12',
+                      color: active ? rf.color : '#94A3B8',
+                    }}
+                  >
+                    {rf.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {RARITY_FILTER_OPTIONS.map((opt) => {
+                const active = rarityFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => applyRarity(opt.id)}
+                    className="min-h-[30px] px-2 rounded-lg border text-[10px] font-black"
+                    style={{
+                      borderColor: active ? opt.color : 'rgba(72, 86, 118, 0.4)',
+                      backgroundColor: active ? `${opt.color}20` : '#070A10',
+                      color: active ? opt.color : '#94A3B8',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ELEMENT_FILTER_OPTIONS.map((opt) => {
+                const active = elementFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => applyElement(opt.id)}
+                    className="min-h-[30px] px-2 rounded-lg border text-[10px] font-black"
+                    style={{
+                      borderColor: active ? opt.color : 'rgba(72, 86, 118, 0.4)',
+                      backgroundColor: active ? `${opt.color}20` : '#070A10',
+                      color: active ? opt.color : '#94A3B8',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+              {hasActiveFilters && (
                 <button
-                  key={rf.id}
                   type="button"
-                  onClick={() => applyRole(rf.id)}
-                  className="min-h-[32px] px-2.5 rounded-lg border text-[10.5px] font-black"
-                  style={{
-                    borderColor: active ? rf.color : 'rgba(72, 86, 118, 0.45)',
-                    backgroundColor: active ? `${rf.color}22` : '#080B12',
-                    color: active ? rf.color : '#94A3B8',
-                  }}
+                  onClick={resetAllFilters}
+                  className="min-h-[30px] px-2.5 rounded-lg border border-rose-500/45 bg-rose-500/10 text-[10px] font-black text-rose-200 inline-flex items-center gap-1"
                 >
-                  {rf.label}
+                  <X className="w-3 h-3" />
+                  Limpiar
                 </button>
-              );
-            })}
+              )}
+            </div>
           </div>
 
           {isPending ? (
@@ -805,33 +954,46 @@ export function PetPackOpenerSection({
                             {isOwned && dupCount > 0 ? ` · Nv.${mastery.level}` : ''}
                           </span>
 
-                          {isOwned && onEquipPet ? (
-                            <button
-                              type="button"
-                              onClick={() => onEquipPet(pet.id)}
-                              className={`min-h-[30px] px-2.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${
-                                isEq
-                                  ? 'af-crimson-btn text-white'
-                                  : 'af-energy-btn text-slate-200'
-                              }`}
-                            >
-                              {isEq ? (
-                                <>
-                                  <Check className="w-3 h-3" /> Equipada
-                                </>
-                              ) : (
-                                'Equipar'
-                              )}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setDetailPet(pet)}
-                              className="min-h-[30px] px-2 rounded-lg bg-[#0A0E17] border border-[#1E2636] text-[10px] font-bold text-slate-400 inline-flex items-center gap-1 shrink-0"
-                            >
-                              <Lock className="w-3 h-3" /> Ver
-                            </button>
-                          )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            {equippedPet && equippedPet.id !== pet.id && (
+                              <button
+                                type="button"
+                                onClick={() => setComparePet(pet)}
+                                aria-label={`Comparar ${pet.name} con ${equippedPet.name}`}
+                                title={`Comparar con ${equippedPet.name}`}
+                                className="min-h-[30px] min-w-[30px] px-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-200 inline-flex items-center justify-center"
+                              >
+                                <Scale className="w-3 h-3" />
+                              </button>
+                            )}
+                            {isOwned && onEquipPet ? (
+                              <button
+                                type="button"
+                                onClick={() => onEquipPet(pet.id)}
+                                className={`min-h-[30px] px-2.5 rounded-lg text-[10px] font-black inline-flex items-center gap-1 shrink-0 ${
+                                  isEq
+                                    ? 'af-crimson-btn text-white'
+                                    : 'af-energy-btn text-slate-200'
+                                }`}
+                              >
+                                {isEq ? (
+                                  <>
+                                    <Check className="w-3 h-3" /> Equipada
+                                  </>
+                                ) : (
+                                  'Equipar'
+                                )}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setDetailPet(pet)}
+                                className="min-h-[30px] px-2 rounded-lg bg-[#0A0E17] border border-[#1E2636] text-[10px] font-bold text-slate-400 inline-flex items-center gap-1 shrink-0"
+                              >
+                                <Lock className="w-3 h-3" /> Ver
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -955,7 +1117,20 @@ export function PetPackOpenerSection({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {equippedPet && equippedPet.id !== detailPet.id && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComparePet(detailPet);
+                    setDetailPet(null);
+                  }}
+                  className="min-h-[44px] px-3.5 rounded-xl border border-cyan-500/50 bg-cyan-500/15 text-xs font-black text-cyan-200 inline-flex items-center justify-center gap-1.5"
+                >
+                  <Scale className="w-4 h-4" />
+                  <span>Comparar</span>
+                </button>
+              )}
               {detailMeta.isOwned && onToggleFavoritePet && (
                 <button
                   type="button"
@@ -997,6 +1172,228 @@ export function PetPackOpenerSection({
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Side-by-Side Pet Comparator Modal */}
+      <Modal
+        open={comparePet !== null && equippedPet !== null}
+        title="⚖️ Comparador de Mascotas"
+        onClose={() => setComparePet(null)}
+        maxWidthClass="max-w-xl"
+      >
+        {comparePet &&
+          equippedPet &&
+          (() => {
+            const eqDup = getPetDuplicateCount(user, equippedPet.id);
+            const eqMastery = getPetMasteryBonus(eqDup);
+            const candDup = getPetDuplicateCount(user, comparePet.id);
+            const candMastery = getPetMasteryBonus(candDup);
+            const candOwned = ownedSet.has(comparePet.id);
+            const eqRole = PET_TACTICAL_ROLE_META[getPetTacticalRole(equippedPet)];
+            const candRole = PET_TACTICAL_ROLE_META[getPetTacticalRole(comparePet)];
+            const eqElem = ELEMENT_META[equippedPet.elementEffect];
+            const candElem = ELEMENT_META[comparePet.elementEffect];
+
+            const statRows: Array<{
+              label: string;
+              eqVal: number;
+              candVal: number;
+              unit?: string;
+              lowerIsBetter?: boolean;
+              decimals?: number;
+            }> = [
+              {
+                label: 'Poder',
+                eqVal: equippedPet.powerFactor,
+                candVal: comparePet.powerFactor,
+                decimals: 2,
+              },
+              {
+                label: 'Recarga (CD)',
+                eqVal: equippedPet.cooldownSec,
+                candVal: comparePet.cooldownSec,
+                unit: 's',
+                lowerIsBetter: true,
+                decimals: 1,
+              },
+              {
+                label: 'Disparos',
+                eqVal: equippedPet.shotCount ?? 1,
+                candVal: comparePet.shotCount ?? 1,
+              },
+              {
+                label: 'Perforación',
+                eqVal: equippedPet.pierceCount ?? 0,
+                candVal: comparePet.pierceCount ?? 0,
+              },
+              {
+                label: 'Órbita',
+                eqVal: equippedPet.orbitRadius,
+                candVal: comparePet.orbitRadius,
+                unit: 'px',
+              },
+              {
+                label: 'Vel. órbita',
+                eqVal: equippedPet.orbitSpeed,
+                candVal: comparePet.orbitSpeed,
+                decimals: 2,
+              },
+              {
+                label: 'Bonus vínculo',
+                eqVal: eqMastery.powerBonusPct,
+                candVal: candMastery.powerBonusPct,
+                unit: '%',
+              },
+            ];
+
+            const fmt = (v: number, decimals = 0) =>
+              decimals > 0 ? v.toFixed(decimals) : String(Math.round(v));
+
+            return (
+              <div className="space-y-3.5">
+                {/* Heads */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      badge: 'EQUIPADA',
+                      badgeCls:
+                        'bg-emerald-500/20 border-emerald-400/40 text-emerald-300',
+                      pet: equippedPet,
+                      role: eqRole,
+                      elem: eqElem,
+                      mastery: eqMastery,
+                    },
+                    {
+                      badge: candOwned ? 'CANDIDATA' : 'BLOQUEADA',
+                      badgeCls: candOwned
+                        ? 'bg-cyan-500/20 border-cyan-400/45 text-cyan-200'
+                        : 'bg-slate-500/20 border-slate-400/40 text-slate-300',
+                      pet: comparePet,
+                      role: candRole,
+                      elem: candElem,
+                      mastery: candMastery,
+                    },
+                  ].map((col) => (
+                    <div
+                      key={`${col.badge}_${col.pet.id}`}
+                      className="rounded-xl border bg-[#070A11] p-2.5 flex flex-col items-center text-center gap-1.5"
+                      style={{ borderColor: `${col.pet.accentColor}66` }}
+                    >
+                      <span
+                        className={`px-1.5 py-0.5 rounded border text-[9px] font-black uppercase ${col.badgeCls}`}
+                      >
+                        {col.badge}
+                      </span>
+                      <div className="w-14 h-14 rounded-xl bg-[#04060A] border border-[#1E2636] flex items-center justify-center">
+                        <PetAvatar pet={col.pet} size="sm" force3DOnly />
+                      </div>
+                      <div className="text-xs font-black text-white leading-tight truncate max-w-full">
+                        {col.pet.name}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-1 text-[9.5px] font-black">
+                        <span style={{ color: RARITY_COLOR_MAP[col.pet.rarity] }}>
+                          {RARITY_LABEL_MAP[col.pet.rarity]}
+                        </span>
+                        <span className="text-slate-600">·</span>
+                        <span style={{ color: col.role.color }}>
+                          {col.role.shortLabel}
+                        </span>
+                      </div>
+                      <div
+                        className="text-[10px] font-bold"
+                        style={{ color: col.elem.color }}
+                      >
+                        {col.elem.icon} {col.elem.label} · Nv.{col.mastery.level}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Stat Comparison Table */}
+                <div className="rounded-xl border border-[#1B2230] bg-[#07090F] divide-y divide-[#141A26] text-xs tabular-nums">
+                  {statRows.map((row) => {
+                    const diff = Number((row.candVal - row.eqVal).toFixed(2));
+                    const isBetter = row.lowerIsBetter ? diff < 0 : diff > 0;
+                    const isWorse = row.lowerIsBetter ? diff > 0 : diff < 0;
+                    const diffLabel =
+                      diff === 0
+                        ? '='
+                        : `${diff > 0 ? '+' : ''}${fmt(diff, row.decimals)}${row.unit || ''}`;
+                    return (
+                      <div
+                        key={row.label}
+                        className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-2"
+                      >
+                        <span className="font-bold text-slate-200 text-left">
+                          {fmt(row.eqVal, row.decimals)}
+                          {row.unit || ''}
+                        </span>
+                        <div className="text-center min-w-[110px]">
+                          <div className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">
+                            {row.label}
+                          </div>
+                          <span
+                            className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-black ${
+                              diff === 0
+                                ? 'bg-slate-800/70 text-slate-400'
+                                : isBetter
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : isWorse
+                                    ? 'bg-rose-500/20 text-rose-300'
+                                    : 'bg-slate-800/70 text-slate-400'
+                            }`}
+                          >
+                            {diffLabel}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-black text-right ${
+                            isBetter
+                              ? 'text-emerald-300'
+                              : isWorse
+                                ? 'text-rose-300'
+                                : 'text-slate-200'
+                          }`}
+                        >
+                          {fmt(row.candVal, row.decimals)}
+                          {row.unit || ''}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setComparePet(null)}
+                    className="min-h-[42px] px-4 rounded-xl af-energy-btn text-xs font-bold text-slate-200"
+                  >
+                    Cerrar
+                  </button>
+                  {candOwned && onEquipPet ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onEquipPet(comparePet.id);
+                        setComparePet(null);
+                      }}
+                      className="flex-1 min-h-[42px] px-4 rounded-xl af-crimson-btn af-cta-sheen text-xs font-black text-white inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Check className="w-4 h-4" />
+                      Equipar ésta ({comparePet.name})
+                    </button>
+                  ) : (
+                    <div className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#0B0F18] border border-[#1E2636] text-[11px] font-bold text-[#94A3B8] flex items-center justify-center gap-1.5">
+                      <Lock className="w-3.5 h-3.5" />
+                      Aún no la tienes en tu colección
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
       </Modal>
     </div>
   );

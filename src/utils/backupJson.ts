@@ -1,9 +1,19 @@
 import type { ActiveWorkout, UserProfile } from '../types/animefit';
+import {
+  loadEquipmentLoadouts,
+  type LoadoutSlotId,
+  type SavedEquipmentLoadout,
+} from './appEnhancements';
 import { getBilboStorageKey, sanitizeBilboState, type BilboState } from './bilboMethod';
 import {
   getDailyMissionsStorageKey,
   type DailyMissionsState,
 } from './dailyMissions';
+import { loadFeaturedBadgeId } from './trainingAchievements';
+import {
+  loadVisualPreferences,
+  type VisualPreferences,
+} from './visualPreferences';
 
 export interface AnimeFitUserBackupPayload {
   format: 'animefit_backup_v1';
@@ -13,6 +23,9 @@ export interface AnimeFitUserBackupPayload {
   activeWorkout?: ActiveWorkout | null;
   bilbo?: BilboState | null;
   dailyMissions?: DailyMissionsState | null;
+  visualPrefs?: VisualPreferences | null;
+  equipmentLoadouts?: Partial<Record<LoadoutSlotId, SavedEquipmentLoadout>> | null;
+  featuredBadgeId?: string | null;
 }
 
 export function buildUserBackupJson(
@@ -21,6 +34,11 @@ export function buildUserBackupJson(
 ): string {
   let bilbo: BilboState | null = null;
   let dailyMissions: DailyMissionsState | null = null;
+  let visualPrefs: VisualPreferences | null = null;
+  let equipmentLoadouts: Partial<Record<LoadoutSlotId, SavedEquipmentLoadout>> | null =
+    null;
+  let featuredBadgeId: string | null = null;
+
   if (typeof window !== 'undefined') {
     try {
       const rawBilbo = window.localStorage.getItem(getBilboStorageKey(user.username));
@@ -34,6 +52,21 @@ export function buildUserBackupJson(
     } catch {
       dailyMissions = null;
     }
+    try {
+      visualPrefs = loadVisualPreferences();
+    } catch {
+      visualPrefs = null;
+    }
+    try {
+      equipmentLoadouts = loadEquipmentLoadouts(user.username);
+    } catch {
+      equipmentLoadouts = null;
+    }
+    try {
+      featuredBadgeId = loadFeaturedBadgeId(user.username);
+    } catch {
+      featuredBadgeId = null;
+    }
   }
 
   const payload: AnimeFitUserBackupPayload = {
@@ -44,6 +77,9 @@ export function buildUserBackupJson(
     activeWorkout,
     bilbo,
     dailyMissions,
+    visualPrefs,
+    equipmentLoadouts,
+    featuredBadgeId,
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -118,8 +154,5 @@ export function validateUserBackupJson(
     };
   }
 
-  return {
-    ok: true,
-    payload: obj as AnimeFitUserBackupPayload,
-  };
+  return { ok: true, payload: obj as AnimeFitUserBackupPayload };
 }

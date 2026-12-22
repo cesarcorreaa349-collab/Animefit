@@ -31,6 +31,10 @@ import {
 } from './roomTower/RoomTowerCombatHud';
 import { getWeeklyChallengeModifier } from '../utils/appEnhancements';
 import {
+  BATTLE_PASS_TOKEN_ICON,
+  BATTLE_PASS_TOKEN_NAME,
+} from '../data/battlePassCatalog';
+import {
   RoomWeatherOverlay,
   rollRoomWeather,
   type RoomWeatherKind,
@@ -293,6 +297,7 @@ export interface RoomClearRewardResult {
   milestoneChest?: ChestRewardSummary | null;
   bodegaMilestoneChest?: BodegaChestItem | null;
   bossMilestoneDrop?: BossMilestoneDropResult | null;
+  zeniEarned?: number;
 }
 
 export interface RunMissionRewardPayload {
@@ -720,6 +725,7 @@ export function RoomTowerMode({
     clearedRooms: 0,
     enemiesDefeated: 0,
     secondaryEarned: 0,
+    zeniEarned: 0,
     bossesDefeatedThisRun: [] as number[],
     isNewPersonalRecord: false,
     previousBest: 0,
@@ -843,6 +849,7 @@ export function RoomTowerMode({
     clearedRooms: 0,
     enemiesDefeated: 0,
     runSecondaryEarned: 0,
+    runZeniEarned: 0,
     bossesDefeatedThisRun: [] as number[],
     portalOpen: false,
     roomHandledClear: false,
@@ -2783,6 +2790,7 @@ export function RoomTowerMode({
       roomStateRef.current.towerClearedOnTime = false;
       setRunStageIndex(initialStageIdx);
       roomStateRef.current.runSecondaryEarned = 0;
+      roomStateRef.current.runZeniEarned = 0;
       roomStateRef.current.clearedRooms = 0;
       roomStateRef.current.enemiesDefeated = 0;
       roomStateRef.current.bossesDefeatedThisRun = [];
@@ -3181,6 +3189,7 @@ export function RoomTowerMode({
       reward.totalSecondaryEarned +
       flashBonusSecondary +
       (spotMod?.id === 'boss_overdrive' ? 12 : 0);
+    rs.runZeniEarned += Math.max(0, Number(reward.zeniEarned || 0));
 
     const candidateSeals: string[] = [];
     if (reward.isBossRoom) {
@@ -3309,6 +3318,7 @@ export function RoomTowerMode({
         clearedRooms: rs.clearedRooms,
         enemiesDefeated: rs.enemiesDefeated,
         secondaryEarned: rs.runSecondaryEarned,
+        zeniEarned: rs.runZeniEarned,
         bossesDefeatedThisRun: [...rs.bossesDefeatedThisRun],
         isNewPersonalRecord: clearedRoom > rs.prevBestBeforeRun,
         previousBest: rs.prevBestBeforeRun,
@@ -3673,6 +3683,7 @@ export function RoomTowerMode({
       const reward = onRoomClearedRef.current(rs.room, rs.sagaId, pactDef.rewardMult);
       rs.clearedRooms += 1;
       rs.runSecondaryEarned += reward.totalSecondaryEarned;
+      rs.runZeniEarned += Math.max(0, Number(reward.zeniEarned || 0));
       playRoomTowerSound('upgrade', {
         charId: activeStageRef.current.char.id,
         anime: activeStageRef.current.char.anime,
@@ -5404,6 +5415,7 @@ export function RoomTowerMode({
           clearedRooms: rs.clearedRooms,
           enemiesDefeated: rs.enemiesDefeated,
           secondaryEarned: rs.runSecondaryEarned,
+          zeniEarned: rs.runZeniEarned,
           bossesDefeatedThisRun: [...rs.bossesDefeatedThisRun],
           isNewPersonalRecord: rs.room > rs.prevBestBeforeRun,
           previousBest: rs.prevBestBeforeRun,
@@ -11609,6 +11621,15 @@ export function RoomTowerMode({
                   {SECONDARY_CURRENCY_NAME}
                 </strong>
               </div>
+              {runReport.zeniEarned > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Pase de Batalla:</span>
+                  <strong className="text-cyan-300">
+                    {BATTLE_PASS_TOKEN_ICON} +{runReport.zeniEarned}{' '}
+                    {BATTLE_PASS_TOKEN_NAME}
+                  </strong>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[#151822] text-[10.5px]">
                 <div className="rounded-lg bg-[#0D1119] border border-[#1B2230] px-2 py-1 flex items-center justify-between">
                   <span className="text-slate-400">Daño total</span>
@@ -11896,6 +11917,15 @@ export function RoomTowerMode({
                   {SECONDARY_CURRENCY_NAME}
                 </strong>
               </div>
+              {runReport.zeniEarned > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Pase de Batalla:</span>
+                  <strong className="text-cyan-300">
+                    {BATTLE_PASS_TOKEN_ICON} +{runReport.zeniEarned}{' '}
+                    {BATTLE_PASS_TOKEN_NAME}
+                  </strong>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[#151822] text-[10.5px]">
                 <div className="rounded-lg bg-[#0D1119] border border-[#1B2230] px-2 py-1 flex items-center justify-between">
                   <span className="text-slate-400">Daño total</span>

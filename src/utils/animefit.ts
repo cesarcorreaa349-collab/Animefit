@@ -3272,7 +3272,8 @@ export function buyShopCharacterTransaction(
   dateKey: string = toShopLocalDateKey(new Date())
 ): ShopTransactionResult {
   const balanceBefore = Math.max(0, Math.floor(Number(user.coins || 0)));
-  const rotation = getDailyShopRotation(dateKey);
+  const unlocked = getUnlockedCharacterIds(user);
+  const rotation = getDailyShopRotation(dateKey, unlocked);
   const charDef =
     rotation.characters.find((c) => c.id === charId) ||
     CHARACTERS.find((c) => c.id === charId);
@@ -3286,7 +3287,6 @@ export function buyShopCharacterTransaction(
     };
   }
 
-  const unlocked = getUnlockedCharacterIds(user);
   if (unlocked.includes(charDef.id)) {
     return {
       ok: false,

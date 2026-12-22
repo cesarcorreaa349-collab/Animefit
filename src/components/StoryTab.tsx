@@ -140,6 +140,7 @@ interface StoryTabProps {
   onConsumeSalasWorkoutBoost?: () => boolean;
   onSwitchCharacter?: (charId: string) => void;
   onClaimBattlePassTier?: (tier: number) => void;
+  onClaimAllBattlePassTiers?: () => void;
 }
 
 const DEFAULT_STORY: StoryProgress = {
@@ -179,6 +180,7 @@ export function StoryTab({
   onConsumeSalasWorkoutBoost,
   onSwitchCharacter,
   onClaimBattlePassTier,
+  onClaimAllBattlePassTiers,
 }: StoryTabProps) {
   const [combatSubMode, setCombatSubMode] = useState<'story' | 'tower_ascent' | 'tower'>('story');
   const story: StoryProgress = user.story || DEFAULT_STORY;
@@ -1998,7 +2000,11 @@ export function StoryTab({
 
       {combatSubMode === 'tower_ascent' ? (
         <div className="space-y-3">
-          <BattlePassPanel user={user} onClaimTier={onClaimBattlePassTier} />
+          <BattlePassPanel
+            user={user}
+            onClaimTier={onClaimBattlePassTier}
+            onClaimAllTiers={onClaimAllBattlePassTiers}
+          />
           <TowerAscentMode
           user={user}
           soundEnabled={soundEnabled}
@@ -2027,7 +2033,11 @@ export function StoryTab({
         </div>
       ) : combatSubMode === 'tower' ? (
         <div className="space-y-3">
-          <BattlePassPanel user={user} onClaimTier={onClaimBattlePassTier} />
+          <BattlePassPanel
+            user={user}
+            onClaimTier={onClaimBattlePassTier}
+            onClaimAllTiers={onClaimAllBattlePassTiers}
+          />
           <RoomTowerMode
             user={user}
             soundEnabled={soundEnabled}

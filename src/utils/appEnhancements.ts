@@ -612,6 +612,21 @@ export function saveEquipmentLoadout(
   return next;
 }
 
+export function replaceEquipmentLoadouts(
+  username: string,
+  loadouts: Partial<Record<LoadoutSlotId, SavedEquipmentLoadout>>
+): void {
+  if (!loadouts || typeof loadouts !== 'object') return;
+  try {
+    window.localStorage.setItem(
+      getLoadoutsKey(username),
+      JSON.stringify(loadouts)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // ============================================================
 // 7. Bodega Recent Drops Log (isolated localStorage)
 // ============================================================
