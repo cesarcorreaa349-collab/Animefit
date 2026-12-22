@@ -72,6 +72,7 @@ import {
   type RunAwardedChestResult,
   type RunMissionRewardPayload,
 } from './RoomTowerMode';
+import { BattlePassPanel } from './BattlePassPanel';
 import { TowerAscentMode } from './TowerAscentMode';
 
 const STORY_SPECIAL_COST = 40;
@@ -138,6 +139,7 @@ interface StoryTabProps {
   onAwardRunMissionReward?: (reward: RunMissionRewardPayload) => void;
   onConsumeSalasWorkoutBoost?: () => boolean;
   onSwitchCharacter?: (charId: string) => void;
+  onClaimBattlePassTier?: (tier: number) => void;
 }
 
 const DEFAULT_STORY: StoryProgress = {
@@ -176,6 +178,7 @@ export function StoryTab({
   onAwardRunMissionReward,
   onConsumeSalasWorkoutBoost,
   onSwitchCharacter,
+  onClaimBattlePassTier,
 }: StoryTabProps) {
   const [combatSubMode, setCombatSubMode] = useState<'story' | 'tower_ascent' | 'tower'>('story');
   const story: StoryProgress = user.story || DEFAULT_STORY;
@@ -1994,7 +1997,9 @@ export function StoryTab({
       </div>
 
       {combatSubMode === 'tower_ascent' ? (
-        <TowerAscentMode
+        <div className="space-y-3">
+          <BattlePassPanel user={user} onClaimTier={onClaimBattlePassTier} />
+          <TowerAscentMode
           user={user}
           soundEnabled={soundEnabled}
           onToggleSound={toggleSound}
@@ -2018,34 +2023,38 @@ export function StoryTab({
           onDiscoverRoomCodex={onDiscoverRoomCodex}
           onAwardRunMissionReward={onAwardRunMissionReward}
           onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
-        />
+          />
+        </div>
       ) : combatSubMode === 'tower' ? (
-        <RoomTowerMode
-          user={user}
-          soundEnabled={soundEnabled}
-          onToggleSound={toggleSound}
-          onRoomCleared={onRoomCleared}
-          onAwardRunChest={
-            onAwardRunChest
-              ? (clearedRooms, sagaId, reason) =>
-                  onAwardRunChest(clearedRooms, sagaId, reason, 'salas')
-              : undefined
-          }
-          onOpenBodega={onOpenBodega}
-          onAcknowledgeNewContent={onAcknowledgeNewContent}
-          onBuyAccessory={onBuyAccessory}
-          onEquipAccessory={onEquipAccessory}
-          onEquipBestAccessories={onEquipBestAccessories}
-          onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
-          onBuyPet={onBuyPet}
-          onEquipPet={onEquipPet}
-          onToggleFavoritePet={onToggleFavoritePet}
-          onOpenPetPack={onOpenPetPack}
-          onDiscoverRoomCodex={onDiscoverRoomCodex}
-          onAwardRunMissionReward={onAwardRunMissionReward}
-          onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
-          onSwitchCharacter={onSwitchCharacter}
-        />
+        <div className="space-y-3">
+          <BattlePassPanel user={user} onClaimTier={onClaimBattlePassTier} />
+          <RoomTowerMode
+            user={user}
+            soundEnabled={soundEnabled}
+            onToggleSound={toggleSound}
+            onRoomCleared={onRoomCleared}
+            onAwardRunChest={
+              onAwardRunChest
+                ? (clearedRooms, sagaId, reason) =>
+                    onAwardRunChest(clearedRooms, sagaId, reason, 'salas')
+                : undefined
+            }
+            onOpenBodega={onOpenBodega}
+            onAcknowledgeNewContent={onAcknowledgeNewContent}
+            onBuyAccessory={onBuyAccessory}
+            onEquipAccessory={onEquipAccessory}
+            onEquipBestAccessories={onEquipBestAccessories}
+            onOpenAccessorySupplyBox={onOpenAccessorySupplyBox}
+            onBuyPet={onBuyPet}
+            onEquipPet={onEquipPet}
+            onToggleFavoritePet={onToggleFavoritePet}
+            onOpenPetPack={onOpenPetPack}
+            onDiscoverRoomCodex={onDiscoverRoomCodex}
+            onAwardRunMissionReward={onAwardRunMissionReward}
+            onConsumeSalasWorkoutBoost={onConsumeSalasWorkoutBoost}
+            onSwitchCharacter={onSwitchCharacter}
+          />
+        </div>
       ) : (
         <>
           {/* Hero Warrior Combat Status + Daily Limit Card */}

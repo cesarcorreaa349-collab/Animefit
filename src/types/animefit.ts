@@ -618,10 +618,19 @@ export interface UserProfile {
   bodegaChests?: BodegaChestItem[];
   bodegaOpenedCount?: number;
   chestRulesProgress?: ChestRulesProgress;
+  battlePass?: BattlePassState;
   furyMode?: FuryModeState | null;
   story?: StoryProgress;
   profileSetup?: AthleteProfileSetup;
   wellness?: DailyWellnessState;
+}
+
+export interface BattlePassState {
+  seasonId: string;
+  zeniXp: number;
+  zeniTotalEarned?: number;
+  claimedTiers: number[];
+  lastUpdatedAt?: string;
 }
 
 export interface MoveSkillDef {

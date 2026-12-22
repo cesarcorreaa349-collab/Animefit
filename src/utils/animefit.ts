@@ -70,6 +70,11 @@ import {
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
+import {
+  BATTLE_PASS_CHAR_TIER_BY_ID,
+  BATTLE_PASS_EXCLUSIVE_CHAR_IDS,
+  normalizeBattlePassState,
+} from '../data/battlePassCatalog';
 import { getCombatAudioContext } from './combatAudio';
 
 export {
@@ -1201,6 +1206,21 @@ export function mergeRichUserProfiles(
     bodegaChests: mergedBodegaChests,
     bodegaOpenedCount: mergedBodegaOpenedCount,
     chestRulesProgress: mergeChestRulesProgress(localUser, serverUser),
+    battlePass: (() => {
+      const a = normalizeBattlePassState(localUser.battlePass);
+      const b = normalizeBattlePassState(serverUser.battlePass);
+      const claimedTiers = Array.from(
+        new Set([...a.claimedTiers, ...b.claimedTiers])
+      ).sort((x, y) => x - y);
+      const zeniXp = Math.max(a.zeniXp, b.zeniXp);
+      return {
+        seasonId: a.seasonId,
+        zeniXp,
+        zeniTotalEarned: Math.max(a.zeniTotalEarned || 0, b.zeniTotalEarned || 0, zeniXp),
+        claimedTiers,
+        lastUpdatedAt: a.lastUpdatedAt || b.lastUpdatedAt,
+      };
+    })(),
     furyMode: mergedFuryMode,
     prs: prsResult.merged,
     oneRmRecords: oneRmResult.merged,
@@ -3271,6 +3291,28 @@ export function buyShopCharacterTransaction(
     return {
       ok: false,
       error: `Ya tienes desbloqueado a ${charDef.name}.`,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+      deltaCoins: 0,
+    };
+  }
+
+  if (BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(charDef.id)) {
+    const reqTier = BATTLE_PASS_CHAR_TIER_BY_ID[charDef.id] || 5;
+    return {
+      ok: false,
+      error: `${charDef.name} es exclusivo del Pase de Batalla (Nv.${reqTier} en Torre y Salas).`,
+      balanceBefore,
+      balanceAfter: balanceBefore,
+      deltaCoins: 0,
+    };
+  }
+
+  const isInDailyRotation = rotation.characters.some((c) => c.id === charDef.id);
+  if (!isInDailyRotation) {
+    return {
+      ok: false,
+      error: `Hoy solo se venden los 2 guerreros en rotación diaria. Vuelve mañana para ver nuevas ofertas.`,
       balanceBefore,
       balanceAfter: balanceBefore,
       deltaCoins: 0,

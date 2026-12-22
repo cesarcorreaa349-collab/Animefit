@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CHARACTERS } from '../data/characters';
+import {
+  BATTLE_PASS_CHAR_TIER_BY_ID,
+  BATTLE_PASS_EXCLUSIVE_CHAR_IDS,
+  BATTLE_PASS_TOKEN_ICON,
+  BATTLE_PASS_TOKEN_NAME,
+} from '../data/battlePassCatalog';
 import { getCharacterEnergyProfile } from '../data/movesets';
 import {
   DAILY_PVP_XP_CAP,
@@ -159,7 +165,7 @@ export function ShopTab({
     | { kind: 'item'; item: ShopItemDef }
     | null
   >(null);
-  const [charFilter, setCharFilter] = useState<'all' | 'locked' | 'unlocked'>('all');
+  const [charFilter, setCharFilter] = useState<'daily' | 'pass' | 'unlocked'>('daily');
   const [charSearch, setCharSearch] = useState('');
   const [expandedCharId, setExpandedCharId] = useState<string | null>(null);
 
@@ -256,27 +262,45 @@ export function ShopTab({
     });
   }, [categoryFilter, rarityFilter, onlyUnowned, ownedQuantityById, rotation.items]);
 
+  const battlePassChars = useMemo(
+    () =>
+      CHARACTERS.filter((c) => BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(c.id)).sort(
+        (a, b) =>
+          (BATTLE_PASS_CHAR_TIER_BY_ID[a.id] || 99) -
+          (BATTLE_PASS_CHAR_TIER_BY_ID[b.id] || 99)
+      ),
+    []
+  );
+
   const filteredRosterCharacters = useMemo(() => {
     const q = charSearch.trim().toLowerCase();
-    return CHARACTERS.filter((c) => {
-      const unlocked = unlockedSet.has(c.id);
-      if (charFilter === 'unlocked' && !unlocked) return false;
-      if (charFilter === 'locked' && unlocked) return false;
-      if (q) {
+    const baseList =
+      charFilter === 'daily'
+        ? rotation.characters
+        : charFilter === 'pass'
+          ? battlePassChars
+          : CHARACTERS.filter((c) => unlockedSet.has(c.id));
+
+    return baseList
+      .filter((c) => {
+        if (!q || charFilter === 'daily') return true;
         const hay = `${c.name} ${c.anime} ${c.id}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    }).sort((a, b) => {
-      const aFeatured = dailyFeaturedCharIds.has(a.id) ? 1 : 0;
-      const bFeatured = dailyFeaturedCharIds.has(b.id) ? 1 : 0;
-      if (aFeatured !== bFeatured) return bFeatured - aFeatured;
-      const aUnlocked = unlockedSet.has(a.id) ? 1 : 0;
-      const bUnlocked = unlockedSet.has(b.id) ? 1 : 0;
-      if (aUnlocked !== bUnlocked) return aUnlocked - bUnlocked;
-      return getCharacterShopPrice(a) - getCharacterShopPrice(b);
-    });
-  }, [charFilter, charSearch, dailyFeaturedCharIds, unlockedSet]);
+        return hay.includes(q);
+      })
+      .sort((a, b) => {
+        if (charFilter === 'pass') {
+          return (
+            (BATTLE_PASS_CHAR_TIER_BY_ID[a.id] || 99) -
+            (BATTLE_PASS_CHAR_TIER_BY_ID[b.id] || 99)
+          );
+        }
+        if (charFilter === 'daily') return 0;
+        const aCurrent = user.charId === a.id ? 1 : 0;
+        const bCurrent = user.charId === b.id ? 1 : 0;
+        if (aCurrent !== bCurrent) return bCurrent - aCurrent;
+        return a.name.localeCompare(b.name, 'es');
+      });
+  }, [battlePassChars, charFilter, charSearch, rotation.characters, unlockedSet, user.charId]);
 
   const ownedAccessoriesCount = getOwnedAccessoryIds(user).length;
   const totalPetsCount = (user.ownedPets || []).length;
@@ -401,19 +425,24 @@ export function ShopTab({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-black text-[#F1F5F9]">
-                  Reclutamiento de Guerreros ({unlockedCharIds.length}/{CHARACTERS.length})
+                  {charFilter === 'daily'
+                    ? `Rotación diaria · Solo 2 guerreros hoy (${countdown})`
+                    : charFilter === 'pass'
+                      ? `Exclusivos del Pase de Batalla (${battlePassChars.length})`
+                      : `Tus Guerreros (${unlockedCharIds.length}/${CHARACTERS.length})`}
                 </h3>
                 <p className="text-[11px] text-[#94A3B8]">
-                  Inspecciona anime, estilo de energía, stats base y fases evolutivas antes de reclutar o cambiar de guerrero.
+                  {charFilter === 'daily'
+                    ? 'Cada día aparecen solo 2 guerreros a la venta. Los exclusivos se desbloquean en el Pase de Batalla de Torre y Salas.'
+                    : charFilter === 'pass'
+                      ? `No están a la venta directa: gana ${BATTLE_PASS_TOKEN_ICON} ${BATTLE_PASS_TOKEN_NAME} en Torre y Salas para subir niveles del Pase.`
+                      : 'Cambia tu guerrero activo o revisa sus fases evolutivas.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  { id: 'all' as const, label: `Todos (${CHARACTERS.length})` },
-                  {
-                    id: 'locked' as const,
-                    label: `Por reclutar (${CHARACTERS.length - unlockedCharIds.length})`,
-                  },
+                  { id: 'daily' as const, label: 'Hoy (2)' },
+                  { id: 'pass' as const, label: `Pase (${battlePassChars.length})` },
                   { id: 'unlocked' as const, label: `Tuyos (${unlockedCharIds.length})` },
                 ].map((f) => (
                   <button
@@ -432,13 +461,15 @@ export function ShopTab({
               </div>
             </div>
 
-            <input
-              type="search"
-              value={charSearch}
-              onChange={(e) => setCharSearch(e.target.value)}
-              placeholder="Buscar guerrero o anime (ej: Goku, Naruto, Solo Leveling...)"
-              className="w-full min-h-[40px] px-3.5 rounded-xl bg-[#07080B] border border-[#1B1E26] focus:border-[#E62129]/70 focus:outline-none text-xs text-[#F1F5F9] placeholder-[#64748B]"
-            />
+            {charFilter === 'unlocked' && (
+              <input
+                type="search"
+                value={charSearch}
+                onChange={(e) => setCharSearch(e.target.value)}
+                placeholder="Buscar entre tus guerreros..."
+                className="w-full min-h-[40px] px-3.5 rounded-xl bg-[#07080B] border border-[#1B1E26] focus:border-[#E62129]/70 focus:outline-none text-xs text-[#F1F5F9] placeholder-[#64748B]"
+              />
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -596,6 +627,29 @@ export function ShopTab({
                             Equipar ahora
                           </button>
                         )}
+                      </div>
+                    </div>
+                  ) : BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(char.id) ? (
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewTarget({
+                            kind: 'character',
+                            charId: char.id,
+                            title: `${char.icon} ${char.name}`,
+                            subtitle: `${char.anime} · Exclusivo Pase de Batalla`,
+                          })
+                        }
+                        className="min-h-[42px] px-3 rounded-xl bg-[#0D111A] border border-[#242C3F] text-[11px] font-black text-slate-200 hover:border-amber-400/50 shrink-0"
+                      >
+                        Previa
+                      </button>
+                      <div className="min-h-[42px] flex-1 px-3 rounded-xl bg-[#131022] border border-purple-500/45 text-[11px] font-black text-purple-200 flex items-center justify-center gap-1.5 text-center">
+                        <span>{BATTLE_PASS_TOKEN_ICON}</span>
+                        <span>
+                          Pase de Batalla · Nv.{BATTLE_PASS_CHAR_TIER_BY_ID[char.id] || 5}
+                        </span>
                       </div>
                     </div>
                   ) : (
@@ -1064,7 +1118,7 @@ export function ShopTab({
                 onClick={() => selectSubTab('personajes')}
                 className="text-xs font-extrabold text-[#FCA5A5] hover:text-white"
               >
-                Ver plantilla completa →
+                Ver rotación de hoy →
               </button>
             </div>
 

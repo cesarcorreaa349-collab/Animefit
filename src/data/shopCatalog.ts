@@ -1,4 +1,5 @@
 import { CHARACTERS } from './characters.ts';
+import { BATTLE_PASS_EXCLUSIVE_CHAR_IDS } from './battlePassCatalog.ts';
 import { getStreakRewardById } from './streakRewards.ts';
 import type {
   CharacterDef,
@@ -680,7 +681,10 @@ export function getDailyShopRotation(
     pushUnique(item);
   }
 
-  const charPool = seededShuffle(CHARACTERS, rand);
+  const charPool = seededShuffle(
+    CHARACTERS.filter((c) => !BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(c.id)),
+    rand
+  );
   const characters = charPool.slice(0, 2);
 
   return {

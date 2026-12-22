@@ -54,7 +54,18 @@ import {
 } from './data/accessoriesCatalog';
 import {
   BODEGA_CHEST_META,
+  createBodegaChestItem,
 } from './data/bodegaCatalog';
+import {
+  addBattlePassZeni,
+  BATTLE_PASS_MAX_TIER,
+  BATTLE_PASS_TIERS,
+  BATTLE_PASS_TOKEN_ICON,
+  BATTLE_PASS_TOKEN_NAME,
+  computeBattlePassZeniReward,
+  isValidBodegaChestKind,
+  normalizeBattlePassState,
+} from './data/battlePassCatalog';
 import { getMiniPetById } from './data/petsCatalog';
 import { getSagaById } from './data/sagasCatalog';
 import {
@@ -1967,6 +1978,13 @@ export default function App() {
           }
         }
 
+        const roomZeniGain = computeBattlePassZeniReward({
+          clearedFloorOrRoom: clearedRoom,
+          mode: 'salas',
+          rewardMult,
+        });
+        const bpRes = addBattlePassZeni(u, roomZeniGain);
+
         const nextUser: UserProfile = {
           ...milestoneClaim.user,
           xp: Math.max(0, Number(u.xp || 0)) + dmRes.totalRewardXp,
@@ -1982,6 +2000,7 @@ export default function App() {
           ownedAccessories: nextOwnedAccessories,
           accessoryDuplicates: nextDupMap,
           newContentIndicators: nextIndicators,
+          battlePass: bpRes.nextState,
         };
         return {
           ...prev,
@@ -1991,6 +2010,17 @@ export default function App() {
           },
         };
       }, true);
+
+      const salasZeniEarned = computeBattlePassZeniReward({
+        clearedFloorOrRoom: clearedRoom,
+        mode: 'salas',
+        rewardMult,
+      });
+      if (salasZeniEarned > 0 && clearedRoom % 5 === 0) {
+        pushToast(
+          `${BATTLE_PASS_TOKEN_ICON} +${salasZeniEarned} ${BATTLE_PASS_TOKEN_NAME} para tu Pase de Batalla (Sala ${clearedRoom}).`
+        );
+      }
 
       if (bodegaMilestoneChest || bossMilestoneDrop) {
         playShopCoinSound('buy');
@@ -2365,6 +2395,13 @@ export default function App() {
           freshCalc.nextBestFloor
         );
 
+        const towerZeniGain = computeBattlePassZeniReward({
+          clearedFloorOrRoom: clearedFloor,
+          mode: 'torre',
+          rewardMult,
+        });
+        const bpTowerRes = addBattlePassZeni(u, towerZeniGain);
+
         const nextUser: UserProfile = {
           ...milestoneClaim.user,
           xp:
@@ -2387,6 +2424,7 @@ export default function App() {
           ownedAccessories: nextOwnedAccessories,
           accessoryDuplicates: nextDupMap,
           newContentIndicators: nextIndicators,
+          battlePass: bpTowerRes.nextState,
         };
         return {
           ...prev,
@@ -2396,6 +2434,17 @@ export default function App() {
           },
         };
       }, true);
+
+      const torreZeniEarned = computeBattlePassZeniReward({
+        clearedFloorOrRoom: clearedFloor,
+        mode: 'torre',
+        rewardMult,
+      });
+      if (torreZeniEarned > 0 && clearedFloor % 5 === 0) {
+        pushToast(
+          `${BATTLE_PASS_TOKEN_ICON} +${torreZeniEarned} ${BATTLE_PASS_TOKEN_NAME} para tu Pase de Batalla (Piso ${clearedFloor}).`
+        );
+      }
 
       if (bodegaMilestoneChest || bossMilestoneDrop) {
         playShopCoinSound('buy');
@@ -2526,6 +2575,140 @@ export default function App() {
       );
     },
     [currentUser, pushToast, updateDb]
+  );
+
+  const handleClaimBattlePassTier = useCallback(
+    (tierNumber: number) => {
+      if (!currentUser) return;
+      const tierDef = BATTLE_PASS_TIERS.find((t) => t.tier === tierNumber);
+      if (!tierDef || tierNumber < 1 || tierNumber > BATTLE_PASS_MAX_TIER) return;
+
+      const summaryParts: string[] = [];
+      let didClaim = false;
+
+      updateDb((prev) => {
+        const u = prev.users[currentUser.username];
+        if (!u) return prev;
+        const bp = normalizeBattlePassState(u.battlePass);
+        if (bp.zeniXp < tierDef.zeniRequired) return prev;
+        if (bp.claimedTiers.includes(tierDef.tier)) return prev;
+
+        didClaim = true;
+        let nextCoins = Math.max(0, Number(u.coins || 0));
+        let nextBerries = Math.max(0, Number(u.secondaryCoins || 0));
+        const nextInv = [...(u.inventory || [])];
+        const nextPets = [...(u.ownedPets || [])];
+        const nextPetDup = { ...(u.petDuplicates || {}) };
+        const nextAcc = [...getOwnedAccessoryIds(u)];
+        const nextAccDup = { ...(u.accessoryDuplicates || {}) };
+        const nextUnlockedChars = [...getUnlockedCharacterIds(u)];
+        const nextCharOffsets = { ...(u.charXpOffsets || {}) };
+        const nextChests = [...(u.bodegaChests || [])];
+
+        for (const r of tierDef.rewards) {
+          if (r.kind === 'coins') {
+            nextCoins += Math.max(0, r.qty || 0);
+            summaryParts.push(`+${r.qty} 🪙`);
+          } else if (r.kind === 'berries') {
+            nextBerries += Math.max(0, r.qty || 0);
+            summaryParts.push(`+${r.qty} ${SECONDARY_CURRENCY_ICON}`);
+          } else if (r.kind === 'item' && r.id) {
+            const qty = Math.max(1, r.qty || 1);
+            const idx = nextInv.findIndex((e) => e.itemId === r.id);
+            const def = getShopItemById(r.id);
+            if (idx >= 0) {
+              nextInv[idx] = {
+                ...nextInv[idx],
+                quantity: (nextInv[idx].quantity || 0) + qty,
+              };
+            } else {
+              nextInv.push({
+                itemId: r.id,
+                quantity: qty,
+                lastBuyPrice: def?.price || 50,
+              });
+            }
+            summaryParts.push(`${r.icon} ${r.label}`);
+          } else if (r.kind === 'chest' && isValidBodegaChestKind(r.id)) {
+            nextChests.push(
+              createBodegaChestItem({
+                kind: r.id,
+                origin: `Pase de Batalla · Nivel ${tierDef.tier}`,
+                milestoneValue: tierDef.tier,
+              })
+            );
+            summaryParts.push(`${r.icon} ${r.label}`);
+          } else if (r.kind === 'pet' && r.id) {
+            if (!nextPets.includes(r.id)) {
+              nextPets.push(r.id);
+              summaryParts.push(`${r.icon} ${r.label}`);
+            } else {
+              nextPetDup[r.id] = (nextPetDup[r.id] || 0) + 1;
+              nextBerries += 120;
+              nextCoins += 200;
+              summaryParts.push(`Duplicado mascota (+120 ${SECONDARY_CURRENCY_ICON}, +200 🪙)`);
+            }
+          } else if (r.kind === 'accessory' && r.id) {
+            if (!nextAcc.includes(r.id)) {
+              nextAcc.push(r.id);
+              summaryParts.push(`${r.icon} ${r.label}`);
+            } else {
+              nextAccDup[r.id] = Math.min(
+                ACCESSORY_MAX_MASTERY,
+                (nextAccDup[r.id] || 0) + 1
+              );
+              nextBerries += 140;
+              summaryParts.push(`+1 Maestría ${r.label}`);
+            }
+          } else if (r.kind === 'character' && r.id) {
+            if (!nextUnlockedChars.includes(r.id)) {
+              nextUnlockedChars.push(r.id);
+              nextCharOffsets[r.id] = Math.max(0, Number(u.xp || 0));
+              summaryParts.push(`${r.icon} ${r.label}`);
+            } else {
+              nextCoins += 350;
+              nextBerries += 180;
+              summaryParts.push(`Duplicado guerrero (+350 🪙, +180 ${SECONDARY_CURRENCY_ICON})`);
+            }
+          }
+        }
+
+        return {
+          ...prev,
+          users: {
+            ...prev.users,
+            [currentUser.username]: {
+              ...u,
+              coins: nextCoins,
+              secondaryCoins: nextBerries,
+              inventory: nextInv,
+              ownedPets: nextPets,
+              petDuplicates: nextPetDup,
+              ownedAccessories: nextAcc,
+              accessoryDuplicates: nextAccDup,
+              unlockedChars: nextUnlockedChars,
+              charXpOffsets: nextCharOffsets,
+              bodegaChests: nextChests,
+              battlePass: {
+                ...bp,
+                claimedTiers: [...bp.claimedTiers, tierDef.tier].sort((a, b) => a - b),
+                lastUpdatedAt: new Date().toISOString(),
+              },
+            },
+          },
+        };
+      }, true);
+
+      if (didClaim) {
+        playShopCoinSound('buy');
+        pushAchievementToast(
+          `Pase de Batalla · Nivel ${tierDef.tier}`,
+          summaryParts.join(' · ') || tierDef.headline,
+          'Recompensa reclamada'
+        );
+      }
+    },
+    [currentUser, pushAchievementToast, updateDb]
   );
 
   const handleSellInventoryItem = useCallback(
@@ -3790,6 +3973,7 @@ export default function App() {
             onAwardRunMissionReward={handleAwardRunMissionReward}
             onConsumeSalasWorkoutBoost={handleConsumeSalasWorkoutBoost}
             onSwitchCharacter={handleSwitchCharacter}
+            onClaimBattlePassTier={handleClaimBattlePassTier}
           />
         )}
 
