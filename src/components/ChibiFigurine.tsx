@@ -173,18 +173,27 @@ export function ChibiHudBadge({
       <div
         className="rounded-full overflow-hidden shadow-[0_2px_6px_rgba(0,0,0,0.92)]"
         style={{
-          width: isBoss ? 72 : isEnemyPet ? 38 : isEliteMob ? 54 : isPlayer ? 46 : 44,
-          height: isBoss ? 7 : isEnemyPet ? 5 : isEliteMob ? 6 : 5.5,
+          width: isBoss ? 78 : isEnemyPet ? 40 : isEliteMob ? 56 : isPlayer ? 48 : 44,
+          height: isBoss ? 7.5 : isEnemyPet ? 5 : isEliteMob ? 6 : isPlayer ? 6 : 5.5,
           backgroundColor: '#030509',
           border: barBorder,
+          boxShadow: isBoss
+            ? '0 0 12px rgba(249,115,22,0.55), 0 2px 6px rgba(0,0,0,0.9)'
+            : isEliteMob
+            ? '0 0 9px rgba(250,204,21,0.45), 0 2px 6px rgba(0,0,0,0.9)'
+            : undefined,
         }}
       >
         <div
           ref={hpFillRef}
-          className="h-full rounded-full transition-[width] duration-75"
+          className={`h-full rounded-full transition-[width] duration-75 ${
+            isBoss ? 'af-boss-hp-shimmer' : ''
+          }`}
           style={{
             width: `${clampedHp}%`,
-            background: barGradient,
+            background: isBoss
+              ? 'linear-gradient(90deg, #DC2626, #F97316, #FACC15, #F97316, #DC2626)'
+              : barGradient,
           }}
         />
       </div>

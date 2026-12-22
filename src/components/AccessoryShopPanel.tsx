@@ -139,6 +139,7 @@ export function AccessoryShopPanel({
   const [rarityFilter, setRarityFilter] = useState<'all' | ShopItemRarity>('all');
   const [setFilter, setSetFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [onlyUnowned, setOnlyUnowned] = useState<boolean>(false);
   const [catalogLimit, setCatalogLimit] = useState<number>(36);
   const [lastSupplyRoll, setLastSupplyRoll] =
     useState<AccessoryTransactionResult | null>(null);
@@ -187,6 +188,7 @@ export function AccessoryShopPanel({
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const matchesFilters = (a: AnimeAccessoryDef) => {
+    if (onlyUnowned && ownedSet.has(a.id)) return false;
     if (slotFilter !== 'all' && a.slot !== slotFilter) return false;
     if (rarityFilter !== 'all' && a.rarity !== rarityFilter) return false;
     if (setFilter !== 'all' && a.setId !== setFilter) return false;
@@ -204,13 +206,13 @@ export function AccessoryShopPanel({
         .filter((a): a is AnimeAccessoryDef => Boolean(a))
         .filter(matchesFilters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ownedIds, slotFilter, rarityFilter, setFilter, normalizedQuery]
+    [ownedIds, slotFilter, rarityFilter, setFilter, normalizedQuery, onlyUnowned]
   );
 
   const catalogDefs = useMemo(
     () => ANIME_ACCESSORIES.filter(matchesFilters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [slotFilter, rarityFilter, setFilter, normalizedQuery]
+    [slotFilter, rarityFilter, setFilter, normalizedQuery, onlyUnowned]
   );
 
   const visibleCatalogDefs = catalogDefs.slice(0, catalogLimit);
@@ -340,6 +342,20 @@ export function AccessoryShopPanel({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => {
+            setOnlyUnowned((v) => !v);
+            setCatalogLimit(36);
+          }}
+          className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-black border transition ml-auto ${
+            onlyUnowned
+              ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+              : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-400 hover:text-white'
+          }`}
+        >
+          {onlyUnowned ? '✓ Solo no tengo' : 'Solo no tengo'}
+        </button>
       </div>
     </div>
   );

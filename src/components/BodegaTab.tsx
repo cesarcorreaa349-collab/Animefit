@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Flame,
+  History,
+  Layers,
   PackageOpen,
   RotateCw,
   ShieldCheck,
@@ -37,6 +39,11 @@ import {
   playBodegaChestSound,
 } from '../utils/animefit';
 import type { OpenBodegaChestResult } from '../utils/chestRewards';
+import {
+  appendBodegaDropHistory,
+  loadBodegaDropHistory,
+  type BodegaDropLogEntry,
+} from '../utils/appEnhancements';
 import { BodegaThreeReveal } from './BodegaThreeReveal';
 import { WarriorUnlockRevealCard } from './WarriorUnlockRevealModal';
 
@@ -220,7 +227,22 @@ export function BodegaTab({
   const [openResult, setOpenResult] = useState<OpenBodegaChestResult | null>(null);
   const [showWarriorSpotlight, setShowWarriorSpotlight] = useState(false);
   const [equippedInModalIds, setEquippedInModalIds] = useState<Set<string>>(new Set());
+  const [recentDrops, setRecentDrops] = useState<BodegaDropLogEntry[]>(() =>
+    loadBodegaDropHistory(user.username)
+  );
+  const [dropsOpen, setDropsOpen] = useState<boolean>(false);
+  const [batchSummary, setBatchSummary] = useState<{
+    openedCount: number;
+    coins: number;
+    berries: number;
+    xp: number;
+    entries: ChestRewardEntry[];
+  } | null>(null);
   const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    setRecentDrops(loadBodegaDropHistory(user.username));
+  }, [user.username]);
 
   const clearTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -256,6 +278,13 @@ export function BodegaTab({
       }
       setOpenResult(res);
       setOpenPhase('reveal');
+      const entriesToLog: ChestRewardEntry[] = [
+        ...(res.summary.exclusivePrize ? [res.summary.exclusivePrize] : []),
+        ...(res.summary.items || []),
+      ];
+      if (entriesToLog.length > 0) {
+        setRecentDrops(appendBodegaDropHistory(user.username, entriesToLog));
+      }
       const featuredWarriorId =
         res.unlockedWarriorId ||
         (res.summary.exclusivePrize?.kind === 'character' &&
@@ -271,6 +300,32 @@ export function BodegaTab({
     }, 2120);
 
     timersRef.current = [t1, t2, t3];
+  };
+
+  const handleOpenBatch = (targets: BodegaChestItem[]) => {
+    if (targets.length === 0) return;
+    clearTimers();
+    let openedCount = 0;
+    let coins = 0;
+    let berries = 0;
+    let xp = 0;
+    const entries: ChestRewardEntry[] = [];
+    for (const c of targets) {
+      const res = onOpenChest(c.uid);
+      if (!res.ok) continue;
+      openedCount += 1;
+      coins += Math.max(0, Number(res.summary.coinsEarned) || 0);
+      berries += Math.max(0, Number(res.summary.secondaryEarned) || 0);
+      xp += Math.max(0, Number(res.summary.xpEarned) || 0);
+      if (res.summary.exclusivePrize) entries.push(res.summary.exclusivePrize);
+      if (Array.isArray(res.summary.items)) entries.push(...res.summary.items);
+    }
+    if (openedCount === 0) return;
+    if (entries.length > 0) {
+      setRecentDrops(appendBodegaDropHistory(user.username, entries));
+    }
+    playBodegaChestSound('reveal');
+    setBatchSummary({ openedCount, coins, berries, xp, entries });
   };
 
   const closeOpeningModal = () => {
@@ -338,6 +393,16 @@ export function BodegaTab({
                 {Math.max(0, Number(user.bodegaOpenedCount || 0))}
               </div>
             </div>
+            {chests.length > 1 && (
+              <button
+                type="button"
+                onClick={() => handleOpenBatch([...chests])}
+                className="min-h-[46px] px-3.5 rounded-xl bg-gradient-to-br from-[#FACC15] to-[#D97706] text-[#030406] text-xs font-black inline-flex items-center gap-1.5 active:scale-95 transition"
+              >
+                <Layers className="w-4 h-4" />
+                <span>Abrir todos ({chests.length})</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -443,22 +508,112 @@ export function BodegaTab({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => startOpeningSequence(group.representative)}
-                  className="min-h-[42px] w-full rounded-xl font-black text-xs text-[#030406] inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
-                  style={{
-                    background: `linear-gradient(135deg, ${meta.accentColor}, ${meta.secondaryColor})`,
-                  }}
-                >
-                  <Sparkles className="w-4 h-4" />
-                  Abrir Cofre
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startOpeningSequence(group.representative)}
+                    className="min-h-[42px] flex-1 rounded-xl font-black text-xs text-[#030406] inline-flex items-center justify-center gap-1.5 active:scale-95 transition"
+                    style={{
+                      background: `linear-gradient(135deg, ${meta.accentColor}, ${meta.secondaryColor})`,
+                    }}
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    Abrir 1
+                  </button>
+                  {group.count > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenBatch([...group.items])}
+                      className="min-h-[42px] px-3 rounded-xl border text-xs font-black text-[#F8FAFC] bg-[#121622] hover:bg-[#1A2030] inline-flex items-center justify-center gap-1 shrink-0 transition"
+                      style={{ borderColor: `${meta.accentColor}66` }}
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      <span>×{group.count}</span>
+                    </button>
+                  )}
+                </div>
               </article>
             );
           })}
         </section>
       )}
+
+      {/* Duplicados y maestría + Historial de drops recientes */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="rounded-2xl border border-[#1B1E26] bg-[#0A0B0F] p-4 space-y-2">
+          <h3 className="text-xs font-black uppercase tracking-wider text-teal-300">
+            Resumen de duplicados y maestría
+          </h3>
+          <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] py-2 px-1">
+              <div className="text-[10px] text-slate-400 font-bold">Dup. Equipo</div>
+              <div className="text-base font-black text-amber-300">
+                {Object.values(user.accessoryDuplicates || {}).reduce(
+                  (acc, n) => acc + (Number(n) || 0),
+                  0
+                )}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] py-2 px-1">
+              <div className="text-[10px] text-slate-400 font-bold">Dup. Mascotas</div>
+              <div className="text-base font-black text-sky-300">
+                {Object.values(user.petDuplicates || {}).reduce(
+                  (acc, n) => acc + (Number(n) || 0),
+                  0
+                )}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] py-2 px-1">
+              <div className="text-[10px] text-slate-400 font-bold">Fragmentos</div>
+              <div className="text-base font-black text-emerald-300">
+                {Math.max(0, Number(user.petShards || 0))}
+              </div>
+            </div>
+          </div>
+          <p className="text-[10.5px] text-slate-400 leading-snug">
+            Tus duplicados se convierten automáticamente en maestría y {SECONDARY_CURRENCY_NAME} sin perder progreso.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#1B1E26] bg-[#0A0B0F] p-4 flex flex-col">
+          <button
+            type="button"
+            onClick={() => setDropsOpen((o) => !o)}
+            className="w-full flex items-center justify-between gap-2 text-left"
+          >
+            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-[#FACC15]">
+              <History className="w-3.5 h-3.5" />
+              Drops recientes ({recentDrops.length})
+            </span>
+            <span className="text-[10.5px] font-bold text-slate-400">
+              {dropsOpen ? 'Ocultar' : 'Ver historial'}
+            </span>
+          </button>
+          {dropsOpen && (
+            <div className="mt-2.5 max-h-48 overflow-y-auto space-y-1.5 border-t border-[#161B26] pt-2">
+              {recentDrops.length === 0 ? (
+                <p className="text-[11px] text-slate-400">
+                  Abre cofres para registrar tus últimos drops aquí.
+                </p>
+              ) : (
+                recentDrops.map((d) => (
+                  <div
+                    key={d.id}
+                    className="rounded-lg bg-[#07080B] border border-[#182030] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <span className="truncate font-bold text-slate-200">
+                      {d.icon} {d.name}
+                    </span>
+                    <span className="text-[9.5px] uppercase font-black text-slate-400 shrink-0">
+                      {d.rarity}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Catalog Guide of the 6 Anime Chests */}
       <section className="rounded-2xl border border-[#1B1E26] bg-[#0A0B0F] p-4">
@@ -772,6 +927,85 @@ export function BodegaTab({
                 )}
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Batch Open Summary Modal */}
+      {batchSummary && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setBatchSummary(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#FACC15]/55 bg-[#090B10] p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-black uppercase tracking-wider text-[#FACC15]">
+                  Apertura múltiple completada
+                </div>
+                <h3 className="text-lg font-black text-white">
+                  {batchSummary.openedCount} cofre{batchSummary.openedCount === 1 ? '' : 's'} abierto{batchSummary.openedCount === 1 ? '' : 's'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBatchSummary(null)}
+                className="w-8 h-8 rounded-lg bg-[#111520] border border-[#1E2433] text-slate-300 inline-flex items-center justify-center"
+                aria-label="Cerrar resumen"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+              <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2">
+                <div className="text-[10px] text-slate-400 font-bold">Monedas</div>
+                <div className="text-sm font-black text-amber-300">
+                  +{batchSummary.coins} 🪙
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2">
+                <div className="text-[10px] text-slate-400 font-bold">{SECONDARY_CURRENCY_NAME}</div>
+                <div className="text-sm font-black text-teal-300">
+                  +{batchSummary.berries} {SECONDARY_CURRENCY_ICON}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2">
+                <div className="text-[10px] text-slate-400 font-bold">XP</div>
+                <div className="text-sm font-black text-[#FACC15]">
+                  +{batchSummary.xp}
+                </div>
+              </div>
+            </div>
+
+            {batchSummary.entries.length > 0 && (
+              <div className="max-h-56 overflow-y-auto space-y-1.5 border-t border-[#161B26] pt-2">
+                {batchSummary.entries.map((entry, idx) => (
+                  <div
+                    key={`${entry.id}_${idx}`}
+                    className="rounded-lg bg-[#07080B] border border-[#1D2433] px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="font-bold text-slate-100 truncate">
+                      {entry.icon} {entry.name}
+                    </span>
+                    <span className="text-[10px] uppercase font-black text-amber-300 shrink-0">
+                      {entry.rarity || entry.kind}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setBatchSummary(null)}
+              className="min-h-[42px] w-full rounded-xl af-crimson-btn text-white text-xs font-black"
+            >
+              ¡Genial, cerrar!
+            </button>
           </div>
         </div>
       )}

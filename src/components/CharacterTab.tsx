@@ -69,12 +69,25 @@ import {
   buildUserBackupJson,
   validateUserBackupJson,
 } from '../utils/backupJson';
+import {
+  computeAthleteBalanceSummary,
+  downloadProfileShareCardPng,
+  loadEquipmentLoadouts,
+  saveEquipmentLoadout,
+  saveLastBackupAt,
+  type LoadoutSlotId,
+} from '../utils/appEnhancements';
+import {
+  evaluateTrainingAchievements,
+  loadFeaturedBadgeId,
+} from '../utils/trainingAchievements';
 import { getTodayTrainingSessionBonus } from '../utils/trainingDailyBonus';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
 import { PetPackOpenerSection } from './PetPackOpenerSection';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
 import type { ShopSubTab } from './ShopTab';
+import { VisualPreferencesPanel } from './VisualPreferencesPanel';
 
 interface CharacterTabProps {
   user: UserProfile;
@@ -136,6 +149,14 @@ export function CharacterTab({
     text: string;
   } | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [savedLoadouts, setSavedLoadouts] = useState(() =>
+    loadEquipmentLoadouts(user.username)
+  );
+  const [loadoutNotice, setLoadoutNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSavedLoadouts(loadEquipmentLoadouts(user.username));
+  }, [user.username]);
 
   const jumpToAnchor = (section: GuerreroSection, elementId: string) => {
     setMenuOpen(false);
@@ -250,6 +271,53 @@ export function CharacterTab({
   const unlockedStreakRewardsCount = STREAK_REWARDS_CATALOG.filter((r) =>
     isStreakRewardUnlocked(r, user)
   ).length;
+  const athleteBalance = useMemo(() => computeAthleteBalanceSummary(user), [user]);
+  const handleDownloadProfileCard = () => {
+    const bw = Math.max(0, Number(user.profileSetup?.weightKg) || 0);
+    const topLifts = getGlobalDisplayRecords(user)
+      .filter((r) => !r.isCardio && (r.oneRm || r.pr) > 0)
+      .slice(0, 3)
+      .map((r) => {
+        const val = Math.round(r.oneRm || r.pr || 0);
+        const ratio = !r.isBodyweight && bw > 0 ? ` (${(val / bw).toFixed(2)}× BW)` : '';
+        return {
+          name: r.name,
+          label: r.isBodyweight ? `${val} reps` : `${val} kg${ratio}`,
+        };
+      });
+    const featId = loadFeaturedBadgeId(user.username);
+    const featAch = featId
+      ? evaluateTrainingAchievements(user).find((a) => a.id === featId && a.unlocked)
+      : null;
+    downloadProfileShareCardPng({
+      username: user.username,
+      stageName: st.stageName,
+      level: lv.level,
+      streak: dailyStreak.currentStreak,
+      workoutsDone: user.workoutsDone || 0,
+      totalTons: athleteBalance.totalTons,
+      featuredBadge: featAch ? featAch.title : null,
+      topLifts,
+    });
+  };
+  const applyLoadout = (slotId: LoadoutSlotId) => {
+    const preset = savedLoadouts[slotId];
+    if (!preset) return;
+    if (onEquipAccessory) {
+      ACCESSORY_SLOT_ORDER.forEach((slot) => {
+        const key = getAccessorySlotKey(slot);
+        const desired = preset.equippedAccessories[key] || null;
+        if (desired !== (user.equippedAccessories?.[key] || null)) {
+          onEquipAccessory(desired, key);
+        }
+      });
+    }
+    if (onEquipPet && preset.equippedPetId !== (user.equippedPetId || null)) {
+      onEquipPet(preset.equippedPetId || null);
+    }
+    setLoadoutNotice(`✅ ${preset.label} equipado.`);
+    window.setTimeout(() => setLoadoutNotice(null), 2600);
+  };
   const phaseVisual = getPhaseVisualProfile(ch.id, st.stageName, st.effectiveLevel);
   const ringAccent =
     equippedAura?.accentColor ||
@@ -643,6 +711,111 @@ export function CharacterTab({
               <div className="text-[10px] text-[#8A92A2]">PRs activos</div>
             </div>
           </div>
+
+          {/* Resumen Global de Atleta + Tarjeta PNG + Sets rápidos */}
+          <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-left">
+            <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[10px] font-black uppercase tracking-wider text-[#FACC15]">
+                    Balance global de atleta
+                  </div>
+                  <div className="text-[11px] text-slate-300 tabular-nums font-bold">
+                    {athleteBalance.totalTons} t totales · {athleteBalance.totalEffectiveSets} series efectivas
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadProfileCard}
+                  className="min-h-[30px] px-2.5 rounded-lg border border-[#FACC15]/45 bg-[#FACC15]/10 text-[#FDE047] hover:bg-[#FACC15]/20 text-[10px] font-black inline-flex items-center gap-1 shrink-0"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Perfil PNG</span>
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {athleteBalance.groups.map((g) => (
+                  <div key={g.key} className="space-y-0.5 text-[10px] tabular-nums">
+                    <div className="flex justify-between text-slate-300">
+                      <span className="font-bold">{g.label}</span>
+                      <span className="font-black" style={{ color: g.color }}>
+                        {g.sets} series
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[#151A26] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${g.sets > 0 ? Math.max(6, g.pct) : 0}%`,
+                          backgroundColor: g.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 space-y-2 flex flex-col justify-between">
+              <div className="space-y-1">
+                <div className="text-[10px] font-black uppercase tracking-wider text-teal-300">
+                  Sets rápidos (Loadouts)
+                </div>
+                <p className="text-[10.5px] text-slate-400">
+                  Guarda y aplica al instante tu equipo y mascota para Torre, Salas o PvP.
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { id: 'torre' as LoadoutSlotId, title: 'Torre' },
+                  { id: 'salas' as LoadoutSlotId, title: 'Salas' },
+                  { id: 'pvp' as LoadoutSlotId, title: 'PvP' },
+                ]).map((slot) => {
+                  const saved = savedLoadouts[slot.id];
+                  return (
+                    <div
+                      key={slot.id}
+                      className="rounded-lg border border-[#1D2433] bg-[#0B0F17] p-2 flex flex-col gap-1.5"
+                    >
+                      <div className="text-[10.5px] font-black text-slate-200 text-center">
+                        {slot.title}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!saved}
+                        onClick={() => applyLoadout(slot.id)}
+                        className={`min-h-[26px] rounded-md text-[10px] font-black border transition ${
+                          saved
+                            ? 'bg-teal-500/20 border-teal-400/50 text-teal-200 hover:bg-teal-500/30'
+                            : 'bg-[#07080B] border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        Aplicar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = saveEquipmentLoadout(user.username, slot.id, user);
+                          setSavedLoadouts(next);
+                          setLoadoutNotice(`💾 ${slot.title} guardado con tu equipo actual.`);
+                          window.setTimeout(() => setLoadoutNotice(null), 2400);
+                        }}
+                        className="min-h-[24px] rounded-md bg-[#121723] border border-[#242C3F] text-[9.5px] font-bold text-slate-300 hover:text-white"
+                      >
+                        {saved ? 'Actualizar' : 'Guardar'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              {loadoutNotice && (
+                <div className="text-[10.5px] font-bold text-emerald-300">{loadoutNotice}</div>
+              )}
+            </div>
+          </div>
+
+          {/* Temas Dinámicos y Preferencias Visuales */}
+          <VisualPreferencesPanel user={user} />
 
           <div
             className={`mt-2.5 rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${
@@ -1163,6 +1336,7 @@ export function CharacterTab({
                       a.click();
                       document.body.removeChild(a);
                       URL.revokeObjectURL(url);
+                      saveLastBackupAt(user.username);
                       setBackupFeedback({
                         kind: 'ok',
                         text: '✅ Respaldo JSON descargado correctamente.',
@@ -1322,12 +1496,27 @@ export function CharacterTab({
               <div className="space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
                 {modalOwnedForSelectedSlot.map((acc) => {
                   const slotKey = getAccessorySlotKey(selectedSlotModal);
-                  const isEquipped = user.equippedAccessories?.[slotKey] === acc.id;
+                  const currentEqId = user.equippedAccessories?.[slotKey];
+                  const isEquipped = currentEqId === acc.id;
                   const mastery = getAccessoryMasteryLevel(user, acc.id);
-                  const chips = formatAccessoryStatChips(
-                    getEffectiveAccessoryStats(acc, mastery),
-                    6
-                  );
+                  const effStats = getEffectiveAccessoryStats(acc, mastery);
+                  const currentEqDef = currentEqId ? getAccessoryById(currentEqId) : null;
+                  const currentEqStats = currentEqDef
+                    ? getEffectiveAccessoryStats(
+                        currentEqDef,
+                        getAccessoryMasteryLevel(user, currentEqDef.id)
+                      )
+                    : null;
+                  const chips = formatAccessoryStatChips(effStats, 6);
+                  const deltas: Array<{ label: string; diff: number }> = [];
+                  if (!isEquipped && currentEqStats) {
+                    const atkDiff = Math.round((effStats.atk || 0) - (currentEqStats.atk || 0));
+                    const hpDiff = Math.round((effStats.hp || 0) - (currentEqStats.hp || 0));
+                    const defDiff = Math.round((effStats.def || 0) - (currentEqStats.def || 0));
+                    if (atkDiff !== 0) deltas.push({ label: 'ATK', diff: atkDiff });
+                    if (hpDiff !== 0) deltas.push({ label: 'HP', diff: hpDiff });
+                    if (defDiff !== 0) deltas.push({ label: 'DEF', diff: defDiff });
+                  }
                   return (
                     <div
                       key={acc.id}
@@ -1372,6 +1561,18 @@ export function CharacterTab({
                             className="px-1.5 py-0.5 rounded bg-[#101218] border border-[#1B1E26] text-[10px] font-bold text-teal-200"
                           >
                             {c}
+                          </span>
+                        ))}
+                        {deltas.map((d) => (
+                          <span
+                            key={d.label}
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-black tabular-nums ${
+                              d.diff > 0
+                                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                                : 'bg-rose-500/15 border-rose-400/45 text-rose-300'
+                            }`}
+                          >
+                            {d.diff > 0 ? `↑ +${d.diff}` : `↓ ${d.diff}`} {d.label}
                           </span>
                         ))}
                       </div>

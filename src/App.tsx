@@ -3,6 +3,7 @@ import {
   Bell,
   BookOpen,
   Coins,
+  Download,
   Dumbbell,
   HelpCircle,
   LogOut,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { BodegaTab } from './components/BodegaTab';
+import { AmbientParticles } from './components/AmbientParticles';
 import { CharacterAvatar } from './components/CharacterAvatar';
 import { CharacterTab } from './components/CharacterTab';
 import {
@@ -99,7 +101,21 @@ import {
   rollTwentyFiveWaveBossDrop,
   type OpenBodegaChestResult,
 } from './utils/chestRewards';
-import { type AnimeFitUserBackupPayload } from './utils/backupJson';
+import {
+  buildUserBackupJson,
+  type AnimeFitUserBackupPayload,
+} from './utils/backupJson';
+import {
+  saveLastBackupAt,
+  shouldShowBackupReminder,
+  snoozeBackupReminder,
+} from './utils/appEnhancements';
+import {
+  applyVisualPreferencesToDocument,
+  loadVisualPreferences,
+  resolveActiveThemeAccent,
+  subscribeVisualPreferences,
+} from './utils/visualPreferences';
 import { saveBilboState } from './utils/bilboMethod';
 import {
   progressDailyMissions,
@@ -3189,6 +3205,44 @@ export default function App() {
     onNotify: pushToast,
   });
 
+  const [backupReminderTick, setBackupReminderTick] = useState(0);
+  const [visualPrefs, setVisualPrefs] = useState(() => loadVisualPreferences());
+  useEffect(() => {
+    applyVisualPreferencesToDocument(visualPrefs);
+    return subscribeVisualPreferences((next) => {
+      setVisualPrefs(next);
+      applyVisualPreferencesToDocument(next);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const backupReminder =
+    currentUser && currentUser.profileSetup
+      ? shouldShowBackupReminder(currentUser)
+      : { show: false, daysSince: null };
+  void backupReminderTick;
+
+  const handleQuickJsonBackup = useCallback(() => {
+    if (!currentUser) return;
+    try {
+      const jsonStr = buildUserBackupJson(currentUser, activeWorkout || null);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `animefit-backup-${currentUser.username.toLowerCase()}-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      saveLastBackupAt(currentUser.username);
+      setBackupReminderTick((t) => t + 1);
+      pushToast('Backup JSON descargado correctamente.');
+    } catch {
+      pushToast('No se pudo generar el backup JSON.');
+    }
+  }, [currentUser, activeWorkout, pushToast]);
+
   const handleStartStoryMissionWorkout = useCallback(
     (chapter: StoryChapter, routineId?: string) => {
       if (!currentUser) return;
@@ -3358,8 +3412,36 @@ export default function App() {
   const lv = getLevelInfo(currentUser.xp);
   const st = getActiveCharacterStage(currentUser);
   const userCoins = Math.max(0, Math.floor(Number(currentUser.coins || 0)));
+  const activeTheme = resolveActiveThemeAccent(currentUser, visualPrefs.themeMode, {
+    customAccentHex: visualPrefs.customAccentHex,
+    glowIntensity: visualPrefs.glowIntensity,
+  });
   return (
-    <div className="af-app-shell">
+    <div
+      className="af-app-shell af-dynamic-shell"
+      data-af-theme={visualPrefs.themeMode}
+      data-af-surface={visualPrefs.surfaceTone}
+      data-af-glow={visualPrefs.glowIntensity}
+      style={
+        {
+          '--af-dynamic-accent': activeTheme.accentHex,
+          '--af-dynamic-secondary': activeTheme.secondaryHex,
+          '--af-dynamic-glow-soft': activeTheme.glowSoft,
+          '--af-dynamic-glow-secondary-soft': activeTheme.glowSecondarySoft,
+          '--af-dynamic-glow-strong': activeTheme.glowStrong,
+        } as React.CSSProperties
+      }
+    >
+      <AmbientParticles
+        enabled={visualPrefs.ambientParticles}
+        activeTab={mainTab}
+        accentHex={activeTheme.accentHex}
+        secondaryHex={activeTheme.secondaryHex}
+        density={visualPrefs.particleDensity}
+        styleMode={visualPrefs.particleStyle}
+        themeMode={visualPrefs.themeMode}
+        reducedMotion={visualPrefs.reducedMotion}
+      />
       {toastLayer}
       <LevelUpCelebration event={levelUpEvent} />
 
@@ -3585,6 +3667,52 @@ export default function App() {
                   onClick={() => setInactivitySessionDismissed(true)}
                   aria-label="Ocultar aviso durante esta sesión"
                   title="Ocultar durante esta sesión"
+                  className="min-h-[28px] min-w-[28px] rounded-lg bg-[#101218] border border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+        {(mainTab === 'entrenar' || mainTab === 'personaje') &&
+          backupReminder.show &&
+          (!activeWorkout || activeWorkout.pausedForLater) && (
+            <div
+              role="status"
+              className="mb-3.5 rounded-xl border border-sky-400/35 bg-[#091019] px-3 py-2 flex items-center justify-between gap-2.5 shadow-sm"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Download className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <div className="min-w-0 text-[11px] sm:text-xs leading-snug">
+                  <span className="font-extrabold text-sky-200">
+                    Respaldo recomendado
+                  </span>
+                  <span className="text-[#CBD5E1]">
+                    {' '}
+                    ·{' '}
+                    {backupReminder.daysSince === null
+                      ? 'Aún no has guardado una copia JSON.'
+                      : `Han pasado ${backupReminder.daysSince} días desde tu último backup.`}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleQuickJsonBackup}
+                  className="min-h-[28px] px-2.5 rounded-lg bg-sky-500/20 border border-sky-400/50 text-sky-200 hover:bg-sky-500/30 text-[11px] font-black whitespace-nowrap"
+                >
+                  Exportar JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (currentUser) snoozeBackupReminder(currentUser.username, 48);
+                    setBackupReminderTick((t) => t + 1);
+                  }}
+                  aria-label="Recordar en 48 horas"
+                  title="Recordar en 48 horas"
                   className="min-h-[28px] min-w-[28px] rounded-lg bg-[#101218] border border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9] inline-flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" />

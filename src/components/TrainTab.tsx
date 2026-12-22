@@ -4747,6 +4747,8 @@ export function TrainTab({
         {/* Non-invasive Post-Workout Toast Feedback */}
         <PostWorkoutToastCard
           summary={summaryInfo}
+          username={user.username}
+          weightUnit={weightUnit}
           onClose={() => setSummaryInfo(null)}
           onOpenBodega={onOpenBodega}
         />

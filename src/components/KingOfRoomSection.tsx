@@ -36,7 +36,12 @@ import {
   unlockPvpAudio,
 } from '../utils/animefit';
 import { getCombatAudioContext } from '../utils/combatAudio';
+import {
+  loadKothRecords,
+  recordKothOutcomeForUser,
+} from '../utils/appEnhancements';
 import { CharacterAvatar } from './CharacterAvatar';
+import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
 
 interface KingOfRoomSectionProps {
   currentUser: UserProfile;
@@ -248,6 +253,14 @@ function FighterMeterCard({
             stageName={fighter.stageName}
             level={fighter.level}
             size="xs"
+            auraStyle="auto"
+            pose={
+              flashKind === 'hit'
+                ? 'hit'
+                : fighter.guarding
+                ? 'guard'
+                : 'idle'
+            }
           />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -600,6 +613,43 @@ export function KingOfRoomSection({
   const recentResults: KothRecentResult[] = Array.isArray(effectiveState?.recentResults)
     ? effectiveState.recentResults.slice(0, 3)
     : [];
+
+  const [kothRecords, setKothRecords] = useState(() =>
+    loadKothRecords(currentUser.username)
+  );
+  useEffect(() => {
+    setKothRecords(loadKothRecords(currentUser.username));
+  }, [currentUser.username]);
+  useEffect(() => {
+    const list = Array.isArray(effectiveState?.recentResults)
+      ? effectiveState.recentResults
+      : [];
+    if (list.length === 0) return;
+    let latest = loadKothRecords(currentUser.username);
+    for (const r of list) {
+      latest = recordKothOutcomeForUser(currentUser.username, {
+        roundId: r.roundId,
+        winner: r.winner,
+        loser: r.loser,
+        kingWon: Boolean(r.kingWon),
+        streakAfter: Number(r.streakAfter) || 1,
+      });
+    }
+    setKothRecords(latest);
+  }, [currentUser.username, effectiveState?.recentResults]);
+  useEffect(() => {
+    if (!kothLastRoundEnd || !kothLastRoundEnd.roundId) return;
+    const latest = recordKothOutcomeForUser(currentUser.username, {
+      roundId: kothLastRoundEnd.roundId,
+      winner: kothLastRoundEnd.winner,
+      loser: kothLastRoundEnd.loser,
+      kingWon: Boolean(
+        kothLastRoundEnd.king && kothLastRoundEnd.king === kothLastRoundEnd.winner
+      ),
+      streakAfter: Number(kothLastRoundEnd.kingStreak) || 1,
+    });
+    setKothRecords(latest);
+  }, [currentUser.username, kothLastRoundEnd]);
 
   const switchRoom = useCallback(
     (nextRoomId: string) => {
@@ -1240,6 +1290,40 @@ export function KingOfRoomSection({
       {/* Active Lightweight Duel View (REY vs RETADOR) */}
       {showDuelView && activeRound && (
         <section className="rounded-2xl bg-[#07090F] border border-[#E62129]/45 p-3 flex flex-col gap-2.5">
+          {phase === 'intro' &&
+            activeRound.fighters[activeRound.king] &&
+            activeRound.fighters[activeRound.challenger] && (
+              <AnimeVsBanner
+                triggerKey={`koth_vs_${activeRound.roundId}`}
+                label={`REY DE LA SALA · R${activeRound.roundNumber}`}
+                durationMs={1400}
+                left={{
+                  charId: activeRound.fighters[activeRound.king].charId,
+                  name: activeRound.king,
+                  subtitle: 'REY',
+                  stageName: activeRound.fighters[activeRound.king].stageName,
+                  level: activeRound.fighters[activeRound.king].level,
+                  auraColor: '#FACC15',
+                }}
+                right={{
+                  charId: activeRound.fighters[activeRound.challenger].charId,
+                  name: activeRound.challenger,
+                  subtitle: 'RETADOR',
+                  stageName: activeRound.fighters[activeRound.challenger].stageName,
+                  level: activeRound.fighters[activeRound.challenger].level,
+                  auraColor: '#E62129',
+                }}
+              />
+            )}
+          <MangaSpeedLinesOverlay
+            triggerKey={
+              lastEvent && lastEvent.action === 'special'
+                ? `koth_sp_${lastEvent.id}`
+                : 0
+            }
+            color="#FACC15"
+            durationMs={400}
+          />
           {/* Top Duel Bar: Discrete Streak + Short Round Clock + Phase */}
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#1B1506] border border-[#FACC15]/35 text-[10px] font-black text-[#FACC15] tabular-nums">
@@ -1691,6 +1775,31 @@ export function KingOfRoomSection({
           )}
         </section>
       )}
+      {/* Personal Historical Records (local tracker) */}
+      <section className="rounded-2xl bg-[#090C14] border border-[#1E2534] p-3 flex flex-col gap-2">
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#FACC15]">
+          <Trophy className="w-3.5 h-3.5" />
+          <span>Tus récords históricos · Rey de la Sala</span>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 text-center tabular-nums">
+          <div className="rounded-lg bg-[#05070B] border border-[#181F2E] py-1.5 px-1">
+            <div className="text-[9.5px] text-slate-400 font-bold">Mejor racha</div>
+            <div className="text-sm font-black text-[#FACC15]">x{kothRecords.bestStreak}</div>
+          </div>
+          <div className="rounded-lg bg-[#05070B] border border-[#181F2E] py-1.5 px-1">
+            <div className="text-[9.5px] text-slate-400 font-bold">Victorias</div>
+            <div className="text-sm font-black text-emerald-300">{kothRecords.totalWins}</div>
+          </div>
+          <div className="rounded-lg bg-[#05070B] border border-[#181F2E] py-1.5 px-1">
+            <div className="text-[9.5px] text-slate-400 font-bold">Defensas</div>
+            <div className="text-sm font-black text-sky-300">{kothRecords.totalDefenses}</div>
+          </div>
+          <div className="rounded-lg bg-[#05070B] border border-[#181F2E] py-1.5 px-1">
+            <div className="text-[9.5px] text-slate-400 font-bold">Rivales</div>
+            <div className="text-sm font-black text-rose-300">{kothRecords.rivalsBeaten.length}</div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

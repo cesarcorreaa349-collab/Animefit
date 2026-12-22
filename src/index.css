@@ -1868,3 +1868,488 @@ html[data-af-doc-hidden="true"] .aura-pulse {
     transition-duration: 0.01ms;
   }
 }
+
+/* ==========================================================================
+   ANIMEFIT — Dynamic Theme Tint, Ambient Motes, VS Clash & Evolving Auras
+   ========================================================================== */
+
+.af-dynamic-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 14% 8%, var(--af-dynamic-glow-soft, rgba(230, 33, 41, 0.14)), transparent 42%),
+    radial-gradient(circle at 88% 12%, var(--af-dynamic-glow-secondary-soft, var(--af-dynamic-glow-soft, rgba(245, 158, 11, 0.1))), transparent 40%),
+    radial-gradient(circle at 50% 98%, var(--af-dynamic-glow-soft, rgba(230, 33, 41, 0.08)), transparent 48%);
+  opacity: 0.94;
+  transition: background 420ms ease, opacity 280ms ease;
+}
+
+.af-dynamic-shell .af-header-chrome {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.54),
+    0 1px 0 var(--af-dynamic-glow-strong, rgba(249, 115, 22, 0.28));
+}
+
+.af-dynamic-shell .af-bottom-nav {
+  border-top-color: var(--af-dynamic-glow-strong, rgba(249, 115, 22, 0.28));
+}
+
+.af-dynamic-shell .af-nav-btn[data-active="true"]::before {
+  background: linear-gradient(
+    90deg,
+    var(--af-dynamic-accent, #EF4444),
+    var(--af-dynamic-secondary, #FACC15)
+  );
+  box-shadow: 0 0 10px var(--af-dynamic-glow-strong, rgba(249, 115, 22, 0.65));
+}
+
+/* Global Surface Tones */
+html[data-af-surface="pitch"],
+html[data-af-surface="pitch"] body,
+html[data-af-surface="pitch"] body::before {
+  background-color: #000000;
+}
+
+html[data-af-surface="pitch"] .af-card {
+  background: linear-gradient(180deg, rgba(10, 11, 14, 0.98) 0%, rgba(4, 5, 7, 0.99) 100%);
+  border-color: rgba(45, 55, 72, 0.45);
+}
+
+html[data-af-surface="pitch"] .af-dynamic-shell::before {
+  opacity: 0.68;
+}
+
+html[data-af-surface="slate"],
+html[data-af-surface="slate"] body,
+html[data-af-surface="slate"] body::before {
+  background-color: #0B101B;
+}
+
+html[data-af-surface="slate"] .af-card {
+  background: linear-gradient(180deg, rgba(23, 30, 46, 0.96) 0%, rgba(15, 20, 32, 0.98) 100%);
+  border-color: rgba(100, 116, 139, 0.48);
+}
+
+/* Glow Intensity presets */
+html[data-af-glow="soft"] .af-dynamic-shell::before {
+  opacity: 0.52;
+}
+
+html[data-af-glow="vivid"] .af-dynamic-shell::before {
+  opacity: 1;
+}
+
+/* User-toggled Reduced Motion & Avatar Aura suppression */
+html[data-af-disable-auras="true"] .af-avatar-aura-flame,
+html[data-af-disable-auras="true"] .af-avatar-aura-electric,
+html[data-af-disable-auras="true"] .af-avatar-aura-ki,
+html[data-af-disable-auras="true"] .af-avatar-aura-petals {
+  display: none !important;
+}
+
+html[data-af-disable-auras="true"] .af-pose-idle,
+html[data-af-disable-auras="true"] .af-pose-charge,
+html[data-af-disable-auras="true"] .af-pose-victory {
+  animation: none !important;
+}
+
+html[data-af-reduced-motion="true"] .af-ambient-mote,
+html[data-af-reduced-motion="true"] .af-boss-hp-shimmer,
+html[data-af-reduced-motion="true"] .af-speed-lines-burst,
+html[data-af-reduced-motion="true"] .af-vs-left,
+html[data-af-reduced-motion="true"] .af-vs-right,
+html[data-af-reduced-motion="true"] .af-vs-slash,
+html[data-af-reduced-motion="true"] .af-boss-flash-banner,
+html[data-af-reduced-motion="true"] .af-avatar-aura-flame,
+html[data-af-reduced-motion="true"] .af-avatar-aura-electric,
+html[data-af-reduced-motion="true"] .af-avatar-aura-ki,
+html[data-af-reduced-motion="true"] .af-avatar-aura-petals,
+html[data-af-reduced-motion="true"] .af-pose-idle,
+html[data-af-reduced-motion="true"] .af-pose-charge,
+html[data-af-reduced-motion="true"] .af-pose-victory,
+html[data-af-reduced-motion="true"] .af-shonen-shimmer::after,
+html[data-af-reduced-motion="true"] .af-cta-sheen::before,
+html[data-af-reduced-motion="true"] .aura-pulse {
+  animation: none !important;
+}
+
+/* Lightweight ambient floating particles (GPU transform/opacity only) */
+@keyframes afAmbientDrift {
+  0% {
+    transform: translate3d(0, 102vh, 0) scale(0.75) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.56;
+  }
+  75% {
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(var(--af-drift-x, 16px), -10vh, 0) scale(1.1) rotate(120deg);
+    opacity: 0;
+  }
+}
+
+@keyframes afAmbientPetalDrift {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg) scale(0.85);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(var(--af-drift-x, 22px), 48vh, 0) rotate(190deg) scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(calc(var(--af-drift-x, 22px) * -0.6), 106vh, 0) rotate(360deg) scale(0.75);
+    opacity: 0;
+  }
+}
+
+@keyframes afAmbientStarTwinkle {
+  0%, 100% {
+    transform: scale(0.55);
+    opacity: 0.14;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.85;
+  }
+}
+
+.af-ambient-mote {
+  position: absolute;
+  bottom: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+  animation: afAmbientDrift 16s linear infinite;
+  will-change: transform, opacity;
+}
+
+.af-ambient-petal {
+  position: absolute;
+  top: 0;
+  border-radius: 75% 15% 75% 15%;
+  pointer-events: none;
+  opacity: 0;
+  animation: afAmbientPetalDrift 15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.af-ambient-star {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0.3;
+  animation: afAmbientStarTwinkle 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Manga Radial Speed-Lines Overlay */
+@keyframes afSpeedLinesBurst {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  22% {
+    opacity: 0.85;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.af-speed-lines-bg {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.22) 0deg 2deg,
+    transparent 2deg 9deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 26%, black 66%);
+  mask-image: radial-gradient(circle, transparent 26%, black 66%);
+}
+
+.af-speed-lines-burst {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    var(--af-burst-color, #FACC15) 0deg 2.2deg,
+    transparent 2.2deg 11deg
+  );
+  -webkit-mask-image: radial-gradient(circle, transparent 22%, black 62%);
+  mask-image: radial-gradient(circle, transparent 22%, black 62%);
+  animation: afSpeedLinesBurst 0.46s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Anime VS Banner entrance animations */
+@keyframes afVsLeftSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-65px, 0, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(4px, 0, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes afVsRightSlam {
+  0% {
+    opacity: 0;
+    transform: translate3d(65px, 0, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(-4px, 0, 0) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes afVsSlashPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-14deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.22) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.af-vs-left {
+  animation: afVsLeftSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.af-vs-right {
+  animation: afVsRightSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.af-vs-slash {
+  animation: afVsSlashPop 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Boss Room Entrance Banner inside Arena */
+@keyframes afBossFlashBanner {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.92);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+.af-boss-flash-banner {
+  animation: afBossFlashBanner 1.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Boss HP Bar Animated Shimmer */
+@keyframes afBossHpShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.af-boss-hp-shimmer {
+  background-size: 200% 100% !important;
+  animation: afBossHpShimmer 2.1s linear infinite;
+}
+
+/* Evolving CharacterAvatar Aura Rings */
+@keyframes afAuraRingFlame {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+@keyframes afAuraRingElectric {
+  0%, 100% {
+    transform: rotate(0deg) scale(1.02);
+    opacity: 0.65;
+  }
+  25% {
+    transform: rotate(8deg) scale(1.08);
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(-6deg) scale(1.03);
+    opacity: 0.78;
+  }
+  75% {
+    transform: rotate(5deg) scale(1.09);
+    opacity: 0.96;
+  }
+}
+
+@keyframes afAuraRingKi {
+  0% {
+    transform: rotate(0deg) scale(1.02);
+    opacity: 0.75;
+  }
+  50% {
+    transform: rotate(180deg) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(360deg) scale(1.02);
+    opacity: 0.75;
+  }
+}
+
+.af-avatar-aura-flame {
+  animation: afAuraRingFlame 1.65s ease-in-out infinite;
+}
+
+.af-avatar-aura-electric {
+  animation: afAuraRingElectric 0.95s steps(4, end) infinite;
+}
+
+.af-avatar-aura-ki {
+  animation: afAuraRingKi 4.2s linear infinite;
+}
+
+.af-avatar-aura-petals {
+  animation: afAuraRingKi 6.4s linear infinite;
+}
+
+/* Dynamic Fighter Poses on CharacterAvatar */
+@keyframes afPoseIdle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+
+@keyframes afPoseCharge {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+
+@keyframes afPoseVictory {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.03); }
+}
+
+.af-pose-idle {
+  animation: afPoseIdle 2.8s ease-in-out infinite;
+}
+
+.af-pose-charge {
+  animation: afPoseCharge 0.75s ease-in-out infinite;
+}
+
+.af-pose-victory {
+  animation: afPoseVictory 1.2s ease-in-out infinite;
+}
+
+.af-pose-guard {
+  transform: scale(0.97);
+}
+
+.af-pose-attack {
+  transform: scale(1.06);
+}
+
+.af-pose-hit {
+  transform: scale(0.94);
+  filter: brightness(1.25);
+}
+
+/* Golden Shonen Shimmer for PR / Level highlights */
+.af-shonen-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.af-shonen-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 35%,
+    rgba(250, 204, 21, 0.22) 50%,
+    transparent 65%
+  );
+  transform: translateX(-110%);
+  animation: afFireSheenSweep 3.8s ease-in-out infinite;
+}
+
+/* Pause new ambient animations when tab is hidden or reduced motion is preferred */
+html[data-af-doc-hidden="true"] .af-ambient-mote,
+html[data-af-doc-hidden="true"] .af-ambient-petal,
+html[data-af-doc-hidden="true"] .af-ambient-star,
+html[data-af-doc-hidden="true"] .af-boss-hp-shimmer,
+html[data-af-doc-hidden="true"] .af-avatar-aura-flame,
+html[data-af-doc-hidden="true"] .af-avatar-aura-electric,
+html[data-af-doc-hidden="true"] .af-avatar-aura-ki,
+html[data-af-doc-hidden="true"] .af-avatar-aura-petals,
+html[data-af-doc-hidden="true"] .af-pose-idle,
+html[data-af-doc-hidden="true"] .af-pose-charge,
+html[data-af-doc-hidden="true"] .af-pose-victory,
+html[data-af-doc-hidden="true"] .af-shonen-shimmer::after {
+  animation-play-state: paused !important;
+}
+
+html[data-af-reduced-motion="true"] .af-ambient-petal,
+html[data-af-reduced-motion="true"] .af-ambient-star {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-ambient-mote,
+  .af-ambient-petal,
+  .af-ambient-star,
+  .af-boss-hp-shimmer,
+  .af-speed-lines-burst,
+  .af-vs-left,
+  .af-vs-right,
+  .af-vs-slash,
+  .af-boss-flash-banner,
+  .af-avatar-aura-flame,
+  .af-avatar-aura-electric,
+  .af-avatar-aura-ki,
+  .af-avatar-aura-petals,
+  .af-pose-idle,
+  .af-pose-charge,
+  .af-pose-victory,
+  .af-shonen-shimmer::after {
+    animation: none !important;
+  }
+}
+

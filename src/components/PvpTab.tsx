@@ -80,6 +80,7 @@ import {
   loadPvpMatchHistory,
 } from '../utils/workoutFeedback';
 import { CharacterAvatar } from './CharacterAvatar';
+import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
 import {
   PetPackOpenerSection,
   type PetPackOpenResult,
@@ -1369,12 +1370,61 @@ export function PvpTab({
                     : ''
                 }`}
               >
+                {me && rival && (
+                  <AnimeVsBanner
+                    triggerKey={`pvp_vs_${currentMatch.id}`}
+                    label="PVP ONLINE"
+                    left={{
+                      charId: me.charId,
+                      name: me.username,
+                      subtitle: me.stageName,
+                      stageName: me.stageName,
+                      level: me.level,
+                      auraColor: '#FACC15',
+                    }}
+                    right={{
+                      charId: rival.charId,
+                      name: rival.username,
+                      subtitle: rival.stageName,
+                      stageName: rival.stageName,
+                      level: rival.level,
+                      auraColor: '#E62129',
+                    }}
+                  />
+                )}
+                <MangaSpeedLinesOverlay
+                  triggerKey={
+                    isFlashing &&
+                    lastEv &&
+                    (lastEv.action === 'special' ||
+                      lastEv.action === 'ultimate' ||
+                      lastEv.action === 'clash_win')
+                      ? `${currentMatch.id}_${lastEv.id || lastEv.action}_${currentMatch.log.length}`
+                      : 0
+                  }
+                  color={lastEv?.action === 'ultimate' ? '#E62129' : '#FACC15'}
+                />
                 <CharacterAvatar
                   charId={me.charId}
                   stageName={me.stageName}
                   level={me.level}
                   frameId={currentUser.equippedCosmetics?.frameId}
                   size="lg"
+                  auraStyle="auto"
+                  showContactShadow
+                  pose={
+                    isFlashing && lastEv?.target === me.username && (lastEv?.damage || 0) > 0
+                      ? 'hit'
+                      : me.guarding
+                      ? 'guard'
+                      : isFlashing &&
+                        lastEv?.actor === me.username &&
+                        (lastEv?.action === 'strike' ||
+                          lastEv?.action === 'special' ||
+                          lastEv?.action === 'ultimate')
+                      ? 'attack'
+                      : 'idle'
+                  }
                 />
                 <div className="text-xs font-extrabold text-[#FACC15] mt-2 truncate max-w-full">
                   {me.cosmetics?.emblemIcon ? `${me.cosmetics.emblemIcon} ` : ''}
@@ -1455,6 +1505,21 @@ export function PvpTab({
                   stageName={rival.stageName}
                   level={rival.level}
                   size="lg"
+                  auraStyle="auto"
+                  showContactShadow
+                  pose={
+                    isFlashing && lastEv?.target === rival.username && (lastEv?.damage || 0) > 0
+                      ? 'hit'
+                      : rival.guarding
+                      ? 'guard'
+                      : isFlashing &&
+                        lastEv?.actor === rival.username &&
+                        (lastEv?.action === 'strike' ||
+                          lastEv?.action === 'special' ||
+                          lastEv?.action === 'ultimate')
+                      ? 'attack'
+                      : 'idle'
+                  }
                 />
                 <div className="text-xs font-extrabold text-[#F1F5F9] mt-2 truncate max-w-full flex items-center gap-1">
                   <span
@@ -1850,6 +1915,25 @@ export function PvpTab({
               <div className="rounded-xl bg-[#FACC15]/12 border border-[#FACC15]/50 px-3 py-2 text-xs font-extrabold text-[#FACC15]">
                 🔥 ¡{rivalName} quiere la revancha (amistosa, 0 monedas/XP)!
               </div>
+            )}
+
+            {Array.isArray(currentMatch.log) && currentMatch.log.length > 0 && (
+              <details className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2 text-left">
+                <summary className="cursor-pointer text-[11px] font-black uppercase tracking-wider text-slate-200 flex items-center gap-1.5 select-none">
+                  <History className="w-3.5 h-3.5 text-[#FACC15]" />
+                  Replay · últimos {Math.min(8, currentMatch.log.length)} turnos
+                </summary>
+                <ol className="mt-2 space-y-1 max-h-40 overflow-y-auto text-[11px] text-slate-300 border-t border-[#151A26] pt-2">
+                  {currentMatch.log.slice(0, 8).map((line, i) => (
+                    <li
+                      key={i}
+                      className="rounded-md bg-[#0B0F17] border border-[#182030] px-2 py-1 leading-snug"
+                    >
+                      {line}
+                    </li>
+                  ))}
+                </ol>
+              </details>
             )}
 
             <div className="grid grid-cols-2 gap-2.5">

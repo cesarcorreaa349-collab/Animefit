@@ -6,6 +6,9 @@ import {
 import { getProfileFrameVisual } from '../data/streakRewards';
 import { getCharacterById } from '../utils/animefit';
 
+export type CharacterAvatarPose = 'idle' | 'charge' | 'attack' | 'guard' | 'hit' | 'victory';
+export type CharacterAuraStyle = 'auto' | 'flame' | 'electric' | 'ki' | 'petals' | 'none';
+
 interface CharacterAvatarProps {
   charId: string;
   stageName?: string;
@@ -13,6 +16,9 @@ interface CharacterAvatarProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   frameId?: string | null;
   className?: string;
+  pose?: CharacterAvatarPose;
+  auraStyle?: CharacterAuraStyle;
+  showContactShadow?: boolean;
 }
 
 const SIZE_MAP = {
@@ -30,6 +36,9 @@ export function CharacterAvatar({
   size = 'md',
   frameId,
   className = '',
+  pose,
+  auraStyle = 'none',
+  showContactShadow = false,
 }: CharacterAvatarProps) {
   const char = getCharacterById(charId);
   const phaseVisual = useMemo(
@@ -58,6 +67,45 @@ export function CharacterAvatar({
     Boolean(frameVisual?.badgeIcon) &&
     (size === 'sm' || size === 'md' || size === 'lg' || size === 'xl');
 
+  const resolvedAuraKind =
+    auraStyle === 'auto'
+      ? !isTransformed
+        ? 'none'
+        : phaseVisual.stageIndex % 4 === 1
+        ? 'flame'
+        : phaseVisual.stageIndex % 4 === 2
+        ? 'electric'
+        : phaseVisual.stageIndex % 4 === 3
+        ? 'ki'
+        : 'petals'
+      : auraStyle;
+
+  const auraClass =
+    resolvedAuraKind === 'flame'
+      ? 'af-avatar-aura-flame'
+      : resolvedAuraKind === 'electric'
+      ? 'af-avatar-aura-electric'
+      : resolvedAuraKind === 'ki'
+      ? 'af-avatar-aura-ki'
+      : resolvedAuraKind === 'petals'
+      ? 'af-avatar-aura-petals'
+      : '';
+
+  const poseClass =
+    pose === 'idle'
+      ? 'af-pose-idle'
+      : pose === 'charge'
+      ? 'af-pose-charge'
+      : pose === 'victory'
+      ? 'af-pose-victory'
+      : pose === 'guard'
+      ? 'af-pose-guard'
+      : pose === 'attack'
+      ? 'af-pose-attack'
+      : pose === 'hit'
+      ? 'af-pose-hit'
+      : '';
+
   const baseBoxShadowValue =
     size === 'xl' || size === 'lg'
       ? `0 0 ${isTransformed ? 26 : 16}px ${phaseVisual.glowRgba}`
@@ -71,7 +119,7 @@ export function CharacterAvatar({
       : frameVisual.boxShadow
     : baseBoxShadowValue;
 
-  return (
+  const avatarBox = (
     <div
       style={{
         width: px,
@@ -85,7 +133,7 @@ export function CharacterAvatar({
         background: phaseVisual.backdropGradient,
         boxShadow: boxShadowValue,
       }}
-      className={`relative ${cornerRadius} overflow-hidden border-2 shrink-0 select-none flex items-center justify-center ${className}`}
+      className={`relative ${cornerRadius} overflow-hidden border-2 shrink-0 select-none flex items-center justify-center transition-transform duration-150 ${poseClass} ${className}`}
       title={`${char.name} · Fase ${phaseVisual.phaseNumber}: ${phaseVisual.stageName} (${char.anime})`}
     >
       {resolvedSrc ? (
@@ -126,6 +174,20 @@ export function CharacterAvatar({
         />
       )}
 
+      {pose === 'guard' && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-25 ${cornerRadius} border-2 border-emerald-400/80 bg-emerald-400/15`}
+        />
+      )}
+
+      {pose === 'hit' && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-25 ${cornerRadius} bg-white/30`}
+        />
+      )}
+
       {showFrameBadge && frameVisual?.badgeIcon && (
         <span
           aria-hidden="true"
@@ -156,6 +218,37 @@ export function CharacterAvatar({
         aria-hidden="true"
         className={`pointer-events-none absolute inset-0 z-30 ${cornerRadius} ring-1 ring-inset ring-white/15`}
       />
+    </div>
+  );
+
+  if (auraClass === '' && !showContactShadow) return avatarBox;
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: px, height: px }}
+    >
+      {auraClass !== '' && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-1.5 ${cornerRadius} ${auraClass}`}
+          style={{
+            background:
+              resolvedAuraKind === 'ki' || resolvedAuraKind === 'petals'
+                ? `conic-gradient(from 0deg, ${ringColor}00, ${ringColor}AA, #FACC15CC, ${ringColor}00)`
+                : `radial-gradient(circle, ${ringColor}66 0%, ${ringColor}22 58%, transparent 78%)`,
+            filter: resolvedAuraKind === 'electric' ? 'contrast(1.4)' : undefined,
+          }}
+        />
+      )}
+      {showContactShadow && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-2.5 rounded-full bg-black/70 blur-[3px]"
+          style={{ width: Math.round(px * 0.78) }}
+        />
+      )}
+      {avatarBox}
     </div>
   );
 }

@@ -29,6 +29,7 @@ import {
   RoomTowerCombatHud,
   type CombatHudSnapshot,
 } from './roomTower/RoomTowerCombatHud';
+import { getWeeklyChallengeModifier } from '../utils/appEnhancements';
 import {
   RoomWeatherOverlay,
   rollRoomWeather,
@@ -9370,6 +9371,29 @@ export function RoomTowerMode({
 
     return (
       <div className="flex flex-col gap-3">
+        {/* Weekly Challenge Modifier Banner */}
+        {(() => {
+          const mod = getWeeklyChallengeModifier();
+          return (
+            <div
+              className="rounded-xl border bg-[#07090F] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+              style={{ borderColor: `${mod.accentColor}55` }}
+            >
+              <div className="min-w-0">
+                <span
+                  className="font-black uppercase tracking-wider mr-1.5"
+                  style={{ color: mod.accentColor }}
+                >
+                  ✦ {mod.weekLabel} · {mod.title}
+                </span>
+                <span className="text-slate-300">{mod.effect}</span>
+              </div>
+              <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">
+                {mod.rewardHint}
+              </span>
+            </div>
+          );
+        })()}
         {/* Compact Hero & Currency Header */}
         <section
           className={`rounded-2xl border p-3.5 sm:p-4 shadow-[0_14px_34px_rgba(0,0,0,0.45)] ${

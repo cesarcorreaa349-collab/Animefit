@@ -38,6 +38,7 @@ import {
 } from '../utils/animefit';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { CharacterAvatar } from './CharacterAvatar';
+import { Modal } from './Modal';
 import { PetPackOpenerSection, type PetPackOpenResult } from './PetPackOpenerSection';
 
 export type ShopSubTab = 'sobres' | 'personajes' | 'equipamiento' | 'ofertas';
@@ -151,6 +152,13 @@ export function ShopTab({
   const [equipInnerTab, setEquipInnerTab] = useState<EquipmentInnerTab>('accessories');
   const [now, setNow] = useState(() => new Date());
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [rarityFilter, setRarityFilter] = useState<'all' | ShopItemRarity>('all');
+  const [onlyUnowned, setOnlyUnowned] = useState<boolean>(false);
+  const [previewTarget, setPreviewTarget] = useState<
+    | { kind: 'character'; charId: string; title: string; subtitle: string }
+    | { kind: 'item'; item: ShopItemDef }
+    | null
+  >(null);
   const [charFilter, setCharFilter] = useState<'all' | 'locked' | 'unlocked'>('all');
   const [charSearch, setCharSearch] = useState('');
   const [expandedCharId, setExpandedCharId] = useState<string | null>(null);
@@ -223,22 +231,30 @@ export function ShopTab({
   }, [user.inventory]);
 
   const filteredRotationItems = useMemo(() => {
-    if (categoryFilter === 'all') return rotation.items;
-    if (categoryFilter === 'xp_capsule') {
-      return rotation.items.filter((i) => i.category === 'xp_capsule');
-    }
-    if (categoryFilter === 'combat_consumable') {
-      return rotation.items.filter(
-        (i) => i.category === 'combat_consumable' || i.category === 'survival_support'
-      );
-    }
-    return rotation.items.filter(
-      (i) =>
-        i.category !== 'xp_capsule' &&
+    return rotation.items.filter((i) => {
+      if (categoryFilter === 'xp_capsule' && i.category !== 'xp_capsule') {
+        return false;
+      }
+      if (
+        categoryFilter === 'combat_consumable' &&
         i.category !== 'combat_consumable' &&
         i.category !== 'survival_support'
-    );
-  }, [categoryFilter, rotation.items]);
+      ) {
+        return false;
+      }
+      if (
+        categoryFilter === 'cosmetic' &&
+        (i.category === 'xp_capsule' ||
+          i.category === 'combat_consumable' ||
+          i.category === 'survival_support')
+      ) {
+        return false;
+      }
+      if (rarityFilter !== 'all' && i.rarity !== rarityFilter) return false;
+      if (onlyUnowned && (ownedQuantityById.get(i.id) || 0) > 0) return false;
+      return true;
+    });
+  }, [categoryFilter, rarityFilter, onlyUnowned, ownedQuantityById, rotation.items]);
 
   const filteredRosterCharacters = useMemo(() => {
     const q = charSearch.trim().toLowerCase();
@@ -556,31 +572,63 @@ export function ShopTab({
                       <span className="text-[11px] font-bold text-emerald-300">
                         {isCurrent ? '✅ Guerrero equipado' : '✓ En tu plantilla'}
                       </span>
-                      {!isCurrent && (
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => onSwitchCharacter(char.id)}
-                          className="min-h-[38px] px-3.5 rounded-xl bg-[#180B0E] border border-[#E62129]/60 hover:bg-[#E62129]/20 text-xs font-extrabold text-white transition-colors"
+                          onClick={() =>
+                            setPreviewTarget({
+                              kind: 'character',
+                              charId: char.id,
+                              title: `${char.icon} ${char.name}`,
+                              subtitle: `${char.anime} · ${char.stages.length} fases`,
+                            })
+                          }
+                          className="min-h-[38px] px-2.5 rounded-xl bg-[#0D111A] border border-[#242C3F] text-[11px] font-bold text-slate-200 hover:border-amber-400/50"
                         >
-                          Equipar ahora
+                          Vista previa
                         </button>
-                      )}
+                        {!isCurrent && (
+                          <button
+                            type="button"
+                            onClick={() => onSwitchCharacter(char.id)}
+                            className="min-h-[38px] px-3.5 rounded-xl bg-[#180B0E] border border-[#E62129]/60 hover:bg-[#E62129]/20 text-xs font-extrabold text-white transition-colors"
+                          >
+                            Equipar ahora
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onBuyCharacter(char.id)}
-                      disabled={!canAfford}
-                      className={`min-h-[42px] w-full rounded-xl text-xs font-black transition-all ${
-                        canAfford
-                          ? 'af-crimson-btn text-white active:scale-[0.98]'
-                          : 'bg-[#07080B] border border-[#1B1E26] text-[#64748B] cursor-not-allowed'
-                      }`}
-                    >
-                      {canAfford
-                        ? `Reclutar guerrero · 🪙 ${price.toLocaleString('es-AR')}`
-                        : `Te faltan 🪙 ${(price - coins).toLocaleString('es-AR')} monedas`}
-                    </button>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewTarget({
+                            kind: 'character',
+                            charId: char.id,
+                            title: `${char.icon} ${char.name}`,
+                            subtitle: `${char.anime} · ${char.stages.length} fases`,
+                          })
+                        }
+                        className="min-h-[42px] px-3 rounded-xl bg-[#0D111A] border border-[#242C3F] text-[11px] font-black text-slate-200 hover:border-amber-400/50 shrink-0"
+                      >
+                        Previa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onBuyCharacter(char.id)}
+                        disabled={!canAfford}
+                        className={`min-h-[42px] flex-1 rounded-xl text-xs font-black transition-all ${
+                          canAfford
+                            ? 'af-crimson-btn text-white active:scale-[0.98]'
+                            : 'bg-[#07080B] border border-[#1B1E26] text-[#64748B] cursor-not-allowed'
+                        }`}
+                      >
+                        {canAfford
+                          ? `Reclutar · 🪙 ${price.toLocaleString('es-AR')}`
+                          : `Faltan 🪙 ${(price - coins).toLocaleString('es-AR')}`}
+                      </button>
+                    </div>
                   )}
                 </div>
               );
@@ -637,31 +685,71 @@ export function ShopTab({
 
           {equipInnerTab === 'consumables' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { id: 'all', label: 'Todos' },
-                    { id: 'xp_capsule', label: 'Cápsulas XP' },
-                    { id: 'combat_consumable', label: 'Tácticos Salas/Torre' },
-                    { id: 'cosmetic', label: 'Estética & PvP' },
-                  ].map((f) => (
+              <div className="space-y-2.5 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all', label: 'Todos' },
+                      { id: 'xp_capsule', label: 'Cápsulas XP' },
+                      { id: 'combat_consumable', label: 'Tácticos Salas/Torre' },
+                      { id: 'cosmetic', label: 'Estética & PvP' },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCategoryFilter(f.id)}
+                        className={`min-h-[34px] px-3 rounded-lg text-[11px] font-bold border transition-colors ${
+                          categoryFilter === f.id
+                            ? 'bg-[#E62129] border-[#E62129] text-white'
+                            : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[11px] text-[#94A3B8]">
+                    Reventa garantizada al {Math.round(RESALE_RATE * 100)}%
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#151A26]">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                    Rareza:
+                  </span>
+                  {([
+                    { id: 'all', label: 'Todas' },
+                    { id: 'común', label: 'Común' },
+                    { id: 'raro', label: 'Raro' },
+                    { id: 'épico', label: 'Épico' },
+                    { id: 'legendario', label: 'Legendario' },
+                    { id: 'mítico', label: 'Mítico' },
+                  ] as const).map((rf) => (
                     <button
-                      key={f.id}
+                      key={rf.id}
                       type="button"
-                      onClick={() => setCategoryFilter(f.id)}
-                      className={`min-h-[34px] px-3 rounded-lg text-[11px] font-bold border transition-colors ${
-                        categoryFilter === f.id
-                          ? 'bg-[#E62129] border-[#E62129] text-white'
-                          : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
+                      onClick={() => setRarityFilter(rf.id)}
+                      className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold border transition ${
+                        rarityFilter === rf.id
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-[#07080B] border-[#1B1E26] text-slate-400 hover:text-white'
                       }`}
                     >
-                      {f.label}
+                      {rf.label}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setOnlyUnowned((v) => !v)}
+                    className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-black border transition ml-auto ${
+                      onlyUnowned
+                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                        : 'bg-[#07080B] border-[#1B1E26] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {onlyUnowned ? '✓ Solo no tengo' : 'Solo no tengo'}
+                  </button>
                 </div>
-                <span className="text-[11px] text-[#94A3B8]">
-                  Reventa garantizada al {Math.round(RESALE_RATE * 100)}%
-                </span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -721,24 +809,35 @@ export function ShopTab({
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onBuyItem(item.id)}
-                        disabled={cosmeticOwned || !canAfford}
-                        className={`min-h-[40px] w-full rounded-xl text-xs font-black transition-all ${
-                          cosmeticOwned
-                            ? 'bg-emerald-950/35 border border-emerald-500/40 text-emerald-300 cursor-default'
+                      <div className="flex gap-2">
+                        {isSingleOwnershipCosmetic(item.category) && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewTarget({ kind: 'item', item })}
+                            className="min-h-[40px] px-3 rounded-xl bg-[#0D111A] border border-[#242C3F] text-[11px] font-black text-slate-200 hover:border-amber-400/50 shrink-0"
+                          >
+                            Previa
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onBuyItem(item.id)}
+                          disabled={cosmeticOwned || !canAfford}
+                          className={`min-h-[40px] flex-1 rounded-xl text-xs font-black transition-all ${
+                            cosmeticOwned
+                              ? 'bg-emerald-950/35 border border-emerald-500/40 text-emerald-300 cursor-default'
+                              : canAfford
+                                ? 'af-crimson-btn text-white active:scale-[0.98]'
+                                : 'bg-[#07080B] border border-[#1B1E26] text-[#64748B] cursor-not-allowed'
+                          }`}
+                        >
+                          {cosmeticOwned
+                            ? '✓ Ya adquirido'
                             : canAfford
-                              ? 'af-crimson-btn text-white active:scale-[0.98]'
-                              : 'bg-[#07080B] border border-[#1B1E26] text-[#64748B] cursor-not-allowed'
-                        }`}
-                      >
-                        {cosmeticOwned
-                          ? '✓ Ya adquirido'
-                          : canAfford
-                            ? `Comprar · 🪙 ${item.price}`
-                            : `Faltan 🪙 ${item.price - coins}`}
-                      </button>
+                              ? `Comprar · 🪙 ${item.price}`
+                              : `Faltan 🪙 ${item.price - coins}`}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -1072,6 +1171,64 @@ export function ShopTab({
           </div>
         </div>
       )}
+
+      {/* Live Preview Modal before buying characters or cosmetics */}
+      <Modal
+        open={previewTarget !== null}
+        title={
+          previewTarget?.kind === 'character'
+            ? previewTarget.title
+            : previewTarget?.item.name || 'Vista previa'
+        }
+        onClose={() => setPreviewTarget(null)}
+        maxWidthClass="max-w-sm"
+      >
+        {previewTarget && (
+          <div className="flex flex-col items-center text-center gap-3 py-2">
+            {previewTarget.kind === 'character' ? (
+              <>
+                <CharacterAvatar
+                  charId={previewTarget.charId}
+                  size="lg"
+                />
+                <div className="text-xs text-slate-300 font-bold">
+                  {previewTarget.subtitle}
+                </div>
+              </>
+            ) : (
+              <>
+                <div
+                  className="p-4 rounded-2xl border bg-[#07090F]"
+                  style={{
+                    borderColor: `${previewTarget.item.accentColor || '#FACC15'}66`,
+                    boxShadow: `0 0 28px ${previewTarget.item.accentColor || '#FACC15'}28`,
+                  }}
+                >
+                  <CharacterAvatar
+                    charId={user.charId}
+                    size="lg"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="text-sm font-black text-white">
+                    {previewTarget.item.icon} {previewTarget.item.name}
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    {previewTarget.item.description}
+                  </p>
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setPreviewTarget(null)}
+              className="min-h-[38px] w-full rounded-xl bg-[#111520] border border-[#242C3F] text-xs font-black text-white"
+            >
+              Cerrar vista previa
+            </button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Dumbbell,
   Flame,
+  History,
   Lock,
   RotateCcw,
   Shield,
@@ -58,6 +61,7 @@ import {
   type AccessoryTransactionResult,
 } from '../utils/animefit';
 import { CharacterAvatar } from './CharacterAvatar';
+import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
 import { ChestRewardCard } from './ChestRewardCard';
 import type { PetPackId } from '../data/petsCatalog';
 import type { PetPackOpenResult } from './PetPackOpenerSection';
@@ -211,6 +215,7 @@ export function StoryTab({
   const [selectedSaga, setSelectedSaga] = useState<number>(
     () => Math.floor(nextChapterIndex / 10) + 1
   );
+  const [timelineOpen, setTimelineOpen] = useState<boolean>(false);
 
   const [activeChapterId, setActiveChapterId] = useState<string | null>(
     story.currentChapterId
@@ -1278,6 +1283,31 @@ export function StoryTab({
               }}
             />
           )}
+          <MangaSpeedLinesOverlay
+            triggerKey={arenaFlashColor ? `${activeChapter.id}_${playerHp}_${bossHp}_${arenaFlashColor}` : 0}
+            color={arenaFlashColor || '#FACC15'}
+          />
+          {phase === 'battle' && (
+            <AnimeVsBanner
+              triggerKey={`story_vs_${activeChapter.id}`}
+              label={activeChapter.saga}
+              left={{
+                charId: warrior.id,
+                name: warrior.name,
+                subtitle: activeDisplayStageName,
+                stageName: activeDisplayStageName,
+                level: activeDisplayLevel,
+                auraColor: warrior.auraColor,
+              }}
+              right={{
+                charId: boss.id,
+                name: boss.name,
+                subtitle: activeChapter.bossTitle,
+                stageName: bossStageName,
+                auraColor: boss.auraColor,
+              }}
+            />
+          )}
           <div className="relative z-10 grid grid-cols-2 gap-4 items-center">
             <div className={`flex flex-col items-center text-center ${playerAnim}`}>
               <CharacterAvatar
@@ -1286,6 +1316,19 @@ export function StoryTab({
                 level={activeDisplayLevel}
                 frameId={user.equippedCosmetics?.frameId}
                 size="lg"
+                auraStyle="auto"
+                showContactShadow
+                pose={
+                  playerAnim.includes('hit')
+                    ? 'hit'
+                    : guarding
+                    ? 'guard'
+                    : playerAnim.includes('attack') || playerAnim.includes('special')
+                    ? 'attack'
+                    : playerAnim.includes('charge')
+                    ? 'charge'
+                    : 'idle'
+                }
               />
               <div className="text-xs font-extrabold text-[#F1F5F9] mt-2 truncate max-w-full">
                 {warrior.name}
@@ -1339,6 +1382,17 @@ export function StoryTab({
                 charId={boss.id}
                 stageName={bossStageName}
                 size="lg"
+                auraStyle="auto"
+                showContactShadow
+                pose={
+                  bossAnim.includes('hit')
+                    ? 'hit'
+                    : bossAnim.includes('attack') || bossAnim.includes('special')
+                    ? 'attack'
+                    : bossAnim.includes('charge')
+                    ? 'charge'
+                    : 'idle'
+                }
               />
               <div className="text-xs font-extrabold text-[#F1F5F9] mt-2 truncate max-w-full">
                 {boss.name}
@@ -2114,6 +2168,139 @@ export function StoryTab({
             )}
           </div>
         </div>
+
+        {/* Alignment Bonus Summary Bar */}
+        {(() => {
+          const { honor, fury, strategy } = story.alignment;
+          const totalPts = Math.max(1, honor + fury + strategy);
+          const honorPct = Math.round((honor / totalPts) * 100);
+          const furyPct = Math.round((fury / totalPts) * 100);
+          const stratPct = Math.round((strategy / totalPts) * 100);
+          const dominant =
+            honor === 0 && fury === 0 && strategy === 0
+              ? 'none'
+              : honor >= fury && honor >= strategy
+              ? 'honor'
+              : fury >= honor && fury >= strategy
+              ? 'fury'
+              : 'strategy';
+          const dominantLabel =
+            dominant === 'honor'
+              ? '🛡️ Camino del Honor · Defensa y recuperación estable'
+              : dominant === 'fury'
+              ? '🔥 Camino de la Furia · Presión ofensiva y golpes críticos'
+              : dominant === 'strategy'
+              ? '🎯 Camino de Estrategia · Control táctico y precisión'
+              : '⚖️ Aún sin camino dominante · Elige decisiones en cada capítulo';
+          const completedDefs = STORY_CHAPTERS.filter((ch) =>
+            story.completedChapters.includes(ch.id)
+          );
+          return (
+            <div className="mt-3.5 space-y-2.5">
+              <div className="rounded-xl border border-[#1E2432] bg-[#07090F] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-[#F1F5F9]">
+                    Alineación activa
+                  </span>
+                  <span className="text-[10.5px] font-bold text-[#FACC15]">
+                    {dominantLabel}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[10.5px] tabular-nums">
+                  {[
+                    { key: 'honor', label: 'Honor', val: honor, pct: honorPct, col: '#22C55E', bonus: '+Guardia' },
+                    { key: 'fury', label: 'Furia', val: fury, pct: furyPct, col: '#EF4444', bonus: '+Daño' },
+                    { key: 'strategy', label: 'Estrategia', val: strategy, pct: stratPct, col: '#38BDF8', bonus: '+Control' },
+                  ].map((item) => (
+                    <div key={item.key} className="space-y-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-slate-300">{item.label}</span>
+                        <span className="font-black" style={{ color: item.col }}>
+                          {item.val}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-[#151A26] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${honor + fury + strategy === 0 ? 0 : Math.max(8, item.pct)}%`,
+                            backgroundColor: item.col,
+                          }}
+                        />
+                      </div>
+                      <div className="text-[9.5px] text-slate-400">
+                        {dominant === item.key ? `Activo: ${item.bonus}` : `Sube con ${item.label}`}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[10.5px] text-[#94A3B8] leading-snug">
+                  Para cambiar tu título o bonus en próximas sagas, selecciona respuestas del otro camino al completar capítulos nuevos o rejugar escenas.
+                </p>
+              </div>
+
+              {/* Collapsible Timeline / Scene Gallery */}
+              <div className="rounded-xl border border-[#1E2432] bg-[#07090F] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setTimelineOpen((o) => !o)}
+                  className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#0D111A] transition-colors"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#E2E8F0]">
+                    <History className="w-3.5 h-3.5 text-[#FACC15]" />
+                    Línea de tiempo y decisiones ({completedDefs.length})
+                  </span>
+                  {timelineOpen ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
+                {timelineOpen && (
+                  <div className="px-3 pb-3 pt-1 border-t border-[#161B26] max-h-64 overflow-y-auto space-y-1.5">
+                    {completedDefs.length === 0 ? (
+                      <p className="text-[11px] text-slate-400 py-2">
+                        Completa tu primer capítulo para desbloquear tu galería de escenas y decisiones.
+                      </p>
+                    ) : (
+                      completedDefs.map((ch) => {
+                        const choiceKey = story.choices[ch.id];
+                        const badge =
+                          choiceKey === 'honor'
+                            ? { txt: '🛡️ Honor', cls: 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' }
+                            : choiceKey === 'fury'
+                            ? { txt: '🔥 Furia', cls: 'text-rose-300 border-rose-500/40 bg-rose-500/10' }
+                            : choiceKey === 'strategy'
+                            ? { txt: '🎯 Estrategia', cls: 'text-sky-300 border-sky-500/40 bg-sky-500/10' }
+                            : { txt: '✓ Completado', cls: 'text-slate-300 border-slate-600/40 bg-slate-700/20' };
+                        return (
+                          <div
+                            key={ch.id}
+                            className="rounded-lg border border-[#19202D] bg-[#0B0F17] px-2.5 py-2 flex items-center justify-between gap-2 text-[11px]"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#F1F5F9] truncate">
+                                Cap. {ch.number} · {ch.title}
+                              </div>
+                              <div className="text-[10px] text-slate-400 truncate">
+                                {ch.saga} · +{ch.xpReward} XP
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-md border text-[10px] font-black shrink-0 ${badge.cls}`}
+                            >
+                              {badge.txt}
+                            </span>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* 10 Sagas Selector */}

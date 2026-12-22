@@ -19,6 +19,7 @@ import {
 } from '../three/arenaScene3D';
 import type { AnimeAccessoryDef } from '../types/animefit';
 import { ChibiHudBadge } from './ChibiFigurine';
+import { MangaSpeedLinesOverlay } from './AnimeVsBanner';
 import {
   RoomWeatherOverlay,
   type RoomWeatherKind,
@@ -302,6 +303,27 @@ export function ChibiArenaStage({
       <div ref={canvasMountRef} className="pointer-events-none absolute inset-0" />
 
       <RoomWeatherOverlay weather={weather} />
+
+      <MangaSpeedLinesOverlay
+        triggerKey={finisherFlashKey}
+        color={finisherIsBoss ? '#FACC15' : theme.accentColor}
+        durationMs={finisherIsBoss ? 560 : 420}
+      />
+
+      {isBossRoom && waveKey > 0 && (
+        <div
+          key={`boss_banner_${waveKey}`}
+          aria-hidden="true"
+          className="af-boss-flash-banner pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-xl border border-[#FACC15]/80 bg-[#090B10]/90 shadow-[0_0_24px_rgba(230,33,41,0.5)] text-center"
+        >
+          <div className="text-[9px] font-black uppercase tracking-[0.26em] text-[#FACC15]">
+            👑 {mode === 'torre' ? `Piso ${roomNumber}` : `Sala ${roomNumber}`}
+          </div>
+          <div className="text-xs sm:text-sm font-black italic uppercase text-white tracking-wide">
+            ¡Combate contra Jefe!
+          </div>
+        </div>
+      )}
 
       {webglError && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center bg-[#090D16] text-slate-300 text-xs">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Download,
   Flame,
   Lightbulb,
   PackageOpen,
@@ -13,9 +14,12 @@ import type {
 } from '../types/animefit';
 import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import { SECONDARY_CURRENCY_ICON } from '../data/accessoriesCatalog';
+import { downloadWorkoutShareCardPng } from '../utils/appEnhancements';
 
 interface PostWorkoutToastCardProps {
   summary: WorkoutSummaryInfo | null;
+  username?: string;
+  weightUnit?: 'kg' | 'lb';
   onClose: () => void;
   onOpenBodega?: () => void;
 }
@@ -33,6 +37,8 @@ const AUTO_CLOSE_SECONDS = 16;
 
 export function PostWorkoutToastCard({
   summary,
+  username,
+  weightUnit = 'kg',
   onClose,
   onOpenBodega,
 }: PostWorkoutToastCardProps) {
@@ -235,26 +241,45 @@ export function PostWorkoutToastCard({
             })}
           </div>
 
-          {summary.bodegaChestGranted && onOpenBodega ? (
+          <div className="flex items-center gap-1.5 ml-auto">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onClose();
-                onOpenBodega();
+                setIsPaused(true);
+                downloadWorkoutShareCardPng({
+                  username: username || 'Atleta',
+                  summary,
+                  unit: weightUnit,
+                });
               }}
-              className="min-h-[26px] px-2.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap"
+              className="min-h-[26px] px-2 rounded-lg border border-[#FACC15]/45 bg-[#FACC15]/10 text-[#FDE047] hover:bg-[#FACC15]/20 text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+              title="Descargar tarjeta PNG para compartir"
             >
-              <PackageOpen className="w-3 h-3" />
-              <span>
-                {BODEGA_CHEST_META[summary.bodegaChestGranted.kind].badgeIcon} Bodega
-              </span>
+              <Download className="w-3 h-3" />
+              <span>Tarjeta PNG</span>
             </button>
-          ) : (
-            <span className="text-[9.5px] text-slate-500 tabular-nums">
-              {isPaused ? 'Fijado' : `Cierra en ${secondsLeft}s`}
-            </span>
-          )}
+            {summary.bodegaChestGranted && onOpenBodega ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                  onOpenBodega();
+                }}
+                className="min-h-[26px] px-2.5 rounded-lg bg-amber-400 text-slate-950 text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <PackageOpen className="w-3 h-3" />
+                <span>
+                  {BODEGA_CHEST_META[summary.bodegaChestGranted.kind].badgeIcon} Bodega
+                </span>
+              </button>
+            ) : (
+              <span className="text-[9.5px] text-slate-500 tabular-nums">
+                {isPaused ? 'Fijado' : `Cierra en ${secondsLeft}s`}
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </div>
