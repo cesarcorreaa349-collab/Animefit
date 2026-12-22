@@ -59,10 +59,10 @@ import {
 import {
   addBattlePassZeni,
   BATTLE_PASS_MAX_TIER,
-  BATTLE_PASS_TIERS,
   BATTLE_PASS_TOKEN_ICON,
   BATTLE_PASS_TOKEN_NAME,
   computeBattlePassZeniReward,
+  getActiveBattlePassSeason,
   isValidBodegaChestKind,
   normalizeBattlePassState,
 } from './data/battlePassCatalog';
@@ -2580,7 +2580,8 @@ export default function App() {
   const handleClaimBattlePassTier = useCallback(
     (tierNumber: number) => {
       if (!currentUser) return;
-      const tierDef = BATTLE_PASS_TIERS.find((t) => t.tier === tierNumber);
+      const activeSeason = getActiveBattlePassSeason();
+      const tierDef = activeSeason.tiers.find((t) => t.tier === tierNumber);
       if (!tierDef || tierNumber < 1 || tierNumber > BATTLE_PASS_MAX_TIER) return;
 
       const summaryParts: string[] = [];

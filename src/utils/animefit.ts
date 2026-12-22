@@ -71,8 +71,8 @@ import {
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
 import {
-  BATTLE_PASS_CHAR_TIER_BY_ID,
   BATTLE_PASS_EXCLUSIVE_CHAR_IDS,
+  getActiveBattlePassSeason,
   normalizeBattlePassState,
 } from '../data/battlePassCatalog';
 import { getCombatAudioContext } from './combatAudio';
@@ -3298,10 +3298,13 @@ export function buyShopCharacterTransaction(
   }
 
   if (BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(charDef.id)) {
-    const reqTier = BATTLE_PASS_CHAR_TIER_BY_ID[charDef.id] || 5;
+    const activeSeason = getActiveBattlePassSeason();
+    const reqTier = activeSeason.charTierById[charDef.id];
     return {
       ok: false,
-      error: `${charDef.name} es exclusivo del Pase de Batalla (Nv.${reqTier} en Torre y Salas).`,
+      error: reqTier
+        ? `${charDef.name} es exclusivo del Pase de Batalla (${activeSeason.seasonName} · Nv.${reqTier}).`
+        : `${charDef.name} es exclusivo del Pase de Batalla y rotará en una próxima temporada de 14 días.`,
       balanceBefore,
       balanceAfter: balanceBefore,
       deltaCoins: 0,

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CHARACTERS } from '../data/characters';
 import {
-  BATTLE_PASS_CHAR_TIER_BY_ID,
   BATTLE_PASS_EXCLUSIVE_CHAR_IDS,
   BATTLE_PASS_TOKEN_ICON,
   BATTLE_PASS_TOKEN_NAME,
+  formatBattlePassCountdown,
+  getActiveBattlePassSeason,
 } from '../data/battlePassCatalog';
 import { getCharacterEnergyProfile } from '../data/movesets';
 import {
@@ -262,14 +263,23 @@ export function ShopTab({
     });
   }, [categoryFilter, rarityFilter, onlyUnowned, ownedQuantityById, rotation.items]);
 
+  const activeBpSeason = useMemo(
+    () => getActiveBattlePassSeason(now.getTime()),
+    [now]
+  );
+  const activeBpCountdown = formatBattlePassCountdown(
+    activeBpSeason.endsAtMs,
+    now.getTime()
+  );
+
   const battlePassChars = useMemo(
     () =>
       CHARACTERS.filter((c) => BATTLE_PASS_EXCLUSIVE_CHAR_IDS.has(c.id)).sort(
         (a, b) =>
-          (BATTLE_PASS_CHAR_TIER_BY_ID[a.id] || 99) -
-          (BATTLE_PASS_CHAR_TIER_BY_ID[b.id] || 99)
+          (activeBpSeason.charTierById[a.id] || 99) -
+          (activeBpSeason.charTierById[b.id] || 99)
       ),
-    []
+    [activeBpSeason.charTierById]
   );
 
   const filteredRosterCharacters = useMemo(() => {
@@ -290,8 +300,8 @@ export function ShopTab({
       .sort((a, b) => {
         if (charFilter === 'pass') {
           return (
-            (BATTLE_PASS_CHAR_TIER_BY_ID[a.id] || 99) -
-            (BATTLE_PASS_CHAR_TIER_BY_ID[b.id] || 99)
+            (activeBpSeason.charTierById[a.id] || 99) -
+            (activeBpSeason.charTierById[b.id] || 99)
           );
         }
         if (charFilter === 'daily') return 0;
@@ -300,7 +310,7 @@ export function ShopTab({
         if (aCurrent !== bCurrent) return bCurrent - aCurrent;
         return a.name.localeCompare(b.name, 'es');
       });
-  }, [battlePassChars, charFilter, charSearch, rotation.characters, unlockedSet, user.charId]);
+  }, [activeBpSeason.charTierById, battlePassChars, charFilter, charSearch, rotation.characters, unlockedSet, user.charId]);
 
   const ownedAccessoriesCount = getOwnedAccessoryIds(user).length;
   const totalPetsCount = (user.ownedPets || []).length;
@@ -435,7 +445,7 @@ export function ShopTab({
                   {charFilter === 'daily'
                     ? 'Cada día aparecen solo 2 guerreros a la venta. Los exclusivos se desbloquean en el Pase de Batalla de Torre y Salas.'
                     : charFilter === 'pass'
-                      ? `No están a la venta directa: gana ${BATTLE_PASS_TOKEN_ICON} ${BATTLE_PASS_TOKEN_NAME} en Torre y Salas para subir niveles del Pase.`
+                      ? `${activeBpSeason.seasonName} · Cambia cada 14 días (en ${activeBpCountdown}). Gana ${BATTLE_PASS_TOKEN_ICON} ${BATTLE_PASS_TOKEN_NAME} en Torre y Salas.`
                       : 'Cambia tu guerrero activo o revisa sus fases evolutivas.'}
                 </p>
               </div>
@@ -648,7 +658,9 @@ export function ShopTab({
                       <div className="min-h-[42px] flex-1 px-3 rounded-xl bg-[#131022] border border-purple-500/45 text-[11px] font-black text-purple-200 flex items-center justify-center gap-1.5 text-center">
                         <span>{BATTLE_PASS_TOKEN_ICON}</span>
                         <span>
-                          Pase de Batalla · Nv.{BATTLE_PASS_CHAR_TIER_BY_ID[char.id] || 5}
+                          {activeBpSeason.charTierById[char.id]
+                            ? `Pase Temp. ${activeBpSeason.seasonNumber} · Nv.${activeBpSeason.charTierById[char.id]}`
+                            : 'Próxima temporada del Pase'}
                         </span>
                       </div>
                     </div>

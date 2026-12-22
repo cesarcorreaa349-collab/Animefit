@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Check, Gift, Lock, Trophy } from 'lucide-react';
+import { Check, Clock, Gift, Lock, Trophy } from 'lucide-react';
 import {
   BATTLE_PASS_MAX_TIER,
-  BATTLE_PASS_SEASON_NAME,
-  BATTLE_PASS_TIERS,
+  BATTLE_PASS_SEASON_DAYS,
   BATTLE_PASS_TOKEN_ICON,
   BATTLE_PASS_TOKEN_LABEL,
   BATTLE_PASS_TOKEN_NAME,
@@ -22,6 +21,7 @@ interface BattlePassPanelProps {
 export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
   const [open, setOpen] = useState(false);
   const progress = useMemo(() => getBattlePassProgress(user), [user]);
+  const { season, countdown } = progress;
 
   const handleClaimAll = () => {
     if (!onClaimTier) return;
@@ -32,19 +32,35 @@ export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
 
   return (
     <>
-      <section className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-[#14111D] via-[#0B0D14] to-[#121622] px-3.5 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.42)]">
+      <section
+        className="rounded-2xl border bg-gradient-to-r from-[#14111D] via-[#0B0D14] to-[#121622] px-3.5 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.42)]"
+        style={{ borderColor: `${season.themeAccent}55` }}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400/25 to-purple-500/25 border border-amber-400/50 flex items-center justify-center shrink-0">
-              <Trophy className="w-5 h-5 text-amber-300" />
+            <div
+              className="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0"
+              style={{
+                borderColor: `${season.themeAccent}80`,
+                background: `radial-gradient(circle, ${season.themeAccent}35, rgba(17,12,28,0.9))`,
+              }}
+            >
+              <Trophy className="w-5 h-5" style={{ color: season.themeAccent }} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-                  Pase de Batalla
+                <span
+                  className="text-[11px] font-black uppercase tracking-wider truncate"
+                  style={{ color: season.themeAccent }}
+                >
+                  {season.seasonName}
                 </span>
                 <span className="px-1.5 py-0.5 rounded-md bg-purple-500/20 border border-purple-400/40 text-[10px] font-black text-purple-200 tabular-nums">
                   Nv. {progress.unlockedTier}/{BATTLE_PASS_MAX_TIER}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#0E1320] border border-white/15 text-[10px] font-bold text-slate-300 inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="w-2.5 h-2.5 text-cyan-300" />
+                  {countdown}
                 </span>
                 {progress.unclaimedCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-200">
@@ -86,13 +102,16 @@ export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
 
       <Modal
         open={open}
-        title={`🏆 ${BATTLE_PASS_SEASON_NAME}`}
+        title={`🏆 ${season.seasonName}`}
         onClose={() => setOpen(false)}
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-3.5">
           {/* Summary Banner */}
-          <div className="rounded-xl border border-amber-400/35 bg-[#090B12] p-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div
+            className="rounded-xl border bg-[#090B12] p-3 flex flex-wrap items-center justify-between gap-2.5"
+            style={{ borderColor: `${season.themeAccent}55` }}
+          >
             <div className="space-y-1 min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-xs font-black text-white">
                 <span>
@@ -100,6 +119,10 @@ export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
                 </span>
                 <span className="text-cyan-300 tabular-nums">
                   · {BATTLE_PASS_TOKEN_ICON} {progress.zeniXp} {BATTLE_PASS_TOKEN_LABEL}
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#101624] border border-white/10 text-[10px] font-bold text-slate-300 inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="w-3 h-3 text-cyan-300" />
+                  Cambia en {countdown}
                 </span>
               </div>
               <div className="af-progress-bar h-2.5 w-full">
@@ -109,9 +132,9 @@ export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
                 />
               </div>
               <p className="text-[10.5px] text-slate-400">
-                Gana {BATTLE_PASS_TOKEN_ICON} {BATTLE_PASS_TOKEN_NAME} en cada victoria de{' '}
+                Cada <strong className="text-white">{BATTLE_PASS_SEASON_DAYS} días (2 semanas)</strong> se renuevan la temporada y todas las recompensas. Gana {BATTLE_PASS_TOKEN_ICON} {BATTLE_PASS_TOKEN_NAME} en{' '}
                 <strong className="text-rose-300">Torre</strong> (+14) y{' '}
-                <strong className="text-teal-300">Salas</strong> (+12). Jefes cada 5/10/25 otorgan bonos extra.
+                <strong className="text-teal-300">Salas</strong> (+12) — jefes dan bonus extra.
               </p>
             </div>
 
@@ -128,7 +151,7 @@ export function BattlePassPanel({ user, onClaimTier }: BattlePassPanelProps) {
 
           {/* 20-Tier Reward Track */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[58vh] overflow-y-auto pr-0.5">
-            {BATTLE_PASS_TIERS.map((tier) => {
+            {season.tiers.map((tier) => {
               const unlocked = progress.zeniXp >= tier.zeniRequired;
               const claimed = progress.claimedSet.has(tier.tier);
               const canClaim = unlocked && !claimed && Boolean(onClaimTier);
