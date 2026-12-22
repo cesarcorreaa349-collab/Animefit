@@ -53,8 +53,8 @@ import {
 } from '../utils/roomTowerTypes';
 import type {
   SyncBerryInput,
+  SyncEnemyInput,
   SyncFloatInput,
-  SyncHazardInput,
   SyncParticleInput,
   SyncProjectileInput,
   SyncTechImpactInput,
@@ -197,7 +197,7 @@ interface Duel3DArenaSectionProps {
     }
   ) => boolean;
   onSendAction?: (matchId: string, action: Duel3DActionKind, angle: number) => boolean;
-  onReportHit?: (matchId: string, action: Duel3DActionKind) => boolean;
+  onReportHit?: (matchId: string, action: Duel3DActionKind, projectileId?: string) => boolean;
   onClaimDrop?: (matchId: string, dropId: string) => boolean;
   onForfeit?: (matchId: string) => boolean;
   onRequestRematch?: (matchId: string) => boolean;
@@ -233,6 +233,8 @@ export function Duel3DArenaSection({
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [speedLinesKey, setSpeedLinesKey] = useState(0);
   const [stormPulse, setStormPulse] = useState(false);
+  const [joyEngaged, setJoyEngaged] = useState(false);
+  const [cds, setCds] = useState({ shot: 0, special: 0, ultimate: 0, dash: 0 });
 
   const equippedPet = useMemo(() => getEquippedPet(currentUser), [currentUser]);
   const myStage = useMemo(() => getActiveCharacterStage(currentUser), [currentUser]);
@@ -241,12 +243,32 @@ export function Duel3DArenaSection({
     [currentUser.equippedAccessories]
   );
 
-  // Sync live countdown clock & UI buffs cleanly at 10Hz during match
+  // Sync live countdown clock & action cooldown UI at ~10Hz during match
   useEffect(() => {
     if (!duel3dState || duel3dState.status === 'finished') return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 120);
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+      const s = simRef.current;
+      setCds((prev) => {
+        const next = {
+          shot: Number(s.meShotCooldown.toFixed(1)),
+          special: Number(s.meSpecialCooldown.toFixed(1)),
+          ultimate: Number(s.meUltCooldown.toFixed(1)),
+          dash: Number(s.meDashCooldown.toFixed(1)),
+        };
+        if (
+          prev.shot === next.shot &&
+          prev.special === next.special &&
+          prev.ultimate === next.ultimate &&
+          prev.dash === next.dash
+        ) {
+          return prev;
+        }
+        return next;
+      });
+    }, 100);
     return () => window.clearInterval(id);
-  }, [duel3dState]);
+  }, [duel3dState?.matchId, duel3dState?.status]);
 
   useEffect(() => {
     if (duel3dState?.lastBanner) {
@@ -299,6 +321,10 @@ export function Duel3DArenaSection({
     oppWalkPhase: 0,
     oppMoving: false,
     oppDashing: false,
+    oppPetX: ARENA_W / 2 - 32,
+    oppPetY: 145,
+    oppPetTargetX: ARENA_W / 2 - 32,
+    oppPetTargetY: 145,
     oppHitFlash: 0,
     oppAtkTimer: 0,
     joyActive: false,
@@ -316,7 +342,24 @@ export function Duel3DArenaSection({
     lastPoseSentAt: 0,
     animTime: 0,
     shakeTimer: 0,
+    lastStormPulse: false,
   });
+
+  // Stable callback refs so the 60fps loop never tears down on re-renders
+  const callbacksRef = useRef({
+    onSendPose,
+    onSendAction,
+    onReportHit,
+    onClaimDrop,
+    equippedPet,
+  });
+  callbacksRef.current = {
+    onSendPose,
+    onSendAction,
+    onReportHit,
+    onClaimDrop,
+    equippedPet,
+  };
 
   // Keep synced obstacles & drops when server broadcasts new match state
   const arenaObstacles: ArenaObstacle[] = useMemo(() => {
@@ -398,6 +441,8 @@ export function Duel3DArenaSection({
         sim.oppFacing = pose.facingAngle;
         sim.oppMoving = pose.isMoving;
         sim.oppDashing = pose.dashing;
+        if (Number.isFinite(pose.petX)) sim.oppPetTargetX = pose.petX;
+        if (Number.isFinite(pose.petY)) sim.oppPetTargetY = pose.petY;
       },
       onProjectile: (ev) => {
         const m = matchRef.current;
@@ -508,7 +553,7 @@ export function Duel3DArenaSection({
       },
       onDropSpawned: (drop) => {
         const m = matchRef.current;
-        if (!m || m.matchId !== matchRef.current?.matchId) return;
+        if (!m || (drop.matchId && drop.matchId !== m.matchId)) return;
         simRef.current.localDrops.set(drop.id, drop);
       },
       onDropClaimed: (ev) => {
@@ -610,6 +655,7 @@ export function Duel3DArenaSection({
       sim.joyOriginY = sy;
       sim.joyDx = 0;
       sim.joyDy = 0;
+      setJoyEngaged(true);
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
@@ -658,6 +704,7 @@ export function Duel3DArenaSection({
     sim.joyPointerId = null;
     sim.joyDx = 0;
     sim.joyDy = 0;
+    setJoyEngaged(false);
     if (domRegistryRef.current.joystickWrap) {
       domRegistryRef.current.joystickWrap.style.display = 'none';
     }
@@ -668,9 +715,12 @@ export function Duel3DArenaSection({
     [endJoystick]
   );
 
-  // Main 60fps Three.js simulation & sync loop
+  const activeMatchLoopKey =
+    duel3dState && duel3dState.status !== 'finished' ? duel3dState.matchId : null;
+
+  // Main 60fps Three.js simulation & sync loop (decoupled from per-tick duel3dState updates)
   useEffect(() => {
-    if (!duel3dState || duel3dState.status === 'finished') return;
+    if (!activeMatchLoopKey) return;
     let rafId = 0;
     let lastTs = performance.now();
 
@@ -749,19 +799,20 @@ export function Duel3DArenaSection({
         const isMoving = Math.hypot(sim.meVx, sim.meVy) > 12;
         if (isMoving) sim.meWalkPhase += dt * 10;
 
+        const petDef = callbacksRef.current.equippedPet;
         // Orbit companion pet & auto-fire tactical bolt
-        sim.mePetAngle += dt * (equippedPet?.orbitSpeed || 2.1);
+        sim.mePetAngle += dt * (petDef?.orbitSpeed || 2.1);
         const orbitR = 30;
         sim.mePetX = sim.meX + Math.cos(sim.mePetAngle) * orbitR;
         sim.mePetY = sim.meY + Math.sin(sim.mePetAngle) * orbitR;
 
-        if (equippedPet) {
+        if (petDef) {
           sim.mePetShotCooldown -= dt;
           if (sim.mePetShotCooldown <= 0) {
-            sim.mePetShotCooldown = Math.max(2.4, equippedPet.cooldownSec || 3.4);
+            sim.mePetShotCooldown = Math.max(2.4, petDef.cooldownSec || 3.4);
             sim.mePetCastFlash = 0.25;
             const pAng = Math.atan2(sim.oppY - sim.mePetY, sim.oppX - sim.mePetX);
-            onSendAction?.(m.matchId, 'pet', pAng);
+            callbacksRef.current.onSendAction?.(m.matchId, 'pet', pAng);
           }
         }
 
@@ -770,29 +821,24 @@ export function Duel3DArenaSection({
           if (now >= drop.landsAt && !sim.claimedSent.has(drop.id)) {
             if (Math.hypot(sim.meX - drop.x, sim.meY - drop.y) <= 44) {
               sim.claimedSent.add(drop.id);
-              onClaimDrop?.(m.matchId, drop.id);
+              callbacksRef.current.onClaimDrop?.(m.matchId, drop.id);
             }
           }
         }
 
-        // Storm danger indicator when outside safe circle
-        if (m.suddenDeath) {
-          const distFromCenter = Math.hypot(
-            sim.meX - m.stormCenterX,
-            sim.meY - m.stormCenterY
-          );
-          setStormPulse((prev) => {
-            const next = distFromCenter > m.stormRadius;
-            return prev === next ? prev : next;
-          });
-        } else {
-          setStormPulse(false);
+        // Storm danger indicator when outside safe circle (only setState on transition)
+        const nextDanger = m.suddenDeath
+          ? Math.hypot(sim.meX - m.stormCenterX, sim.meY - m.stormCenterY) > m.stormRadius
+          : false;
+        if (nextDanger !== sim.lastStormPulse) {
+          sim.lastStormPulse = nextDanger;
+          setStormPulse(nextDanger);
         }
 
         // Throttled pose broadcast (~16Hz)
         if (now - sim.lastPoseSentAt >= 62) {
           sim.lastPoseSentAt = now;
-          onSendPose?.(m.matchId, {
+          callbacksRef.current.onSendPose?.(m.matchId, {
             x: Math.round(sim.meX * 10) / 10,
             y: Math.round(sim.meY * 10) / 10,
             facingAngle: Number(sim.meFacing.toFixed(3)),
@@ -804,10 +850,12 @@ export function Duel3DArenaSection({
         }
       }
 
-      // Smoothly interpolate opponent 3D pose
+      // Smoothly interpolate opponent & opponent pet 3D poses
       const lerpFactor = 1 - Math.exp(-12 * dt);
       sim.oppX += (sim.oppTargetX - sim.oppX) * lerpFactor;
       sim.oppY += (sim.oppTargetY - sim.oppY) * lerpFactor;
+      sim.oppPetX += (sim.oppPetTargetX - sim.oppPetX) * lerpFactor;
+      sim.oppPetY += (sim.oppPetTargetY - sim.oppPetY) * lerpFactor;
       if (sim.oppMoving) sim.oppWalkPhase += dt * 10;
 
       // Advance projectiles & detect hits against opponent (attacker-authoritative hit report)
@@ -840,12 +888,30 @@ export function Duel3DArenaSection({
           continue;
         }
 
-        // Hit check (attacker reports hits on rival to server for damage validation)
+        // Hit check (attacker reports hits with projectileId for server validation)
         if (p.fromMe && fighting && Math.hypot(p.x - sim.oppX, p.y - sim.oppY) <= p.radius + 18) {
-          onReportHit?.(m.matchId, p.action);
+          callbacksRef.current.onReportHit?.(m.matchId, p.action, p.id);
+          sim.particles.push({
+            x: p.x,
+            y: p.y,
+            radius: 12,
+            color: p.color,
+            life: 0.22,
+            maxLife: 0.22,
+          });
           continue;
         }
+        // Immediate local impact spark when an incoming projectile reaches me
         if (!p.fromMe && Math.hypot(p.x - sim.meX, p.y - sim.meY) <= p.radius + 16) {
+          sim.meHitFlash = Math.max(sim.meHitFlash, 0.12);
+          sim.particles.push({
+            x: p.x,
+            y: p.y,
+            radius: 12,
+            color: p.color,
+            life: 0.22,
+            maxLife: 0.22,
+          });
           continue;
         }
 
@@ -865,9 +931,8 @@ export function Duel3DArenaSection({
       }
       sim.projectiles = nextProj;
 
-      // Sky Boost Drops rendered in 3D via berries (falling orb!) + meteorStrikes (landing shadow!)
+      // Sky Boost Drops rendered cleanly as glowing falling/floating orbs (NO giant boulders or crosshairs!)
       const berries: SyncBerryInput[] = [];
-      const hazards: SyncHazardInput[] = [];
       let dropIdx = 1;
       for (const drop of sim.localDrops.values()) {
         if (drop.expiresAt <= now) continue;
@@ -879,53 +944,35 @@ export function Duel3DArenaSection({
             id: dropIdx++,
             x: drop.x,
             y: drop.y,
-            z: (1 - pct) * 145 + 6,
+            z: (1 - pct) * 130 + 6,
             color: meta.color,
             glowColor: meta.glow,
-            absorbedScale: 1.3 + pct * 0.4,
-          });
-          hazards.push({
-            x: drop.x,
-            y: drop.y,
-            r: 22 + (1 - pct) * 16,
-            timer: Math.max(0.05, (drop.landsAt - now) / 1000),
-            maxTimer: totalFall / 1000,
-            color: meta.color,
+            absorbedScale: 1.25 + pct * 0.35,
           });
         } else {
-          // Landed hovering glowing orb!
           berries.push({
             id: dropIdx++,
             x: drop.x,
             y: drop.y,
-            z: 8 + Math.sin(sim.animTime * 5 + dropIdx) * 4,
+            z: 6 + Math.sin(sim.animTime * 4.5 + dropIdx) * 3,
             color: meta.color,
             glowColor: meta.glow,
             magnetic: Math.hypot(sim.meX - drop.x, sim.meY - drop.y) < 75,
-            absorbedScale: 1.55,
-          });
-          hazards.push({
-            x: drop.x,
-            y: drop.y,
-            r: 24,
-            timer: 0.45 + Math.sin(sim.animTime * 6) * 0.15,
-            maxTimer: 1,
-            color: meta.color,
+            absorbedScale: 1.45,
           });
         }
       }
 
-      // Sudden Death shrinking Ki Storm safe-zone ring visual in 3D!
-      if (m.suddenDeath) {
-        hazards.push({
-          x: m.stormCenterX,
-          y: m.stormCenterY,
-          r: Math.max(42, m.stormRadius),
-          timer: 0.7 + Math.sin(sim.animTime * 8) * 0.15,
-          maxTimer: 1,
-          color: '#E879F9',
-        });
-      }
+      // Clean minimal flat safe-zone ring during Sudden Death (never spills past arena walls)
+      const safeZone = m.suddenDeath
+        ? {
+            x: m.stormCenterX,
+            y: m.stormCenterY,
+            r: Math.min(182, Math.max(58, m.stormRadius)),
+            color: '#38BDF8',
+            danger: sim.lastStormPulse,
+          }
+        : null;
 
       // Decay particles, floats, impacts
       sim.particles = sim.particles
@@ -961,7 +1008,7 @@ export function Duel3DArenaSection({
           awakeningActive: Boolean(myF && myF.furyUntil > now),
           techAccentColor: myF && myF.furyUntil > now ? '#FB7185' : myF?.auraColor,
         },
-        pet: equippedPet
+        pet: callbacksRef.current.equippedPet
           ? {
               x: sim.mePetX,
               y: sim.mePetY,
@@ -974,7 +1021,7 @@ export function Duel3DArenaSection({
             }
           : null,
         enemies: oppF
-          ? [
+          ? ([
               {
                 id: 999,
                 x: sim.oppX,
@@ -999,11 +1046,41 @@ export function Duel3DArenaSection({
                 aoePoints: [],
                 telegraphColor: oppF.auraColor || '#FB7185',
               },
-            ]
+              ...(oppF.petId
+                ? [
+                    {
+                      id: 998,
+                      x: sim.oppPetX,
+                      y: sim.oppPetY,
+                      vx: 0,
+                      vy: 0,
+                      radius: 10,
+                      hp: 100,
+                      maxHp: 100,
+                      facingAngle: Math.atan2(sim.meY - sim.oppPetY, sim.meX - sim.oppPetX),
+                      walkPhase: sim.animTime * 4,
+                      attackAnimTimer: 0,
+                      hitFlashTimer: 0,
+                      isBoss: false,
+                      isElite: false,
+                      isEnemyPet: true,
+                      bossPhase2: false,
+                      telegraphKind: 'none' as const,
+                      telegraphTimer: 0,
+                      telegraphMax: 1,
+                      targetX: sim.meX,
+                      targetY: sim.meY,
+                      aoePoints: [],
+                      telegraphColor: '#38BDF8',
+                    },
+                  ]
+                : []),
+            ] as SyncEnemyInput[])
           : [],
         projectiles: syncProjectiles,
         techImpacts: sim.impacts,
-        meteorStrikes: hazards,
+        meteorStrikes: [],
+        safeZone,
         particles: sim.particles,
         floats: sim.floats,
         berries,
@@ -1022,7 +1099,7 @@ export function Duel3DArenaSection({
 
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [duel3dState, currentUser.username, equippedPet, onSendPose, onSendAction, onReportHit, onClaimDrop]);
+  }, [activeMatchLoopKey, currentUser.username]);
 
   const handleCopyCode = async (code: string) => {
     try {
@@ -1034,13 +1111,115 @@ export function Duel3DArenaSection({
     }
   };
 
+  // Stable memoized 3D metadata so ChibiArenaStage NEVER destroys/rebuilds rigs every 100ms
+  const meMatchFighter = duel3dState?.fighters[currentUser.username];
+  const oppMatchName = duel3dState?.playerOrder.find((n) => n !== currentUser.username);
+  const oppMatchFighter = oppMatchName ? duel3dState?.fighters[oppMatchName] : undefined;
+
+  const myChar = useMemo(
+    () => getCharacterById(meMatchFighter?.charId || currentUser.charId),
+    [meMatchFighter?.charId, currentUser.charId]
+  );
+  const oppChar = useMemo(
+    () => getCharacterById(oppMatchFighter?.charId || myChar.id),
+    [oppMatchFighter?.charId, myChar.id]
+  );
+  const myProfile = useMemo(
+    () => getChibiVisualProfile(myChar.id, myStage.stageName),
+    [myChar.id, myStage.stageName]
+  );
+  const oppProfile = useMemo(
+    () => getChibiVisualProfile(oppChar.id, oppMatchFighter?.stageName),
+    [oppChar.id, oppMatchFighter?.stageName]
+  );
+  const oppPetDef = useMemo(
+    () => (oppMatchFighter?.petId ? getMiniPetById(oppMatchFighter.petId) : null),
+    [oppMatchFighter?.petId]
+  );
+
+  const playerMeta = useMemo(
+    () => ({
+      charId: myChar.id,
+      name: currentUser.username,
+      stageName: myStage.stageName,
+      stageIndex: myStage.stageIndex,
+      effectiveLevel: myStage.effectiveLevel,
+      profile: myProfile,
+      radius: PLAYER_RADIUS,
+      levelLabel: `Nv.${myStage.effectiveLevel}`,
+      hpPct: 100,
+      shieldCharges: 0,
+      equippedAccessories,
+    }),
+    [
+      myChar.id,
+      currentUser.username,
+      myStage.stageName,
+      myStage.stageIndex,
+      myStage.effectiveLevel,
+      myProfile,
+      equippedAccessories,
+    ]
+  );
+
+  const enemySnapshots: ArenaFighterSnapshot[] = useMemo(() => {
+    if (!oppMatchFighter) return [];
+    const list: ArenaFighterSnapshot[] = [
+      {
+        id: 999,
+        charId: oppMatchFighter.charId,
+        name: oppMatchFighter.username,
+        stageName: oppMatchFighter.stageName,
+        stageIndex: 0,
+        effectiveLevel: oppMatchFighter.level,
+        profile: oppProfile,
+        radius: PLAYER_RADIUS + 1,
+        levelDisplay: `Nv.${oppMatchFighter.level}`,
+        hpPct: 100,
+        x: oppMatchFighter.x,
+        y: oppMatchFighter.y,
+        isBoss: false,
+        isElite: false,
+        bossPhase2: false,
+      },
+    ];
+    if (oppPetDef) {
+      list.push({
+        id: 998,
+        charId: oppMatchFighter.charId,
+        name: oppPetDef.name,
+        stageName: 'Mascota',
+        stageIndex: 0,
+        effectiveLevel: oppMatchFighter.level,
+        profile: oppProfile,
+        radius: 10,
+        levelDisplay: '🐾',
+        hpPct: 100,
+        x: oppMatchFighter.petX,
+        y: oppMatchFighter.petY,
+        isBoss: false,
+        isElite: false,
+        isEnemyPet: true,
+        enemyPetDef: oppPetDef,
+        enemyPetRole: 'harasser',
+        bossPhase2: false,
+      });
+    }
+    return list;
+  }, [
+    oppMatchFighter?.username,
+    oppMatchFighter?.charId,
+    oppMatchFighter?.stageName,
+    oppMatchFighter?.level,
+    oppProfile,
+    oppPetDef,
+  ]);
+
   // === ACTIVE MATCH VIEW ===
   if (duel3dState) {
-    const me = duel3dState.fighters[currentUser.username];
-    const oppName = duel3dState.playerOrder.find((n) => n !== currentUser.username);
-    const opp = oppName ? duel3dState.fighters[oppName] : undefined;
-    const myChar = getCharacterById(me?.charId || currentUser.charId);
-    const oppChar = getCharacterById(opp?.charId || myChar.id);
+    const me = meMatchFighter;
+    const oppName = oppMatchName;
+    const opp = oppMatchFighter;
     const myHpPct = me ? Math.max(0, Math.round((me.hp / Math.max(1, me.maxHp)) * 100)) : 100;
     const oppHpPct = opp ? Math.max(0, Math.round((opp.hp / Math.max(1, opp.maxHp)) * 100)) : 100;
     const remainingSec =
@@ -1052,71 +1231,53 @@ export function Duel3DArenaSection({
     const urgentClock = duel3dState.status === 'fighting' && remainingSec <= 10;
     const myScore = duel3dState.scores[currentUser.username] || 0;
     const oppScore = oppName ? duel3dState.scores[oppName] || 0 : 0;
-    const oppProfile = getChibiVisualProfile(oppChar.id, opp?.stageName);
-    const myProfile = getChibiVisualProfile(myChar.id, myStage.stageName);
-
-    const enemySnapshots: ArenaFighterSnapshot[] = opp
-      ? [
-          {
-            id: 999,
-            charId: opp.charId,
-            name: opp.username,
-            stageName: opp.stageName,
-            stageIndex: 0,
-            effectiveLevel: opp.level,
-            profile: oppProfile,
-            radius: PLAYER_RADIUS + 1,
-            levelDisplay: `Nv.${opp.level}`,
-            hpPct: oppHpPct,
-            x: opp.x,
-            y: opp.y,
-            isBoss: false,
-            isElite: opp.furyUntil > nowMs,
-            bossPhase2: opp.furyUntil > nowMs,
-          },
-        ]
-      : [];
 
     const activeDrops = duel3dState.skyDrops.filter(
       (d) => !d.claimedBy && d.expiresAt > nowMs
     );
     const myZeni = duel3dState.zeniRewarded?.[currentUser.username] ?? 0;
-    const oppPetDef = opp?.petId ? getMiniPetById(opp.petId) : null;
     const rematchRequested = (duel3dState.rematchRequestedBy || []).includes(
       currentUser.username
     );
 
+    const shotBusy = cds.shot > 0;
+    const specNoKi = (me?.ki || 0) < 35;
+    const specDisabled = specNoKi || cds.special > 0;
+    const ultNoKi = (me?.ki || 0) < 100;
+    const ultDisabled = ultNoKi || cds.ultimate > 0;
+    const dashBusy = cds.dash > 0;
+
     return (
-      <section className="space-y-3">
-        {/* Top Compact VS Scoreboard */}
+      <section className="flex flex-col gap-1.5">
+        {/* Compact Top VS Scoreboard */}
         <div
-          className={`rounded-2xl border p-2.5 sm:p-3 transition ${
+          className={`rounded-xl border px-2.5 py-1.5 transition ${
             duel3dState.suddenDeath
-              ? 'bg-[#1A081F] border-fuchsia-400/80 shadow-[0_0_24px_rgba(232,121,249,0.28)]'
+              ? 'bg-[#170A20] border-rose-400/75 shadow-[0_0_18px_rgba(244,63,94,0.22)]'
               : 'bg-[#090D16] border-[#1F2738]'
           }`}
         >
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             {/* Player */}
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center justify-between gap-1 text-[11px] font-black text-white">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center justify-between gap-1 text-[10.5px] font-black text-white">
                 <span className="truncate">{currentUser.username}</span>
                 <span className="text-emerald-300 tabular-nums">{myHpPct}%</span>
               </div>
-              <div className="h-2.5 rounded-full bg-[#111827] overflow-hidden border border-white/10">
+              <div className="h-2 rounded-full bg-[#111827] overflow-hidden border border-white/10">
                 <div
                   className="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-150"
                   style={{ width: `${myHpPct}%` }}
                 />
               </div>
-              <div className="flex items-center gap-1.5 text-[9.5px] font-black">
+              <div className="flex items-center gap-1 text-[9px] font-black leading-none">
                 <span className="text-amber-300 tabular-nums">
-                  ⚡ {Math.round(me?.ki || 0)}%
+                  ⚡{Math.round(me?.ki || 0)}%
                 </span>
                 {[0, 1].map((pip) => (
                   <span
                     key={`mp_${pip}`}
-                    className={`w-2.5 h-2.5 rounded-full border ${
+                    className={`w-2 h-2 rounded-full border ${
                       pip < myScore
                         ? 'bg-emerald-400 border-emerald-200'
                         : 'bg-[#0E1525] border-slate-600'
@@ -1136,16 +1297,16 @@ export function Duel3DArenaSection({
             </div>
 
             {/* Live Center Clock */}
-            <div className="px-2.5 py-1 rounded-xl bg-[#05080F] border border-white/15 text-center min-w-[68px]">
-              <div className="text-[8.5px] font-black uppercase tracking-wider text-slate-400">
-                Ronda {duel3dState.roundNumber}
+            <div className="px-2 py-0.5 rounded-lg bg-[#05080F] border border-white/15 text-center min-w-[56px]">
+              <div className="text-[7.5px] font-black uppercase tracking-wider text-slate-400 leading-none">
+                R{duel3dState.roundNumber}
               </div>
               <div
-                className={`text-lg font-black leading-none tabular-nums ${
+                className={`text-base font-black leading-tight tabular-nums ${
                   urgentClock
                     ? 'text-rose-400 animate-pulse'
                     : duel3dState.suddenDeath
-                      ? 'text-fuchsia-300'
+                      ? 'text-sky-300'
                       : 'text-white'
                 }`}
               >
@@ -1156,25 +1317,25 @@ export function Duel3DArenaSection({
                     : '—'}
               </div>
               {duel3dState.suddenDeath && (
-                <div className="text-[8px] font-black text-fuchsia-300 uppercase leading-none mt-0.5">
+                <div className="text-[7.5px] font-black text-rose-300 uppercase leading-none">
                   ×1.75
                 </div>
               )}
             </div>
 
             {/* Opponent */}
-            <div className="min-w-0 space-y-1 text-right">
-              <div className="flex items-center justify-between gap-1 text-[11px] font-black text-white">
+            <div className="min-w-0 space-y-0.5 text-right">
+              <div className="flex items-center justify-between gap-1 text-[10.5px] font-black text-white">
                 <span className="text-rose-300 tabular-nums">{oppHpPct}%</span>
                 <span className="truncate">{opp?.username || 'Rival'}</span>
               </div>
-              <div className="h-2.5 rounded-full bg-[#111827] overflow-hidden border border-white/10">
+              <div className="h-2 rounded-full bg-[#111827] overflow-hidden border border-white/10">
                 <div
                   className="h-full ml-auto bg-gradient-to-l from-rose-500 to-orange-400 transition-all duration-150"
                   style={{ width: `${oppHpPct}%` }}
                 />
               </div>
-              <div className="flex items-center justify-end gap-1.5 text-[9.5px] font-black">
+              <div className="flex items-center justify-end gap-1 text-[9px] font-black leading-none">
                 {oppPetDef && <span title={oppPetDef.name}>🐾</span>}
                 {(opp?.shieldCharges || 0) > 0 && (
                   <span className="text-sky-300">🛡️{opp?.shieldCharges}</span>
@@ -1185,7 +1346,7 @@ export function Duel3DArenaSection({
                 {[0, 1].map((pip) => (
                   <span
                     key={`op_${pip}`}
-                    className={`w-2.5 h-2.5 rounded-full border ${
+                    className={`w-2 h-2 rounded-full border ${
                       pip < oppScore
                         ? 'bg-rose-400 border-rose-200'
                         : 'bg-[#0E1525] border-slate-600'
@@ -1193,42 +1354,47 @@ export function Duel3DArenaSection({
                   />
                 ))}
                 <span className="text-amber-300 tabular-nums">
-                  {Math.round(opp?.ki || 0)}% ⚡
+                  {Math.round(opp?.ki || 0)}%⚡
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Live Banner / Sky Drops strip */}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+          {/* Slim Status / Boost Strip */}
+          <div className="mt-1 flex items-center justify-between gap-1.5 text-[9.5px]">
             <span
               className={`font-black truncate ${
-                duel3dState.suddenDeath ? 'text-fuchsia-200' : 'text-amber-200'
+                stormPulse
+                  ? 'text-rose-300'
+                  : duel3dState.suddenDeath
+                    ? 'text-sky-200'
+                    : 'text-amber-200'
               }`}
             >
-              {duel3dState.suddenDeath
-                ? '🌪️ ¡TORMENTA DE KI! Zona encogiéndose · Daño ×1.75'
-                : bannerText || '¡Toma los boosts que caen del cielo!'}
+              {stormPulse
+                ? '⚠️ ¡Vuelve dentro del aro!'
+                : duel3dState.suddenDeath
+                  ? 'Quédate dentro del aro · Daño ×1.75'
+                  : bannerText || '¡Toma los orbes de boost!'}
             </span>
             <div className="flex items-center gap-1 shrink-0">
-              {activeDrops.slice(0, 3).map((d) => (
+              {activeDrops.slice(0, 2).map((d) => (
                 <span
                   key={d.id}
-                  className="px-1.5 py-0.5 rounded bg-[#05080F] border text-[9px] font-black"
+                  className="px-1 py-0.5 rounded bg-[#05080F] border text-[8.5px] font-black leading-none"
                   style={{
                     borderColor: `${BOOST_VISUAL_META[d.kind].color}66`,
                     color: BOOST_VISUAL_META[d.kind].color,
                   }}
                 >
-                  {BOOST_VISUAL_META[d.kind].icon}{' '}
-                  {nowMs < d.landsAt ? 'cae' : '¡YA!'}
+                  {BOOST_VISUAL_META[d.kind].icon} {nowMs < d.landsAt ? 'cae' : '¡YA!'}
                 </span>
               ))}
               {duel3dState.status !== 'finished' && (
                 <button
                   type="button"
                   onClick={() => onForfeit?.(duel3dState.matchId)}
-                  className="px-2 py-0.5 rounded-lg bg-[#1A1014] border border-rose-500/40 text-rose-300 font-bold inline-flex items-center gap-1"
+                  className="px-1.5 py-0.5 rounded-md bg-[#1A1014] border border-rose-500/40 text-rose-300 font-bold inline-flex items-center gap-0.5 leading-none"
                 >
                   <LogOut className="w-2.5 h-2.5" />
                   Salir
@@ -1238,16 +1404,16 @@ export function Duel3DArenaSection({
           </div>
         </div>
 
-        {/* Real Three.js 3D Arena (reuses ChibiArenaStage from Salas y Torres!) */}
+        {/* Real Three.js 3D Arena — sized to keep arena + buttons visible in one viewport without scroll */}
         <div
           className={`relative rounded-2xl overflow-hidden border ${
             stormPulse
-              ? 'border-fuchsia-400 shadow-[0_0_28px_rgba(232,121,249,0.55)]'
+              ? 'border-rose-400 shadow-[0_0_24px_rgba(244,63,94,0.45)]'
               : duel3dState.suddenDeath
-                ? 'border-fuchsia-500/65'
+                ? 'border-sky-400/60'
                 : 'border-[#1E2738]'
           }`}
-          style={{ height: 'min(58vh, 490px)', minHeight: 330 }}
+          style={{ height: 'clamp(260px, calc(100dvh - 285px), 440px)' }}
         >
           <ChibiArenaStage
             arenaW={ARENA_W}
@@ -1260,23 +1426,11 @@ export function Duel3DArenaSection({
             mode="salas"
             roomNumber={duel3dState.roundNumber}
             waveKey={duel3dState.roundNumber}
-            isBossRoom={duel3dState.suddenDeath}
+            isBossRoom={false}
             milestoneFlashKey={milestoneFlashKey}
             finisherFlashKey={finisherFlashKey}
-            finisherIsBoss={duel3dState.suddenDeath}
-            playerMeta={{
-              charId: myChar.id,
-              name: currentUser.username,
-              stageName: myStage.stageName,
-              stageIndex: myStage.stageIndex,
-              effectiveLevel: myStage.effectiveLevel,
-              profile: myProfile,
-              radius: PLAYER_RADIUS,
-              levelLabel: `Nv.${myStage.effectiveLevel}`,
-              hpPct: myHpPct,
-              shieldCharges: me?.shieldCharges || 0,
-              equippedAccessories,
-            }}
+            finisherIsBoss={false}
+            playerMeta={playerMeta}
             enemies={enemySnapshots}
             equippedPet={equippedPet}
             weather={duel3dState.suddenDeath ? 'storm' : activeArenaOpt.weather}
@@ -1287,17 +1441,25 @@ export function Duel3DArenaSection({
             onPointerCancel={handlePointerUp}
           />
 
-          <MangaSpeedLinesOverlay triggerKey={speedLinesKey} color={duel3dState.suddenDeath ? '#E879F9' : '#FACC15'} />
+          <MangaSpeedLinesOverlay triggerKey={speedLinesKey} color={duel3dState.suddenDeath ? '#38BDF8' : '#FACC15'} />
 
-          {/* Storm Edge Warning Vignette */}
-          {duel3dState.suddenDeath && (
+          {/* Subtle visible joystick hint when idle during combat */}
+          {duel3dState.status === 'fighting' && !joyEngaged && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-3 left-3 z-20 flex h-16 w-16 items-center justify-center rounded-full border border-white/30 bg-[#05080F]/45 text-[9px] font-black uppercase tracking-wider text-white/75"
+            >
+              Mover
+            </div>
+          )}
+
+          {/* Subtle Danger Edge Vignette when outside safe zone ring */}
+          {stormPulse && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
-                boxShadow: stormPulse
-                  ? 'inset 0 0 70px rgba(217,70,239,0.75)'
-                  : 'inset 0 0 42px rgba(217,70,239,0.35)',
+                boxShadow: 'inset 0 0 58px rgba(244,63,94,0.65)',
               }}
             />
           )}
@@ -1389,42 +1551,48 @@ export function Duel3DArenaSection({
           )}
         </div>
 
-        {/* Touch Combat Controls */}
+        {/* Touch Combat Controls — pinned directly below arena with live cooldown indicators */}
         {duel3dState.status === 'fighting' && (
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-1.5">
             <button
               type="button"
+              disabled={shotBusy}
               onClick={() => triggerAction('shot')}
-              className="min-h-[54px] rounded-2xl bg-[#0D1628] border border-sky-400/60 active:scale-95 text-sky-200 flex flex-col items-center justify-center gap-0.5 font-black text-[11px]"
+              className="relative min-h-[50px] rounded-xl bg-[#0D1628] border border-sky-400/65 active:scale-95 disabled:opacity-55 text-sky-200 flex flex-col items-center justify-center gap-0.5 font-black text-[10.5px]"
             >
               <Zap className="w-4 h-4 text-sky-300" />
-              <span>Ráfaga</span>
+              <span className="tabular-nums">{shotBusy ? `${cds.shot}s` : 'Ráfaga'}</span>
             </button>
             <button
               type="button"
-              disabled={(me?.ki || 0) < 35}
+              disabled={specDisabled}
               onClick={() => triggerAction('special')}
-              className="min-h-[54px] rounded-2xl bg-[#1C1018] border border-rose-400/65 active:scale-95 disabled:opacity-40 text-rose-200 flex flex-col items-center justify-center gap-0.5 font-black text-[11px]"
+              className="relative min-h-[50px] rounded-xl bg-[#1C1018] border border-rose-400/65 active:scale-95 disabled:opacity-40 text-rose-200 flex flex-col items-center justify-center gap-0.5 font-black text-[10.5px]"
             >
               <Flame className="w-4 h-4 text-rose-300" />
-              <span>Especial (35)</span>
+              <span className="tabular-nums">
+                {cds.special > 0 ? `${cds.special}s` : specNoKi ? 'Esp (35)' : 'Especial'}
+              </span>
             </button>
             <button
               type="button"
-              disabled={(me?.ki || 0) < 100}
+              disabled={ultDisabled}
               onClick={() => triggerAction('ultimate')}
-              className="min-h-[54px] rounded-2xl bg-[#241A08] border border-amber-400/80 active:scale-95 disabled:opacity-40 text-amber-200 flex flex-col items-center justify-center gap-0.5 font-black text-[11px]"
+              className="relative min-h-[50px] rounded-xl bg-[#241A08] border border-amber-400/80 active:scale-95 disabled:opacity-40 text-amber-200 flex flex-col items-center justify-center gap-0.5 font-black text-[10.5px]"
             >
               <Trophy className="w-4 h-4 text-amber-300" />
-              <span>Ulti (100)</span>
+              <span className="tabular-nums">
+                {cds.ultimate > 0 ? `${cds.ultimate}s` : ultNoKi ? 'Ult (100)' : '¡Ulti!'}
+              </span>
             </button>
             <button
               type="button"
+              disabled={dashBusy}
               onClick={() => triggerAction('dash')}
-              className="min-h-[54px] rounded-2xl bg-[#131026] border border-purple-400/65 active:scale-95 text-purple-200 flex flex-col items-center justify-center gap-0.5 font-black text-[11px]"
+              className="relative min-h-[50px] rounded-xl bg-[#131026] border border-purple-400/65 active:scale-95 disabled:opacity-50 text-purple-200 flex flex-col items-center justify-center gap-0.5 font-black text-[10.5px]"
             >
               <Wind className="w-4 h-4 text-purple-300" />
-              <span>Esquiva</span>
+              <span className="tabular-nums">{dashBusy ? `${cds.dash}s` : 'Esquiva'}</span>
             </button>
           </div>
         )}

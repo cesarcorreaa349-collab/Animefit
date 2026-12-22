@@ -2856,8 +2856,8 @@ async function startServer() {
   const D3D_SUDDEN_DEATH_MS = 18_000;
   const D3D_COUNTDOWN_MS = 2_400;
   const D3D_ROUND_END_MS = 2_400;
-  const D3D_STORM_START_R = 240;
-  const D3D_STORM_END_R = 68;
+  const D3D_STORM_START_R = 182;
+  const D3D_STORM_END_R = 62;
   const D3D_DROP_FALL_MS = 1_600;
   const D3D_DROP_EXPIRE_MS = 14_000;
   const D3D_VALID_ARENAS: Duel3DArenaId[] = [
@@ -2902,6 +2902,11 @@ async function startServer() {
     nextDropAt: number;
     dropCounter: number;
     cooldowns: Map<string, Record<string, number>>;
+    hitCooldowns: Map<string, Record<string, number>>;
+    activeProjectiles: Map<
+      string,
+      { from: string; action: Duel3DActionKind; createdAt: number }
+    >;
     rewardsGranted: boolean;
   }
 
@@ -3253,6 +3258,8 @@ async function startServer() {
     s.suddenDeath = false;
     s.stormRadius = D3D_STORM_START_R;
     s.skyDrops = [];
+    rt.activeProjectiles.clear();
+    rt.hitCooldowns.clear();
     s.lastBanner = `¡Ronda ${roundNumber}! Prepárate...`;
     s.phaseEndsAt = now + D3D_COUNTDOWN_MS;
 
@@ -3445,6 +3452,8 @@ async function startServer() {
       nextDropAt: Date.now() + 4_500,
       dropCounter: 0,
       cooldowns: new Map(),
+      hitCooldowns: new Map(),
+      activeProjectiles: new Map(),
       rewardsGranted: false,
     };
     d3dMatches.set(matchId, rt);
@@ -5636,10 +5645,25 @@ async function startServer() {
               ? attacker.auraColor || '#FB7185'
               : '#38BDF8';
 
+        const projectileId = `prj_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        if (action !== 'dash') {
+          rt.activeProjectiles.set(projectileId, {
+            from: currentUsername,
+            action,
+            createdAt: now,
+          });
+          // Prune expired tracked projectiles
+          if (rt.activeProjectiles.size > 40) {
+            for (const [pid, meta] of rt.activeProjectiles.entries()) {
+              if (now - meta.createdAt > 4_000) rt.activeProjectiles.delete(pid);
+            }
+          }
+        }
+
         broadcastD3D(rt, {
           type: 'pvp:d3d_projectile',
           event: {
-            id: `prj_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+            id: projectileId,
             matchId,
             from: currentUsername,
             action,
@@ -5656,6 +5680,10 @@ async function startServer() {
       if (type === 'pvp:d3d_hit') {
         const matchId = String(msg.matchId || '');
         const action = String(msg.action || 'shot') as Duel3DActionKind;
+        const projectileId = typeof msg.projectileId === 'string' ? msg.projectileId : '';
+        if (action !== 'shot' && action !== 'special' && action !== 'ultimate' && action !== 'pet') {
+          return;
+        }
         const rt = d3dMatches.get(matchId);
         if (!rt || rt.state.status !== 'fighting') return;
         const attacker = rt.state.fighters[currentUsername];
@@ -5664,6 +5692,32 @@ async function startServer() {
         if (!attacker || !defender || !oppName) return;
 
         const now = Date.now();
+        // Validate against server-issued projectile ID (prevents spoofed/duplicate hits)
+        if (projectileId) {
+          const tracked = rt.activeProjectiles.get(projectileId);
+          if (
+            !tracked ||
+            tracked.from !== currentUsername ||
+            tracked.action !== action ||
+            now - tracked.createdAt > 4_000
+          ) {
+            return;
+          }
+          rt.activeProjectiles.delete(projectileId);
+        } else {
+          // Fallback minimum per-action cooldown for older clients without projectileId
+          const minHitCd: Record<string, number> = {
+            shot: 240,
+            special: 1_200,
+            ultimate: 2_000,
+            pet: 2_000,
+          };
+          const hMap = rt.hitCooldowns.get(currentUsername) || {};
+          if ((hMap[action] || 0) + (minHitCd[action] || 240) > now) return;
+          hMap[action] = now;
+          rt.hitCooldowns.set(currentUsername, hMap);
+        }
+
         // Server-authoritative damage calculation
         const baseMult =
           action === 'ultimate'

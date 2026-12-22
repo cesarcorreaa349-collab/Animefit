@@ -290,6 +290,13 @@ export interface ArenaFrameSyncPayload {
     playerRatio: number;
     color: string;
   } | null;
+  safeZone?: {
+    x: number;
+    y: number;
+    r: number;
+    color?: string;
+    danger?: boolean;
+  } | null;
   transform?: {
     active: boolean;
     progress: number;
@@ -661,6 +668,8 @@ export class ArenaScene3DController {
   >();
   private enemyRoleMap = new Map<number, FighterRoleKind | undefined>();
   private playerPetShockwave: THREE.Mesh | null = null;
+  private safeZoneRing: THREE.Mesh | null = null;
+  private safeZoneFill: THREE.Mesh | null = null;
   private obstacleRoots = new Map<
     string,
     { group: THREE.Group; obs: ArenaObstacle; baseCx: number; baseCz: number }
@@ -1972,6 +1981,39 @@ export class ArenaScene3DController {
     this.vfxGroup.add(petSwRing);
     this.playerPetShockwave = petSwRing;
 
+    // Clean, minimal flat perimeter ring for Duelo 3D safe zone (no boulders/crosshairs)
+    const szRing = new THREE.Mesh(
+      this.createAnnulusXYGeo(0.955, 1.0, 48),
+      new THREE.MeshBasicMaterial({
+        color: '#E879F9',
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    szRing.rotation.x = -Math.PI / 2;
+    szRing.position.y = 0.045;
+    szRing.visible = false;
+    this.vfxGroup.add(szRing);
+    this.safeZoneRing = szRing;
+
+    const szFill = new THREE.Mesh(
+      this.createDiscXYGeo(0.955, 48),
+      new THREE.MeshBasicMaterial({
+        color: '#34D399',
+        transparent: true,
+        opacity: 0.06,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    szFill.rotation.x = -Math.PI / 2;
+    szFill.position.y = 0.03;
+    szFill.visible = false;
+    this.vfxGroup.add(szFill);
+    this.safeZoneFill = szFill;
+
     // Live Evolution Transformation Energy Pillar + Separation Shockwave Ring
     const tGroup = new THREE.Group();
     tGroup.visible = false;
@@ -2416,6 +2458,8 @@ export class ArenaScene3DController {
       this.techImpactPool[i].group.visible = false;
     }
     if (this.playerPetShockwave) this.playerPetShockwave.visible = false;
+    if (this.safeZoneRing) this.safeZoneRing.visible = false;
+    if (this.safeZoneFill) this.safeZoneFill.visible = false;
     if (this.playerBurnGroup) this.playerBurnGroup.visible = false;
     this.reticleMesh.visible = false;
     if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
@@ -3662,6 +3706,8 @@ export class ArenaScene3DController {
     this.dyingPetRigs.clear();
     if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
     if (this.playerPetShockwave) this.playerPetShockwave.visible = false;
+    if (this.safeZoneRing) this.safeZoneRing.visible = false;
+    if (this.safeZoneFill) this.safeZoneFill.visible = false;
     if (this.transformWaveRing) this.transformWaveRing.visible = false;
     if (this.transformGroup) this.transformGroup.visible = false;
     if (this.ultimateGroup) this.ultimateGroup.visible = false;
@@ -6121,6 +6167,35 @@ export class ArenaScene3DController {
     }
     for (let i = mCount; i < this.meteorPool.length; i += 1) {
       this.meteorPool[i].group.visible = false;
+    }
+
+    // 5a-bis. Minimal flat safe-zone ring (Duelo 3D Sudden Death)
+    if (this.safeZoneRing && this.safeZoneFill) {
+      const sz = payload.safeZone;
+      if (sz && sz.r > 5) {
+        const rW = sz.r * WORLD_SCALE;
+        const wx = this.toWorldX(sz.x);
+        const wz = this.toWorldZ(sz.y);
+        const pulse = 0.992 + Math.sin(payload.animTime * 4.5) * 0.008;
+        this.safeZoneRing.visible = true;
+        this.safeZoneRing.position.set(wx, 0.045, wz);
+        this.safeZoneRing.scale.set(rW * pulse, rW * pulse, 1);
+        const rMat = this.safeZoneRing.material as THREE.MeshBasicMaterial;
+        rMat.color.set(sz.danger ? '#F43F5E' : sz.color || '#38BDF8');
+        rMat.opacity = sz.danger
+          ? 0.78 + Math.sin(payload.animTime * 8) * 0.14
+          : 0.68;
+
+        this.safeZoneFill.visible = true;
+        this.safeZoneFill.position.set(wx, 0.03, wz);
+        this.safeZoneFill.scale.set(rW, rW, 1);
+        const fMat = this.safeZoneFill.material as THREE.MeshBasicMaterial;
+        fMat.color.set(sz.danger ? '#F43F5E' : sz.color || '#38BDF8');
+        fMat.opacity = sz.danger ? 0.07 : 0.04;
+      } else {
+        this.safeZoneRing.visible = false;
+        this.safeZoneFill.visible = false;
+      }
     }
 
     // 5b. Active Boss Tap-Clash 3D Energy Vortex

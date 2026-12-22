@@ -954,6 +954,7 @@ export interface Duel3DObstacle {
 
 export interface Duel3DSkyDrop {
   id: string;
+  matchId?: string;
   kind: Duel3DBoostKind;
   x: number;
   y: number;

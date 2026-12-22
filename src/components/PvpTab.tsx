@@ -510,7 +510,7 @@ interface PvpTabProps {
     }
   ) => boolean;
   onSendDuel3dAction?: (matchId: string, action: Duel3DActionKind, angle: number) => boolean;
-  onReportDuel3dHit?: (matchId: string, action: Duel3DActionKind) => boolean;
+  onReportDuel3dHit?: (matchId: string, action: Duel3DActionKind, projectileId?: string) => boolean;
   onClaimDuel3dDrop?: (matchId: string, dropId: string) => boolean;
   onForfeitDuel3d?: (matchId: string) => boolean;
   onRequestDuel3dRematch?: (matchId: string) => boolean;
@@ -2127,8 +2127,12 @@ export function PvpTab({
   const pvpWinRate =
     totalPvpMatches > 0 ? Math.round((totalPvpWins / totalPvpMatches) * 100) : 0;
 
+  const hideLobbyChromeForDuel3d = subTab === 'rey' && Boolean(duel3dState);
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className={hideLobbyChromeForDuel3d ? 'flex flex-col gap-2' : 'flex flex-col gap-4'}>
+      {!hideLobbyChromeForDuel3d && (
+      <>
       {/* Competitive PvP Arena Hero */}
       <section
         className="af-card-hero rounded-2xl p-4 sm:p-5 flex flex-col gap-3.5"
@@ -2316,6 +2320,8 @@ export function PvpTab({
           );
         })}
       </nav>
+      </>
+      )}
 
       {/* Incoming PvP Invites always visible in lobby so user never misses a live challenge */}
       {incomingInvites.length > 0 && (

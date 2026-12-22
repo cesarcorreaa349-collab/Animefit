@@ -517,7 +517,9 @@ export function usePvpSocket({
         } else if (type === 'pvp:d3d_drop_spawned') {
           const drop = msg.drop as Duel3DSkyDrop | undefined;
           if (drop && drop.id) {
-            for (const fn of duel3dListenersRef.current.dropSpawned) fn(drop);
+            const matchId = typeof msg.matchId === 'string' ? msg.matchId : drop.matchId;
+            const enriched = matchId ? { ...drop, matchId } : drop;
+            for (const fn of duel3dListenersRef.current.dropSpawned) fn(enriched);
           }
         } else if (type === 'pvp:d3d_drop_claimed') {
           const ev = msg.event as Duel3DDropClaimedEvent | undefined;
@@ -809,8 +811,8 @@ export function usePvpSocket({
     },
     sendDuel3dAction: (matchId: string, action: Duel3DActionKind, angle: number) =>
       send({ type: 'pvp:d3d_action', matchId, action, angle }),
-    reportDuel3dHit: (matchId: string, action: Duel3DActionKind) =>
-      send({ type: 'pvp:d3d_hit', matchId, action }),
+    reportDuel3dHit: (matchId: string, action: Duel3DActionKind, projectileId?: string) =>
+      send({ type: 'pvp:d3d_hit', matchId, action, projectileId: projectileId || undefined }),
     claimDuel3dDrop: (matchId: string, dropId: string) =>
       send({ type: 'pvp:d3d_claim_drop', matchId, dropId }),
     forfeitDuel3d: (matchId: string) =>

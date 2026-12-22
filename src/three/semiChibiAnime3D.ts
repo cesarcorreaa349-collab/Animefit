@@ -3548,9 +3548,9 @@ export function buildSemiChibiRig3D(params: {
     isElite,
     isPlayer,
     charId,
-    hover: profile.hover,
+    hover: false,
     bobSpeed: profile.bobSpeed || 3.4,
-    bobAmp: profile.bobAmp || 0.04,
+    bobAmp: 0,
     leanFactor: profile.leanFactor || 0.12,
     baseScale,
     materialsToFlash: trackFlash.mats,
@@ -3620,9 +3620,9 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     }
   }
 
-  // Reset stretch/hover
-  const hoverOffset = rig.hover ? 0.16 + Math.sin(p.time * rig.bobSpeed) * rig.bobAmp : 0;
-  let bodyY = 0.72 + hoverOffset - sinkY;
+  // Keep all humanoid characters firmly grounded on the arena floor (no floating/hovering)
+  const hoverOffset = 0;
+  let bodyY = 0.72 - sinkY;
   let torsoLeanX = 0.08;
   let torsoTwistY = 0;
   const chargeOrbMat = rig.chargeOrb.material as THREE.MeshBasicMaterial;
@@ -3632,7 +3632,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     // Raised-Arms Overhead Energy Gather (Genkidama sky-blue & luminous white sphere overhead)
     const gatherProg = Math.min(1, Math.max(0, 1 - (p.overheadOrbTimer ?? 0) / 0.55));
     const tremor = Math.sin(p.time * 34) * 0.014;
-    bodyY = 0.7 + hoverOffset * 0.5 + Math.sin(p.time * 10) * 0.02;
+    bodyY = 0.7 - sinkY;
     torsoLeanX = -0.14;
     torsoTwistY = Math.sin(p.time * 12) * 0.04;
 
@@ -4004,7 +4004,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     // Power Ki-Charging Brace (forward lean, wide knees, arms driven forward, x/z micro-vibration)
     const tremorX = Math.sin(p.time * 46) * 0.018;
     const tremorZ = Math.cos(p.time * 52) * 0.012;
-    bodyY = 0.6 + hoverOffset * 0.4 + Math.abs(Math.sin(p.time * 16)) * 0.024;
+    bodyY = 0.62 - sinkY;
     torsoLeanX = 0.29;
     torsoTwistY = Math.sin(p.time * 26) * 0.045;
 
@@ -4079,20 +4079,10 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       const dodgeFactor = p.isJustDodging ? 1 : 0;
 
       const arenaStrideBoost = p.isArenaLocomotion ? 1 : 0;
-      const arenaHop =
-        arenaStrideBoost *
-        ((dashFactor > 0 || dodgeFactor > 0
-          ? (dashFactor * 0.16 + dodgeFactor * 0.13) * (0.45 + 0.55 * Math.abs(Math.sin(p.time * 11)))
-          : 0) +
-          movingFactor * Math.max(0, Math.sin(p.walkPhase * 2)) * 0.035);
-      const lateralHipSway = arenaStrideBoost * strideCos * 0.032;
+      const lateralHipSway = arenaStrideBoost * strideCos * 0.028;
 
-      bodyY +=
-        Math.abs(strideCos) * (0.06 + arenaStrideBoost * 0.025) +
-        arenaHop -
-        windup * 0.07 -
-        dodgeFactor * 0.08 +
-        idleBreath;
+      // Grounded stride: feet stay on the arena floor with no automatic jump/hop on idle, walk, or dash
+      bodyY += -Math.abs(strideCos) * 0.015 - windup * 0.04 - dodgeFactor * 0.04 + idleBreath * 0.3;
       torsoLeanX =
         0.1 +
         movingFactor * (0.18 + rig.leanFactor) +
@@ -4117,7 +4107,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       // Articulated legs with natural knee bend & arena knee-lift during swing phase
       const leftHipX = stride * (0.72 + arenaStrideBoost * 0.14) - (1 - movingFactor) * 0.22;
       const rightHipX = -stride * (0.72 + arenaStrideBoost * 0.14) + (1 - movingFactor) * 0.16;
-      const airTuck = arenaStrideBoost * (dashFactor * 0.22 + dodgeFactor * 0.28);
+      const airTuck = 0;
       rig.leftLegPivot.rotation.set(leftHipX - (dashFactor + dodgeFactor) * 0.24, 0, -0.09);
       rig.leftShinPivot.rotation.set(
         Math.max(0.18, -stride * (0.45 + arenaStrideBoost * 0.18) + 0.35 + airTuck + (1 - movingFactor) * 0.22),
@@ -4198,9 +4188,8 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       ? 0.62
       : 0.28;
 
-  // Ground shadow scale shrinks slightly when hovering high or hopping on dash/dodge
-  const airHeight = Math.max(0, bodyY - 0.72);
-  const shadowScale = Math.max(0.66, 1 - (hoverOffset + airHeight * 0.45) * 0.85);
+  // Ground shadow stays full-size since fighters walk grounded on the arena
+  const shadowScale = 1.0 + hoverOffset * 0;
   rig.shadowMesh.scale.setScalar(shadowScale);
 }
 
