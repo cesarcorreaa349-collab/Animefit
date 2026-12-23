@@ -297,6 +297,14 @@ export interface ArenaFrameSyncPayload {
     color?: string;
     danger?: boolean;
   } | null;
+  aimGuide?: {
+    x: number;
+    y: number;
+    angle: number;
+    length?: number;
+    color?: string;
+    opacity?: number;
+  } | null;
   transform?: {
     active: boolean;
     progress: number;
@@ -670,6 +678,11 @@ export class ArenaScene3DController {
   private playerPetShockwave: THREE.Mesh | null = null;
   private safeZoneRing: THREE.Mesh | null = null;
   private safeZoneFill: THREE.Mesh | null = null;
+  private aimGuideGroup: THREE.Group | null = null;
+  private aimGuideLineMat: THREE.MeshBasicMaterial | null = null;
+  private aimGuideHeadMat: THREE.MeshBasicMaterial | null = null;
+  private aimGuideLine: THREE.Mesh | null = null;
+  private aimGuideHead: THREE.Mesh | null = null;
   private obstacleRoots = new Map<
     string,
     { group: THREE.Group; obs: ArenaObstacle; baseCx: number; baseCz: number }
@@ -2014,6 +2027,48 @@ export class ArenaScene3DController {
     this.vfxGroup.add(szFill);
     this.safeZoneFill = szFill;
 
+    // Subtle flat ground aim/heading indicator pointing toward the rival (PvP 2D)
+    const aimGroup = new THREE.Group();
+    aimGroup.visible = false;
+    aimGroup.position.y = 0.06;
+    const aimLineMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.35,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const aimLineGeo = new THREE.PlaneGeometry(1, 0.095);
+    aimLineGeo.rotateX(-Math.PI / 2);
+    aimLineGeo.translate(0.5, 0, 0);
+    const aimLine = new THREE.Mesh(aimLineGeo, aimLineMat);
+    aimGroup.add(aimLine);
+
+    const aimHeadMat = new THREE.MeshBasicMaterial({
+      color: '#7DD3FC',
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const aimHeadShape = new THREE.Shape();
+    aimHeadShape.moveTo(0.28, 0);
+    aimHeadShape.lineTo(-0.12, 0.19);
+    aimHeadShape.lineTo(-0.03, 0);
+    aimHeadShape.lineTo(-0.12, -0.19);
+    aimHeadShape.closePath();
+    const aimHeadGeo = new THREE.ShapeGeometry(aimHeadShape);
+    aimHeadGeo.rotateX(-Math.PI / 2);
+    const aimHead = new THREE.Mesh(aimHeadGeo, aimHeadMat);
+    aimGroup.add(aimHead);
+
+    this.vfxGroup.add(aimGroup);
+    this.aimGuideGroup = aimGroup;
+    this.aimGuideLineMat = aimLineMat;
+    this.aimGuideHeadMat = aimHeadMat;
+    this.aimGuideLine = aimLine;
+    this.aimGuideHead = aimHead;
+
     // Live Evolution Transformation Energy Pillar + Separation Shockwave Ring
     const tGroup = new THREE.Group();
     tGroup.visible = false;
@@ -2460,6 +2515,7 @@ export class ArenaScene3DController {
     if (this.playerPetShockwave) this.playerPetShockwave.visible = false;
     if (this.safeZoneRing) this.safeZoneRing.visible = false;
     if (this.safeZoneFill) this.safeZoneFill.visible = false;
+    if (this.aimGuideGroup) this.aimGuideGroup.visible = false;
     if (this.playerBurnGroup) this.playerBurnGroup.visible = false;
     this.reticleMesh.visible = false;
     if (this.justDodgeRingMesh) this.justDodgeRingMesh.visible = false;
@@ -3708,6 +3764,7 @@ export class ArenaScene3DController {
     if (this.playerPetShockwave) this.playerPetShockwave.visible = false;
     if (this.safeZoneRing) this.safeZoneRing.visible = false;
     if (this.safeZoneFill) this.safeZoneFill.visible = false;
+    if (this.aimGuideGroup) this.aimGuideGroup.visible = false;
     if (this.transformWaveRing) this.transformWaveRing.visible = false;
     if (this.transformGroup) this.transformGroup.visible = false;
     if (this.ultimateGroup) this.ultimateGroup.visible = false;
@@ -6195,6 +6252,38 @@ export class ArenaScene3DController {
       } else {
         this.safeZoneRing.visible = false;
         this.safeZoneFill.visible = false;
+      }
+    }
+
+    // 5a-ter. Subtle flat ground aim/heading indicator toward rival (PvP 2D)
+    if (
+      this.aimGuideGroup &&
+      this.aimGuideLine &&
+      this.aimGuideHead &&
+      this.aimGuideLineMat &&
+      this.aimGuideHeadMat
+    ) {
+      const ag = payload.aimGuide;
+      if (ag && (ag.length ?? 0) > 4) {
+        const startOffset = 0.85;
+        const lenW = Math.max(0.55, (ag.length ?? 64) * WORLD_SCALE);
+        const col = ag.color || '#38BDF8';
+        const op = ag.opacity ?? 0.55;
+        this.aimGuideGroup.visible = true;
+        this.aimGuideGroup.position.set(
+          this.toWorldX(ag.x) + Math.cos(ag.angle) * startOffset,
+          0.06,
+          this.toWorldZ(ag.y) + Math.sin(ag.angle) * startOffset
+        );
+        this.aimGuideGroup.rotation.set(0, -ag.angle, 0);
+        this.aimGuideLine.scale.set(lenW, 1, 1);
+        this.aimGuideHead.position.set(lenW, 0, 0);
+        this.aimGuideLineMat.color.set(col);
+        this.aimGuideLineMat.opacity = op * 0.55;
+        this.aimGuideHeadMat.color.set(col);
+        this.aimGuideHeadMat.opacity = Math.min(0.92, op * 1.15);
+      } else {
+        this.aimGuideGroup.visible = false;
       }
     }
 

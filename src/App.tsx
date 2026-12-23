@@ -4199,6 +4199,7 @@ export default function App() {
             onToggleGroup={handleToggleGroup}
             onCreateGroup={handleCreateGroup}
             onMarkFriendNotificationsRead={handleMarkFriendNotificationsRead}
+            onEquipAccessory={handleEquipAccessory}
             onEquipPet={handleEquipPet}
             onToggleFavoritePet={handleToggleFavoritePet}
             onOpenPetPack={handleOpenPetPack}

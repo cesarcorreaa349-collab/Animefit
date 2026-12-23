@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
-import { Bell, Check, Flame, Swords, Trophy, UserPlus, Users } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bell, Check, Crosshair, Flame, ShieldAlert, Swords, Trophy, UserPlus, Users } from 'lucide-react';
 import {
   CommunityGroup,
   RankingSubTab,
   UserProfile,
 } from '../types/animefit';
 import {
+  computeDailyStreakSummary,
   getActiveCharacterStage,
   getCharacterById,
   getCharacterStage,
@@ -14,6 +15,41 @@ import {
 } from '../utils/animefit';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
+
+interface CoopBossPayload {
+  weekKey: string;
+  bossName: string;
+  bossTitle: string;
+  bossColor: string;
+  maxHp: number;
+  hp: number;
+  defeated: boolean;
+  contributorCount: number;
+  topContributors: Array<{ username: string; damage: number; strikes: number }>;
+  myDamage: number;
+  myStrikes: number;
+  struckToday: boolean;
+}
+
+function loadRivalsList(username: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(`animefit_rivals_v1_${username}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRivalsList(username: string, list: string[]) {
+  try {
+    window.localStorage.setItem(`animefit_rivals_v1_${username}`, JSON.stringify(list));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 type ExtendedRankingSubTab = 'pvp_season' | RankingSubTab;
 
@@ -51,6 +87,71 @@ export function RankingTab({
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   const [groupName, setGroupName] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
+  const [rivals, setRivals] = useState<string[]>(() => loadRivalsList(currentUser.username));
+  const [coopBoss, setCoopBoss] = useState<CoopBossPayload | null>(null);
+  const [bossBusy, setBossBusy] = useState(false);
+  const [bossFeedback, setBossFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRivals(loadRivalsList(currentUser.username));
+  }, [currentUser.username]);
+
+  const toggleRival = useCallback(
+    (targetUsername: string) => {
+      if (targetUsername === currentUser.username) return;
+      setRivals((prev) => {
+        const next = prev.includes(targetUsername)
+          ? prev.filter((x) => x !== targetUsername)
+          : [...prev, targetUsername].slice(0, 6);
+        saveRivalsList(currentUser.username, next);
+        return next;
+      });
+    },
+    [currentUser.username]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/coop-boss', { credentials: 'include' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d?.ok && d.boss) setCoopBoss(d.boss as CoopBossPayload);
+      })
+      .catch(() => {
+        // ignore network hiccup
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser.username]);
+
+  const handleStrikeBoss = async () => {
+    if (bossBusy) return;
+    setBossBusy(true);
+    setBossFeedback(null);
+    try {
+      const res = await fetch('/api/coop-boss/strike', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (data?.ok && data.boss) {
+        setCoopBoss(data.boss as CoopBossPayload);
+        if (data.alreadyStruck) {
+          setBossFeedback('Ya golpeaste hoy al Boss. Vuelve mañana.');
+        } else {
+          setBossFeedback(`💥 ¡Infligiste ${Number(data.damageDealt || 0).toLocaleString('es-ES')} de daño!`);
+        }
+      } else {
+        setBossFeedback(data?.error || 'Inicia sesión para atacar al Boss.');
+      }
+    } catch {
+      setBossFeedback('No se pudo conectar con el servidor.');
+    } finally {
+      setBossBusy(false);
+    }
+  };
 
   const leaderboard = useMemo(
     () => Object.values(allUsers).sort((a, b) => (b.xp || 0) - (a.xp || 0)),
@@ -121,6 +222,168 @@ export function RankingTab({
             <div className="font-black text-[#FACC15]">
               #{myPvpRank || '-'} Arena · #{myKiRank || '-'} Ki
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* Boss Semanal Cooperativo */}
+      {coopBoss && (
+        <section
+          className="rounded-2xl border bg-[#090C14] p-3.5 sm:p-4 space-y-2.5"
+          style={{ borderColor: `${coopBoss.bossColor}66` }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-rose-300">
+                <ShieldAlert className="w-3.5 h-3.5" style={{ color: coopBoss.bossColor }} />
+                Boss Semanal Cooperativo · {coopBoss.weekKey}
+              </div>
+              <h3 className="text-sm sm:text-base font-black text-white mt-0.5 truncate">
+                {coopBoss.bossName}{' '}
+                <span className="text-xs font-bold text-slate-400">· {coopBoss.bossTitle}</span>
+              </h3>
+            </div>
+            <button
+              type="button"
+              disabled={bossBusy || coopBoss.struckToday}
+              onClick={handleStrikeBoss}
+              className={`min-h-[34px] px-3 rounded-xl text-[11px] font-black whitespace-nowrap transition ${
+                coopBoss.struckToday
+                  ? 'bg-[#0F1724] border border-emerald-500/40 text-emerald-300 cursor-default'
+                  : 'af-crimson-btn text-white disabled:opacity-50'
+              }`}
+            >
+              {coopBoss.struckToday
+                ? '✓ Golpeado hoy'
+                : bossBusy
+                  ? 'Atacando...'
+                  : '⚔️ Atacar con mis entrenos'}
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[10.5px] font-black tabular-nums">
+              <span className="text-slate-300">
+                {coopBoss.defeated ? '🏆 ¡Boss derrotado esta semana!' : 'Vida restante'}
+              </span>
+              <span style={{ color: coopBoss.bossColor }}>
+                {coopBoss.hp.toLocaleString('es-ES')} / {coopBoss.maxHp.toLocaleString('es-ES')} HP
+              </span>
+            </div>
+            <div className="h-2.5 rounded-full bg-[#07090F] border border-white/10 overflow-hidden">
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${Math.max(0, Math.min(100, (coopBoss.hp / Math.max(1, coopBoss.maxHp)) * 100))}%`,
+                  background: `linear-gradient(90deg, ${coopBoss.bossColor}, #FACC15)`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-300">
+            <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+              <span className="font-bold text-slate-400">
+                {coopBoss.contributorCount} participante{coopBoss.contributorCount === 1 ? '' : 's'} · Tu daño:
+              </span>
+              <span className="font-black text-amber-300">
+                {coopBoss.myDamage.toLocaleString('es-ES')}
+              </span>
+            </div>
+            {coopBoss.topContributors.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                {coopBoss.topContributors.slice(0, 3).map((c, idx) => (
+                  <span
+                    key={c.username}
+                    className="px-1.5 py-0.5 rounded bg-[#07090F] border border-white/10 font-bold text-slate-200 tabular-nums"
+                  >
+                    #{idx + 1} {c.username} ({c.damage.toLocaleString('es-ES')})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          {bossFeedback && (
+            <div className="text-[11px] font-black text-amber-300">{bossFeedback}</div>
+          )}
+        </section>
+      )}
+
+      {/* Rivalidades Directas */}
+      {rivals.length > 0 && (
+        <section className="rounded-2xl border border-amber-400/35 bg-[#0A0D16] p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
+              <Crosshair className="w-3.5 h-3.5" />
+              Mis Rivalidades Directas ({rivals.length})
+            </div>
+            <span className="text-[10px] text-slate-400 font-bold">Comparativa vs Tú</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {rivals.map((rName) => {
+              const rUser = allUsers[rName];
+              if (!rUser) return null;
+              const myLv = getLevelInfo(currentUser.xp || 0).level;
+              const rLv = getLevelInfo(rUser.xp || 0).level;
+              const myW = currentUser.workoutsDone || 0;
+              const rW = rUser.workoutsDone || 0;
+              const myS = computeDailyStreakSummary(currentUser).currentStreak;
+              const rS = computeDailyStreakSummary(rUser).currentStreak;
+              const myV = currentUser.pvpWins || 0;
+              const rV = rUser.pvpWins || 0;
+              return (
+                <div
+                  key={rName}
+                  className="rounded-xl border border-[#1E2636] bg-[#07090F] p-2.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-white truncate">
+                      {currentUser.username} <span className="text-rose-400">vs</span> {rName}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {onChallengeFriend && (
+                        <button
+                          type="button"
+                          onClick={() => onChallengeFriend(rName)}
+                          className="px-2 py-1 rounded-md bg-[#E62129] text-white text-[10px] font-black"
+                        >
+                          Retar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleRival(rName)}
+                        className="px-1.5 py-1 rounded-md bg-[#111726] border border-white/10 text-[10px] font-bold text-slate-300"
+                        title="Quitar rival"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-center text-[10px] tabular-nums">
+                    {[
+                      { label: 'Nv', me: myLv, them: rLv },
+                      { label: 'Racha', me: myS, them: rS },
+                      { label: 'Entr.', me: myW, them: rW },
+                      { label: 'PvP V', me: myV, them: rV },
+                    ].map((stat) => (
+                      <div key={stat.label} className="rounded-lg bg-[#0B101B] border border-white/5 py-1 px-0.5">
+                        <div className="text-[8.5px] font-bold text-slate-400 uppercase">{stat.label}</div>
+                        <div className="font-black">
+                          <span className={stat.me >= stat.them ? 'text-emerald-300' : 'text-slate-300'}>
+                            {stat.me}
+                          </span>
+                          <span className="text-slate-500 mx-0.5">/</span>
+                          <span className={stat.them > stat.me ? 'text-rose-300' : 'text-slate-400'}>
+                            {stat.them}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -341,6 +604,20 @@ export function RankingTab({
                       </div>
                       <div className="text-[10px] text-[#94A3B8]">{losses}D</div>
                     </div>
+                    {!isMe && (
+                      <button
+                        type="button"
+                        onClick={() => toggleRival(u.username)}
+                        title={rivals.includes(u.username) ? 'Quitar de Rivalidades' : 'Marcar como Rival'}
+                        className={`min-h-[34px] px-2 rounded-lg border text-[11px] font-black transition ${
+                          rivals.includes(u.username)
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                            : 'bg-[#0E1320] border-[#1F2738] text-slate-400 hover:text-amber-200'
+                        }`}
+                      >
+                        <Crosshair className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {!isMe && onChallengeFriend && (
                       <button
                         type="button"
@@ -435,6 +712,20 @@ export function RankingTab({
                         {u.xp || 0} XP
                       </div>
                     </div>
+                    {!isMe && (
+                      <button
+                        type="button"
+                        onClick={() => toggleRival(u.username)}
+                        title={rivals.includes(u.username) ? 'Quitar de Rivalidades' : 'Marcar como Rival'}
+                        className={`min-h-[34px] sm:min-h-[38px] px-2 rounded-lg border text-[11px] font-black transition ${
+                          rivals.includes(u.username)
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                            : 'bg-[#0E1320] border-[#1F2738] text-slate-400 hover:text-amber-200'
+                        }`}
+                      >
+                        <Crosshair className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {!isMe && (
                       <button
                         type="button"

@@ -928,10 +928,16 @@ export function RoomTowerCombatHud({
                   title={`Ataque 3: ${hudState.ultimateName} — ${hudState.ultimateEffect}`}
                   className={`relative w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] portrait:w-[48px] portrait:h-[48px] landscape:w-[48px] landscape:h-[48px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
                     ultimateReady
-                      ? 'bg-[radial-gradient(circle_at_50%_45%,#E0F2FE,#38BDF8_52%,#0284C7_100%)] border-amber-300 text-white shadow-[0_0_24px_rgba(250,204,21,0.85)] animate-pulse active:scale-90'
+                      ? 'bg-[radial-gradient(circle_at_50%_45%,#E0F2FE,#38BDF8_52%,#0284C7_100%)] border-amber-300 text-white shadow-[0_0_24px_rgba(250,204,21,0.85)] active:scale-90'
                       : 'bg-[#12101A]/92 border-amber-900/65 text-slate-400'
                   }`}
                 >
+                  {ultimateReady && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-1 rounded-full border-2 border-amber-300 animate-ping opacity-45"
+                    />
+                  )}
                   <svg
                     viewBox="0 0 48 48"
                     aria-hidden="true"
@@ -1030,7 +1036,34 @@ export function RoomTowerCombatHud({
                         : 'bg-[#081214]/92 border-slate-700 text-slate-400'
                     }`}
                   >
-                    <Compass className="w-4 h-4 sm:w-4.5 sm:h-4.5 portrait:w-3.5 portrait:h-3.5 landscape:w-3.5 landscape:h-3.5" />
+                    <svg
+                      viewBox="0 0 40 40"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                    >
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="17.5"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.12)"
+                        strokeWidth="2.4"
+                      />
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="17.5"
+                        fill="none"
+                        stroke={dashReady ? '#5EEAD4' : '#2DD4BF'}
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        strokeDasharray={109.96}
+                        strokeDashoffset={
+                          109.96 * (1 - Math.max(0, Math.min(100, hudState.dashReadyPct)) / 100)
+                        }
+                      />
+                    </svg>
+                    <Compass className="relative z-10 w-4 h-4 sm:w-4.5 sm:h-4.5 portrait:w-3.5 portrait:h-3.5 landscape:w-3.5 landscape:h-3.5" />
                   </button>
                   <span
                     className={`text-[7.5px] sm:text-[8px] portrait:text-[6.5px] landscape:text-[7px] font-black leading-tight text-center truncate w-full ${
@@ -1061,7 +1094,34 @@ export function RoomTowerCombatHud({
                         : 'bg-[#110D1B]/92 border-slate-700 text-slate-400'
                     }`}
                   >
-                    <Shield className="w-4 h-4 sm:w-4.5 sm:h-4.5 portrait:w-3.5 portrait:h-3.5 landscape:w-3.5 landscape:h-3.5" />
+                    <svg
+                      viewBox="0 0 40 40"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                    >
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="17.5"
+                        fill="none"
+                        stroke="rgba(255,255,255,0.12)"
+                        strokeWidth="2.4"
+                      />
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="17.5"
+                        fill="none"
+                        stroke={hudState.justDodgeReady ? '#FACC15' : '#A78BFA'}
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        strokeDasharray={109.96}
+                        strokeDashoffset={
+                          109.96 * (1 - Math.max(0, Math.min(100, hudState.justDodgeReadyPct)) / 100)
+                        }
+                      />
+                    </svg>
+                    <Shield className="relative z-10 w-4 h-4 sm:w-4.5 sm:h-4.5 portrait:w-3.5 portrait:h-3.5 landscape:w-3.5 landscape:h-3.5" />
                   </button>
                   <span
                     className={`text-[7.5px] sm:text-[8px] portrait:text-[6.5px] landscape:text-[7px] font-black leading-tight text-center truncate w-full ${

@@ -935,7 +935,8 @@ export type Duel3DActionKind =
   | 'special'
   | 'ultimate'
   | 'dash'
-  | 'pet';
+  | 'pet'
+  | 'charge_ki';
 
 export type Duel3DStatus =
   | 'waiting'

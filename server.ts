@@ -152,10 +152,22 @@ interface DbUserRecord {
   [key: string]: unknown;
 }
 
+interface CoopBossState {
+  weekKey: string;
+  bossName: string;
+  bossTitle: string;
+  bossColor: string;
+  maxHp: number;
+  hp: number;
+  defeated: boolean;
+  contributors: Record<string, { damage: number; strikes: number; lastDateKey: string }>;
+}
+
 interface DbShape {
   users: Record<string, DbUserRecord>;
   groups: CommunityGroup[];
   activeWorkouts: Record<string, unknown>;
+  coopBoss?: CoopBossState;
 }
 
 interface SessionRecord {
@@ -487,6 +499,7 @@ function readPersistedState(): DbShape {
     users: parsed.users,
     groups: parsed.groups,
     activeWorkouts: parsed.activeWorkouts,
+    coopBoss: parsed.coopBoss,
   };
   memoryDb = clean;
 
@@ -501,6 +514,7 @@ function writePersistedState(state: DbShape): void {
     users: state.users || {},
     groups: state.groups || [],
     activeWorkouts: state.activeWorkouts || {},
+    ...(state.coopBoss ? { coopBoss: state.coopBoss } : {}),
   };
   memoryDb = sanitized;
   try {
@@ -2139,6 +2153,102 @@ async function startServer() {
     res.json({ ok: true, groups: db.groups });
   });
 
+  // === WEEKLY COOPERATIVE BOSS (powered by real workouts/consistency) ===
+  const getIsoWeekKey = (d = new Date()): string => {
+    const tmp = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const day = tmp.getUTCDay() || 7;
+    tmp.setUTCDate(tmp.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil(((tmp.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+    return `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  };
+  const WEEKLY_BOSS_ROSTER = [
+    { name: 'Freezer Cósmico', title: 'Emperador Galáctico', color: '#C084FC', maxHp: 40000 },
+    { name: 'Titán Colosal', title: 'Asedio del Muro', color: '#FB7185', maxHp: 48000 },
+    { name: 'Madara Espectral', title: 'Señor de la Guerra', color: '#F97316', maxHp: 52000 },
+    { name: 'Sukuna de la Semana', title: 'Rey de Maldiciones', color: '#E62129', maxHp: 56000 },
+  ];
+  const ensureCoopBoss = (db: DbShape): CoopBossState => {
+    const wk = getIsoWeekKey();
+    if (!db.coopBoss || db.coopBoss.weekKey !== wk) {
+      const seed = Number(wk.replace(/\D/g, '')) || 1;
+      const pick = WEEKLY_BOSS_ROSTER[seed % WEEKLY_BOSS_ROSTER.length];
+      db.coopBoss = {
+        weekKey: wk,
+        bossName: pick.name,
+        bossTitle: pick.title,
+        bossColor: pick.color,
+        maxHp: pick.maxHp,
+        hp: pick.maxHp,
+        defeated: false,
+        contributors: {},
+      };
+      writePersistedState(db);
+    }
+    return db.coopBoss;
+  };
+  const formatBossPayload = (boss: CoopBossState, uname: string | null) => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const topContributors = Object.entries(boss.contributors || {})
+      .map(([username, info]) => ({ username, damage: info.damage, strikes: info.strikes }))
+      .sort((a, b) => b.damage - a.damage)
+      .slice(0, 5);
+    const mine = uname ? boss.contributors?.[uname] : undefined;
+    return {
+      weekKey: boss.weekKey,
+      bossName: boss.bossName,
+      bossTitle: boss.bossTitle,
+      bossColor: boss.bossColor,
+      maxHp: boss.maxHp,
+      hp: boss.hp,
+      defeated: boss.defeated,
+      contributorCount: Object.keys(boss.contributors || {}).length,
+      topContributors,
+      myDamage: mine?.damage || 0,
+      myStrikes: mine?.strikes || 0,
+      struckToday: mine?.lastDateKey === todayKey,
+    };
+  };
+
+  app.get('/api/coop-boss', (req, res) => {
+    const db = readPersistedState();
+    const uname = getAuthenticatedUsername(req.headers, db);
+    const boss = ensureCoopBoss(db);
+    res.json({ ok: true, boss: formatBossPayload(boss, uname) });
+  });
+
+  app.post('/api/coop-boss/strike', (req, res) => {
+    if (!verifyMutationOrigin(req, res)) return;
+    const db = readPersistedState();
+    const uname = getAuthenticatedUsername(req.headers, db);
+    if (!uname) {
+      res.status(401).json({ error: 'No autenticado' });
+      return;
+    }
+    const boss = ensureCoopBoss(db);
+    const user = db.users[uname];
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const prev = boss.contributors[uname] || { damage: 0, strikes: 0, lastDateKey: '' };
+    if (prev.lastDateKey === todayKey) {
+      res.json({ ok: true, alreadyStruck: true, damageDealt: 0, boss: formatBossPayload(boss, uname) });
+      return;
+    }
+    const workouts = Math.max(1, Number(user?.workoutsDone || 1));
+    const histLen = Array.isArray(user?.history) ? user.history.length : 0;
+    const xp = Math.max(0, Number(user?.xp || 0));
+    const lv = Math.max(1, Math.floor(xp / 500) + 1);
+    const damageDealt = Math.min(4500, Math.round(900 + lv * 85 + Math.min(18, workouts) * 65 + Math.min(14, histLen) * 60));
+    boss.hp = Math.max(0, boss.hp - damageDealt);
+    if (boss.hp <= 0) boss.defeated = true;
+    boss.contributors[uname] = {
+      damage: prev.damage + damageDealt,
+      strikes: prev.strikes + 1,
+      lastDateKey: todayKey,
+    };
+    writePersistedState(db);
+    res.json({ ok: true, alreadyStruck: false, damageDealt, boss: formatBossPayload(boss, uname) });
+  });
+
   // === Shared routines by short 5-char code ===
   interface SharedRoutineEntry {
     code: string;
@@ -2853,11 +2963,11 @@ async function startServer() {
   const D3D_CENTER_X = D3D_ARENA_W / 2;
   const D3D_CENTER_Y = (D3D_WALL_TOP + (D3D_ARENA_H - D3D_WALL_PAD)) / 2;
   const D3D_ROUND_DURATION_MS = 55_000;
-  const D3D_SUDDEN_DEATH_MS = 18_000;
+  const D3D_SUDDEN_DEATH_MS = 15_000;
   const D3D_COUNTDOWN_MS = 2_400;
   const D3D_ROUND_END_MS = 2_400;
   const D3D_STORM_START_R = 182;
-  const D3D_STORM_END_R = 62;
+  const D3D_STORM_END_R = 182;
   const D3D_DROP_FALL_MS = 1_600;
   const D3D_DROP_EXPIRE_MS = 14_000;
   const D3D_VALID_ARENAS: Duel3DArenaId[] = [
@@ -2891,6 +3001,7 @@ async function startServer() {
     host: string;
     arenaId: Duel3DArenaId;
     hostPetId: string | null;
+    fairMode?: boolean;
     createdAt: number;
   }
 
@@ -2903,6 +3014,8 @@ async function startServer() {
     dropCounter: number;
     cooldowns: Map<string, Record<string, number>>;
     hitCooldowns: Map<string, Record<string, number>>;
+    dashUntil: Map<string, number>;
+    oneHitSuddenDeath: boolean;
     activeProjectiles: Map<
       string,
       { from: string; action: Duel3DActionKind; createdAt: number }
@@ -2974,7 +3087,7 @@ async function startServer() {
       baseAtk,
       hp: maxHp,
       maxHp,
-      ki: 35,
+      ki: 0,
       shieldCharges: 0,
       furyUntil: 0,
       hasteUntil: 0,
@@ -3058,12 +3171,12 @@ async function startServer() {
     if (activeDrops.length >= maxDrops) return;
 
     const pool: Duel3DBoostKind[] = s.suddenDeath
-      ? ['heal', 'heal', 'fury', 'fury', 'meteor', 'meteor', 'ki', 'shield', 'haste']
+      ? ['fury', 'fury', 'meteor', 'meteor', 'ki', 'shield', 'haste']
       : ['heal', 'fury', 'ki', 'shield', 'haste', 'meteor'];
     const kind = pool[Math.floor(Math.random() * pool.length)];
 
-    // Spawn inside current storm circle (so drops stay reachable!)
-    const maxR = Math.max(40, Math.min(s.stormRadius - 26, 150));
+    // Spawn freely across the arena (no shrinking storm ring)
+    const maxR = 155;
     let x = D3D_CENTER_X;
     let y = D3D_CENTER_Y;
     for (let tries = 0; tries < 14; tries++) {
@@ -3260,6 +3373,8 @@ async function startServer() {
     s.skyDrops = [];
     rt.activeProjectiles.clear();
     rt.hitCooldowns.clear();
+    rt.dashUntil.clear();
+    rt.oneHitSuddenDeath = false;
     s.lastBanner = `¡Ronda ${roundNumber}! Prepárate...`;
     s.phaseEndsAt = now + D3D_COUNTDOWN_MS;
 
@@ -3267,7 +3382,7 @@ async function startServer() {
       const f = s.fighters[uname];
       if (!f) return;
       f.hp = f.maxHp;
-      f.ki = 35;
+      f.ki = 0;
       f.shieldCharges = 0;
       f.furyUntil = 0;
       f.hasteUntil = 0;
@@ -3314,85 +3429,23 @@ async function startServer() {
           stateDirty = true;
         }
 
-        // Passive Ki regen (faster in Sudden Death!)
-        const kiGain = s.suddenDeath ? 3.2 : 1.6;
-        for (const uname of s.playerOrder) {
-          const f = s.fighters[uname];
-          if (f && f.ki < 100) {
-            f.ki = Math.min(100, Number((f.ki + kiGain).toFixed(1)));
-          }
-        }
+        // Ki no longer regenerates freely — fighters must charge Ki (or land shots/hits)!
 
-        // Sudden Death Ki Storm (last 18s)
+        // Golpe Decisivo phase (final 15s: zero healing, higher damage, faster boosts)
         if (remMs <= D3D_SUDDEN_DEATH_MS) {
           if (!s.suddenDeath) {
             s.suddenDeath = true;
-            s.lastBanner = '🌪️ ¡TORMENTA DE KI! Daño ×1.75 y boosts acelerados';
+            s.lastBanner = '⚔️ ¡GOLPE DECISIVO! Sin curación y daño ×1.75';
             rt.nextDropAt = Math.min(rt.nextDropAt, t + 900);
             stateDirty = true;
           }
-          const progress = Math.min(
-            1,
-            1 - remMs / D3D_SUDDEN_DEATH_MS
-          );
-          s.stormRadius = Math.round(
-            D3D_STORM_START_R - (D3D_STORM_START_R - D3D_STORM_END_R) * progress
-          );
-          stateDirty = true;
-
-          // Apply storm burn tick every ~1s to fighters outside the safe circle
-          if (Math.floor(t / 1000) !== Math.floor((t - 250) / 1000)) {
-            for (const uname of s.playerOrder) {
-              const f = s.fighters[uname];
-              if (!f || f.hp <= 0) continue;
-              const dist = Math.hypot(f.x - D3D_CENTER_X, f.y - D3D_CENTER_Y);
-              if (dist > s.stormRadius) {
-                const stormDmg = Math.max(8, Math.round(f.maxHp * 0.055));
-                f.hp = Math.max(0, f.hp - stormDmg);
-                f.lastHitAt = t;
-                broadcastD3D(rt, {
-                  type: 'pvp:d3d_hit',
-                  event: {
-                    matchId: s.matchId,
-                    attacker: 'STORM',
-                    target: uname,
-                    damage: stormDmg,
-                    blocked: false,
-                    suddenDeath: true,
-                    action: 'storm',
-                    x: f.x,
-                    y: f.y,
-                    ts: t,
-                  },
-                });
-                if (f.hp <= 0) {
-                  const other = s.playerOrder.find((n) => n !== uname) || uname;
-                  concludeD3DRound(
-                    rt,
-                    other,
-                    `🌪️ ${uname} cayó en la Tormenta de Ki`
-                  );
-                  return;
-                }
-              }
-            }
-          }
         }
 
-        // Round timer expired
-        if (remMs <= 0) {
-          const [uA, uB] = s.playerOrder;
-          const fA = s.fighters[uA];
-          const fB = s.fighters[uB];
-          const pctA = fA ? fA.hp / Math.max(1, fA.maxHp) : 0;
-          const pctB = fB ? fB.hp / Math.max(1, fB.maxHp) : 0;
-          const winUser = pctA >= pctB ? uA : uB;
-          concludeD3DRound(
-            rt,
-            winUser,
-            `⏱️ Tiempo agotado: ${winUser} conservó más HP`
-          );
-          return;
+        // Round timer expired → True 1-Hit Sudden Death (first clean hit wins the round!)
+        if (remMs <= 0 && !rt.oneHitSuddenDeath) {
+          rt.oneHitSuddenDeath = true;
+          s.lastBanner = '⚔️ ¡1 GOLPE GANA! Conecta el golpe decisivo';
+          stateDirty = true;
         }
 
         if (stateDirty || Math.floor(t / 500) !== Math.floor((t - 250) / 500)) {
@@ -3407,11 +3460,23 @@ async function startServer() {
     pB: { username: string; petId: string | null },
     arenaId: Duel3DArenaId,
     isPublic: boolean,
-    roomCode?: string | null
+    roomCode?: string | null,
+    fairMode?: boolean
   ): D3DRuntimeMatch | null => {
     const seedA = onlineUsers.get(pA.username)?.seed || lastKnownSeeds.get(pA.username);
     const seedB = onlineUsers.get(pB.username)?.seed || lastKnownSeeds.get(pB.username);
     if (!seedA || !seedB) return null;
+
+    const fighterA = buildD3DFighter(seedA, 0, pA.petId);
+    const fighterB = buildD3DFighter(seedB, 1, pB.petId);
+    if (fairMode) {
+      fighterA.maxHp = 480;
+      fighterA.hp = 480;
+      fighterA.baseAtk = 44;
+      fighterB.maxHp = 480;
+      fighterB.hp = 480;
+      fighterB.baseAtk = 44;
+    }
 
     d3dMatchCounter += 1;
     const matchId = `d3d_${Date.now().toString(36)}_${d3dMatchCounter}`;
@@ -3432,15 +3497,15 @@ async function startServer() {
       playerOrder: [pA.username, pB.username],
       scores: { [pA.username]: 0, [pB.username]: 0 },
       fighters: {
-        [pA.username]: buildD3DFighter(seedA, 0, pA.petId),
-        [pB.username]: buildD3DFighter(seedB, 1, pB.petId),
+        [pA.username]: fighterA,
+        [pB.username]: fighterB,
       },
       skyDrops: [],
       obstacles: buildD3DObstacles(arenaId),
       winner: null,
       roundWinner: null,
       reason: null,
-      lastBanner: '¡Duelo 3D iniciado!',
+      lastBanner: fairMode ? '⚖️ ¡Duelo 3D Modo Justo!' : '¡Duelo 3D iniciado!',
       rematchRequestedBy: [],
       updatedAt: Date.now(),
     };
@@ -3453,6 +3518,8 @@ async function startServer() {
       dropCounter: 0,
       cooldowns: new Map(),
       hitCooldowns: new Map(),
+      dashUntil: new Map(),
+      oneHitSuddenDeath: false,
       activeProjectiles: new Map(),
       rewardsGranted: false,
     };
@@ -5508,6 +5575,7 @@ async function startServer() {
       if (type === 'pvp:d3d_create_room') {
         const arenaId = pickD3DArenaId(msg.arenaId);
         const petId = typeof msg.petId === 'string' && msg.petId ? msg.petId : null;
+        const fairMode = Boolean(msg.fairMode);
         leaveD3DForUser(currentUsername);
         const code = generateD3DRoomCode();
         d3dPrivateRooms.set(code, {
@@ -5515,6 +5583,7 @@ async function startServer() {
           host: currentUsername,
           arenaId,
           hostPetId: petId,
+          fairMode,
           createdAt: Date.now(),
         });
         sendToUser(currentUsername, {
@@ -5544,7 +5613,8 @@ async function startServer() {
           { username: currentUsername, petId },
           room.arenaId,
           false,
-          code
+          code,
+          Boolean(room.fairMode)
         );
         return;
       }
@@ -5619,10 +5689,11 @@ async function startServer() {
           ultimate: 2500,
           dash: 950,
           pet: 2600,
+          charge_ki: 180,
         };
         const minCd = baseCds[action];
         if (!minCd) return;
-        if ((cdMap[action] || 0) + minCd * hasteMult > now) return;
+        if ((cdMap[action] || 0) + minCd * (action === 'charge_ki' ? 1 : hasteMult) > now) return;
 
         if (action === 'special' && attacker.ki < 35) return;
         if (action === 'ultimate' && attacker.ki < 100) return;
@@ -5631,9 +5702,33 @@ async function startServer() {
         rt.cooldowns.set(currentUsername, cdMap);
         attacker.lastAtkAt = now;
 
-        if (action === 'shot') attacker.ki = Math.min(100, attacker.ki + 7);
+        if (action === 'charge_ki') {
+          const kiGain = rt.state.suddenDeath ? 9 : 7;
+          attacker.ki = Math.min(100, Math.round(attacker.ki + kiGain));
+          broadcastD3DState(rt);
+          broadcastD3D(rt, {
+            type: 'pvp:d3d_projectile',
+            event: {
+              id: `ki_${now.toString(36)}`,
+              matchId,
+              from: currentUsername,
+              action: 'charge_ki',
+              x: attacker.x,
+              y: attacker.y,
+              angle: 0,
+              color: '#38BDF8',
+              ts: now,
+            },
+          });
+          return;
+        }
+
+        if (action === 'shot') attacker.ki = Math.min(100, attacker.ki + 6);
         if (action === 'special') attacker.ki = Math.max(0, attacker.ki - 35);
         if (action === 'ultimate') attacker.ki = 0;
+        if (action === 'dash') {
+          rt.dashUntil.set(currentUsername, now + 260);
+        }
 
         const angle = Number.isFinite(Number(msg.angle))
           ? Number(msg.angle)
@@ -5718,6 +5813,28 @@ async function startServer() {
           rt.hitCooldowns.set(currentUsername, hMap);
         }
 
+        // Real Esquiva (dash) invulnerability frames + Esquiva Justa (+15% Ki!)
+        if ((rt.dashUntil.get(oppName) || 0) > now) {
+          defender.ki = Math.min(100, defender.ki + 15);
+          broadcastD3DState(rt);
+          broadcastD3D(rt, {
+            type: 'pvp:d3d_hit',
+            event: {
+              matchId,
+              attacker: currentUsername,
+              target: oppName,
+              damage: 0,
+              blocked: true,
+              suddenDeath: rt.state.suddenDeath,
+              action,
+              x: defender.x,
+              y: defender.y,
+              ts: now,
+            },
+          });
+          return;
+        }
+
         // Server-authoritative damage calculation
         const baseMult =
           action === 'ultimate'
@@ -5736,7 +5853,12 @@ async function startServer() {
           dmg = Math.round(dmg * 0.25);
           blocked = true;
         }
-        defender.hp = Math.max(0, defender.hp - dmg);
+        if (rt.oneHitSuddenDeath && !blocked) {
+          dmg = Math.max(dmg, defender.hp);
+          defender.hp = 0;
+        } else {
+          defender.hp = Math.max(0, defender.hp - dmg);
+        }
         defender.lastHitAt = now;
 
         broadcastD3D(rt, {
@@ -5759,9 +5881,11 @@ async function startServer() {
           concludeD3DRound(
             rt,
             currentUsername,
-            action === 'ultimate'
-              ? `👑 ¡KO definitivo de ${currentUsername}!`
-              : `💥 ¡${currentUsername} derribó a ${oppName}!`
+            rt.oneHitSuddenDeath
+              ? `⚔️ ¡Golpe decisivo de ${currentUsername}!`
+              : action === 'ultimate'
+                ? `👑 ¡KO definitivo de ${currentUsername}!`
+                : `💥 ¡${currentUsername} derribó a ${oppName}!`
           );
           return;
         }
@@ -5791,8 +5915,14 @@ async function startServer() {
         const meta = D3D_BOOST_META[drop.kind];
         let meteorTarget: { x: number; y: number } | null = null;
 
+        let dropLabel = meta.label;
         if (drop.kind === 'heal') {
-          f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.28));
+          if (rt.state.suddenDeath) {
+            f.ki = Math.min(100, f.ki + 35);
+            dropLabel = '⚡ Sin curación → +35% Ki';
+          } else {
+            f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.28));
+          }
         } else if (drop.kind === 'fury') {
           f.furyUntil = Math.max(f.furyUntil, now) + 7_000;
         } else if (drop.kind === 'ki') {
@@ -5824,9 +5954,9 @@ async function startServer() {
           });
         }
 
-        f.lastBoostText = meta.label;
+        f.lastBoostText = dropLabel;
         f.lastBoostAt = now;
-        rt.state.lastBanner = `${currentUsername} tomó ${meta.label}!`;
+        rt.state.lastBanner = `${currentUsername} tomó ${dropLabel}!`;
         rt.state.skyDrops = rt.state.skyDrops.filter((d) => d.id !== drop.id);
 
         broadcastD3D(rt, {
@@ -5836,7 +5966,7 @@ async function startServer() {
             dropId: drop.id,
             kind: drop.kind,
             username: currentUsername,
-            label: meta.label,
+            label: dropLabel,
             color: meta.color,
             meteorTarget,
             ts: now,

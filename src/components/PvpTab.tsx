@@ -427,6 +427,10 @@ interface PvpTabProps {
   onToggleGroup?: (groupId: string) => void;
   onCreateGroup?: (name: string, desc: string) => void;
   onMarkFriendNotificationsRead?: (ids?: string[]) => void;
+  onEquipAccessory?: (
+    accessoryId: string | null,
+    slotOverride?: keyof NonNullable<UserProfile['equippedAccessories']>
+  ) => void;
   onEquipPet?: (petId: string | null) => void;
   onToggleFavoritePet?: (petId: string) => void;
   onOpenPetPack?: (packId: PetPackOption['id']) => PetPackOpenResult | null | void;
@@ -494,7 +498,7 @@ interface PvpTabProps {
     onDropClaimed?: (e: Duel3DDropClaimedEvent) => void;
   }) => () => void;
   onJoinDuel3dQueue?: (arenaId: Duel3DArenaId, petId?: string | null) => boolean;
-  onCreateDuel3dRoom?: (arenaId: Duel3DArenaId, petId?: string | null) => boolean;
+  onCreateDuel3dRoom?: (arenaId: Duel3DArenaId, petId?: string | null, fairMode?: boolean) => boolean;
   onJoinDuel3dRoom?: (roomCode: string, petId?: string | null) => boolean;
   onLeaveDuel3d?: () => boolean;
   onSendDuel3dPose?: (
@@ -537,6 +541,7 @@ export function PvpTab({
   onToggleGroup,
   onCreateGroup,
   onMarkFriendNotificationsRead,
+  onEquipAccessory,
   onEquipPet,
   onToggleFavoritePet,
   onOpenPetPack,
@@ -2699,6 +2704,8 @@ export function PvpTab({
           onClaimDrop={onClaimDuel3dDrop}
           onForfeit={onForfeitDuel3d}
           onRequestRematch={onRequestDuel3dRematch}
+          onEquipAccessory={onEquipAccessory}
+          onEquipPet={onEquipPet}
         />
       )}
 

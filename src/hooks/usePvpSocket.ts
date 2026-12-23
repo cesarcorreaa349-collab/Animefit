@@ -781,8 +781,8 @@ export function usePvpSocket({
     subscribeDuel3dEvents,
     joinDuel3dQueue: (arenaId: Duel3DArenaId, petId?: string | null) =>
       send({ type: 'pvp:d3d_join_queue', arenaId, petId: petId || null }),
-    createDuel3dRoom: (arenaId: Duel3DArenaId, petId?: string | null) =>
-      send({ type: 'pvp:d3d_create_room', arenaId, petId: petId || null }),
+    createDuel3dRoom: (arenaId: Duel3DArenaId, petId?: string | null, fairMode?: boolean) =>
+      send({ type: 'pvp:d3d_create_room', arenaId, petId: petId || null, fairMode: Boolean(fairMode) }),
     joinDuel3dRoom: (roomCode: string, petId?: string | null) =>
       send({ type: 'pvp:d3d_join_room', roomCode, petId: petId || null }),
     leaveDuel3d: () => {

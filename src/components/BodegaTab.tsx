@@ -16,6 +16,9 @@ import {
   ACCESSORY_SLOT_LABELS,
   formatAccessoryStatChips,
   getAccessoryById,
+  getAccessoryMasteryLevel,
+  getAccessorySlotKey,
+  getEffectiveAccessoryStats,
   SECONDARY_CURRENCY_ICON,
   SECONDARY_CURRENCY_NAME,
 } from '../data/accessoriesCatalog';
@@ -46,6 +49,11 @@ import {
 } from '../utils/appEnhancements';
 import { BodegaThreeReveal } from './BodegaThreeReveal';
 import { WarriorUnlockRevealCard } from './WarriorUnlockRevealModal';
+import {
+  computeOptimalAccessoryIds,
+  OPTIMAL_BUILD_LABELS,
+  type OptimalBuildGoal,
+} from '../utils/equipOptimal';
 
 interface BodegaTabProps {
   user: UserProfile;
@@ -186,10 +194,22 @@ export function BodegaTab({
   );
 
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [optimalFeedback, setOptimalFeedback] = useState<string | null>(null);
   useEffect(() => {
     const t = window.setInterval(() => setNowTick(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, []);
+
+  const handleEquipOptimal = (goal: OptimalBuildGoal) => {
+    const ids = computeOptimalAccessoryIds(user, goal);
+    ids.forEach((id) => onEquipAccessory(id));
+    setOptimalFeedback(
+      ids.length > 0
+        ? `✅ Set ${OPTIMAL_BUILD_LABELS[goal].label} equipado (${ids.length} piezas)`
+        : `✓ Ya llevas tu mejor set ${OPTIMAL_BUILD_LABELS[goal].label}`
+    );
+    window.setTimeout(() => setOptimalFeedback(null), 2200);
+  };
 
   const combatScaling = useMemo(
     () => computePlayerCombatScaling(user, nowTick),
@@ -420,6 +440,28 @@ export function BodegaTab({
             </span>
           </div>
         )}
+
+        {/* Quick Equipar Óptimo Preset Bar */}
+        <div className="mt-3 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-400 mr-0.5">
+              Equipar óptimo:
+            </span>
+            {(['atk', 'tank', 'crit'] as OptimalBuildGoal[]).map((goal) => (
+              <button
+                key={goal}
+                type="button"
+                onClick={() => handleEquipOptimal(goal)}
+                className="min-h-[32px] px-2.5 rounded-lg border border-white/15 bg-[#090D16] hover:border-amber-400/60 text-[11px] font-black text-slate-100 transition"
+              >
+                {OPTIMAL_BUILD_LABELS[goal].icon} {OPTIMAL_BUILD_LABELS[goal].label}
+              </button>
+            ))}
+          </div>
+          {optimalFeedback && (
+            <span className="text-[11px] font-black text-emerald-300">{optimalFeedback}</span>
+          )}
+        </div>
       </section>
 
       {/* Available Chests Grid */}
@@ -835,6 +877,50 @@ export function BodegaTab({
                                 <div className="text-[11px] text-[#94A3B8] mt-0.5 leading-snug">
                                   {details.statsDesc}
                                 </div>
+                                {entry.kind === 'accessory' && (() => {
+                                  const accDef = getAccessoryById(entry.id);
+                                  if (!accDef) return null;
+                                  const slotKey = getAccessorySlotKey(accDef.slot);
+                                  const currentEqId = user.equippedAccessories?.[slotKey];
+                                  if (!currentEqId || currentEqId === accDef.id) return null;
+                                  const eqDef = getAccessoryById(currentEqId);
+                                  if (!eqDef) return null;
+                                  const nextStats = getEffectiveAccessoryStats(
+                                    accDef,
+                                    getAccessoryMasteryLevel(user, accDef.id)
+                                  );
+                                  const eqStats = getEffectiveAccessoryStats(
+                                    eqDef,
+                                    getAccessoryMasteryLevel(user, eqDef.id)
+                                  );
+                                  const deltas: Array<{ label: string; diff: number; suffix?: string }> = [];
+                                  const atkDiff = Math.round((nextStats.atk || 0) - (eqStats.atk || 0));
+                                  const hpDiff = Math.round((nextStats.hp || 0) - (eqStats.hp || 0));
+                                  const defDiff = Math.round((nextStats.def || 0) - (eqStats.def || 0));
+                                  const critDiff = Math.round((nextStats.critPct || 0) - (eqStats.critPct || 0));
+                                  if (atkDiff !== 0) deltas.push({ label: 'ATK', diff: atkDiff });
+                                  if (hpDiff !== 0) deltas.push({ label: 'HP', diff: hpDiff });
+                                  if (defDiff !== 0) deltas.push({ label: 'DEF', diff: defDiff });
+                                  if (critDiff !== 0) deltas.push({ label: 'Crít', diff: critDiff, suffix: '%' });
+                                  if (deltas.length === 0) return null;
+                                  return (
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      {deltas.map((d) => (
+                                        <span
+                                          key={d.label}
+                                          className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black tabular-nums ${
+                                            d.diff > 0
+                                              ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                                              : 'bg-rose-500/15 border-rose-400/45 text-rose-300'
+                                          }`}
+                                        >
+                                          {d.diff > 0 ? `+${d.diff}` : d.diff}
+                                          {d.suffix || ''} {d.label}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  );
+                                })()}
                               </div>
                             </div>
 

@@ -6084,14 +6084,15 @@ export function RoomTowerMode({
       const effSpeed = Math.min(170, p.moveSpeed * buffSpeedMult);
       const targetVx = moveX * effSpeed;
       const targetVy = moveY * effSpeed;
+      const moveMag = Math.hypot(moveX, moveY);
       const inputVx =
         onIce && !p.waterMastery
           ? prevVx * 0.9 + targetVx * 0.16 + windPushX * 0.25
-          : targetVx + windPushX;
+          : prevVx + (targetVx - prevVx) * (1 - Math.exp(-(moveMag > 0.08 ? 13.5 : 12.0) * dt)) + windPushX * (1 - Math.exp(-10 * dt));
       const inputVy =
         onIce && !p.waterMastery
           ? prevVy * 0.9 + targetVy * 0.16 + windPushY * 0.25
-          : targetVy + windPushY;
+          : prevVy + (targetVy - prevVy) * (1 - Math.exp(-(moveMag > 0.08 ? 13.5 : 12.0) * dt)) + windPushY * (1 - Math.exp(-10 * dt));
 
       const wasDashing = p.dashTimer > 0;
       if (wasDashing) {
@@ -6114,14 +6115,14 @@ export function RoomTowerMode({
           p.vy = inputVy;
         }
       } else {
-        p.vx = inputVx;
-        p.vy = inputVy;
+        p.vx = Math.abs(inputVx) < 1.5 && moveMag <= 0.05 && !onIce ? 0 : inputVx;
+        p.vy = Math.abs(inputVy) < 1.5 && moveMag <= 0.05 && !onIce ? 0 : inputVy;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
       }
 
       // Subtle funnel center pull when standing inside quicksand
-      if (inQuicksand && quicksandObs && p.dashTimer <= 0 && Math.hypot(moveX, moveY) < 0.08) {
+      if (inQuicksand && quicksandObs && p.dashTimer <= 0 && moveMag < 0.08) {
         const qcx = quicksandObs.x + quicksandObs.w * 0.5;
         const qcy = quicksandObs.y + quicksandObs.h * 0.5;
         const qdx = qcx - p.x;
@@ -6133,17 +6134,26 @@ export function RoomTowerMode({
         }
       }
 
-      p.x = Math.max(
-        WALL_PAD + PLAYER_RADIUS,
-        Math.min(ARENA_W - WALL_PAD - PLAYER_RADIUS, p.x)
-      );
+      const minBoundX = WALL_PAD + PLAYER_RADIUS;
+      const maxBoundX = ARENA_W - WALL_PAD - PLAYER_RADIUS;
       const nearNorthStairMouth =
         isTorre && rs.portalOpen && Math.abs(p.x - ARENA_W / 2) <= 52;
       const minClampY = nearNorthStairMouth ? WALL_TOP - 28 : WALL_TOP + PLAYER_RADIUS;
-      p.y = Math.max(
-        minClampY,
-        Math.min(ARENA_H - WALL_PAD - PLAYER_RADIUS, p.y)
-      );
+      const maxBoundY = ARENA_H - WALL_PAD - PLAYER_RADIUS;
+      if (p.x < minBoundX) {
+        p.x = minBoundX;
+        if (p.vx < 0) p.vx = 0;
+      } else if (p.x > maxBoundX) {
+        p.x = maxBoundX;
+        if (p.vx > 0) p.vx = 0;
+      }
+      if (p.y < minClampY) {
+        p.y = minClampY;
+        if (p.vy < 0) p.vy = 0;
+      } else if (p.y > maxBoundY) {
+        p.y = maxBoundY;
+        if (p.vy > 0) p.vy = 0;
+      }
       if (isTorre && rs.portalOpen && p.y < WALL_TOP + PLAYER_RADIUS) {
         p.x = Math.max(ARENA_W / 2 - 44, Math.min(ARENA_W / 2 + 44, p.x));
       }
@@ -6159,18 +6169,26 @@ export function RoomTowerMode({
           const res = circleRectResolve(p.x, p.y, PLAYER_RADIUS, obs, rs.animTime);
           p.x = res.x;
           p.y = res.y;
-          if (pass === 0 && res.hit && wasDashing) {
+          if (res.hit) {
             const pushDx = res.x - prevX;
             const pushDy = res.y - prevY;
             const pLen = Math.hypot(pushDx, pushDy);
-            if (pLen > 0.001) {
+            if (pLen > 0.0001) {
               const nx = pushDx / pLen;
               const ny = pushDy / pLen;
-              const dot = p.dashDirX * nx + p.dashDirY * ny;
-              const slideX = p.dashDirX - dot * nx;
-              const slideY = p.dashDirY - dot * ny;
-              p.x += slideX * 78 * dt;
-              p.y += slideY * 78 * dt;
+              // Continuous sliding velocity projection for both walking & dashing
+              const vn = p.vx * nx + p.vy * ny;
+              if (vn < 0) {
+                p.vx -= vn * nx;
+                p.vy -= vn * ny;
+              }
+              if (pass === 0 && wasDashing) {
+                const dot = p.dashDirX * nx + p.dashDirY * ny;
+                const slideX = p.dashDirX - dot * nx;
+                const slideY = p.dashDirY - dot * ny;
+                p.x += slideX * 78 * dt;
+                p.y += slideY * 78 * dt;
+              }
             }
           }
         }
@@ -6187,16 +6205,33 @@ export function RoomTowerMode({
         p.terrainComboTimer = 2.6;
       }
 
+      const prevSpeedMag = Math.hypot(prevVx, prevVy);
       const playerSpeed = Math.hypot(p.vx, p.vy);
       const hasActiveMoveInput =
         (joyRef.current.active && Math.hypot(joyRef.current.dx, joyRef.current.dy) > 0.08) ||
-        Math.hypot(moveX, moveY) > 0.08 ||
+        moveMag > 0.08 ||
         p.dashTimer > 0;
       p.isMoving = playerSpeed > 10 || p.dashTimer > 0;
       if (p.isMoving) {
-        p.facingAngle = Math.atan2(p.vy, p.vx);
-        p.lastUsefulAimAngle = p.facingAngle;
-        p.walkPhase += dt * Math.max(5.5, Math.min(9.5, playerSpeed * 0.085));
+        const desiredAngle = Math.atan2(p.vy, p.vx);
+        const angDelta = angleDiffRad(desiredAngle, p.facingAngle);
+        // Subtle braking/turn dust on sharp direction reversals while running fast
+        if (
+          !inWater &&
+          !onIce &&
+          prevSpeedMag > 65 &&
+          Math.abs(angDelta) > 1.38 &&
+          p.dashTimer <= 0 &&
+          Math.random() < 0.35
+        ) {
+          spawnParticles(p.x, p.y + PLAYER_RADIUS * 0.5, '#CBD5E1', 2, 34);
+        }
+        p.facingAngle += angDelta * (1 - Math.exp(-(p.dashTimer > 0 ? 22 : 16) * dt));
+        p.lastUsefulAimAngle = desiredAngle;
+        p.walkPhase += dt * Math.max(4.5, Math.min(9.5, playerSpeed * 0.085));
+      } else if (!inWater && !onIce && prevSpeedMag > 72 && moveMag <= 0.05 && Math.random() < 0.45) {
+        // Subtle stop puff when braking from a full sprint
+        spawnParticles(p.x, p.y + PLAYER_RADIUS * 0.5, '#CBD5E1', 2, 26);
       }
 
       // Interactive contact VFX & exact terrain rules
@@ -7481,7 +7516,10 @@ export function RoomTowerMode({
             );
             e.vx += (steered.vx - e.vx) * steerLerp;
             e.vy += (steered.vy - e.vy) * steerLerp;
-            e.facingAngle = Math.atan2(e.vy, e.vx);
+            if (Math.hypot(e.vx, e.vy) > 4) {
+              const chestAng = Math.atan2(e.vy, e.vx);
+              e.facingAngle += angleDiffRad(chestAng, e.facingAngle) * (1 - Math.exp(-12 * enemyDt));
+            }
           } else if (e.isEnemyPet) {
             if (e.enemyPetRole === 'support') {
               let anchor: RoomEnemy | null = null;
@@ -7883,11 +7921,26 @@ export function RoomTowerMode({
         let hitSolidObs = false;
         for (const obs of rs.obstacles) {
           if (!isSolidObstacle(obs)) continue;
+          const resPrevX = e.x;
+          const resPrevY = e.y;
           const res = circleRectResolve(e.x, e.y, e.radius, obs, rs.animTime);
           if (res.hit) {
             hitSolidObs = true;
             e.x = res.x;
             e.y = res.y;
+            // Slide velocity smoothly along obstacle normal instead of snagging
+            const pushX = res.x - resPrevX;
+            const pushY = res.y - resPrevY;
+            const pushLen = Math.hypot(pushX, pushY);
+            if (pushLen > 0.0001) {
+              const nrmX = pushX / pushLen;
+              const nrmY = pushY / pushLen;
+              const vn = e.vx * nrmX + e.vy * nrmY;
+              if (vn < 0) {
+                e.vx -= vn * nrmX;
+                e.vy -= vn * nrmY;
+              }
+            }
             if (recoilSpeedMag > 110 && obs.kind === 'stone') {
               e.recoilVx = (e.recoilVx || 0) * -0.25;
               e.recoilVy = (e.recoilVy || 0) * -0.25;
@@ -7916,12 +7969,15 @@ export function RoomTowerMode({
           e.aiFlankSign = (e.aiFlankSign || 1) === 1 ? -1 : 1;
           e.turnPauseTimer = 0.28;
         }
-        if (Math.hypot(e.x - prevEx, e.y - prevEy) > 0.1 || Math.hypot(e.vx, e.vy) > 10) {
-          e.walkPhase += enemyDt * 5.2;
+        const actualEnemySpeed =
+          Math.hypot(e.x - prevEx, e.y - prevEy) / Math.max(0.001, enemyDt);
+        if (actualEnemySpeed > 6 || Math.hypot(e.vx, e.vy) > 10) {
+          const strideSpeed = Math.max(2.2, Math.min(8.5, Math.max(actualEnemySpeed, Math.hypot(e.vx, e.vy) * 0.5) * 0.088));
+          e.walkPhase += enemyDt * strideSpeed;
         }
       }
 
-      // 3b. Soft Pairwise Enemy Separation (prevents stacking & keeps silhouettes readable)
+      // 3b. Soft Pairwise Enemy Separation (smooth damped push prevents popping & keeps silhouettes readable)
       for (let i = 0; i < rs.enemies.length; i += 1) {
         const ei = rs.enemies[i];
         if (ei.hp <= 0) continue;
@@ -7933,7 +7989,7 @@ export function RoomTowerMode({
           const d = Math.hypot(dx, dy);
           const minSep = ei.radius + ej.radius + 9;
           if (d < minSep) {
-            const overlap = minSep - d;
+            const overlap = (minSep - d) * 0.55;
             const nx = d > 0.01 ? dx / d : Math.cos(i + j);
             const ny = d > 0.01 ? dy / d : Math.sin(i + j);
             const wi = ei.behavior === 'boss' ? 0.12 : ej.behavior === 'boss' ? 0.88 : 0.5;
@@ -8945,6 +9001,28 @@ export function RoomTowerMode({
           particles: rs.particles,
           floats: rs.floats,
           lockTargetId,
+          aimGuide: (() => {
+            if (lockTargetId === null) return null;
+            const tgt = rs.enemies.find((cand) => cand.id === lockTargetId && cand.hp > 0);
+            if (!tgt) return null;
+            const dist = Math.hypot(tgt.x - p.x, tgt.y - p.y);
+            if (dist < 18) return null;
+            return {
+              x: p.x,
+              y: p.y,
+              angle: Math.atan2(tgt.y - p.y, tgt.x - p.x),
+              length: p.isChargingKi ? 82 : p.justDodgeEmpowerTimer > 0 ? 72 : 52,
+              color:
+                p.ultimateCharge >= 100
+                  ? '#FACC15'
+                  : p.justDodgeEmpowerTimer > 0
+                    ? '#2DD4BF'
+                    : p.isChargingKi
+                      ? '#38BDF8'
+                      : '#7DD3FC',
+              opacity: p.isChargingKi ? 0.72 : 0.42,
+            };
+          })(),
           dashTrailColor:
             playerChibiRef.current.trimColor ||
             playerChibiRef.current.auraColor ||
@@ -9254,6 +9332,14 @@ export function RoomTowerMode({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (screenRef.current !== 'PLAYING' || roomStateRef.current.clash.active) return;
+    if (
+      joyRef.current.active &&
+      joyRef.current.source === 'stage' &&
+      joyRef.current.pointerId !== null &&
+      joyRef.current.pointerId !== e.pointerId
+    ) {
+      return;
+    }
     unlockPvpAudio();
     const stageEl = domRegistryRef.current.stageRoot;
     const rect = stageEl?.getBoundingClientRect();

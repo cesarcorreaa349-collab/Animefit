@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Eye,
   Gift,
   Lock,
   Search,
@@ -40,7 +41,14 @@ import {
   ShopItemRarity,
   UserProfile,
 } from '../types/animefit';
-import type { AccessoryTransactionResult } from '../utils/animefit';
+import { getActiveCharacterStage, type AccessoryTransactionResult } from '../utils/animefit';
+import {
+  computeOptimalAccessoryIds,
+  OPTIMAL_BUILD_LABELS,
+  type OptimalBuildGoal,
+} from '../utils/equipOptimal';
+import { ChibiPortrait3D } from './ChibiPortrait3D';
+import { Modal } from './Modal';
 
 interface AccessoryShopPanelProps {
   user: UserProfile;
@@ -143,7 +151,22 @@ export function AccessoryShopPanel({
   const [catalogLimit, setCatalogLimit] = useState<number>(36);
   const [lastSupplyRoll, setLastSupplyRoll] =
     useState<AccessoryTransactionResult | null>(null);
+  const [previewItem, setPreviewItem] = useState<{ item: AnimeAccessoryDef; fromCatalog: boolean } | null>(null);
+  const [optimalMsg, setOptimalMsg] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
+
+  const handleEquipOptimalGoal = (goal: OptimalBuildGoal) => {
+    const ids = computeOptimalAccessoryIds(user, goal);
+    ids.forEach((id) => onEquipAccessory(id));
+    setOptimalMsg(
+      ids.length > 0
+        ? `✅ ${OPTIMAL_BUILD_LABELS[goal].icon} Set ${OPTIMAL_BUILD_LABELS[goal].label} equipado (${ids.length} cambios)`
+        : `✓ Ya tenés el mejor set ${OPTIMAL_BUILD_LABELS[goal].label}`
+    );
+    window.setTimeout(() => setOptimalMsg(null), 2200);
+  };
+
+  const myStage = useMemo(() => getActiveCharacterStage(user), [user]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -228,6 +251,23 @@ export function AccessoryShopPanel({
   const renderStatChips = (item: AnimeAccessoryDef, mastery: number) => {
     const eff = getEffectiveAccessoryStats(item, mastery);
     const chips = formatAccessoryStatChips(eff, 8);
+    const slotKey = getAccessorySlotKey(item.slot);
+    const equippedId = equippedMap[slotKey];
+    const eqDef = equippedId && equippedId !== item.id ? getAccessoryById(equippedId) : null;
+    const eqStats = eqDef
+      ? getEffectiveAccessoryStats(eqDef, getAccessoryMasteryLevel(user, eqDef.id))
+      : null;
+    const deltas: Array<{ label: string; diff: number; suffix?: string }> = [];
+    if (eqStats) {
+      const atkDiff = Math.round((eff.atk || 0) - (eqStats.atk || 0));
+      const hpDiff = Math.round((eff.hp || 0) - (eqStats.hp || 0));
+      const defDiff = Math.round((eff.def || 0) - (eqStats.def || 0));
+      const critDiff = Math.round((eff.critPct || 0) - (eqStats.critPct || 0));
+      if (atkDiff !== 0) deltas.push({ label: 'ATK', diff: atkDiff });
+      if (hpDiff !== 0) deltas.push({ label: 'HP', diff: hpDiff });
+      if (defDiff !== 0) deltas.push({ label: 'DEF', diff: defDiff });
+      if (critDiff !== 0) deltas.push({ label: 'Crít', diff: critDiff, suffix: '%' });
+    }
     return (
       <div className="flex flex-wrap gap-1 mt-1.5">
         {chips.map((chip) => (
@@ -243,6 +283,19 @@ export function AccessoryShopPanel({
             ✦ {item.roomEffectLabel}
           </span>
         )}
+        {deltas.map((d) => (
+          <span
+            key={d.label}
+            className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black tabular-nums ${
+              d.diff > 0
+                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                : 'bg-rose-500/15 border-rose-400/45 text-rose-300'
+            }`}
+          >
+            {d.diff > 0 ? `+${d.diff}` : d.diff}
+            {d.suffix || ''} {d.label}
+          </span>
+        ))}
       </div>
     );
   };
@@ -576,6 +629,25 @@ export function AccessoryShopPanel({
             </span>
           </div>
 
+          {ownedIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-black text-slate-400 mr-0.5">Equipar óptimo:</span>
+              {(['atk', 'tank', 'crit'] as OptimalBuildGoal[]).map((goal) => (
+                <button
+                  key={goal}
+                  type="button"
+                  onClick={() => handleEquipOptimalGoal(goal)}
+                  className="px-2.5 py-1 rounded-lg border border-white/10 bg-[#0D1320] hover:border-amber-400/60 text-[10.5px] font-black text-slate-100 transition"
+                >
+                  {OPTIMAL_BUILD_LABELS[goal].icon} {OPTIMAL_BUILD_LABELS[goal].label}
+                </button>
+              ))}
+              {optimalMsg && (
+                <span className="text-[10.5px] font-black text-emerald-300">{optimalMsg}</span>
+              )}
+            </div>
+          )}
+
           {totalStatChips.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {totalStatChips.map((chip) => (
@@ -876,33 +948,43 @@ export function AccessoryShopPanel({
                         >
                           {SECONDARY_CURRENCY_ICON} {item.price} {SECONDARY_CURRENCY_NAME}
                         </div>
-                        <button
-                          type="button"
-                          disabled={Boolean(blockedReason)}
-                          onClick={() => onBuyAccessory(item.id)}
-                          className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black inline-flex items-center gap-1.5 transition ${
-                            blockedReason
-                              ? 'bg-[#101218] border border-[#1B1E26] text-slate-400 cursor-not-allowed opacity-70'
-                              : 'text-slate-950 hover:brightness-110 active:scale-[0.98]'
-                          }`}
-                          style={
-                            !blockedReason
-                              ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
-                              : undefined
-                          }
-                        >
-                          {blockedReason ? (
-                            <>
-                              <Lock className="w-3.5 h-3.5" />
-                              <span>{blockedReason}</span>
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Comprar</span>
-                            </>
-                          )}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewItem({ item, fromCatalog: false })}
+                            title="Vista previa antes de comprar"
+                            className="min-h-[38px] px-2.5 rounded-lg bg-[#101624] border border-[#243049] hover:border-sky-400/70 text-sky-200 text-xs font-bold inline-flex items-center gap-1"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(blockedReason)}
+                            onClick={() => onBuyAccessory(item.id)}
+                            className={`min-h-[38px] px-3.5 rounded-lg text-xs font-black inline-flex items-center gap-1.5 transition ${
+                              blockedReason
+                                ? 'bg-[#101218] border border-[#1B1E26] text-slate-400 cursor-not-allowed opacity-70'
+                                : 'text-slate-950 hover:brightness-110 active:scale-[0.98]'
+                            }`}
+                            style={
+                              !blockedReason
+                                ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
+                                : undefined
+                            }
+                          >
+                            {blockedReason ? (
+                              <>
+                                <Lock className="w-3.5 h-3.5" />
+                                <span>{blockedReason}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>Comprar</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </>
                     )}
                   </div>
@@ -1168,26 +1250,36 @@ export function AccessoryShopPanel({
                             >
                               {SECONDARY_CURRENCY_ICON} {item.price} {SECONDARY_CURRENCY_NAME}
                             </span>
-                            <button
-                              type="button"
-                              disabled={!canAfford}
-                              onClick={() =>
-                                onBuyAccessory(item.id, { fromCatalog: true })
-                              }
-                              className={`min-h-[34px] px-3 rounded-lg text-xs font-black inline-flex items-center gap-1.5 transition ${
-                                !canAfford
-                                  ? 'bg-[#101218] border border-[#1B1E26] text-slate-500 cursor-not-allowed'
-                                  : 'text-slate-950 hover:brightness-110'
-                              }`}
-                              style={
-                                canAfford
-                                  ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
-                                  : undefined
-                              }
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Forjar</span>
-                            </button>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewItem({ item, fromCatalog: true })}
+                                title="Vista previa antes de forjar"
+                                className="min-h-[34px] px-2 rounded-lg bg-[#101624] border border-[#243049] hover:border-sky-400/70 text-sky-200 inline-flex items-center justify-center"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!canAfford}
+                                onClick={() =>
+                                  onBuyAccessory(item.id, { fromCatalog: true })
+                                }
+                                className={`min-h-[34px] px-3 rounded-lg text-xs font-black inline-flex items-center gap-1.5 transition ${
+                                  !canAfford
+                                    ? 'bg-[#101218] border border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                                    : 'text-slate-950 hover:brightness-110'
+                                }`}
+                                style={
+                                  canAfford
+                                    ? { backgroundColor: SECONDARY_CURRENCY_COLOR }
+                                    : undefined
+                                }
+                              >
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>Forjar</span>
+                              </button>
+                            </div>
                           </>
                         )}
                       </div>
@@ -1211,6 +1303,131 @@ export function AccessoryShopPanel({
           )}
         </div>
       )}
+
+      {/* Vista Previa de Accesorio antes de comprar */}
+      <Modal
+        open={Boolean(previewItem)}
+        onClose={() => setPreviewItem(null)}
+        title={previewItem ? `Vista previa · ${previewItem.item.name}` : 'Vista previa'}
+      >
+        {previewItem && (() => {
+          const item = previewItem.item;
+          const slotKey = getAccessorySlotKey(item.slot);
+          const currentId = equippedMap[slotKey];
+          const currentDef = currentId ? getAccessoryById(currentId) : null;
+          const curStats = currentDef
+            ? getEffectiveAccessoryStats(currentDef, getAccessoryMasteryLevel(user, currentDef.id))
+            : {};
+          const rarityMeta = getRarityMeta(item.rarity);
+          const deltaRows = [
+            { label: 'ATK', next: item.stats.atk || 0, cur: curStats.atk || 0 },
+            { label: 'HP', next: item.stats.hp || 0, cur: curStats.hp || 0 },
+            { label: 'DEF', next: item.stats.def || 0, cur: curStats.def || 0 },
+            { label: 'Crít%', next: item.stats.critPct || 0, cur: curStats.critPct || 0 },
+          ].filter((r) => r.next !== 0 || r.cur !== 0);
+          const canBuyNow = secondaryBalance >= item.price;
+
+          return (
+            <div className="space-y-4">
+              <div
+                className="rounded-2xl border p-4 flex flex-col items-center gap-2 text-center"
+                style={{
+                  borderColor: `${item.accentColor}77`,
+                  background: `radial-gradient(circle at 50% 35%, ${item.accentColor}26, #070A12 72%)`,
+                }}
+              >
+                <div className="relative">
+                  <ChibiPortrait3D
+                    charId={myStage.char.id}
+                    stageIndex={myStage.stageIndex}
+                    stageName={myStage.stageName}
+                    level={myStage.effectiveLevel}
+                    auraColor={item.accentColor}
+                    size="md"
+                  />
+                  <span
+                    className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full border-2 flex items-center justify-center text-lg shadow-lg"
+                    style={{
+                      backgroundColor: '#0A0F1A',
+                      borderColor: item.accentColor,
+                      boxShadow: `0 0 16px ${item.accentColor}88`,
+                    }}
+                  >
+                    {item.icon}
+                  </span>
+                </div>
+                <div className={`text-[10px] font-black uppercase tracking-wider ${rarityMeta.textClass}`}>
+                  {rarityMeta.label} · {ACCESSORY_SLOT_LABELS[item.slot]}
+                </div>
+                <div className="text-base font-black text-white">{item.name}</div>
+                {item.setName && (
+                  <div className="text-xs font-bold text-amber-300">Set: {item.setName}</div>
+                )}
+                <p className="text-xs text-slate-300 max-w-xs">{item.description}</p>
+              </div>
+
+              {deltaRows.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-black uppercase tracking-wider text-slate-400">
+                    Comparativa vs {currentDef ? currentDef.name : 'slot vacío'}
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {deltaRows.map((r) => {
+                      const diff = r.next - r.cur;
+                      return (
+                        <div
+                          key={r.label}
+                          className="rounded-xl border border-white/10 bg-[#07090F] py-2 px-2 text-center tabular-nums"
+                        >
+                          <div className="text-[9.5px] font-bold text-slate-400">{r.label}</div>
+                          <div className="text-sm font-black text-white">+{r.next}</div>
+                          <div
+                            className={`text-[10px] font-black ${
+                              diff > 0 ? 'text-emerald-300' : diff < 0 ? 'text-rose-300' : 'text-slate-500'
+                            }`}
+                          >
+                            {diff > 0 ? `↑ +${diff}` : diff < 0 ? `↓ ${diff}` : '= igual'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="text-sm font-black tabular-nums" style={{ color: SECONDARY_CURRENCY_COLOR }}>
+                  {SECONDARY_CURRENCY_ICON} {item.price} {SECONDARY_CURRENCY_NAME}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewItem(null)}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#101420] border border-white/10 text-xs font-bold text-slate-300"
+                  >
+                    Cerrar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canBuyNow}
+                    onClick={() => {
+                      onBuyAccessory(
+                        item.id,
+                        previewItem.fromCatalog ? { fromCatalog: true } : undefined
+                      );
+                      setPreviewItem(null);
+                    }}
+                    className="min-h-[38px] px-4 rounded-xl text-xs font-black text-slate-950 disabled:opacity-45"
+                    style={{ backgroundColor: SECONDARY_CURRENCY_COLOR }}
+                  >
+                    {previewItem.fromCatalog ? 'Forjar ahora' : 'Comprar ahora'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </div>
   );
 }

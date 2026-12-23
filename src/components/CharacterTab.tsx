@@ -2,20 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Dumbbell,
   Eye,
   EyeOff,
   Flame,
   KeyRound,
-  Menu,
   Pencil,
+  Settings,
   ShieldCheck,
   Store,
   Trash2,
   Upload,
   Wand2,
-  X,
 } from 'lucide-react';
 import { AccessorySlot, ActiveWorkout, UserProfile } from '../types/animefit';
 import {
@@ -113,7 +114,7 @@ interface CharacterTabProps {
   onToggleFavoritePet?: (petId: string) => void;
 }
 
-type GuerreroSection = 'all' | 'phases' | 'gear' | 'profile';
+type GuerreroSection = 'gear' | 'phases' | 'profile';
 
 export function CharacterTab({
   user,
@@ -132,14 +133,15 @@ export function CharacterTab({
 }: CharacterTabProps) {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [petCollectionOpen, setPetCollectionOpen] = useState(false);
   const [newPassInput, setNewPassInput] = useState('');
   const [confirmPassInput, setConfirmPassInput] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [savingPassword, setSavingPassword] = useState(false);
 
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<GuerreroSection>('all');
+  const [activeSection, setActiveSection] = useState<GuerreroSection>('gear');
   const [selectedSlotModal, setSelectedSlotModal] = useState<AccessorySlot | null>(null);
   const [streakRewardFilter, setStreakRewardFilter] = useState<
     'all' | StreakRewardCategory
@@ -157,17 +159,6 @@ export function CharacterTab({
   useEffect(() => {
     setSavedLoadouts(loadEquipmentLoadouts(user.username));
   }, [user.username]);
-
-  const jumpToAnchor = (section: GuerreroSection, elementId: string) => {
-    setMenuOpen(false);
-    setActiveSection(section);
-    window.setTimeout(() => {
-      const el = document.getElementById(elementId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 60);
-  };
 
   const openPasswordModal = () => {
     setNewPassInput('');
@@ -347,88 +338,48 @@ export function CharacterTab({
   }, [ownedSet, selectedSlotModal, user]);
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Cabecera de Guerrero con Menú ☰ */}
-      <section className="relative rounded-2xl border border-[#E62129]/45 p-5 sm:p-6 bg-[radial-gradient(circle_at_50%_14%,rgba(230,33,41,0.14),#090B10_72%)] shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
-        {/* Botón Menú ☰ arriba a la derecha */}
-        <div className="flex items-center justify-between gap-2 mb-3">
+    <div className="flex flex-col gap-4">
+      {/* Cabecera compacta del Guerrero + botón Ajustes */}
+      <section className="relative rounded-2xl border border-[#E62129]/40 p-4 sm:p-5 bg-[radial-gradient(circle_at_50%_12%,rgba(230,33,41,0.14),#090B10_72%)] shadow-[0_12px_28px_rgba(0,0,0,0.42)]">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="text-[10px] font-black uppercase tracking-[0.2em] text-[#F87171]">
-            Ficha del Guerrero
+            Guerrero
           </div>
-          <div className="relative">
+          <div className="flex items-center gap-1.5">
+            {onOpenShop && (
+              <button
+                type="button"
+                onClick={() => onOpenShop('sobres')}
+                className="min-h-[34px] px-2.5 rounded-xl bg-[#0B0D12] border border-[#1B1E26] hover:border-[#E62129]/50 text-[11px] font-black text-white inline-flex items-center gap-1.5 tabular-nums transition-colors"
+              >
+                <Store className="w-3.5 h-3.5 text-[#FACC15]" />
+                <span className="text-[#FACC15]">{coins.toLocaleString('es-AR')}</span>
+                <span
+                  className="text-[10.5px] font-bold"
+                  style={{ color: SECONDARY_CURRENCY_COLOR }}
+                >
+                  · {SECONDARY_CURRENCY_ICON} {secondaryCoins.toLocaleString('es-AR')}
+                </span>
+                {hasNewShopContent && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                )}
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setMenuOpen((o) => !o)}
-              aria-expanded={menuOpen}
-              className="min-h-[36px] px-3 rounded-xl bg-[#180B0E] border border-[#E62129]/60 hover:bg-[#E62129]/25 text-xs font-black text-white inline-flex items-center gap-1.5 transition-colors"
+              onClick={() => setSettingsModalOpen(true)}
+              aria-label="Abrir ajustes de cuenta y temas"
+              className="min-h-[34px] px-2.5 rounded-xl bg-[#180B0E] border border-[#E62129]/55 hover:bg-[#E62129]/25 text-xs font-black text-white inline-flex items-center gap-1.5 transition-colors"
             >
-              {menuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-              <span>Menú</span>
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Ajustes</span>
             </button>
-
-            {menuOpen && (
-              <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#0A0B0F] border border-[#E62129]/55 shadow-[0_18px_40px_rgba(0,0,0,0.75)] p-2 z-30 space-y-1">
-                <button
-                  type="button"
-                  onClick={() => jumpToAnchor('phases', 'guerrero-fases')}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#180B0E] text-xs font-bold text-[#F1F5F9] flex items-center justify-between"
-                >
-                  <span>⚡ Fases y Transformaciones</span>
-                  <span className="text-[10px] text-[#94A3B8]">
-                    {st.stageIndex + 1}/{ch.stages.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToAnchor('gear', 'guerrero-equipo')}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#180B0E] text-xs font-bold text-[#F1F5F9] flex items-center justify-between"
-                >
-                  <span>🛡️ Equipo (9 Slots)</span>
-                  <span className="text-[10px] text-[#94A3B8]">
-                    {equippedAccessories.length}/9
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToAnchor('gear', 'guerrero-mascotas')}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#180B0E] text-xs font-bold text-[#F1F5F9] flex items-center justify-between"
-                >
-                  <span>🐾 Mascotas y Colección</span>
-                  <span className="text-[10px] text-[#94A3B8]">
-                    {(user.ownedPets || []).length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToAnchor('profile', 'guerrero-perfil')}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#180B0E] text-xs font-bold text-[#F1F5F9] flex items-center justify-between"
-                >
-                  <span>🏅 Constancia y Respaldo</span>
-                  <span className="text-[10px] text-[#94A3B8]">
-                    {unlockedStreakRewardsCount}
-                  </span>
-                </button>
-                {onOpenShop && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenShop('sobres');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl af-crimson-btn text-xs font-black text-white flex items-center justify-between mt-1"
-                  >
-                    <span>🛒 Ir a la Tienda</span>
-                    <span>→</span>
-                  </button>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
-        <div className="text-center">
+        <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
           <div
-            className="relative w-32 h-32 sm:w-36 sm:h-36 mx-auto mb-3 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
+            className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
             style={{
               border: heroFrameVisual ? heroFrameVisual.borderStyle : undefined,
               borderColor: heroFrameVisual ? undefined : ringAccent,
@@ -465,397 +416,140 @@ export function CharacterTab({
             />
           </div>
 
-          <div className="text-xs font-semibold text-[#8A92A2]">
-            {ch.anime} · Energía:{' '}
-            <span className="font-bold" style={{ color: activeMoveset.energy.color }}>
-              {activeMoveset.energy.name}
-            </span>
-            {activeAuraLabel && (
-              <span className="ml-1.5" style={{ color: ringAccent }}>
-                · {activeAuraLabel}
-              </span>
-            )}
-          </div>
-          <h2 className="text-2xl font-black text-[#F1F5F9] mt-0.5 flex items-center justify-center gap-2">
-            {equippedEmblem && <span title={equippedEmblem.name}>{equippedEmblem.icon}</span>}
-            <span>{ch.name}</span>
-          </h2>
-          {(equippedTitle || equippedStreakTitle) && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5 mt-1">
-              {equippedTitle && (
-                <span className="text-xs font-bold text-amber-300">
-                  {equippedTitle.icon} {equippedTitle.name}
+          <div className="flex-1 min-w-0 w-full space-y-2">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-black text-[#F1F5F9] flex items-center justify-center sm:justify-start gap-1.5 leading-tight">
+                {equippedEmblem && <span title={equippedEmblem.name}>{equippedEmblem.icon}</span>}
+                <span className="truncate">{ch.name}</span>
+                <span className="text-xs font-black px-1.5 py-0.5 rounded-lg bg-[#FACC15]/15 border border-[#FACC15]/40 text-[#FACC15] tabular-nums shrink-0">
+                  Nv.{lv.level}
                 </span>
-              )}
-              {equippedStreakTitle && (
-                <span
-                  className="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold bg-[#07080B]"
-                  style={{
-                    borderColor: `${equippedStreakTitle.accentColor}66`,
-                    color: equippedStreakTitle.accentColor,
-                  }}
-                >
-                  {equippedStreakTitle.icon} {equippedStreakTitle.label}
-                </span>
-              )}
-            </div>
-          )}
-          <div className="text-base font-extrabold mt-1" style={{ color: ringAccent }}>
-            ⚡ {st.stageName}{' '}
-            <span className="text-xs font-bold text-[#8A92A2] tabular-nums">
-              (Fase {st.stageIndex + 1}/{ch.stages.length} · {charPhaseTier.tierLabel})
-            </span>
-          </div>
-
-          {/* Monedas y Berries + acceso a Tienda */}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-            {onOpenShop && (
-              <button
-                type="button"
-                onClick={() => onOpenShop('sobres')}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#E62129]/55 bg-[#180B0E] hover:bg-[#E62129]/20 px-3.5 py-2 text-xs font-black text-white transition tabular-nums"
-              >
-                <Store className="w-3.5 h-3.5 text-[#F87171]" />
-                <span className="text-[#FACC15]">🪙 {coins.toLocaleString('es-AR')}</span>
-                <span className="text-[#94A3B8]">· {unlockedCharsCount} guerreros</span>
-                {hasNewShopContent && (
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300">
-                    Tienda
-                  </span>
-                )}
-              </button>
-            )}
-            <div
-              className="inline-flex items-center gap-1.5 rounded-xl border bg-[#07080B] px-3 py-2 text-xs font-black tabular-nums"
-              style={{
-                borderColor: `${SECONDARY_CURRENCY_COLOR}55`,
-                color: SECONDARY_CURRENCY_COLOR,
-              }}
-            >
-              <span>{SECONDARY_CURRENCY_ICON}</span>
-              <span>
-                {secondaryCoins.toLocaleString('es-AR')} {SECONDARY_CURRENCY_NAME}
-              </span>
-              {roomBestFloor > 0 && (
-                <span className="text-slate-400 font-semibold">· Sala {roomBestFloor}</span>
-              )}
-            </div>
-          </div>
-
-          {/* Barra de nivel */}
-          <div className="max-w-md mx-auto mt-4">
-            <div className="flex items-center justify-between text-xs font-bold tabular-nums">
-              <span className="text-[#FACC15]">Nivel {lv.level}</span>
-              <span className="text-[#8A92A2]">
-                {lv.currentXp} / {lv.neededXp} XP · Total {lv.totalXp} XP
-              </span>
-            </div>
-            <div className="h-3 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden my-2">
+              </h2>
               <div
-                className="h-full bg-gradient-to-r from-[#E62129] to-[#FACC15] transition-all duration-300"
-                style={{ width: `${lv.pct}%` }}
-              />
-            </div>
-            <p className="text-xs text-[#8A92A2]">
-              {st.nextStage ? (
-                <>
-                  Siguiente evolución:{' '}
-                  <strong className="text-[#FCA5A5]">{st.nextStage.phase}</strong> al Nivel{' '}
-                  <strong className="text-[#F1F5F9] tabular-nums">
-                    {st.nextStage.levelReq}
-                  </strong>
-                </>
-              ) : (
-                <>👑 ¡Has alcanzado la transformación definitiva de {ch.name}!</>
-              )}
-            </p>
-          </div>
-
-          {/* Día cumplido / Racha */}
-          <div className="max-w-md mx-auto mt-3.5">
-            {dailyStreak.trainedToday ? (
-              <div className="rounded-2xl border border-[#22C55E]/50 bg-gradient-to-r from-[#062E1B]/80 via-[#071A14]/90 to-[#111817]/80 px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left shadow-[0_0_20px_rgba(34,197,94,0.16)]">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#22C55E]/20 border border-[#22C55E]/60 flex items-center justify-center shrink-0 text-[#4ADE80]">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-black uppercase tracking-wide text-[#4ADE80]">
-                        ✓ Día cumplido
-                      </span>
-                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-[#F97316]/15 border border-[#F97316]/40 text-[#FDBA74] tabular-nums">
-                        🔥 {dailyStreak.currentStreak}{' '}
-                        {dailyStreak.currentStreak === 1 ? 'día' : 'días'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#CBD5E1] leading-snug mt-0.5">
-                      Constancia firme · {user.workoutsDone || 0} entrenos y{' '}
-                      {unlockedStreakRewardsCount} hitos.
-                    </p>
-                  </div>
-                </div>
-                <Award className="w-5 h-5 text-[#FACC15] shrink-0" />
-              </div>
-            ) : (
-              <div className="rounded-2xl border border-[#1B1E26] bg-[#07080B] px-3.5 py-2 flex items-center justify-between gap-2.5 text-left">
-                <div className="min-w-0">
-                  <div className="text-[11px] font-extrabold text-[#94A3B8]">
-                    {dailyStreak.pausedOnSunday
-                      ? '☀️ Domingo de recuperación · Racha protegida'
-                      : '⏳ Día pendiente · Completa una rutina hoy'}
-                  </div>
-                  <p className="text-[10.5px] text-[#64748B] leading-snug mt-0.5 tabular-nums">
-                    {dailyStreak.currentStreak > 0
-                      ? `Racha vigente: ${dailyStreak.currentStreak}d · Sella tu entreno para activar el día.`
-                      : 'Cierra una rutina en Entrenar para encender tu sello diario.'}
-                  </p>
-                </div>
-                {onOpenTrain && (
-                  <button
-                    type="button"
-                    onClick={onOpenTrain}
-                    className="min-h-[32px] px-2.5 rounded-lg af-crimson-btn text-[11px] font-black text-white shrink-0 inline-flex items-center gap-1"
-                  >
-                    <Dumbbell className="w-3 h-3" />
-                    <span>Entrenar</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Poder Total + Modo Furia */}
-          <div className="max-w-lg mx-auto mt-3.5 rounded-2xl border border-[#1B1E26] bg-[#07080B] px-3.5 py-2.5 text-left space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-              <span className="font-black text-[#F1F5F9]">
-                ⚔️ Poder Total (Nv.{lv.level})
-              </span>
-              <div className="flex flex-wrap items-center gap-2 font-black">
-                <span className="text-emerald-300">
-                  ❤️ {effectiveStatsSummary.totalHpWithEquip} HP
-                </span>
-                <span className="text-amber-300">
-                  💥 {effectiveStatsSummary.totalAtkWithEquip} ATK
-                </span>
-                {effectiveStatsSummary.equipDef > 0 && (
-                  <span className="text-slate-200">
-                    🛡️ {effectiveStatsSummary.equipDef} DEF
-                  </span>
-                )}
-                {effectiveStatsSummary.equipCrit > 0 && (
-                  <span className="text-purple-300">
-                    🎯 {effectiveStatsSummary.equipCrit}% Crít
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-[10.5px] tabular-nums">
-              <div className="rounded-lg bg-[#0A0B0F] border border-[#1B1E26] px-2.5 py-1.5">
-                <div className="text-[#8A92A2] font-bold">Base Guerrero</div>
-                <div className="text-slate-200 font-black">
-                  {effectiveStatsSummary.scaling.maxHp} HP ·{' '}
-                  {effectiveStatsSummary.scaling.atk} ATK
-                </div>
-              </div>
-              <div className="rounded-lg bg-[#0A0B0F] border border-[#2DD4BF]/30 px-2.5 py-1.5">
-                <div className="text-teal-300 font-bold">
-                  Equipo + Sets ({effectiveStatsSummary.activeSets.length})
-                </div>
-                <div className="text-teal-100 font-black">
-                  +{effectiveStatsSummary.equipHp} HP · +{effectiveStatsSummary.equipAtk} ATK
-                </div>
-              </div>
-            </div>
-
-            {combatScaling.furyActive ? (
-              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-rose-500/45 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-extrabold text-rose-200 tabular-nums">
-                <span className="inline-flex items-center gap-1">
-                  <Flame className="w-3.5 h-3.5 text-rose-400" />
-                  Modo Furia +{combatScaling.furyAtkBonusPct}% ATK activo
-                </span>
-                <span className="text-rose-300">
-                  ⏱️ {formatFuryCountdown(combatScaling.furyRemainingMs)}
-                </span>
-              </div>
-            ) : (
-              <p className="text-[10.5px] text-[#8A92A2]">
-                Completa un entrenamiento en{' '}
-                <strong className="text-slate-300">Entrenar</strong> para activar{' '}
-                <strong className="text-rose-300">Modo Furia (+18% ATK por 6h)</strong>.
-              </p>
-            )}
-          </div>
-
-          {/* Resumen compacto de 3 métricas + enlace rápido a Entrenar */}
-          <div className="mt-4 pt-3.5 border-t border-[#1B1E26] grid grid-cols-3 gap-2 text-center tabular-nums">
-            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
-              <div className="text-sm font-black text-[#F97316]">
-                🔥 {dailyStreak.currentStreak}
-              </div>
-              <div className="text-[10px] text-[#8A92A2]">
-                {dailyStreak.currentStreak === 1 ? 'Día racha' : 'Días racha'}
-              </div>
-            </div>
-            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
-              <div className="text-sm font-black text-[#FCA5A5]">
-                {user.workoutsDone || 0}
-              </div>
-              <div className="text-[10px] text-[#8A92A2]">Entrenos</div>
-            </div>
-            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
-              <div className="text-sm font-black text-[#FACC15]">
-                {globalRecordsCount}
-              </div>
-              <div className="text-[10px] text-[#8A92A2]">PRs activos</div>
-            </div>
-          </div>
-
-          {/* Resumen Global de Atleta + Tarjeta PNG + Sets rápidos */}
-          <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-left">
-            <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[10px] font-black uppercase tracking-wider text-[#FACC15]">
-                    Balance global de atleta
-                  </div>
-                  <div className="text-[11px] text-slate-300 tabular-nums font-bold">
-                    {athleteBalance.totalTons} t totales · {athleteBalance.totalEffectiveSets} series efectivas
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleDownloadProfileCard}
-                  className="min-h-[30px] px-2.5 rounded-lg border border-[#FACC15]/45 bg-[#FACC15]/10 text-[#FDE047] hover:bg-[#FACC15]/20 text-[10px] font-black inline-flex items-center gap-1 shrink-0"
-                >
-                  <Download className="w-3 h-3" />
-                  <span>Perfil PNG</span>
-                </button>
-              </div>
-              <div className="space-y-1.5">
-                {athleteBalance.groups.map((g) => (
-                  <div key={g.key} className="space-y-0.5 text-[10px] tabular-nums">
-                    <div className="flex justify-between text-slate-300">
-                      <span className="font-bold">{g.label}</span>
-                      <span className="font-black" style={{ color: g.color }}>
-                        {g.sets} series
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-[#151A26] overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${g.sets > 0 ? Math.max(6, g.pct) : 0}%`,
-                          backgroundColor: g.color,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-[#1B1E26] bg-[#07080B] p-3 space-y-2 flex flex-col justify-between">
-              <div className="space-y-1">
-                <div className="text-[10px] font-black uppercase tracking-wider text-teal-300">
-                  Sets rápidos (Loadouts)
-                </div>
-                <p className="text-[10.5px] text-slate-400">
-                  Guarda y aplica al instante tu equipo y mascota para Torre, Salas o PvP.
-                </p>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5">
-                {([
-                  { id: 'torre' as LoadoutSlotId, title: 'Torre' },
-                  { id: 'salas' as LoadoutSlotId, title: 'Salas' },
-                  { id: 'pvp' as LoadoutSlotId, title: 'PvP' },
-                ]).map((slot) => {
-                  const saved = savedLoadouts[slot.id];
-                  return (
-                    <div
-                      key={slot.id}
-                      className="rounded-lg border border-[#1D2433] bg-[#0B0F17] p-2 flex flex-col gap-1.5"
-                    >
-                      <div className="text-[10.5px] font-black text-slate-200 text-center">
-                        {slot.title}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!saved}
-                        onClick={() => applyLoadout(slot.id)}
-                        className={`min-h-[26px] rounded-md text-[10px] font-black border transition ${
-                          saved
-                            ? 'bg-teal-500/20 border-teal-400/50 text-teal-200 hover:bg-teal-500/30'
-                            : 'bg-[#07080B] border-[#1B1E26] text-slate-500 cursor-not-allowed'
-                        }`}
-                      >
-                        Aplicar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = saveEquipmentLoadout(user.username, slot.id, user);
-                          setSavedLoadouts(next);
-                          setLoadoutNotice(`💾 ${slot.title} guardado con tu equipo actual.`);
-                          window.setTimeout(() => setLoadoutNotice(null), 2400);
-                        }}
-                        className="min-h-[24px] rounded-md bg-[#121723] border border-[#242C3F] text-[9.5px] font-bold text-slate-300 hover:text-white"
-                      >
-                        {saved ? 'Actualizar' : 'Guardar'}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-              {loadoutNotice && (
-                <div className="text-[10.5px] font-bold text-emerald-300">{loadoutNotice}</div>
-              )}
-            </div>
-          </div>
-
-          {/* Temas Dinámicos y Preferencias Visuales */}
-          <VisualPreferencesPanel user={user} />
-
-          <div
-            className={`mt-2.5 rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${
-              todaySessionBonus.active
-                ? 'bg-[#0B1715] border-emerald-500/45 text-emerald-200'
-                : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8]'
-            }`}
-          >
-            <div className="min-w-0 flex-1">
-              <span className="font-black">
-                {todaySessionBonus.active ? todaySessionBonus.shortBadge : '⚡ Bonus diario de entreno'}
-              </span>
-              <span className="block text-[10px] opacity-85 mt-0.5">
-                {todaySessionBonus.detailLabel}
-              </span>
-            </div>
-            {equippedStreakImpact && (
-              <span
-                className="px-2 py-0.5 rounded-lg border text-[10px] font-black shrink-0"
-                style={{
-                  borderColor: `${equippedStreakImpact.accentColor}66`,
-                  color: equippedStreakImpact.accentColor,
-                  backgroundColor: '#0A0D14',
-                }}
+                className="text-xs sm:text-sm font-extrabold mt-0.5 flex flex-wrap items-center justify-center sm:justify-start gap-1.5"
+                style={{ color: ringAccent }}
               >
-                {equippedStreakImpact.icon} {equippedStreakImpact.label}
-              </span>
-            )}
+                <span>⚡ {st.stageName}</span>
+                <span className="text-[11px] font-bold text-[#8A92A2] tabular-nums">
+                  · Fase {st.stageIndex + 1}/{ch.stages.length}
+                </span>
+                {equippedStreakTitle && (
+                  <span
+                    className="px-1.5 py-0.5 rounded border text-[10px] font-extrabold bg-[#07080B]"
+                    style={{
+                      borderColor: `${equippedStreakTitle.accentColor}66`,
+                      color: equippedStreakTitle.accentColor,
+                    }}
+                  >
+                    {equippedStreakTitle.icon} {equippedStreakTitle.label}
+                  </span>
+                )}
+              </div>
+              {(equippedTitle || activeAuraLabel) && (
+                <div className="text-[11px] text-[#94A3B8] mt-0.5 truncate">
+                  {equippedTitle ? `${equippedTitle.icon} ${equippedTitle.name}` : ''}
+                  {equippedTitle && activeAuraLabel ? ' · ' : ''}
+                  {activeAuraLabel || ''}
+                </div>
+              )}
+            </div>
+
+            {/* Barra XP compacta */}
+            <div className="space-y-1">
+              <div className="h-2.5 rounded-full bg-[#030406] border border-[#1B1E26] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#E62129] to-[#FACC15] transition-all duration-300"
+                  style={{ width: `${lv.pct}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold text-[#8A92A2] tabular-nums">
+                <span>
+                  {lv.currentXp} / {lv.neededXp} XP
+                </span>
+                <span className="truncate text-right">
+                  {st.nextStage
+                    ? `Próx.: ${st.nextStage.phase} (Nv.${st.nextStage.levelReq})`
+                    : '👑 Fase definitiva'}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
+
+        {/* 3 métricas clave */}
+        <div className="mt-3.5 pt-3 border-t border-[#1B1E26] grid grid-cols-3 gap-2 text-center tabular-nums">
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
+            <div className="text-sm font-black text-amber-300">
+              ⚔️ {effectiveStatsSummary.totalAtkWithEquip}
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">
+              ATK · {effectiveStatsSummary.totalHpWithEquip} HP
+            </div>
+          </div>
+          <div
+            className={`rounded-xl border px-2 py-2 ${
+              dailyStreak.trainedToday
+                ? 'bg-[#062418]/75 border-[#22C55E]/45'
+                : 'bg-[#07080B] border-[#1B1E26]'
+            }`}
+          >
+            <div
+              className={`text-sm font-black ${
+                dailyStreak.trainedToday ? 'text-[#4ADE80]' : 'text-[#F97316]'
+              }`}
+            >
+              {dailyStreak.trainedToday ? '✓ ' : '🔥 '}
+              {dailyStreak.currentStreak}d
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">
+              {dailyStreak.trainedToday ? 'Hoy cumplido' : 'Racha'}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-2 py-2">
+            <div className="text-sm font-black text-[#FACC15]">
+              {globalRecordsCount}
+            </div>
+            <div className="text-[10px] text-[#8A92A2]">PRs activos</div>
+          </div>
+        </div>
+
+        {/* Modo Furia (1 sola línea compacta) o CTA corto si no entrenó hoy */}
+        {combatScaling.furyActive ? (
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-rose-500/45 bg-rose-500/10 px-3 py-1.5 text-[11px] font-extrabold text-rose-200 tabular-nums">
+            <span className="inline-flex items-center gap-1.5">
+              <Flame className="w-3.5 h-3.5 text-rose-400" />
+              Modo Furia +{combatScaling.furyAtkBonusPct}% ATK
+            </span>
+            <span className="text-rose-300">
+              ⏱️ {formatFuryCountdown(combatScaling.furyRemainingMs)}
+            </span>
+          </div>
+        ) : !dailyStreak.trainedToday && onOpenTrain ? (
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#1B1E26] bg-[#07080B] px-3 py-1.5 text-[11px]">
+            <span className="text-[#94A3B8] truncate">
+              {dailyStreak.pausedOnSunday
+                ? '☀️ Domingo · Racha protegida'
+                : 'Entrena hoy para activar Modo Furia (+18% ATK)'}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenTrain}
+              className="min-h-[28px] px-2.5 rounded-lg af-crimson-btn text-[10.5px] font-black text-white shrink-0 inline-flex items-center gap-1"
+            >
+              <Dumbbell className="w-3 h-3" />
+              <span>Ir</span>
+            </button>
+          </div>
+        ) : null}
       </section>
 
-      {/* Navegación clara por sub-secciones */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl af-card">
+      {/* 3 pestañas limpias */}
+      <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl af-card">
         {(
           [
-            { id: 'all', label: 'Vista completa' },
-            { id: 'phases', label: 'Fases y Técnicas' },
-            { id: 'gear', label: 'Equipo y Mascotas' },
-            { id: 'profile', label: 'Perfil y Constancia' },
+            { id: 'gear', label: 'Equipo' },
+            { id: 'phases', label: 'Fases' },
+            { id: 'profile', label: 'Perfil' },
           ] as const
         ).map((tab) => (
           <button
@@ -863,7 +557,7 @@ export function CharacterTab({
             type="button"
             data-active={activeSection === tab.id ? 'true' : 'false'}
             onClick={() => setActiveSection(tab.id)}
-            className="af-tab-btn min-h-[40px] px-2 rounded-xl text-[11px] sm:text-xs font-black text-center truncate"
+            className="af-tab-btn min-h-[40px] px-2 rounded-xl text-xs font-black text-center truncate"
           >
             <span>{tab.label}</span>
           </button>
@@ -871,7 +565,7 @@ export function CharacterTab({
       </div>
 
       {/* SECCIÓN FASES Y TRANSFORMACIONES */}
-      {(activeSection === 'all' || activeSection === 'phases') && (
+      {activeSection === 'phases' && (
         <div id="guerrero-fases" className="space-y-4">
           <section className="af-card rounded-2xl p-4 sm:p-5">
             <PhaseMovesetPreview moveset={activeMoveset} stageIndex={st.stageIndex} />
@@ -959,8 +653,8 @@ export function CharacterTab({
         </div>
       )}
 
-      {/* SECCIÓN EQUIPO (CHIPS COMPACTOS 9 SLOTS) Y MASCOTAS */}
-      {(activeSection === 'all' || activeSection === 'gear') && (
+      {/* SECCIÓN EQUIPO (CHIPS COMPACTOS 9 SLOTS), LOADOUTS Y MASCOTA */}
+      {activeSection === 'gear' && (
         <div className="space-y-4">
           <section
             id="guerrero-equipo"
@@ -1075,39 +769,192 @@ export function CharacterTab({
             )}
           </section>
 
+          {/* Sets rápidos (Loadouts) compactos */}
+          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#F1F5F9]">
+                  Sets rápidos (Loadouts)
+                </h3>
+                <p className="text-[11px] text-[#8A92A2]">
+                  Guarda tu equipo y mascota para Torre, Salas o PvP.
+                </p>
+              </div>
+              {loadoutNotice && (
+                <span className="text-[10.5px] font-bold text-emerald-300 shrink-0">
+                  {loadoutNotice}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                { id: 'torre' as LoadoutSlotId, title: 'Torre' },
+                { id: 'salas' as LoadoutSlotId, title: 'Salas' },
+                { id: 'pvp' as LoadoutSlotId, title: 'PvP' },
+              ]).map((slot) => {
+                const saved = savedLoadouts[slot.id];
+                return (
+                  <div
+                    key={slot.id}
+                    className="rounded-xl border border-[#1D2433] bg-[#07080B] p-2.5 flex flex-col gap-1.5"
+                  >
+                    <div className="text-[11px] font-black text-slate-200 text-center">
+                      {slot.title}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!saved}
+                      onClick={() => applyLoadout(slot.id)}
+                      className={`min-h-[28px] rounded-lg text-[10.5px] font-black border transition ${
+                        saved
+                          ? 'bg-teal-500/20 border-teal-400/50 text-teal-200 hover:bg-teal-500/30'
+                          : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      Aplicar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = saveEquipmentLoadout(user.username, slot.id, user);
+                        setSavedLoadouts(next);
+                        setLoadoutNotice(`💾 ${slot.title} guardado.`);
+                        window.setTimeout(() => setLoadoutNotice(null), 2400);
+                      }}
+                      className="min-h-[26px] rounded-lg bg-[#121723] border border-[#242C3F] text-[10px] font-bold text-slate-300 hover:text-white"
+                    >
+                      {saved ? 'Actualizar' : 'Guardar'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Mascotas (colapsable para no saturar) */}
           <section
             id="guerrero-mascotas"
-            className="af-forge-surface rounded-2xl p-4 sm:p-5 space-y-3"
+            className="af-forge-surface rounded-2xl p-4 space-y-3"
           >
-            {onOpenShop && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1B1E26]">
-                <span className="text-xs font-bold text-[#94A3B8]">
-                  ¿Buscas nuevas mascotas chibi 3D?
-                </span>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPetCollectionOpen((v) => !v)}
+                className="flex-1 text-left flex items-center justify-between gap-2 min-h-[36px]"
+              >
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#F1F5F9]">
+                    🐾 Mascotas ({(user.ownedPets || []).length})
+                  </h3>
+                  <p className="text-[11px] text-[#8A92A2]">
+                    {petCollectionOpen
+                      ? 'Ocultar colección de mascotas.'
+                      : 'Toca para cambiar tu mascota equipada.'}
+                  </p>
+                </div>
+                {petCollectionOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                )}
+              </button>
+              {onOpenShop && (
                 <button
                   type="button"
                   onClick={() => onOpenShop('sobres')}
-                  className="min-h-[40px] px-3.5 rounded-xl af-crimson-btn af-cta-sheen text-xs font-black text-white"
+                  className="min-h-[34px] px-3 rounded-xl af-crimson-btn text-[11px] font-black text-white shrink-0"
                 >
-                  Abrir Sobres en Tienda →
+                  Sobres →
                 </button>
-              </div>
+              )}
+            </div>
+            {petCollectionOpen && (
+              <PetPackOpenerSection
+                user={user}
+                onEquipPet={onEquipPet}
+                onToggleFavoritePet={onToggleFavoritePet}
+                title="Colección de Mascotas"
+                subtitle="Equipa tu mascota favorita o filtra por rol."
+                showCollectionGrid={true}
+              />
             )}
-            <PetPackOpenerSection
-              user={user}
-              onEquipPet={onEquipPet}
-              onToggleFavoritePet={onToggleFavoritePet}
-              title="Mascotas y Colección Activa"
-              subtitle="Equipa tu mascota favorita o alterna por rol y favoritos sin salir del guerrero."
-              showCollectionGrid={true}
-            />
           </section>
         </div>
       )}
 
-      {/* SECCIÓN PERFIL, RECOMPENSAS POR CONSTANCIA Y RESPALDO */}
-      {(activeSection === 'all' || activeSection === 'profile') && (
+      {/* SECCIÓN PERFIL, BALANCE DE ATLETA Y RECOMPENSAS POR CONSTANCIA */}
+      {activeSection === 'profile' && (
         <div id="guerrero-perfil" className="space-y-4">
+          {/* Balance global de atleta + Perfil PNG + Bonus diario */}
+          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-extrabold text-[#F1F5F9]">
+                  Balance global de atleta
+                </h3>
+                <p className="text-xs text-[#8A92A2] tabular-nums">
+                  {athleteBalance.totalTons} t totales · {athleteBalance.totalEffectiveSets} series efectivas · {user.workoutsDone || 0} entrenos
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadProfileCard}
+                className="min-h-[34px] px-3 rounded-xl border border-[#FACC15]/45 bg-[#FACC15]/10 text-[#FDE047] hover:bg-[#FACC15]/20 text-[11px] font-black inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Perfil PNG</span>
+              </button>
+            </div>
+            <div className="space-y-2">
+              {athleteBalance.groups.map((g) => (
+                <div key={g.key} className="space-y-0.5 text-[11px] tabular-nums">
+                  <div className="flex justify-between text-slate-300">
+                    <span className="font-bold">{g.label}</span>
+                    <span className="font-black" style={{ color: g.color }}>
+                      {g.sets} series
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#151A26] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${g.sets > 0 ? Math.max(6, g.pct) : 0}%`,
+                        backgroundColor: g.color,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div
+              className={`rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                todaySessionBonus.active
+                  ? 'bg-[#0B1715] border-emerald-500/45 text-emerald-200'
+                  : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8]'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <span className="font-black">
+                  {todaySessionBonus.active ? todaySessionBonus.shortBadge : '⚡ Bonus diario de entreno'}
+                </span>
+                <span className="block text-[10px] opacity-85 mt-0.5">
+                  {todaySessionBonus.detailLabel}
+                </span>
+              </div>
+              {equippedStreakImpact && (
+                <span
+                  className="px-2 py-0.5 rounded-lg border text-[10px] font-black shrink-0"
+                  style={{
+                    borderColor: `${equippedStreakImpact.accentColor}66`,
+                    color: equippedStreakImpact.accentColor,
+                    backgroundColor: '#0A0D14',
+                  }}
+                >
+                  {equippedStreakImpact.icon} {equippedStreakImpact.label}
+                </span>
+              )}
+            </div>
+          </section>
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1308,96 +1155,107 @@ export function CharacterTab({
             </section>
           )}
 
+        </div>
+      )}
+
+      {/* Modal de Ajustes (Temas visuales, Respaldo JSON y Cuenta) */}
+      <Modal
+        open={settingsModalOpen}
+        title="Ajustes y Temas"
+        onClose={() => setSettingsModalOpen(false)}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-0.5">
+          <VisualPreferencesPanel user={user} />
+
           {/* Respaldo y Restauración JSON */}
-          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-[#F1F5F9]">
-                  Respaldo y Restauración (JSON)
-                </h3>
-                <p className="text-xs text-[#8A92A2]">
-                  Exporta tu progreso completo (rutinas, historial, equipo, Bilbo y misiones) o restaura un archivo validado.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    try {
-                      const jsonStr = buildUserBackupJson(user, activeWorkout || null);
-                      const blob = new Blob([jsonStr], {
-                        type: 'application/json',
-                      });
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `animefit_backup_${user.username}_${new Date().toISOString().slice(0, 10)}.json`;
-                      document.body.appendChild(a);
-                      a.click();
-                      document.body.removeChild(a);
-                      URL.revokeObjectURL(url);
-                      saveLastBackupAt(user.username);
-                      setBackupFeedback({
-                        kind: 'ok',
-                        text: '✅ Respaldo JSON descargado correctamente.',
-                      });
-                    } catch {
-                      setBackupFeedback({
-                        kind: 'err',
-                        text: 'No se pudo generar el archivo de respaldo.',
-                      });
-                    }
-                  }}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-[#180B0E] border border-[#E62129]/50 hover:border-[#E62129] text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Exportar JSON
-                </button>
-                {onRestoreBackup && (
-                  <>
-                    <input
-                      ref={backupFileInputRef}
-                      type="file"
-                      accept=".json,application/json"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        try {
-                          const text = await file.text();
-                          const check = validateUserBackupJson(text);
-                          if (!check.ok) {
-                            setBackupFeedback({
-                              kind: 'err',
-                              text: check.error,
-                            });
-                            return;
-                          }
-                          onRestoreBackup(check.payload);
-                          setBackupFeedback({
-                            kind: 'ok',
-                            text: '✅ Respaldo JSON validado y restaurado.',
-                          });
-                        } catch {
+          <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-bold text-[#F1F5F9]">
+                Respaldo y Restauración (JSON)
+              </h3>
+              <p className="text-xs text-[#8A92A2] mt-0.5">
+                Exporta tu progreso completo o restaura un archivo validado.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const jsonStr = buildUserBackupJson(user, activeWorkout || null);
+                    const blob = new Blob([jsonStr], {
+                      type: 'application/json',
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `animefit_backup_${user.username}_${new Date().toISOString().slice(0, 10)}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    saveLastBackupAt(user.username);
+                    setBackupFeedback({
+                      kind: 'ok',
+                      text: '✅ Respaldo JSON descargado correctamente.',
+                    });
+                  } catch {
+                    setBackupFeedback({
+                      kind: 'err',
+                      text: 'No se pudo generar el archivo de respaldo.',
+                    });
+                  }
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#180B0E] border border-[#E62129]/50 hover:border-[#E62129] text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar JSON
+              </button>
+              {onRestoreBackup && (
+                <>
+                  <input
+                    ref={backupFileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const text = await file.text();
+                        const check = validateUserBackupJson(text);
+                        if (!check.ok) {
                           setBackupFeedback({
                             kind: 'err',
-                            text: 'No se pudo leer el archivo seleccionado. Tus datos siguen intactos.',
+                            text: check.error,
                           });
+                          return;
                         }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => backupFileInputRef.current?.click()}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-emerald-400/45 hover:border-emerald-400 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      Importar JSON
-                    </button>
-                  </>
-                )}
-              </div>
+                        onRestoreBackup(check.payload);
+                        setBackupFeedback({
+                          kind: 'ok',
+                          text: '✅ Respaldo JSON validado y restaurado.',
+                        });
+                      } catch {
+                        setBackupFeedback({
+                          kind: 'err',
+                          text: 'No se pudo leer el archivo seleccionado. Tus datos siguen intactos.',
+                        });
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => backupFileInputRef.current?.click()}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-emerald-400/45 hover:border-emerald-400 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Importar JSON
+                  </button>
+                </>
+              )}
             </div>
             {backupFeedback && (
               <div
@@ -1410,36 +1268,43 @@ export function CharacterTab({
                 {backupFeedback.text}
               </div>
             )}
-          </section>
+          </div>
 
-          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Cuenta */}
+          <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 space-y-3">
             <div className="min-w-0">
               <div className="text-sm font-bold text-[#F1F5F9] truncate">
                 Cuenta: {user.username}
               </div>
               <div className="text-xs text-[#8A92A2] truncate">{user.email}</div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={openPasswordModal}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129]/60 text-[#F1F5F9] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  openPasswordModal();
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#101218] border border-[#1B1E26] hover:border-[#E62129]/60 text-[#F1F5F9] text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <KeyRound className="w-3.5 h-3.5 text-[#FCA5A5]" />
                 Cambiar contraseña
               </button>
               <button
                 type="button"
-                onClick={() => setConfirmDeleteOpen(true)}
-                className="min-h-[40px] px-3.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                onClick={() => {
+                  setSettingsModalOpen(false);
+                  setConfirmDeleteOpen(true);
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-[#FCA5A5] text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Eliminar Cuenta
               </button>
             </div>
-          </section>
+          </div>
         </div>
-      )}
+      </Modal>
 
       {/* Modal Inspector de Slot de Equipo */}
       <Modal
