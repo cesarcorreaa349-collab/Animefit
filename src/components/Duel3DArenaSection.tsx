@@ -6,6 +6,8 @@ import {
   Copy,
   Flame,
   LogOut,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Shield,
   Sparkles,
@@ -60,6 +62,7 @@ import type {
   SyncBerryInput,
   SyncEnemyInput,
   SyncFloatInput,
+  SyncHazardInput,
   SyncParticleInput,
   SyncProjectileInput,
   SyncTechImpactInput,
@@ -399,6 +402,9 @@ export function Duel3DArenaSection({
   const [botDailyBonusToast, setBotDailyBonusToast] = useState(false);
   const { prefs: hudPrefs } = useHudPreferences();
   const hudScale = HUD_SCALE_FACTORS[hudPrefs.hudScale];
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const fullscreenRootRef = useRef<HTMLElement | null>(null);
+  const lastSyncedRoundKeyRef = useRef<string>('');
   const [roundOutcomeFlash, setRoundOutcomeFlash] = useState<'none' | 'win' | 'lose'>('none');
   const [rivalThreat, setRivalThreat] = useState<{
     active: boolean;
@@ -440,6 +446,70 @@ export function Duel3DArenaSection({
 
   const duel3dState = remoteDuel3dState || botMatch;
   const isBotMatch = Boolean(botMatch && !remoteDuel3dState);
+  const isMatchActive = Boolean(duel3dState);
+
+  // Lock body scroll & track native fullscreen state while PvP 3D duel fills the viewport
+  useEffect(() => {
+    if (!isMatchActive) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    const onFsChange = () => {
+      const fsDoc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsNativeFullscreen(Boolean(document.fullscreenElement || fsDoc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+      const fsDoc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      if (document.fullscreenElement || fsDoc.webkitFullscreenElement) {
+        const exitFn = document.exitFullscreen || fsDoc.webkitExitFullscreen;
+        try {
+          const maybeP = exitFn?.call(document);
+          if (maybeP && typeof (maybeP as Promise<void>).catch === 'function') {
+            (maybeP as Promise<void>).catch(() => {});
+          }
+        } catch {
+          // ignore WebView exit errors
+        }
+      }
+    };
+  }, [isMatchActive]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    const fsDoc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    if (document.fullscreenElement || fsDoc.webkitFullscreenElement) {
+      const exitFn = document.exitFullscreen || fsDoc.webkitExitFullscreen;
+      try {
+        const p = exitFn?.call(document);
+        if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => {});
+      } catch {
+        // ignore
+      }
+    } else {
+      const target = (fullscreenRootRef.current || document.documentElement) as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      const reqFn = target.requestFullscreen || target.webkitRequestFullscreen;
+      try {
+        const p = reqFn?.call(target);
+        if (p && typeof (p as Promise<void>).catch === 'function') (p as Promise<void>).catch(() => {});
+      } catch {
+        // CSS fixed inset-0 fallback still guarantees full viewport
+      }
+    }
+  }, []);
 
   const botRuntimeRef = useRef({
     dashUntil: { me: 0, bot: 0 },
@@ -624,6 +694,7 @@ export function Duel3DArenaSection({
     particles: [] as SyncParticleInput[],
     floats: [] as SyncFloatInput[],
     impacts: [] as SyncTechImpactInput[],
+    meteorStrikes: [] as SyncHazardInput[],
     localDrops: new Map<string, Duel3DSkyDrop>(),
     claimedSent: new Set<string>(),
     lastPoseSentAt: 0,
@@ -1471,22 +1542,43 @@ export function Duel3DArenaSection({
     const oppF = oppName ? duel3dState.fighters[oppName] : undefined;
     const sim = simRef.current;
 
-    if (duel3dState.status === 'countdown') {
-      if (myF) {
+    const roundKey = `${duel3dState.matchId}_r${duel3dState.roundNumber}`;
+    if (lastSyncedRoundKeyRef.current !== roundKey) {
+      lastSyncedRoundKeyRef.current = roundKey;
+      if (myF && Number.isFinite(myF.x) && Number.isFinite(myF.y)) {
         sim.meX = myF.x;
         sim.meY = myF.y;
-        sim.meVx = 0;
-        sim.meVy = 0;
-        sim.meFacing = myF.facingAngle;
-        sim.meTargetFacing = myF.facingAngle;
+        sim.meFacing = Number.isFinite(myF.facingAngle) ? myF.facingAngle : -Math.PI / 2;
+        sim.meTargetFacing = sim.meFacing;
       }
-      if (oppF) {
+      if (oppF && Number.isFinite(oppF.x) && Number.isFinite(oppF.y)) {
         sim.oppX = oppF.x;
         sim.oppY = oppF.y;
         sim.oppTargetX = oppF.x;
         sim.oppTargetY = oppF.y;
-        sim.oppFacing = oppF.facingAngle;
-        sim.oppTargetFacing = oppF.facingAngle;
+        sim.oppFacing = Number.isFinite(oppF.facingAngle) ? oppF.facingAngle : Math.PI / 2;
+        sim.oppTargetFacing = sim.oppFacing;
+        if (Number.isFinite(oppF.petX)) sim.oppPetX = sim.oppPetTargetX = oppF.petX;
+        if (Number.isFinite(oppF.petY)) sim.oppPetY = sim.oppPetTargetY = oppF.petY;
+      }
+    }
+
+    if (duel3dState.status === 'countdown') {
+      if (myF) {
+        sim.meX = Number.isFinite(myF.x) ? myF.x : ARENA_W / 2;
+        sim.meY = Number.isFinite(myF.y) ? myF.y : 545;
+        sim.meVx = 0;
+        sim.meVy = 0;
+        sim.meFacing = Number.isFinite(myF.facingAngle) ? myF.facingAngle : -Math.PI / 2;
+        sim.meTargetFacing = sim.meFacing;
+      }
+      if (oppF) {
+        sim.oppX = Number.isFinite(oppF.x) ? oppF.x : ARENA_W / 2;
+        sim.oppY = Number.isFinite(oppF.y) ? oppF.y : 145;
+        sim.oppTargetX = sim.oppX;
+        sim.oppTargetY = sim.oppY;
+        sim.oppFacing = Number.isFinite(oppF.facingAngle) ? oppF.facingAngle : Math.PI / 2;
+        sim.oppTargetFacing = sim.oppFacing;
       }
       sim.pendingCast = null;
       sim.meChargingKi = false;
@@ -1506,6 +1598,7 @@ export function Duel3DArenaSection({
       sim.oppTelegraphTimer = 0;
       sim.hitstopTimer = 0;
       sim.projectiles = [];
+      sim.meteorStrikes = [];
       sim.localDrops.clear();
       sim.claimedSent.clear();
       sim.impacts = [];
@@ -1556,9 +1649,15 @@ export function Duel3DArenaSection({
       const m = matchRef.current;
       if (!m || pose.username === currentUser.username) return;
       const sim = simRef.current;
-      sim.oppTargetX = pose.x;
-      sim.oppTargetY = pose.y;
-      sim.oppTargetFacing = pose.facingAngle;
+      if (Number.isFinite(pose.x)) {
+        sim.oppTargetX = Math.max(WALL_PAD + 10, Math.min(ARENA_W - WALL_PAD - 10, pose.x));
+      }
+      if (Number.isFinite(pose.y)) {
+        sim.oppTargetY = Math.max(WALL_TOP + 10, Math.min(ARENA_H - WALL_PAD - 10, pose.y));
+      }
+      if (Number.isFinite(pose.facingAngle)) {
+        sim.oppTargetFacing = pose.facingAngle;
+      }
       sim.oppMoving = pose.isMoving;
       if (pose.dashing) {
         sim.oppDashing = true;
@@ -1804,18 +1903,26 @@ export function Duel3DArenaSection({
         });
       }
       if (ev.meteorTarget) {
-        sim.impacts.push({
-          x: ev.meteorTarget.x,
-          y: ev.meteorTarget.y,
-          radius: 56,
+        const tx = Number.isFinite(ev.meteorTarget.x) ? ev.meteorTarget.x : sim.oppX;
+        const ty = Number.isFinite(ev.meteorTarget.y) ? ev.meteorTarget.y : sim.oppY;
+        // Spawn a real 3D falling meteor with closing ground warning ring before detonation!
+        sim.meteorStrikes.push({
+          x: tx,
+          y: ty,
+          r: 48,
+          timer: 0.9,
+          maxTimer: 0.9,
           color: '#F97316',
-          coreColor: '#FEF08A',
-          kind: 'flame_pillar',
-          life: 0.52,
-          maxLife: 0.52,
-          angle: 0,
         });
-        sim.shakeTimer = 0.28;
+        sim.floats.push({
+          x: tx,
+          y: ty - 34,
+          text: '☄️ ¡METEORITO!',
+          color: '#FDBA74',
+          life: 0.95,
+          vy: -18,
+        });
+        if (soundEnabled) playTechniqueCombatSound({ slot: 'special' });
         setSpeedLinesKey((k) => k + 1);
       }
     },
@@ -2308,6 +2415,18 @@ export function Duel3DArenaSection({
         }
       }
 
+      // Self-heal opponent coordinates if ever non-finite
+      if (!Number.isFinite(sim.oppTargetX)) sim.oppTargetX = oppF?.x ?? ARENA_W / 2;
+      if (!Number.isFinite(sim.oppTargetY)) sim.oppTargetY = oppF?.y ?? 145;
+      if (!Number.isFinite(sim.oppX)) sim.oppX = sim.oppTargetX;
+      if (!Number.isFinite(sim.oppY)) sim.oppY = sim.oppTargetY;
+      if (!Number.isFinite(sim.oppTargetFacing)) sim.oppTargetFacing = Math.PI / 2;
+      if (!Number.isFinite(sim.oppFacing)) sim.oppFacing = sim.oppTargetFacing;
+      if (!Number.isFinite(sim.oppPetTargetX)) sim.oppPetTargetX = sim.oppX - 30;
+      if (!Number.isFinite(sim.oppPetTargetY)) sim.oppPetTargetY = sim.oppY;
+      if (!Number.isFinite(sim.oppPetX)) sim.oppPetX = sim.oppPetTargetX;
+      if (!Number.isFinite(sim.oppPetY)) sim.oppPetY = sim.oppPetTargetY;
+
       // Smoothly interpolate opponent position, real velocity, facing angle & pet 3D poses
       const prevOppX = sim.oppX;
       const prevOppY = sim.oppY;
@@ -2572,6 +2691,55 @@ export function Duel3DArenaSection({
       // No shrinking safe-zone ring — replaced by Golpe Decisivo (full arena stays playable!)
       const safeZone = null;
 
+      // Advance falling 3D Meteorite boosts & trigger dramatic explosion on touchdown
+      if (sim.meteorStrikes.length > 0) {
+        const remainingMeteors: SyncHazardInput[] = [];
+        for (const ms of sim.meteorStrikes) {
+          const nextTimer = ms.timer - rawDt;
+          if (nextTimer <= 0) {
+            sim.impacts.push({
+              x: ms.x,
+              y: ms.y,
+              radius: 68,
+              color: '#F97316',
+              coreColor: '#FEF08A',
+              kind: 'flame_pillar',
+              life: 0.62,
+              maxLife: 0.62,
+              angle: 0,
+            });
+            sim.impacts.push({
+              x: ms.x,
+              y: ms.y,
+              radius: 56,
+              color: '#EF4444',
+              coreColor: '#FFFFFF',
+              kind: 'dragon_flare',
+              life: 0.44,
+              maxLife: 0.44,
+              angle: Math.random() * Math.PI * 2,
+            });
+            for (let k = 0; k < 10; k += 1) {
+              const ang = (k / 10) * Math.PI * 2 + Math.random() * 0.4;
+              sim.particles.push({
+                x: ms.x + Math.cos(ang) * (10 + Math.random() * 24),
+                y: ms.y + Math.sin(ang) * (10 + Math.random() * 24),
+                radius: 8 + Math.random() * 8,
+                color: k % 2 === 0 ? '#F97316' : '#FEF08A',
+                life: 0.42,
+                maxLife: 0.42,
+              });
+            }
+            sim.shakeTimer = Math.max(sim.shakeTimer, 0.34);
+            setFinisherFlashKey((k) => k + 1);
+            if (soundEnabled) playTechniqueCombatSound({ slot: 'ultimate' });
+          } else {
+            remainingMeteors.push({ ...ms, timer: nextTimer });
+          }
+        }
+        sim.meteorStrikes = remainingMeteors;
+      }
+
       // Decay particles, floats, impacts
       sim.particles = sim.particles
         .map((pt) => ({ ...pt, life: pt.life - dt }))
@@ -2647,7 +2815,8 @@ export function Duel3DArenaSection({
             : undefined
         : undefined;
 
-      domRegistryRef.current.syncThreeFrame?.({
+      try {
+        domRegistryRef.current.syncThreeFrame?.({
         animTime: sim.animTime,
         shakeTimer: sim.shakeTimer,
         justDodgeFlashTimer: sim.meJustDodgeTimer,
@@ -2785,7 +2954,7 @@ export function Duel3DArenaSection({
           : [],
         projectiles: syncProjectiles,
         techImpacts: sim.impacts,
-        meteorStrikes: [],
+        meteorStrikes: sim.meteorStrikes,
         safeZone,
         aimGuide,
         particles: sim.particles,
@@ -2799,7 +2968,10 @@ export function Duel3DArenaSection({
           floatLayer: domRegistryRef.current.floatLayer,
           hurtVignette: domRegistryRef.current.hurtVignette,
         },
-      });
+        });
+      } catch {
+        // Keep the 60fps loop alive if a transient frame sync error occurs
+      }
 
       rafId = window.requestAnimationFrame(step);
     };
@@ -2972,15 +3144,62 @@ export function Duel3DArenaSection({
         : 100;
 
     return (
-      <section className="flex flex-col gap-1.5">
-        {/* Compact Top VS Scoreboard */}
+      <section
+        ref={fullscreenRootRef}
+        className="fixed inset-0 z-[80] h-[100dvh] w-full overflow-hidden bg-[#04060D] select-none touch-none"
+      >
+        {/* Fullscreen 9:16 Adaptive Real Three.js 3D Arena — occupies 100% of every viewport */}
         <div
-          className={`rounded-xl border px-2.5 py-1.5 transition ${
-            duel3dState.suddenDeath
-              ? 'bg-[#170A20] border-rose-400/75 shadow-[0_0_18px_rgba(244,63,94,0.22)]'
-              : 'bg-[#090D16] border-[#1F2738]'
+          className={`relative w-full h-full overflow-hidden ${
+            stormPulse
+              ? 'shadow-[inset_0_0_28px_rgba(244,63,94,0.45)]'
+              : ''
           }`}
         >
+          <ChibiArenaStage
+            arenaW={ARENA_W}
+            arenaH={ARENA_H}
+            wallPad={WALL_PAD}
+            wallTop={WALL_TOP}
+            theme={arenaTheme}
+            obstacles={arenaObstacles}
+            portalOpen={false}
+            mode="salas"
+            roomNumber={duel3dState.roundNumber}
+            waveKey={duel3dState.roundNumber}
+            isBossRoom={false}
+            milestoneFlashKey={milestoneFlashKey}
+            finisherFlashKey={finisherFlashKey}
+            finisherIsBoss={false}
+            playerMeta={playerMeta}
+            enemies={enemySnapshots}
+            equippedPet={equippedPet}
+            weather={duel3dState.suddenDeath ? 'storm' : activeArenaOpt.weather}
+            isPvpDuel
+            domRegistryRef={domRegistryRef}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+          />
+
+          {/* Compact Floating Top VS Scoreboard (safe-area aware, no backdrop-filter over WebGL) */}
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="pointer-events-auto absolute top-0 left-0 right-0 z-30"
+            style={{
+              paddingTop: 'max(8px, env(safe-area-inset-top))',
+              paddingLeft: 'max(8px, env(safe-area-inset-left))',
+              paddingRight: 'max(8px, env(safe-area-inset-right))',
+            }}
+          >
+            <div
+              className={`mx-auto max-w-2xl rounded-xl border px-2.5 py-1.5 shadow-[0_8px_22px_rgba(0,0,0,0.55)] transition ${
+                duel3dState.suddenDeath
+                  ? 'bg-[#170A20]/88 border-rose-400/75 shadow-[0_0_18px_rgba(244,63,94,0.28)]'
+                  : 'bg-[#070B14]/84 border-white/15'
+              }`}
+            >
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             {/* Player */}
             <div className="min-w-0 space-y-0.5">
@@ -3134,6 +3353,18 @@ export function Duel3DArenaSection({
               ))}
               {duel3dState.status !== 'finished' && (
                 <>
+                  <button
+                    type="button"
+                    aria-label={isNativeFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+                    onClick={handleToggleFullscreen}
+                    className="w-5 h-5 rounded-md bg-[#0C1220] border border-[#2C3A52] hover:border-teal-400 text-slate-300 flex items-center justify-center"
+                  >
+                    {isNativeFullscreen ? (
+                      <Minimize2 className="w-2.5 h-2.5" />
+                    ) : (
+                      <Maximize2 className="w-2.5 h-2.5" />
+                    )}
+                  </button>
                   <HudSettingsButton
                     compact
                     showCameraSlider={false}
@@ -3151,52 +3382,20 @@ export function Duel3DArenaSection({
               )}
             </div>
           </div>
-        </div>
-
-        {/* Real Three.js 3D Arena — sized to keep arena + buttons visible in one viewport without scroll */}
-        <div
-          className={`relative rounded-2xl overflow-hidden border ${
-            stormPulse
-              ? 'border-rose-400 shadow-[0_0_24px_rgba(244,63,94,0.45)]'
-              : duel3dState.suddenDeath
-                ? 'border-sky-400/60'
-                : 'border-[#1E2738]'
-          }`}
-          style={{ height: 'clamp(300px, calc(100dvh - 235px), 480px)' }}
-        >
-          <ChibiArenaStage
-            arenaW={ARENA_W}
-            arenaH={ARENA_H}
-            wallPad={WALL_PAD}
-            wallTop={WALL_TOP}
-            theme={arenaTheme}
-            obstacles={arenaObstacles}
-            portalOpen={false}
-            mode="salas"
-            roomNumber={duel3dState.roundNumber}
-            waveKey={duel3dState.roundNumber}
-            isBossRoom={false}
-            milestoneFlashKey={milestoneFlashKey}
-            finisherFlashKey={finisherFlashKey}
-            finisherIsBoss={false}
-            playerMeta={playerMeta}
-            enemies={enemySnapshots}
-            equippedPet={equippedPet}
-            weather={duel3dState.suddenDeath ? 'storm' : activeArenaOpt.weather}
-            domRegistryRef={domRegistryRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-          />
+            </div>
+          </div>
 
           <MangaSpeedLinesOverlay triggerKey={speedLinesKey} color={duel3dState.suddenDeath ? '#38BDF8' : '#FACC15'} />
 
-          {/* Subtle visible joystick hint when idle during combat */}
+          {/* Subtle visible joystick hint when idle during combat (safe-area aware) */}
           {duel3dState.status === 'fighting' && !joyEngaged && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-3 left-3 z-20 flex h-16 w-16 items-center justify-center rounded-full border border-white/30 bg-[#05080F]/45 text-[9px] font-black uppercase tracking-wider text-white/75"
+              style={{
+                bottom: 'max(14px, env(safe-area-inset-bottom))',
+                left: 'max(14px, env(safe-area-inset-left))',
+              }}
+              className="pointer-events-none absolute z-20 flex h-16 w-16 sm:h-[72px] sm:w-[72px] items-center justify-center rounded-full border border-white/30 bg-[#05080F]/45 text-[9px] font-black uppercase tracking-wider text-white/75"
             >
               Mover
             </div>
@@ -3363,12 +3562,14 @@ export function Duel3DArenaSection({
           {duel3dState.status === 'fighting' && (
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              style={
-                hudScale === 1
-                  ? undefined
-                  : { transform: `scale(${hudScale})`, transformOrigin: 'bottom right' }
-              }
-              className="pointer-events-auto absolute bottom-2 right-2 sm:bottom-2.5 sm:right-2.5 z-20 flex items-end gap-1.5 sm:gap-2 touch-none select-none"
+              style={{
+                bottom: 'max(12px, env(safe-area-inset-bottom))',
+                right: 'max(10px, env(safe-area-inset-right))',
+                ...(hudScale === 1
+                  ? {}
+                  : { transform: `scale(${hudScale})`, transformOrigin: 'bottom right' }),
+              }}
+              className="pointer-events-auto absolute z-20 flex items-end gap-1.5 sm:gap-2 touch-none select-none"
             >
               {/* CARGAR KI */}
               <div className="flex flex-col items-center gap-0.5 pb-0.5">

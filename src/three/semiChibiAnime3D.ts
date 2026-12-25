@@ -50,6 +50,7 @@ export interface SemiChibiRig3D {
   handWeaponPivot: THREE.Group;
   auraRing: THREE.Mesh;
   auraShell: THREE.Mesh;
+  kiChargeAura: THREE.Group;
   chargeOrb: THREE.Mesh;
   shadowMesh: THREE.Mesh;
   roleHalo?: THREE.Mesh;
@@ -155,7 +156,7 @@ export function getToonRampTexture(steps: 3 | 4 = 4): THREE.DataTexture {
 
   const data = new Uint8Array(steps * 4);
   const values =
-    steps === 3 ? [102, 186, 255] : [88, 148, 206, 255];
+    steps === 3 ? [76, 168, 255] : [64, 130, 198, 255];
   for (let i = 0; i < steps; i += 1) {
     const v = values[i];
     data[i * 4] = v;
@@ -758,6 +759,29 @@ function makeToonMat(
   return mat;
 }
 
+let _sharedCelOutlineMat: THREE.MeshBasicMaterial | null = null;
+
+function getSharedCelOutlineMat(): THREE.MeshBasicMaterial {
+  if (!_sharedCelOutlineMat) {
+    _sharedCelOutlineMat = new THREE.MeshBasicMaterial({
+      color: '#0A0E1B',
+      side: THREE.BackSide,
+      depthWrite: true,
+    });
+    _sharedCelOutlineMat.userData.sharedOutline = true;
+  }
+  return _sharedCelOutlineMat;
+}
+
+function addCelOutline(mesh: THREE.Mesh, thickness = 1.055): void {
+  const outline = new THREE.Mesh(mesh.geometry, getSharedCelOutlineMat());
+  outline.scale.setScalar(thickness);
+  outline.castShadow = false;
+  outline.receiveShadow = false;
+  outline.userData.isCelOutline = true;
+  mesh.add(outline);
+}
+
 function shadeColor(hex: string, lightnessDelta: number): string {
   const c = new THREE.Color(hex);
   c.offsetHSL(0, 0, lightnessDelta);
@@ -813,6 +837,7 @@ function buildStylizedHairGroup(
     );
     spike.position.set(px, py, pz);
     spike.rotation.set(rx, ry, rz);
+    addCelOutline(spike, 1.06);
     spike.castShadow = true;
     hairPivot.add(spike);
     if (sway) registerSway(spike);
@@ -3030,6 +3055,7 @@ export function buildSemiChibiRig3D(params: {
     pantsMat
   );
   pelvisMesh.castShadow = true;
+  addCelOutline(pelvisMesh, 1.055);
   torsoGroup.add(pelvisMesh);
 
   // Waist / Obi Belt wrap + dimensional front buckle/knot (Majin gold/black M belt for Buu!)
@@ -3088,6 +3114,7 @@ export function buildSemiChibiRig3D(params: {
     chestMat
   );
   chestMesh.castShadow = true;
+  addCelOutline(chestMesh, 1.055);
   torsoGroup.add(chestMesh);
 
   if (isFatBuu) {
@@ -3147,10 +3174,10 @@ export function buildSemiChibiRig3D(params: {
   );
   torsoGroup.add(neckMesh);
 
-  // Head Group
+  // Head Group (slightly larger Nendoroid/FighterZ chibi proportions for crisp iconic readability)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.69, 0.014);
-  headGroup.scale.setScalar(0.91);
+  headGroup.position.set(0, 0.715, 0.014);
+  headGroup.scale.setScalar(1.03);
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
@@ -3161,6 +3188,7 @@ export function buildSemiChibiRig3D(params: {
     headMesh.scale.set(1.09, 0.96, 1.06);
   }
   headMesh.castShadow = true;
+  addCelOutline(headMesh, 1.05);
   headGroup.add(headMesh);
 
   // Character-accurate Ears (NO human ears on Majin Buu, Freezer, or Hit! Pointed Namekian ears + antennae on Piccolo!)
@@ -3247,6 +3275,7 @@ export function buildSemiChibiRig3D(params: {
         : primaryMat
     );
     shoulderCap.castShadow = true;
+    addCelOutline(shoulderCap, 1.06);
     shoulderPivot.add(shoulderCap);
 
     // Sculpted deltoid/bicep ridge for crisp shonen silhouette
@@ -3274,6 +3303,7 @@ export function buildSemiChibiRig3D(params: {
         : primaryMat
     );
     upperArm.castShadow = true;
+    addCelOutline(upperArm, 1.065);
     shoulderPivot.add(upperArm);
 
     const forearmPivot = new THREE.Group();
@@ -3298,6 +3328,7 @@ export function buildSemiChibiRig3D(params: {
       skinMat
     );
     forearm.castShadow = true;
+    addCelOutline(forearm, 1.065);
     forearmPivot.add(forearm);
 
     const wristband = new THREE.Mesh(
@@ -3333,6 +3364,7 @@ export function buildSemiChibiRig3D(params: {
     );
     hand.position.set(0, -0.235, 0.01);
     hand.castShadow = true;
+    addCelOutline(hand, 1.07);
     forearmPivot.add(hand);
 
     return { shoulderPivot, forearmPivot, hand };
@@ -3364,6 +3396,7 @@ export function buildSemiChibiRig3D(params: {
       isBuu ? pantsMat : charId === 'freezer' ? skinMat : primaryMat
     );
     thigh.castShadow = true;
+    addCelOutline(thigh, 1.06);
     hipPivot.add(thigh);
 
     const shinPivot = new THREE.Group();
@@ -3388,6 +3421,7 @@ export function buildSemiChibiRig3D(params: {
       isBuu ? makeToonMat('#78350F', { steps: 3, trackFlash }) : charId === 'freezer' ? skinMat : secondaryMat
     );
     shin.castShadow = true;
+    addCelOutline(shin, 1.06);
     shinPivot.add(shin);
 
     // Boot trim band (iconic golden boot cuff on Majin Buu!)
@@ -3410,6 +3444,7 @@ export function buildSemiChibiRig3D(params: {
       isBuu ? makeToonMat('#78350F', { steps: 3, trackFlash }) : charId === 'freezer' ? skinMat : bootMat
     );
     foot.castShadow = true;
+    addCelOutline(foot, 1.06);
     shinPivot.add(foot);
 
     // Distinct sole tread ledge anchoring boots visually to floorY
@@ -3492,12 +3527,127 @@ export function buildSemiChibiRig3D(params: {
       transparent: true,
       opacity: 0,
       side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     })
   );
   auraShell.position.y = 0.95;
   auraShell.visible = false;
   proceduralGroup.add(auraShell);
+
+  // Multi-layered procedural anime Ki-Charging Aura (flame petals + white inner core + rising rings + vertical streaks)
+  const kiChargeAura = new THREE.Group();
+  kiChargeAura.visible = false;
+  const kiGroundDisc = new THREE.Mesh(
+    createSculptedDiscPlateGeo(0.95 * buildFactor, 0.95 * buildFactor, 0.014, 24),
+    new THREE.MeshBasicMaterial({
+      map: getRadialGlowDataTexture('ring'),
+      color: auraColor,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  kiGroundDisc.position.y = 0.04;
+  kiChargeAura.add(kiGroundDisc);
+
+  const kiCoreGeo = createSculptedSpireGeo(0.56 * buildFactor, 0.56 * buildFactor, 1.95, 10, 0);
+  const kiCoreMesh = new THREE.Mesh(
+    kiCoreGeo,
+    new THREE.MeshBasicMaterial({
+      color: '#E0F2FE',
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  kiCoreMesh.position.y = 0.08;
+  kiChargeAura.add(kiCoreMesh);
+
+  const kiPetalsGroup = new THREE.Group();
+  const kiPetalCount = 8;
+  const kiPetalGeo = createSculptedSpireGeo(0.28 * buildFactor, 0.14 * buildFactor, 1.85, 6, 0.12);
+  const kiPetalMatOuter = new THREE.MeshBasicMaterial({
+    color: auraColor,
+    transparent: true,
+    opacity: 0.62,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const kiPetalMatInner = new THREE.MeshBasicMaterial({
+    color: '#FFFFFF',
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (let i = 0; i < kiPetalCount; i += 1) {
+    const ang = (i / kiPetalCount) * Math.PI * 2;
+    const rad = (i % 2 === 0 ? 0.52 : 0.42) * buildFactor;
+    const petal = new THREE.Mesh(kiPetalGeo, i % 2 === 0 ? kiPetalMatOuter : kiPetalMatInner);
+    petal.position.set(Math.cos(ang) * rad, 0.06, Math.sin(ang) * rad);
+    petal.rotation.y = -ang + Math.PI * 0.5;
+    petal.rotation.x = i % 2 === 0 ? -0.14 : -0.06;
+    petal.userData.baseAngle = ang;
+    petal.userData.isOuter = i % 2 === 0;
+    kiPetalsGroup.add(petal);
+  }
+  kiChargeAura.add(kiPetalsGroup);
+
+  const kiWaveRings: THREE.Mesh[] = [];
+  const kiRingGeo = createSculptedRingGeo(0.68 * buildFactor, 0.042, 24, 0.35);
+  for (let i = 0; i < 2; i += 1) {
+    const ring = new THREE.Mesh(
+      kiRingGeo,
+      new THREE.MeshBasicMaterial({
+        color: i === 0 ? '#FFFFFF' : auraColor,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    ring.position.y = 0.08 + i * 0.85;
+    kiChargeAura.add(ring);
+    kiWaveRings.push(ring);
+  }
+
+  const kiStreaksGroup = new THREE.Group();
+  const kiStreakGeo = createSculptedSpireGeo(0.032, 0.022, 0.72, 4, 0);
+  const kiStreakMat = new THREE.MeshBasicMaterial({
+    color: '#FFFFFF',
+    transparent: true,
+    opacity: 0.76,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 6; i += 1) {
+    const ang = (i / 6) * Math.PI * 2 + 0.3;
+    const rad = (0.64 + (i % 2) * 0.16) * buildFactor;
+    const st = new THREE.Mesh(kiStreakGeo, kiStreakMat);
+    st.position.set(Math.cos(ang) * rad, 0.2 + (i % 3) * 0.45, Math.sin(ang) * rad);
+    st.userData.phase = i / 6;
+    st.userData.rad = rad;
+    st.userData.ang = ang;
+    kiStreaksGroup.add(st);
+  }
+  kiChargeAura.add(kiStreaksGroup);
+  kiChargeAura.userData = {
+    groundDisc: kiGroundDisc,
+    coreMesh: kiCoreMesh,
+    petalsGroup: kiPetalsGroup,
+    waveRings: kiWaveRings,
+    streaksGroup: kiStreaksGroup,
+    auraColor,
+    buildFactor,
+    petalMatOuter: kiPetalMatOuter,
+  };
+  proceduralGroup.add(kiChargeAura);
 
   let roleHalo: THREE.Mesh | undefined;
   if (isBoss || isElite || roleKind === 'tank' || roleKind === 'shooter') {
@@ -3545,6 +3695,7 @@ export function buildSemiChibiRig3D(params: {
     handWeaponPivot,
     auraRing,
     auraShell,
+    kiChargeAura,
     chargeOrb,
     shadowMesh,
     roleHalo,
@@ -3659,17 +3810,20 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       ? p.time - animState.lastTime
       : 0.016;
   const effDt = Math.min(0.055, Math.max(0.004, rawDt));
-  const facingDelta = animState.init ? _shortestAngleDiff(animState.lastFacing, p.facingAngle) : 0;
+  const safeVx = Number.isFinite(p.vx) ? p.vx : 0;
+  const safeVy = Number.isFinite(p.vy) ? p.vy : 0;
+  const safeFacing = Number.isFinite(p.facingAngle) ? p.facingAngle : 0;
+  const facingDelta = animState.init ? _shortestAngleDiff(animState.lastFacing, safeFacing) : 0;
   const turnRate = Math.max(-1, Math.min(1, facingDelta / Math.max(0.016, effDt) / 7.5));
   animState.lastTime = p.time;
-  animState.lastFacing = p.facingAngle;
+  animState.lastFacing = safeFacing;
 
-  const speed = Math.hypot(p.vx, p.vy);
+  const speed = Math.hypot(safeVx, safeVy);
   const movingFactor = Math.min(1, speed / 88);
   const sinkY = p.sinkY ?? 0;
 
   // Facing orientation (+Z is model front; atan2(vx, vz) aligns with 2D world facingAngle)
-  rig.proceduralGroup.rotation.y = Math.PI * 0.5 - p.facingAngle;
+  rig.proceduralGroup.rotation.y = Math.PI * 0.5 - safeFacing;
 
   // 3D Face Expression State
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
@@ -4090,44 +4244,82 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       rig.chargeOrb.visible = false;
     }
   } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0) {
-    // Power Ki-Charging Brace (forward lean, wide knees, arms driven forward, x/z micro-vibration)
-    const tremorX = Math.sin(p.time * 46) * 0.018;
-    const tremorZ = Math.cos(p.time * 52) * 0.012;
-    bodyY = 0.62 - sinkY;
-    torsoLeanX = 0.29;
-    torsoTwistY = Math.sin(p.time * 26) * 0.045;
+    // Heroic Dragon Ball Power-Up Stance (wide grounded knees, proud arched chest, fists clenched tight at ribs, shouting upward!)
+    const tremorX = Math.sin(p.time * 52) * 0.022;
+    const tremorZ = Math.cos(p.time * 47) * 0.015;
+    const breathPulse = Math.sin(p.time * 18) * 0.032;
+    bodyY = 0.64 - sinkY + breathPulse * 0.5;
+    torsoLeanX = -0.14 + Math.sin(p.time * 22) * 0.03;
+    torsoTwistY = Math.sin(p.time * 30) * 0.04;
 
     rig.bodyGroup.position.set(tremorX, bodyY, tremorZ);
     rig.torsoGroup.rotation.set(torsoLeanX, torsoTwistY, 0);
-    rig.headGroup.rotation.set(-0.22, 0, tremorX * 1.5);
+    rig.headGroup.rotation.set(-0.28 + Math.sin(p.time * 28) * 0.03, 0, tremorX * 1.4);
 
-    // Legs planted wide & bent
-    rig.leftLegPivot.rotation.set(-0.48, 0, -0.24);
+    // Wide planted athletic battle stance
+    rig.leftLegPivot.rotation.set(-0.46, -0.14, -0.3);
     rig.leftShinPivot.rotation.set(0.76, 0, 0);
-    rig.rightLegPivot.rotation.set(-0.38, 0, 0.25);
-    rig.rightShinPivot.rotation.set(0.68, 0, 0);
+    rig.rightLegPivot.rotation.set(-0.46, 0.14, 0.3);
+    rig.rightShinPivot.rotation.set(0.76, 0, 0);
 
-    // Shoulders & arms driven forward framing the surging Ki core
-    rig.leftArmPivot.rotation.set(-1.02, -0.32, -0.32);
-    rig.leftForearmPivot.rotation.set(-0.68, 0.34, 0);
-    rig.rightArmPivot.rotation.set(-1.02, 0.32, 0.32);
-    rig.rightForearmPivot.rotation.set(-0.68, -0.34, 0);
+    // Fists clenched tight at the ribs/hips with elbows flared back & outward
+    rig.leftArmPivot.rotation.set(-0.32, 0.28, -0.62 - breathPulse * 1.2);
+    rig.leftForearmPivot.rotation.set(-1.46, 0.22, -0.16);
+    rig.rightArmPivot.rotation.set(-0.32, -0.28, 0.62 + breathPulse * 1.2);
+    rig.rightForearmPivot.rotation.set(-1.46, -0.22, 0.16);
 
-    rig.chargeOrb.visible = true;
-    const orbScale = 0.85 + Math.sin(p.time * 20) * 0.22;
-    rig.chargeOrb.scale.setScalar(orbScale);
-    rig.chargeOrb.position.set(0, 0.82, 0.34);
-    chargeOrbMat.color.set(baseOrbColor);
-    chargeOrbMat.opacity = 0.88;
-
-    rig.auraShell.visible = true;
-    rig.auraShell.scale.set(
-      1 + Math.sin(p.time * 18) * 0.07,
-      1.04 + Math.cos(p.time * 22) * 0.08,
-      1 + Math.sin(p.time * 18) * 0.07
+    // Hide plain chest bubble during general Ki charge; unleash multi-layered anime flame aura!
+    rig.chargeOrb.visible = false;
+    rig.auraShell.visible = false;
+    rig.kiChargeAura.visible = true;
+    const kd = rig.kiChargeAura.userData as {
+      groundDisc: THREE.Mesh;
+      coreMesh: THREE.Mesh;
+      petalsGroup: THREE.Group;
+      waveRings: THREE.Mesh[];
+      streaksGroup: THREE.Group;
+      auraColor: string;
+      buildFactor: number;
+      petalMatOuter: THREE.MeshBasicMaterial;
+    };
+    const isTransform = (p.transformTimer ?? 0) > 0;
+    const targetAuraHex = isTransform ? p.transformColor || '#FACC15' : p.techAccentColor || kd.auraColor || '#38BDF8';
+    kd.petalMatOuter.color.set(targetAuraHex);
+    (kd.groundDisc.material as THREE.MeshBasicMaterial).color.set(targetAuraHex);
+    const pulse = 1 + Math.sin(p.time * 24) * 0.12;
+    kd.groundDisc.scale.setScalar(1.06 + Math.sin(p.time * 20) * 0.16);
+    kd.groundDisc.rotation.y = p.time * 3.8;
+    kd.coreMesh.scale.set(
+      0.86 + Math.sin(p.time * 28) * 0.1,
+      1.0 + Math.cos(p.time * 22) * 0.16,
+      0.86 + Math.sin(p.time * 28) * 0.1
     );
-    (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.09;
+    kd.coreMesh.rotation.y = -p.time * 5.2;
+    kd.petalsGroup.rotation.y = p.time * 4.6;
+    kd.petalsGroup.scale.set(pulse, 0.92 + Math.sin(p.time * 26) * 0.2, pulse);
+    for (let i = 0; i < kd.petalsGroup.children.length; i += 1) {
+      const pet = kd.petalsGroup.children[i];
+      const wave = 0.84 + Math.sin(p.time * 28 + i * 1.3) * 0.24;
+      pet.scale.set(1, wave, 1);
+    }
+    for (let i = 0; i < kd.waveRings.length; i += 1) {
+      const ring = kd.waveRings[i];
+      const cycle = ((p.time * 2.2 + i * 0.5) % 1);
+      ring.position.y = 0.08 + cycle * 2.15;
+      ring.scale.setScalar(0.82 + cycle * 0.88);
+      (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.82;
+    }
+    for (let i = 0; i < kd.streaksGroup.children.length; i += 1) {
+      const st = kd.streaksGroup.children[i];
+      const ph = Number(st.userData.phase || 0);
+      const rad = Number(st.userData.rad || 0.65);
+      const ang = Number(st.userData.ang || 0) + p.time * 1.8;
+      const cycle = ((p.time * 3.1 + ph) % 1);
+      st.position.set(Math.cos(ang) * rad, cycle * 2.25, Math.sin(ang) * rad);
+      st.scale.set(1, 0.7 + Math.sin(cycle * Math.PI) * 0.95, 1);
+    }
   } else {
+    rig.kiChargeAura.visible = false;
     rig.chargeOrb.visible = false;
     chargeOrbMat.color.set(baseOrbColor);
     const showBurstShell =
@@ -4875,6 +5067,9 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
   ]);
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
+    if (mesh.userData?.isCelOutline) {
+      return;
+    }
     if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
       mesh.geometry.dispose();
     }
@@ -4884,6 +5079,7 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
       ? [mesh.material]
       : [];
     for (const mat of mats) {
+      if (mat.userData?.sharedOutline) continue;
       const m = mat as THREE.MeshStandardMaterial & {
         map?: THREE.Texture | null;
         gradientMap?: THREE.Texture | null;

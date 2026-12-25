@@ -102,6 +102,7 @@ export interface ChibiArenaStageProps {
   enemies: ArenaFighterSnapshot[];
   equippedPet: MiniPetDef | null;
   weather?: RoomWeatherKind;
+  isPvpDuel?: boolean;
   domRegistryRef: MutableRefObject<ArenaDomRegistry>;
   onPointerDown: PointerEventHandler<HTMLDivElement>;
   onPointerMove: PointerEventHandler<HTMLDivElement>;
@@ -128,6 +129,7 @@ export function ChibiArenaStage({
   enemies,
   equippedPet,
   weather = 'clear',
+  isPvpDuel = false,
   domRegistryRef,
   onPointerDown,
   onPointerMove,
@@ -165,6 +167,7 @@ export function ChibiArenaStage({
           equippedAccessories: playerMeta.equippedAccessories,
         },
         equippedPet,
+        isPvpDuel,
         onWebGlFallback: () => setWebglError(true),
       });
       controllerRef.current = ctrl;

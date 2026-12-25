@@ -360,6 +360,7 @@ export interface ArenaSceneInitConfig {
     equippedAccessories: AnimeAccessoryDef[];
   };
   equippedPet: MiniPetDef | null;
+  isPvpDuel?: boolean;
   onWebGlFallback?: () => void;
 }
 
@@ -1013,6 +1014,7 @@ export class ArenaScene3DController {
   private lastPlayerWX = 0;
   private lastPlayerWZ = 0;
   private lastPlayerYaw = Math.PI * 0.5;
+  private isPvpDuel = false;
   private transformGroup: THREE.Group | null = null;
   private transformPillar: THREE.Mesh | null = null;
   private transformPillarMat: THREE.MeshBasicMaterial | null = null;
@@ -1040,6 +1042,7 @@ export class ArenaScene3DController {
     this.arenaH = config.arenaH;
     this.wallPad = config.wallPad;
     this.wallTop = config.wallTop;
+    this.isPvpDuel = Boolean(config.isPvpDuel);
     this.camCenterZ =
       ((config.wallTop + config.arenaH - config.wallPad) * 0.5 -
         config.arenaH * 0.5) *
@@ -1064,7 +1067,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -1096,14 +1099,14 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Calibrated cel-shaded anime diorama lighting: rich skin saturation + warm peach/slate bounce without washout
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.42);
+    // Calibrated 3-point cel-shaded anime studio lighting: crisp lit/shadow contrast + bright rim separation
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x7c6f64, 0.56);
+    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x3f3833, 0.52);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.14);
+    this.keyLight = new THREE.DirectionalLight(0xfff5e0, 1.34);
     this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -1121,11 +1124,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xbae6fd, 0.86);
+    this.rimLight = new THREE.DirectionalLight(0xcbeafe, 1.28);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.62);
+    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.44);
     this.fillLight.position.set(-2, 10, 22);
     this.scene.add(this.fillLight);
 
@@ -2438,23 +2441,27 @@ export class ArenaScene3DController {
 
     const aspect = w / h;
     const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(48, 43, landscapeMix);
-    this.camElevDeg = THREE.MathUtils.lerp(51.5, 44.0, landscapeMix);
+    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 50 : 48, 43, landscapeMix);
+    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 53.0 : 51.5, 44.0, landscapeMix);
     this.camPortraitBiasZ =
-      aspect < 0.95 ? (0.95 - Math.max(0.42, aspect)) * 1.15 : 0;
+      aspect < 0.95
+        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.55 : 1.15)
+        : 0;
 
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
     // Orientation-aware overhead arena framing:
-    // - Portrait: full arena width + comfortable vertical buffer above bottom buttons
-    // - Landscape: closer foreshortened framing so arena & characters fill screen clearly without giant side voids
+    // - Fullscreen 9:16 PvP Duel: tight balanced framing so full arena sits cleanly between top VS HUD and bottom buttons
+    // - Salas/Torre Portrait & Landscape: preserve established framing
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = 9.05;
-    const neededHalfH = THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
-    const distW = neededHalfW / (tanHalfY * Math.max(0.4, aspect));
+    const neededHalfW = this.isPvpDuel ? 8.65 : 9.05;
+    const neededHalfH = this.isPvpDuel
+      ? THREE.MathUtils.lerp(13.6, 8.9, landscapeMix)
+      : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
+    const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
@@ -4865,6 +4872,23 @@ export class ArenaScene3DController {
       roleKind: 'player',
       equippedAccessories: playerMeta.equippedAccessories,
     });
+    if (this.isPvpDuel) {
+      this.playerRig.baseScale = 1.2;
+      this.playerRig.root.scale.setScalar(this.playerRig.baseScale);
+      const allyRing = new THREE.Mesh(
+        this.createAnnulusXYGeo(0.58, 0.72, 28),
+        new THREE.MeshBasicMaterial({
+          color: '#34D399',
+          transparent: true,
+          opacity: 0.84,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      allyRing.rotation.x = -Math.PI / 2;
+      allyRing.position.y = 0.036;
+      this.playerRig.root.add(allyRing);
+    }
     this.playerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
     this.playerRig.proceduralGroup.rotation.y = this.lastPlayerYaw;
     this.entitiesGroup.add(this.playerRig.root);
@@ -5110,6 +5134,23 @@ export class ArenaScene3DController {
           isElite: wantElite,
           roleKind: e.enemyRole || (e.isBoss ? 'boss' : wantElite ? 'elite' : 'normal'),
         });
+        if (this.isPvpDuel) {
+          rig.baseScale = 1.2;
+          rig.root.scale.setScalar(rig.baseScale);
+          const rivalRing = new THREE.Mesh(
+            this.createAnnulusXYGeo(0.58, 0.74, 28),
+            new THREE.MeshBasicMaterial({
+              color: '#FB7185',
+              transparent: true,
+              opacity: 0.88,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+          );
+          rivalRing.rotation.x = -Math.PI / 2;
+          rivalRing.position.y = 0.036;
+          rig.root.add(rivalRing);
+        }
         this.entitiesGroup.add(rig.root);
         this.enemyRigs.set(e.id, rig);
         this.enemyRoleMap.set(e.id, e.enemyRole);
@@ -5127,11 +5168,13 @@ export class ArenaScene3DController {
   public syncFrame(payload: ArenaFrameSyncPayload): void {
     if (this.disposed) return;
 
-    const pWX = this.toWorldX(payload.player.x);
-    const pWZ = this.toWorldZ(payload.player.y);
+    const safePX = Number.isFinite(payload.player.x) ? payload.player.x : this.arenaW * 0.5;
+    const safePY = Number.isFinite(payload.player.y) ? payload.player.y : this.arenaH * 0.75;
+    const pWX = this.toWorldX(safePX);
+    const pWZ = this.toWorldZ(safePY);
     this.lastPlayerWX = pWX;
     this.lastPlayerWZ = pWZ;
-    this.lastPlayerYaw = Math.PI * 0.5 - payload.player.facingAngle;
+    this.lastPlayerYaw = Math.PI * 0.5 - (Number.isFinite(payload.player.facingAngle) ? payload.player.facingAngle : 0);
 
     const isTransforming = Boolean(payload.transform?.active);
     const transformProg = payload.transform?.progress ?? 0;
@@ -5593,6 +5636,9 @@ export class ArenaScene3DController {
     if (isTransforming) {
       this.playerAuraLight.color.set(transformColor);
       this.playerAuraLight.intensity = 2.6 + Math.sin(transformProg * Math.PI) * 2.4;
+    } else if (payload.player.isChargingKi) {
+      this.playerAuraLight.color.set(payload.player.techAccentColor || this.basePlayerAuraColor || '#38BDF8');
+      this.playerAuraLight.intensity = 2.45 + Math.sin(payload.animTime * 24) * 0.75;
     } else if (payload.player.awakeningActive) {
       this.playerAuraLight.color.set('#FACC15');
       this.playerAuraLight.intensity = 2.5 + Math.sin(payload.animTime * 16) * 0.65;
@@ -5918,6 +5964,7 @@ export class ArenaScene3DController {
     let hasLock = false;
 
     for (const e of payload.enemies) {
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) continue;
       const eWX = this.toWorldX(e.x);
       const eWZ = this.toWorldZ(e.y);
       if (payload.lockTargetId === e.id) {
@@ -5972,6 +6019,11 @@ export class ArenaScene3DController {
       } else {
         const rig = this.enemyRigs.get(e.id);
         if (rig) {
+          rig.root.visible = true;
+          rig.bodyGroup.visible = true;
+          if (rig.root.parent !== this.entitiesGroup) {
+            this.entitiesGroup.add(rig.root);
+          }
           rig.root.position.set(eWX, 0, eWZ);
           animateSemiChibiRig3D(rig, {
             time: payload.animTime,
@@ -6055,6 +6107,7 @@ export class ArenaScene3DController {
       dying.rig.shadowMesh.scale.setScalar(dying.rig.baseScale * Math.max(0.18, 1 - easeOut * 0.82));
       dying.rig.auraRing.visible = false;
       dying.rig.auraShell.visible = false;
+      dying.rig.kiChargeAura.visible = false;
       dying.rig.chargeOrb.visible = false;
       applySemiChibiExpression3D(dying.rig, 'hit');
     }
@@ -6269,12 +6322,12 @@ export class ArenaScene3DController {
       slot.innerMat.opacity = 0.14 + prog * 0.44;
 
       // 3D Meteorite falls from sky only after warning appears, accelerating gracefully toward impact
-      const dropY = 0.45 + Math.pow(remRatio, 1.35) * 16.5;
+      const dropY = 0.55 + Math.pow(remRatio, 1.35) * 19.5;
       slot.boulder.position.y = dropY;
-      slot.boulder.rotation.set(payload.animTime * 5.2 + i, payload.animTime * 4.1, 0);
-      const bScale = 0.78 + prog * 0.35;
+      slot.boulder.rotation.set(payload.animTime * 6.2 + i, payload.animTime * 4.8, 0);
+      const bScale = (this.isPvpDuel ? 1.18 : 0.85) + prog * 0.45;
       slot.boulder.scale.setScalar(bScale);
-      slot.flameMat.opacity = 0.55 + prog * 0.4;
+      slot.flameMat.opacity = 0.68 + prog * 0.32;
     }
     for (let i = mCount; i < this.meteorPool.length; i += 1) {
       this.meteorPool[i].group.visible = false;
