@@ -41,6 +41,14 @@ import {
   type SemiChibiRig3D,
   type SemiChibiRoleKind,
 } from './semiChibiAnime3D';
+import {
+  animateAnimeStandee25D,
+  createAnimeStandee25D,
+  getAnimeSkyDomeTexture,
+  getScorchCraterTexture,
+  getSunlitAnimeFloorTexture,
+  type AnimeStandeeRig25D,
+} from './animeStandee25D';
 
 export type FighterRoleKind = SemiChibiRoleKind;
 
@@ -1021,6 +1029,11 @@ export class ArenaScene3DController {
   private lastPlayerWZ = 0;
   private lastPlayerYaw = Math.PI * 0.5;
   private isPvpDuel = false;
+  private playerStandee: AnimeStandeeRig25D | null = null;
+  private oppStandees = new Map<number, AnimeStandeeRig25D>();
+  private craterPool: THREE.Mesh[] = [];
+  private craterCursor = 0;
+  private stampedImpactKeys = new Set<string>();
   private transformGroup: THREE.Group | null = null;
   private transformPillar: THREE.Mesh | null = null;
   private transformPillarMat: THREE.MeshBasicMaterial | null = null;
@@ -1073,7 +1086,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = this.isPvpDuel ? 1.08 : 0.96;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -1173,6 +1186,26 @@ export class ArenaScene3DController {
     this.vfxGroup.add(this.reticleMesh);
 
     this.initPools();
+    if (this.isPvpDuel) {
+      const craterGeo = this.createFlatQuadXYGeo(2.35, 2.35);
+      const craterTex = getScorchCraterTexture();
+      for (let i = 0; i < 12; i += 1) {
+        const cm = new THREE.Mesh(
+          craterGeo,
+          new THREE.MeshBasicMaterial({
+            map: craterTex,
+            transparent: true,
+            opacity: 0.86,
+            depthWrite: false,
+          })
+        );
+        cm.rotation.x = -Math.PI / 2;
+        cm.position.y = 0.015 + i * 0.0005;
+        cm.visible = false;
+        this.arenaGroup.add(cm);
+        this.craterPool.push(cm);
+      }
+    }
     this.rebuildBiomeEnvironment(
       config.theme,
       config.portalOpen,
@@ -2504,34 +2537,34 @@ export class ArenaScene3DController {
 
     const aspect = w / h;
     const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 50 : 48, 43, landscapeMix);
-    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 53.0 : 51.5, 44.0, landscapeMix);
+    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 44 : 48, this.isPvpDuel ? 39 : 43, landscapeMix);
+    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 33.5 : 51.5, this.isPvpDuel ? 28.5 : 44.0, landscapeMix);
     this.camPortraitBiasZ =
       aspect < 0.95
-        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.55 : 1.15)
+        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.35 : 1.15)
         : 0;
 
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Orientation-aware overhead arena framing:
-    // - Fullscreen 9:16 PvP Duel: tight balanced framing so full arena sits cleanly between top VS HUD and bottom buttons
-    // - Salas/Torre Portrait & Landscape: preserve established framing
+    // Orientation-aware framing:
+    // - Fullscreen 2.5D Anime PvP Duel: heroic lower fighting-game angle showing sky horizon & huge illustrated fighters
+    // - Salas/Torre Portrait & Landscape: preserve established overhead framing
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
     const neededHalfW = this.isPvpDuel
-      ? Math.max(9.85, this.arenaW * 0.5 * WORLD_SCALE + 1.55)
+      ? Math.max(8.75, this.arenaW * 0.5 * WORLD_SCALE + 0.65)
       : 9.05;
     const neededHalfH = this.isPvpDuel
-      ? THREE.MathUtils.lerp(13.8, 9.1, landscapeMix)
+      ? THREE.MathUtils.lerp(11.15, 7.35, landscapeMix)
       : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.camDist + 22;
-      this.scene.fog.far = this.camDist + 92;
+      this.scene.fog.near = this.camDist + (this.isPvpDuel ? 18 : 22);
+      this.scene.fog.far = this.camDist + (this.isPvpDuel ? 78 : 92);
     }
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
@@ -2682,7 +2715,12 @@ export class ArenaScene3DController {
     while (this.arenaGroup.children.length > 0) {
       const child = this.arenaGroup.children[0];
       this.arenaGroup.remove(child);
-      disposeSemiChibiGroup3D(child);
+      if (!this.craterPool.includes(child as THREE.Mesh)) {
+        disposeSemiChibiGroup3D(child);
+      }
+    }
+    for (const cm of this.craterPool) {
+      this.arenaGroup.add(cm);
     }
     this.ambientMotes = [];
     this.towerStairSteps = [];
@@ -2711,23 +2749,35 @@ export class ArenaScene3DController {
       '#1A2E44',
       '#3A2818',
     ];
-    const horizonHex = isTorreMode
-      ? torreSkyPalette[floorBand % torreSkyPalette.length]
-      : theme.horizonColor || horizonMap[theme.backdropType] || '#141A24';
+    const horizonHex = this.isPvpDuel
+      ? '#4A89C4'
+      : isTorreMode
+        ? torreSkyPalette[floorBand % torreSkyPalette.length]
+        : theme.horizonColor || horizonMap[theme.backdropType] || '#141A24';
     this.scene.background = new THREE.Color(horizonHex);
     this.scene.fog = new THREE.Fog(
-      horizonHex,
-      isTorreMode ? this.camDist + 20 : this.camDist + 22,
-      isTorreMode ? this.camDist + 84 : this.camDist + 92
+      this.isPvpDuel ? '#D8BC98' : horizonHex,
+      isTorreMode ? this.camDist + 20 : this.camDist + (this.isPvpDuel ? 18 : 22),
+      isTorreMode ? this.camDist + 84 : this.camDist + (this.isPvpDuel ? 78 : 92)
     );
 
     // Shift scene lighting temperature to match current saga/tier/altitude biome
-    this.hemiLight.color.set(
-      isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'
-    );
-    this.hemiLight.groundColor.set(horizonHex).lerp(new THREE.Color('#94A3B8'), 0.55);
-    this.keyLight.color.set(theme.keyLightColor || '#FFF3DE');
-    this.rimLight.color.set(theme.rimLightColor || '#93C5FD');
+    if (this.isPvpDuel) {
+      this.hemiLight.color.set('#CFE8FF');
+      this.hemiLight.groundColor.set('#8A6A46');
+      this.hemiLight.intensity = 0.78;
+      this.keyLight.color.set('#FFF4DC');
+      this.keyLight.intensity = 1.75;
+      this.rimLight.color.set('#FDE68A');
+      this.rimLight.intensity = 1.15;
+    } else {
+      this.hemiLight.color.set(
+        isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'
+      );
+      this.hemiLight.groundColor.set(horizonHex).lerp(new THREE.Color('#94A3B8'), 0.55);
+      this.keyLight.color.set(theme.keyLightColor || '#FFF3DE');
+      this.rimLight.color.set(theme.rimLightColor || '#93C5FD');
+    }
 
     const innerW = (this.arenaW - this.wallPad * 2) * WORLD_SCALE;
     const innerH = (this.arenaH - this.wallPad - this.wallTop) * WORLD_SCALE;
@@ -2822,8 +2872,9 @@ export class ArenaScene3DController {
       }
     } else {
       const extGroundMat = new THREE.MeshStandardMaterial({
-        color:
-          theme.backdropType === 'ocean_ships'
+        color: this.isPvpDuel
+          ? '#4A8258'
+          : theme.backdropType === 'ocean_ships'
             ? '#0B4B75'
             : theme.backdropType === 'konoha_cliff'
             ? '#163D22'
@@ -2844,6 +2895,21 @@ export class ArenaScene3DController {
       extGround.position.y = -1.1;
       extGround.receiveShadow = true;
       this.arenaGroup.add(extGround);
+
+      if (this.isPvpDuel) {
+        const skyDome = new THREE.Mesh(
+          new THREE.SphereGeometry(85, 32, 18),
+          new THREE.MeshBasicMaterial({
+            map: getAnimeSkyDomeTexture(),
+            side: THREE.BackSide,
+            fog: false,
+            depthWrite: false,
+          })
+        );
+        skyDome.position.set(midX, 2, midZ);
+        skyDome.rotation.y = Math.PI * 0.5;
+        this.arenaGroup.add(skyDome);
+      }
     }
 
     // 2. Courtyard Stone Plinth + Crisp UV-Mapped Flagstone Paving Slab (DataTexture, zero Canvas)
@@ -2864,7 +2930,7 @@ export class ArenaScene3DController {
     masonryBumpTex.anisotropy = maxAniso;
 
     const plinthFloorMat = new THREE.MeshStandardMaterial({
-      color: theme.floorAlt,
+      color: this.isPvpDuel ? '#8B6D4B' : theme.floorAlt,
       bumpMap: masonryBumpTex,
       bumpScale: 0.14,
       roughness: 0.74,
@@ -2902,15 +2968,25 @@ export class ArenaScene3DController {
       this.arenaGroup.add(coreUnderRing);
     }
 
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: '#FFFFFF',
-      map: stoneTex,
-      bumpMap: bumpTex,
-      bumpScale: 0.44,
-      roughness: 0.62,
-      metalness: 0.08,
-      envMapIntensity: 0.24,
-    });
+    const floorMat = this.isPvpDuel
+      ? new THREE.MeshStandardMaterial({
+          color: '#FFFFFF',
+          map: getSunlitAnimeFloorTexture(maxAniso),
+          bumpMap: bumpTex,
+          bumpScale: 0.12,
+          roughness: 0.78,
+          metalness: 0.04,
+          envMapIntensity: 0.18,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: '#FFFFFF',
+          map: stoneTex,
+          bumpMap: bumpTex,
+          bumpScale: 0.44,
+          roughness: 0.62,
+          metalness: 0.08,
+          envMapIntensity: 0.24,
+        });
     const pavingSlab = new THREE.Mesh(
       this.createFlatQuadXYGeo(innerW - 0.04, innerH - 0.04),
       floorMat
@@ -2920,15 +2996,17 @@ export class ArenaScene3DController {
     pavingSlab.receiveShadow = true;
     this.arenaGroup.add(pavingSlab);
 
-    // Center Clan Emblem 3D Carved Medallion & Crisp Perimeter Accent Trim
-    const emblemMesh = buildSculptedEmblemMesh(
-      theme.emblemType,
-      theme.accentColor,
-      theme.floorAlt
-    );
-    emblemMesh.scale.setScalar(1.35);
-    emblemMesh.position.set(midX, 0.008, midZ);
-    this.arenaGroup.add(emblemMesh);
+    if (!this.isPvpDuel) {
+      // Center Clan Emblem 3D Carved Medallion (skip in 2.5D PvP so painted Tenkaichi ring reads crisply)
+      const emblemMesh = buildSculptedEmblemMesh(
+        theme.emblemType,
+        theme.accentColor,
+        theme.floorAlt
+      );
+      emblemMesh.scale.setScalar(1.35);
+      emblemMesh.position.set(midX, 0.008, midZ);
+      this.arenaGroup.add(emblemMesh);
+    }
 
     const floorRimMat = new THREE.MeshBasicMaterial({
       color: theme.accentColor,
@@ -3837,6 +3915,11 @@ export class ArenaScene3DController {
     for (const imp of this.techImpactPool) {
       imp.group.visible = false;
     }
+    for (const cm of this.craterPool) {
+      cm.visible = false;
+    }
+    this.craterCursor = 0;
+    this.stampedImpactKeys.clear();
     for (const d of this.dyingEnemyRigs.values()) {
       this.entitiesGroup.remove(d.rig.root);
       disposeSemiChibiGroup3D(d.rig.root);
@@ -4961,6 +5044,24 @@ export class ArenaScene3DController {
       playerMeta.charId === 'goku' && playerMeta.stageIndex === 0
         ? playerMeta.profile.trimColor || playerMeta.profile.auraColor || '#F59E0B'
         : playerMeta.profile.auraColor || '#38BDF8';
+    if (this.isPvpDuel) {
+      if (this.playerStandee) {
+        this.entitiesGroup.remove(this.playerStandee.root);
+        this.playerStandee.dispose();
+        this.playerStandee = null;
+      }
+      const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+      this.playerStandee = createAnimeStandee25D(
+        playerMeta.charId,
+        this.basePlayerAuraColor,
+        maxAniso
+      );
+      this.playerStandee.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
+      this.entitiesGroup.add(this.playerStandee.root);
+      if (this.playerRig) {
+        this.playerRig.root.visible = false;
+      }
+    }
     this.basePlayerAuraIntensity =
       playerMeta.stageIndex > 0 ? 0.96 : playerMeta.charId === 'goku' ? 0.72 : 0.56;
     this.playerAuraLight.color.set(this.basePlayerAuraColor);
@@ -5014,6 +5115,12 @@ export class ArenaScene3DController {
         this.dyingEnemyRigs.set(id, { rig, life: koLife, maxLife: koLife });
         this.enemyRigs.delete(id);
         this.enemyRoleMap.delete(id);
+        const oldStandee = this.oppStandees.get(id);
+        if (oldStandee) {
+          this.entitiesGroup.remove(oldStandee.root);
+          oldStandee.dispose();
+          this.oppStandees.delete(id);
+        }
       }
     }
     for (const [id, entry] of this.enemyPetRigs.entries()) {
@@ -5219,6 +5326,23 @@ export class ArenaScene3DController {
         this.entitiesGroup.add(rig.root);
         this.enemyRigs.set(e.id, rig);
         this.enemyRoleMap.set(e.id, e.enemyRole);
+        if (this.isPvpDuel) {
+          rig.root.visible = false;
+        }
+      }
+      if (this.isPvpDuel) {
+        const existingStandee = this.oppStandees.get(e.id);
+        const wantAura = e.profile.auraColor || '#FB7185';
+        if (!existingStandee || existingStandee.charId !== e.charId || existingStandee.auraColor !== wantAura) {
+          if (existingStandee) {
+            this.entitiesGroup.remove(existingStandee.root);
+            existingStandee.dispose();
+          }
+          const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
+          const standee = createAnimeStandee25D(e.charId, wantAura, maxAniso);
+          this.entitiesGroup.add(standee.root);
+          this.oppStandees.set(e.id, standee);
+        }
       }
     }
   }
@@ -5455,18 +5579,26 @@ export class ArenaScene3DController {
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.14;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.14;
 
+    const pvpZoomBoost =
+      this.isPvpDuel &&
+      (payload.player.isChargingKi ||
+        (payload.player.techCastPhase && payload.player.techCastPhase !== 'none'))
+        ? 0.91
+        : this.isPvpDuel
+          ? 0.96
+          : 1.0;
     const desiredZoom =
       isTransforming
         ? 0.88 + Math.abs(0.5 - transformProg) * 0.06
         : this.finisherFlashTimer > 0
-        ? 0.9
+        ? 0.88
         : this.bossIntroTimer > 0
         ? 0.93
         : this.portalFocusTimer > 0
         ? 0.94
         : this.roomEnterTimer > 0
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
-        : 1.0;
+        : pvpZoomBoost;
     this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.12;
 
     const shakeAmt =
@@ -5744,7 +5876,43 @@ export class ArenaScene3DController {
         this.playerBurnGroup.visible = false;
       }
     }
-    if (this.playerRig) {
+    if (this.playerStandee && this.isPvpDuel) {
+      if (this.playerRig) this.playerRig.root.visible = false;
+      this.playerStandee.root.position.set(pWX, playerClimbY, pWZ);
+      animateAnimeStandee25D(this.playerStandee, {
+        dt,
+        elapsed: payload.animTime,
+        camera: this.camera,
+        vx: payload.player.vx,
+        vy: payload.player.vy,
+        speedNorm: Math.hypot(payload.player.vx, payload.player.vy) / 140,
+        facingAngle: payload.player.facingAngle,
+        isMoving: Math.hypot(payload.player.vx, payload.player.vy) > 12,
+        isChargingKi: Boolean(payload.player.isChargingKi),
+        attackAnimTimer: payload.player.attackAnimTimer,
+        staggerTimer: payload.player.staggerTimer ?? 0,
+        techCastPhase: payload.player.techCastPhase ?? 'none',
+        techCastProgress: payload.player.techCastProgress ?? 0,
+        techCastColorHex: payload.player.techAccentColor,
+        roundPose: payload.player.roundPose,
+        isDashing: payload.player.dashTimer > 0,
+      });
+
+      const bar = payload.hudOverlay.playerBarWrap;
+      const fill = payload.hudOverlay.playerHpFill;
+      if (bar) {
+        const scr = this.projectToScreen(pWX, 3.55 + playerClimbY, pWZ);
+        bar.style.display = scr.visible ? 'flex' : 'none';
+        bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+      if (fill) {
+        fill.style.width = `${Math.max(
+          0,
+          Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
+        ).toFixed(1)}%`;
+      }
+    } else if (this.playerRig) {
+      this.playerRig.root.visible = true;
       this.playerRig.root.position.set(pWX, playerClimbY, pWZ);
       this.playerRig.shadowMesh.position.y = Math.max(-playerClimbY + 0.012, 0.012 - playerClimbY);
       animateSemiChibiRig3D(this.playerRig, {
@@ -5960,7 +6128,12 @@ export class ArenaScene3DController {
         ghost.group.position.set(pWX, playerClimbY, pWZ);
         ghost.group.rotation.y = Math.PI * 0.5 - payload.player.facingAngle;
         const baseScale = this.playerRig ? this.playerRig.baseScale : 1;
-        ghost.group.scale.setScalar(baseScale);
+        if (this.isPvpDuel) {
+          ghost.group.position.y = playerClimbY + 0.25;
+          ghost.group.scale.set(1.25, 1.55, 1.25);
+        } else {
+          ghost.group.scale.setScalar(baseScale);
+        }
         if ((payload.justDodgeFlashTimer || 0) > 0.14) {
           ghost.bodyMat.color.set('#2DD4BF');
           ghost.ringMat.color.set('#FACC15');
@@ -6091,7 +6264,45 @@ export class ArenaScene3DController {
         }
       } else {
         const rig = this.enemyRigs.get(e.id);
-        if (rig) {
+        const standee = this.isPvpDuel ? this.oppStandees.get(e.id) : undefined;
+        if (standee) {
+          if (rig) rig.root.visible = false;
+          standee.root.position.set(eWX, 0, eWZ);
+          animateAnimeStandee25D(standee, {
+            dt,
+            elapsed: payload.animTime,
+            camera: this.camera,
+            vx: e.vx,
+            vy: e.vy,
+            speedNorm: Math.hypot(e.vx, e.vy) / 140,
+            facingAngle: e.facingAngle,
+            isMoving: Math.hypot(e.vx, e.vy) > 12,
+            isChargingKi: Boolean(e.isChargingKi),
+            attackAnimTimer: e.attackAnimTimer,
+            staggerTimer: e.staggerTimer ?? 0,
+            techCastPhase: e.techCastPhase ?? 'none',
+            techCastProgress: e.techCastProgress ?? 0,
+            techCastColorHex: e.techAccentColor,
+            roundPose: e.roundPose,
+            isDashing: Boolean(e.isDashing),
+          });
+          if (e.isDashing) {
+            this.rivalDashTrailTimer -= dt;
+            if (this.rivalDashTrailTimer <= 0 && this.dashTrailPool.length > 0) {
+              this.rivalDashTrailTimer = 0.036;
+              const ghost = this.dashTrailPool[this.dashTrailCursor];
+              this.dashTrailCursor = (this.dashTrailCursor + 1) % this.dashTrailPool.length;
+              ghost.life = ghost.maxLife;
+              ghost.group.visible = true;
+              ghost.group.position.set(eWX, 0.25, eWZ);
+              ghost.group.rotation.y = Math.PI * 0.5 - e.facingAngle;
+              ghost.group.scale.set(1.25, 1.55, 1.25);
+              ghost.bodyMat.color.set(standee.auraColor || '#FB7185');
+              ghost.ringMat.color.set('#FDE68A');
+              ghost.streakMat.color.set(standee.auraColor || '#FB7185');
+            }
+          }
+        } else if (rig) {
           rig.root.visible = true;
           rig.bodyGroup.visible = true;
           if (rig.root.parent !== this.entitiesGroup) {
@@ -6144,7 +6355,16 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.38 : e.isEnemyPet ? 2.15 : e.isElite ? 2.78 : 2.58;
+        const headY =
+          this.isPvpDuel && !e.isEnemyPet
+            ? 3.55
+            : e.isBoss
+              ? 3.38
+              : e.isEnemyPet
+                ? 2.15
+                : e.isElite
+                  ? 2.78
+                  : 2.58;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
@@ -6823,6 +7043,29 @@ export class ArenaScene3DController {
             : radW * (0.55 + prog * 1.25);
         slot.domeMesh.scale.setScalar(Math.max(0.15, domeScale));
       }
+      if (
+        this.isPvpDuel &&
+        this.craterPool.length > 0 &&
+        imp.radius >= 32 &&
+        (imp.kind === 'kamehameha_flare' ||
+          imp.kind === 'flame_pillar' ||
+          imp.kind === 'dragon_flare' ||
+          imp.kind === 'black_void' ||
+          imp.kind === 'lightning_arc')
+      ) {
+        const cKey = `${Math.round(imp.x)}_${Math.round(imp.y)}_${imp.maxLife.toFixed(2)}`;
+        if (!this.stampedImpactKeys.has(cKey)) {
+          this.stampedImpactKeys.add(cKey);
+          if (this.stampedImpactKeys.size > 40) this.stampedImpactKeys.clear();
+          const cm = this.craterPool[this.craterCursor];
+          this.craterCursor = (this.craterCursor + 1) % this.craterPool.length;
+          cm.position.set(this.toWorldX(imp.x), 0.015 + this.craterCursor * 0.0005, this.toWorldZ(imp.y));
+          cm.rotation.z = (imp.x + imp.y) * 0.13;
+          const cScale = Math.min(1.65, Math.max(0.85, radW * 0.85));
+          cm.scale.set(cScale, cScale, 1);
+          cm.visible = true;
+        }
+      }
     }
     for (let i = impCount; i < this.techImpactPool.length; i += 1) {
       this.techImpactPool[i].group.visible = false;
@@ -7034,6 +7277,21 @@ export class ArenaScene3DController {
     if (this.playerRig) {
       disposeSemiChibiGroup3D(this.playerRig.root);
       this.playerRig = null;
+    }
+    if (this.playerStandee) {
+      this.playerStandee.dispose();
+      this.playerStandee = null;
+    }
+    for (const s of this.oppStandees.values()) {
+      s.dispose();
+    }
+    this.oppStandees.clear();
+    for (const cm of this.craterPool) {
+      (cm.material as THREE.Material).dispose();
+    }
+    if (this.craterPool.length > 0) {
+      this.craterPool[0].geometry.dispose();
+      this.craterPool = [];
     }
     if (this.petRig) {
       disposeSemiChibiGroup3D(this.petRig.root);

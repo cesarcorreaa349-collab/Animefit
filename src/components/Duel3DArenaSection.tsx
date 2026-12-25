@@ -27,6 +27,7 @@ import {
   BATTLE_PASS_TOKEN_NAME,
 } from '../data/battlePassCatalog';
 import { getEquippedPet, getMiniPetById } from '../data/petsCatalog';
+import { CHARACTER_IMAGES } from '../data/characterImages';
 import {
   getChibiVisualProfile,
   getTowerBiomeTheme,
@@ -61,6 +62,7 @@ import {
 } from '../utils/roomTowerTypes';
 import { getStarterAttackLoadoutPresets } from '../data/movesets';
 import {
+  getRoomTowerTechniquesBySlot,
   resolveRoomTowerTechnique,
   type RoomTowerTechniqueDef,
   type TechImpactKind,
@@ -80,6 +82,15 @@ import type {
   SyncTechImpactInput,
 } from '../three/arenaScene3D';
 
+import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
+import {
+  ChibiArenaStage,
+  type ArenaDomRegistry,
+  type ArenaFighterSnapshot,
+} from './ChibiArenaStage';
+import { HudSettingsButton } from './HudSettingsControl';
+import { HUD_SCALE_FACTORS, useHudPreferences } from '../utils/hudPreferences';
+
 const _DUEL_TECH_CACHE = new Map<string, RoomTowerTechniqueDef>();
 
 function resolveDuelCharacterTech(
@@ -92,6 +103,23 @@ function resolveDuelCharacterTech(
   if (cached) return cached;
   const slot =
     action === 'ultimate' ? 'ultimate' : action === 'special' ? 'special' : 'physical';
+  // Prefer the character's exact canonical anime technique from the catalog first
+  const exactPool = getRoomTowerTechniquesBySlot(slot).filter(
+    (t) => t.charId === safeChar
+  );
+  if (exactPool.length > 0) {
+    // Pick the most iconic variant when a character has multiple entries in the same slot
+    const preferred =
+      exactPool.find((t) =>
+        safeChar === 'naruto' && slot === 'special'
+          ? t.id === 's_oodama_rasengan'
+          : safeChar === 'gojo' && slot === 'ultimate'
+            ? t.id === 'u_murasaki'
+            : false
+      ) || exactPool[0];
+    _DUEL_TECH_CACHE.set(key, preferred);
+    return preferred;
+  }
   const presets = getStarterAttackLoadoutPresets(safeChar, 50);
   const candidate =
     presets[0]?.[slot] || {
@@ -107,14 +135,6 @@ function resolveDuelCharacterTech(
   _DUEL_TECH_CACHE.set(key, resolved);
   return resolved;
 }
-import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
-import {
-  ChibiArenaStage,
-  type ArenaDomRegistry,
-  type ArenaFighterSnapshot,
-} from './ChibiArenaStage';
-import { HudSettingsButton } from './HudSettingsControl';
-import { HUD_SCALE_FACTORS, useHudPreferences } from '../utils/hudPreferences';
 
 function getLocalDateKey(): string {
   const d = new Date();
@@ -439,6 +459,32 @@ export function Duel3DArenaSection({
   const [milestoneFlashKey, setMilestoneFlashKey] = useState(0);
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [speedLinesKey, setSpeedLinesKey] = useState(0);
+  const [impactFrameKey, setImpactFrameKey] = useState(0);
+  const [cutIn, setCutIn] = useState<{
+    key: number;
+    charId: string;
+    techName: string;
+    accentColor: string;
+    isUlt: boolean;
+  } | null>(null);
+  const cutInTimerRef = useRef<number | null>(null);
+  const impactTimerRef = useRef<number | null>(null);
+  const fightSplashTimerRef = useRef<number | null>(null);
+  const prevMatchStatusRef = useRef<string | null>(null);
+  const comboRef = useRef<{ count: number; expiresAt: number }>({ count: 0, expiresAt: 0 });
+  const [comboHud, setComboHud] = useState<{
+    count: number;
+    pct: number;
+    key: number;
+  }>({ count: 0, pct: 0, key: 0 });
+  const [fightSplashKey, setFightSplashKey] = useState(0);
+  useEffect(() => {
+    return () => {
+      if (cutInTimerRef.current) window.clearTimeout(cutInTimerRef.current);
+      if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
+      if (fightSplashTimerRef.current) window.clearTimeout(fightSplashTimerRef.current);
+    };
+  }, []);
   const [stormPulse, setStormPulse] = useState(false);
   const [joyEngaged, setJoyEngaged] = useState(false);
   const [pressedAction, setPressedAction] = useState<'' | 'shot' | 'special' | 'ultimate' | 'dash'>('');
@@ -612,6 +658,21 @@ export function Duel3DArenaSection({
       const nowTick = Date.now();
       const rivalCh = nowTick < s.oppChargingKiUntil;
       setOppChargingKi((prev) => (prev === rivalCh ? prev : rivalCh));
+      if (comboRef.current.count > 0) {
+        const rem = comboRef.current.expiresAt - nowTick;
+        if (rem <= 0) {
+          comboRef.current.count = 0;
+          comboRef.current.expiresAt = 0;
+          setComboHud((prev) => (prev.count === 0 ? prev : { count: 0, pct: 0, key: prev.key }));
+        } else {
+          const pct = Math.max(0, Math.min(100, (rem / 2600) * 100));
+          setComboHud((prev) =>
+            prev.count === comboRef.current.count && Math.abs(prev.pct - pct) < 4
+              ? prev
+              : { count: comboRef.current.count, pct, key: prev.key }
+          );
+        }
+      }
       const casting = s.pendingCast ? s.pendingCast.action : '';
       setCds((prev) => {
         const next: CooldownUiState = {
@@ -1666,6 +1727,8 @@ export function Duel3DArenaSection({
       sim.localDrops.clear();
       sim.claimedSent.clear();
       sim.impacts = [];
+      comboRef.current = { count: 0, expiresAt: 0 };
+      setComboHud((prev) => (prev.count === 0 ? prev : { count: 0, pct: 0, key: prev.key }));
       setRoundOutcomeFlash('none');
     } else if (duel3dState.status === 'round_end' || duel3dState.status === 'finished') {
       sim.pendingCast = null;
@@ -1682,14 +1745,25 @@ export function Duel3DArenaSection({
       sim.meVy = 0;
       sim.oppVx = 0;
       sim.oppVy = 0;
+      comboRef.current = { count: 0, expiresAt: 0 };
+      setComboHud((prev) => (prev.count === 0 ? prev : { count: 0, pct: 0, key: prev.key }));
       if (duel3dState.status === 'round_end') {
         const wonRound = duel3dState.roundWinner === currentUser.username;
         setRoundOutcomeFlash(wonRound ? 'win' : 'lose');
-        sim.hitstopTimer = 0.04;
-        sim.shakeTimer = Math.max(sim.shakeTimer, 0.24);
+        sim.hitstopTimer = 0.055;
+        sim.shakeTimer = Math.max(sim.shakeTimer, 0.28);
         setSpeedLinesKey((k) => k + 1);
+        setImpactFrameKey((k) => k + 1);
+        if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
+        impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 130);
       }
     } else {
+      if (prevMatchStatusRef.current === 'countdown') {
+        setFightSplashKey((k) => k + 1);
+        setSpeedLinesKey((k) => k + 1);
+        if (fightSplashTimerRef.current) window.clearTimeout(fightSplashTimerRef.current);
+        fightSplashTimerRef.current = window.setTimeout(() => setFightSplashKey(0), 760);
+      }
       setRoundOutcomeFlash('none');
       // Refresh local drop map from authoritative server list
       const keepIds = new Set<string>();
@@ -1705,6 +1779,7 @@ export function Duel3DArenaSection({
         }
       }
     }
+    prevMatchStatusRef.current = duel3dState.status;
   }, [duel3dState, currentUser.username]);
 
   // Single unified combat event pipeline shared by WebSocket and Bot IA duels
@@ -1912,6 +1987,20 @@ export function Duel3DArenaSection({
           setRivalThreat({ active: true, dir, color: sim.oppTelegraphColor });
         }
       }
+      if (tech && (ev.action === 'special' || ev.action === 'ultimate')) {
+        const isUlt = ev.action === 'ultimate';
+        setCutIn({
+          key: Date.now() + Math.floor(Math.random() * 1000),
+          charId: casterCharId,
+          techName: tech.name,
+          accentColor: projColor,
+          isUlt,
+        });
+        if (cutInTimerRef.current) window.clearTimeout(cutInTimerRef.current);
+        cutInTimerRef.current = window.setTimeout(() => {
+          setCutIn(null);
+        }, isUlt ? 860 : 560);
+      }
       if (soundEnabled && (ev.action === 'special' || ev.action === 'ultimate')) {
         setSpeedLinesKey((k) => k + 1);
         playTechniqueCombatSound({
@@ -1930,22 +2019,33 @@ export function Duel3DArenaSection({
         sim.particles.push({
           x: ev.x,
           y: ev.y,
-          radius: 24,
-          color: '#FACC15',
-          life: 0.34,
-          maxLife: 0.34,
+          radius: 28,
+          color: '#38BDF8',
+          life: 0.36,
+          maxLife: 0.36,
+        });
+        sim.impacts.push({
+          x: ev.x,
+          y: ev.y,
+          radius: 36,
+          color: '#38BDF8',
+          coreColor: '#FDE047',
+          kind: 'lightning_arc',
+          life: 0.3,
+          maxLife: 0.3,
+          angle: Math.random() * Math.PI * 2,
         });
         sim.floats.push({
           x: ev.x + (Math.random() - 0.5) * 12,
-          y: ev.y - 24,
-          text: '⚡ ¡ESQUIVA JUSTA! +15% Ki',
-          color: '#FDE047',
-          life: 1.05,
-          vy: -44,
+          y: ev.y - 26,
+          text: '⚡ ¡TELETRANSPORTE! +15% Ki',
+          color: '#7DD3FC',
+          life: 1.08,
+          vy: -48,
         });
         if (hitMe) {
-          sim.meJustDodgeTimer = 0.45;
-          sim.shakeTimer = Math.max(sim.shakeTimer, 0.06);
+          sim.meJustDodgeTimer = 0.52;
+          sim.shakeTimer = Math.max(sim.shakeTimer, 0.08);
           if (soundEnabled) playTechniqueCombatSound({ slot: 'guard' });
         }
         return;
@@ -1953,6 +2053,10 @@ export function Duel3DArenaSection({
 
       const isHeavyHit = ev.action === 'ultimate' || ev.action === 'meteor';
       if (hitMe) {
+        if (comboRef.current.count > 0) {
+          comboRef.current = { count: 0, expiresAt: 0 };
+          setComboHud((prev) => (prev.count === 0 ? prev : { count: 0, pct: 0, key: prev.key }));
+        }
         sim.meHitFlash = isHeavyHit ? 0.28 : 0.2;
         sim.meStaggerTimer = isHeavyHit ? 0.26 : ev.action === 'special' ? 0.2 : 0.14;
         sim.meHitFromAngle = Math.atan2(sim.oppY - sim.meY, sim.oppX - sim.meX);
@@ -1967,6 +2071,10 @@ export function Duel3DArenaSection({
           sim.meVy += Math.sin(kbAng) * kbPow;
         }
       } else {
+        const nextCount =
+          comboRef.current.expiresAt > Date.now() ? comboRef.current.count + 1 : 1;
+        comboRef.current = { count: nextCount, expiresAt: Date.now() + 2600 };
+        setComboHud({ count: nextCount, pct: 100, key: Date.now() });
         sim.oppHitFlash = isHeavyHit ? 0.28 : 0.22;
         sim.oppStaggerTimer = isHeavyHit ? 0.28 : ev.action === 'special' ? 0.22 : 0.14;
         sim.oppHitFromAngle = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
@@ -1974,9 +2082,12 @@ export function Duel3DArenaSection({
           sim.shakeTimer = Math.max(sim.shakeTimer, 0.14);
           sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.022);
         } else if (isHeavyHit) {
-          sim.shakeTimer = 0.26;
-          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.036);
+          sim.shakeTimer = 0.28;
+          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.042);
           setFinisherFlashKey((k) => k + 1);
+          setImpactFrameKey((k) => k + 1);
+          if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
+          impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 105);
         } else {
           sim.shakeTimer = Math.max(sim.shakeTimer, 0.06);
         }
@@ -2715,25 +2826,45 @@ export function Duel3DArenaSection({
           if (Math.hypot(a.x - b.x, a.y - b.y) <= a.radius + b.radius + 4) {
             const mx = (a.x + b.x) * 0.5;
             const my = (a.y + b.y) * 0.5;
+            const isBigClash =
+              a.action === 'special' ||
+              a.action === 'ultimate' ||
+              b.action === 'special' ||
+              b.action === 'ultimate';
             sim.impacts.push({
               x: mx,
               y: my,
-              radius: 20,
-              color: '#FDE68A',
+              radius: isBigClash ? 42 : 24,
+              color: isBigClash ? '#38BDF8' : '#FDE68A',
               coreColor: '#FFFFFF',
-              kind: 'shock_dome',
-              life: 0.24,
-              maxLife: 0.24,
+              kind: isBigClash ? 'lightning_arc' : 'shock_dome',
+              life: isBigClash ? 0.36 : 0.24,
+              maxLife: isBigClash ? 0.36 : 0.24,
               angle: Math.random() * Math.PI * 2,
             });
             sim.particles.push({
               x: mx,
               y: my,
-              radius: 14,
-              color: '#FFFFFF',
-              life: 0.2,
-              maxLife: 0.2,
+              radius: isBigClash ? 26 : 14,
+              color: '#FDE047',
+              life: 0.26,
+              maxLife: 0.26,
             });
+            if (isBigClash) {
+              sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.032);
+              sim.shakeTimer = Math.max(sim.shakeTimer, 0.2);
+              sim.floats.push({
+                x: mx,
+                y: my - 22,
+                text: '⚡ ¡CHOQUE DE PODERES!',
+                color: '#FDE047',
+                life: 0.92,
+                vy: -42,
+              });
+              setImpactFrameKey((k) => k + 1);
+              if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
+              impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 85);
+            }
             if (a.action === 'ultimate' && b.action !== 'ultimate') {
               cancelledIdx.add(j);
             } else if (b.action === 'ultimate' && a.action !== 'ultimate') {
@@ -3585,6 +3716,119 @@ export function Duel3DArenaSection({
 
           <MangaSpeedLinesOverlay triggerKey={speedLinesKey} color={duel3dState.suddenDeath ? '#38BDF8' : '#FACC15'} />
 
+          {/* Crisp Anime B&W Impact Frame Flash on Heavy/Ultimate Hits */}
+          {impactFrameKey > 0 && (
+            <div
+              key={`imp_${impactFrameKey}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-40"
+              style={{
+                background:
+                  'repeating-conic-gradient(from 0deg at 50% 48%, rgba(255,255,255,0.92) 0deg 6deg, rgba(10,12,18,0.88) 6deg 12deg)',
+                mixBlendMode: 'difference',
+                opacity: 0.72,
+              }}
+            />
+          )}
+
+          {/* Diagonal Manga Ultimate / Special Cut-In Banner (real anime portrait, zero backdrop-filter) */}
+          {cutIn && (
+            <div
+              key={`cutin_${cutIn.key}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 z-40 flex items-center justify-center overflow-hidden"
+              style={{ top: cutIn.isUlt ? '22%' : '26%' }}
+            >
+              <div
+                className="relative flex w-[112%] items-center justify-between px-6 sm:px-10 py-1.5 sm:py-2 border-y-[3px] border-[#070A12] shadow-[0_10px_28px_rgba(0,0,0,0.68)]"
+                style={{
+                  transform: 'skewY(-3.5deg)',
+                  background: `linear-gradient(95deg, #070A12 0%, ${cutIn.accentColor} 58%, #070A12 100%)`,
+                }}
+              >
+                <div className="min-w-0 flex-1 pr-3">
+                  <div className="text-[10px] sm:text-xs font-black uppercase tracking-[0.22em] text-amber-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
+                    {cutIn.isUlt ? '★ TÉCNICA DEFINITIVA ★' : 'ATAQUE ESPECIAL'}
+                  </div>
+                  <div className="truncate text-lg sm:text-2xl font-black italic uppercase tracking-wide text-white drop-shadow-[0_3px_0_#070A12]">
+                    {cutIn.techName}
+                  </div>
+                </div>
+                {CHARACTER_IMAGES[cutIn.charId] && (
+                  <div
+                    className="relative h-16 w-24 sm:h-20 sm:w-32 shrink-0 overflow-hidden border-[3px] border-[#070A12] bg-[#0B1220] shadow-[0_4px_14px_rgba(0,0,0,0.6)]"
+                    style={{ transform: 'skewX(-12deg)' }}
+                  >
+                    <img
+                      src={CHARACTER_IMAGES[cutIn.charId]}
+                      alt=""
+                      className="h-full w-full object-cover object-top"
+                      style={{ transform: 'skewX(12deg) scale(1.18)' }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Arcade Combo Counter with Rank Ladder (left edge, zero backdrop-filter) */}
+          {duel3dState.status === 'fighting' && comboHud.count >= 2 && (
+            <div
+              key={`combo_${comboHud.key}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 sm:left-5 z-30 select-none"
+              style={{ top: '34%', transform: 'skewX(-10deg)' }}
+            >
+              <div className="rounded-lg border-2 border-[#070A12] bg-[#0B1220]/90 px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.62)]">
+                <div className="flex items-baseline gap-1.5 leading-none">
+                  <span className="text-2xl sm:text-3xl font-black italic text-amber-300 tabular-nums drop-shadow-[0_2px_0_#070A12]">
+                    {comboHud.count}
+                  </span>
+                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
+                    HIT
+                  </span>
+                  <span
+                    className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-black border border-[#070A12] ${
+                      comboHud.count >= 9
+                        ? 'bg-rose-500 text-white'
+                        : comboHud.count >= 6
+                          ? 'bg-amber-400 text-[#070A12]'
+                          : comboHud.count >= 4
+                            ? 'bg-sky-400 text-[#070A12]'
+                            : 'bg-emerald-400 text-[#070A12]'
+                    }`}
+                  >
+                    {comboHud.count >= 9 ? 'SS' : comboHud.count >= 6 ? 'S' : comboHud.count >= 4 ? 'A' : 'B'}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-24 sm:w-28 overflow-hidden rounded-full bg-black/70 border border-white/15">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-[width] duration-75"
+                    style={{ width: `${comboHud.pct.toFixed(0)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Slanted Arcade ¡PELEA! Start Splash */}
+          {fightSplashKey > 0 && duel3dState.status === 'fighting' && (
+            <div
+              key={`pelea_${fightSplashKey}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center"
+            >
+              <div
+                className="border-y-4 border-[#070A12] bg-gradient-to-r from-[#070A12] via-amber-400 to-[#070A12] px-10 sm:px-14 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)]"
+                style={{ transform: 'skewX(-12deg) rotate(-2deg)' }}
+              >
+                <span className="text-3xl sm:text-5xl font-black italic uppercase tracking-wider text-white drop-shadow-[0_4px_0_#070A12]">
+                  ¡PELEA!
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Subtle visible joystick hint when idle during combat (safe-area aware) */}
           {duel3dState.status === 'fighting' && !joyEngaged && (
             <div
@@ -3691,14 +3935,18 @@ export function Duel3DArenaSection({
                 >
                   {duel3dState.status === 'countdown'
                     ? `Ronda ${duel3dState.roundNumber} / 3`
-                    : '¡K.O.! · Fin de Ronda'}
+                    : duel3dState.roundWinner === currentUser.username
+                      ? '★ FINAL DRAMÁTICO ★'
+                      : '¡K.O.! · Fin de Ronda'}
                 </div>
-                <div className="text-2xl font-black text-white mt-0.5 tabular-nums">
+                <div
+                  className="text-2xl sm:text-3xl font-black italic uppercase text-white mt-0.5 tabular-nums drop-shadow-[0_3px_0_#070A12]"
+                >
                   {duel3dState.status === 'countdown'
                     ? `¡${remainingSec}!`
                     : duel3dState.roundWinner === currentUser.username
-                      ? '🏆 ¡Ronda tuya!'
-                      : '💢 Ronda del rival'}
+                      ? '¡K.O.! · ¡VICTORIA!'
+                      : '¡K.O.! · RIVAL'}
                 </div>
                 {duel3dState.status === 'round_end' && (
                   <div className="mt-1 text-xs font-black text-slate-200 tabular-nums tracking-wider">
@@ -3769,6 +4017,15 @@ export function Duel3DArenaSection({
               }}
               className="pointer-events-auto absolute z-20 flex flex-col items-end gap-2 touch-none select-none"
             >
+              {/* Crisp static MAX KI overdrive callout when Ultimate is ready */}
+              {duel3dState.status === 'fighting' && myKi >= 100 && (
+                <div
+                  className="mr-1 rounded border-2 border-[#070A12] bg-gradient-to-r from-amber-500 to-yellow-300 px-2.5 py-0.5 text-[9.5px] sm:text-[10.5px] font-black italic uppercase tracking-wider text-[#070A12] shadow-[0_4px_12px_rgba(250,204,21,0.45)]"
+                  style={{ transform: 'skewX(-10deg)' }}
+                >
+                  MAX KI · ¡DEFINITIVA!
+                </div>
+              )}
               {/* Top utility pair: CARGAR KI + Esquiva cleanly above the main attack arc (big buttons, compact width!) */}
               <div className="flex items-end gap-3 pr-1">
                 {/* CARGAR KI */}
