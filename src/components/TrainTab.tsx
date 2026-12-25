@@ -95,6 +95,7 @@ import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
 import { SleepPerformanceTrendCard } from './SleepPerformanceTrendCard';
 import { TempoMetronomeBar } from './TempoMetronomeBar';
 import { TodayRoutineShortcutCard } from './TodayRoutineShortcutCard';
+import { WeeklyVolumeGoalCard } from './WeeklyVolumeGoalCard';
 import { WarmupPrepChecklist } from './WarmupPrepChecklist';
 import {
   buildSleepHoursUpdate,
@@ -5649,6 +5650,62 @@ export function TrainTab({
         }}
         onCreateRoutineForDay={(dayId) => openBuilder(undefined, undefined, dayId)}
       />
+
+      <WeeklyVolumeGoalCard user={user} onToast={onToast} />
+
+      {user.history && user.history.length > 0 && (() => {
+        const lastSession = user.history[user.history.length - 1];
+        if (!lastSession || !lastSession.exercises || lastSession.exercises.length === 0) {
+          return null;
+        }
+        return (
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#0C0F16] border border-[#1E2430] px-3.5 py-2.5">
+            <div className="min-w-0">
+              <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                Último entreno
+              </div>
+              <div className="text-xs font-extrabold text-white truncate">
+                {lastSession.name} · {lastSession.exercises.length} ej. · {Math.round(lastSession.volume || 0)} kg
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onStartFreeWorkout();
+                onUpdateActiveWorkout((prev) => ({
+                  ...prev,
+                  name: lastSession.name || 'Entrenamiento repetido',
+                  exercises: lastSession.exercises.map((ex) => ({
+                    exId: ex.exId,
+                    exName: ex.exName,
+                    targetReps: ex.targetReps || '8-12',
+                    notes: ex.notes,
+                    supersetGroup: ex.supersetGroup,
+                    unilateral: ex.unilateral,
+                    baselinePr: ex.baselinePr,
+                    baselineHasPrior: ex.baselineHasPrior,
+                    sets: (ex.sets || []).map((s) => ({
+                      weight: s.weight,
+                      reps: s.reps,
+                      rir: s.rir,
+                      setType: s.setType,
+                      repsLeft: s.repsLeft,
+                      repsRight: s.repsRight,
+                      done: false,
+                      isPR: false,
+                      isOneRmPR: false,
+                    })),
+                  })),
+                }));
+                onToast(`↻ Repitiendo "${lastSession.name}" con tus últimos pesos.`);
+              }}
+              className="min-h-[36px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/50 hover:border-sky-300 text-sky-200 text-xs font-black shrink-0"
+            >
+              Repetir último
+            </button>
+          </div>
+        );
+      })()}
 
       <section className="af-card-hero rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3">
         {/* Top Row: Title + Streak Impulse Pill */}

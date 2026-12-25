@@ -106,6 +106,10 @@ export interface SemiChibiAnimParams {
   techCastPhase?: 'none' | 'windup' | 'release';
   techCastProgress?: number;
   techAccentColor?: string;
+  dt?: number;
+  lookAngle?: number;
+  hitFromAngle?: number;
+  roundPose?: 'none' | 'victory' | 'defeat';
 }
 
 export interface SemiChibiPetRig3D {
@@ -3577,9 +3581,91 @@ const _flashWhite = new THREE.Color('#FFFFFF');
 const _flashBlue = new THREE.Color('#7DD3FC');
 const _flashGold = new THREE.Color('#FACC15');
 
+function _shortestAngleDiff(from: number, to: number): number {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+interface _RigSmoothState {
+  init: boolean;
+  lastTime: number;
+  bodyX: number;
+  bodyY: number;
+  bodyZ: number;
+  scaleX: number;
+  scaleY: number;
+  scaleZ: number;
+  torso: [number, number, number];
+  head: [number, number, number];
+  lArm: [number, number, number];
+  lFore: [number, number, number];
+  rArm: [number, number, number];
+  rFore: [number, number, number];
+  lLeg: [number, number, number];
+  lShin: [number, number, number];
+  rLeg: [number, number, number];
+  rShin: [number, number, number];
+  lastFacing: number;
+}
+
+function _getRigSmoothState(rig: SemiChibiRig3D): _RigSmoothState {
+  let st = rig.root.userData.__animSmooth as _RigSmoothState | undefined;
+  if (!st) {
+    st = {
+      init: false,
+      lastTime: 0,
+      bodyX: 0,
+      bodyY: 0.72,
+      bodyZ: 0,
+      scaleX: 1,
+      scaleY: 1,
+      scaleZ: 1,
+      torso: [0, 0, 0],
+      head: [0, 0, 0],
+      lArm: [0, 0, 0],
+      lFore: [0, 0, 0],
+      rArm: [0, 0, 0],
+      rFore: [0, 0, 0],
+      lLeg: [0, 0, 0],
+      lShin: [0, 0, 0],
+      rLeg: [0, 0, 0],
+      rShin: [0, 0, 0],
+      lastFacing: 0,
+    };
+    rig.root.userData.__animSmooth = st;
+  }
+  return st;
+}
+
+function _dampTriple(
+  cur: [number, number, number],
+  target: THREE.Euler,
+  blend: number
+): void {
+  cur[0] += (target.x - cur[0]) * blend;
+  cur[1] += (target.y - cur[1]) * blend;
+  cur[2] += (target.z - cur[2]) * blend;
+  target.set(cur[0], cur[1], cur[2]);
+}
+
 export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParams): void {
+  const animState = _getRigSmoothState(rig);
+  const rawDt =
+    typeof p.dt === 'number' && p.dt > 0
+      ? p.dt
+      : animState.init && p.time > animState.lastTime
+      ? p.time - animState.lastTime
+      : 0.016;
+  const effDt = Math.min(0.055, Math.max(0.004, rawDt));
+  const facingDelta = animState.init ? _shortestAngleDiff(animState.lastFacing, p.facingAngle) : 0;
+  const turnRate = Math.max(-1, Math.min(1, facingDelta / Math.max(0.016, effDt) / 7.5));
+  animState.lastTime = p.time;
+  animState.lastFacing = p.facingAngle;
+
   const speed = Math.hypot(p.vx, p.vy);
-  const movingFactor = Math.min(1, speed / 95);
+  const movingFactor = Math.min(1, speed / 88);
   const sinkY = p.sinkY ?? 0;
 
   // Facing orientation (+Z is model front; atan2(vx, vz) aligns with 2D world facingAngle)
@@ -3587,8 +3673,11 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
 
   // 3D Face Expression State
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
-  if (p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
+  const roundPose = p.roundPose ?? 'none';
+  if (roundPose === 'defeat' || p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
     applySemiChibiExpression3D(rig, 'hit');
+  } else if (roundPose === 'victory') {
+    applySemiChibiExpression3D(rig, 'fierce');
   } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0 || overheadActive) {
     applySemiChibiExpression3D(rig, 'charge');
   } else if (p.attackAnimTimer > 0.02 || (p.ultimateBlastTimer ?? 0) > 0.02) {
@@ -4050,27 +4139,64 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = Math.min(0.45, f * 0.6);
     }
 
-    if ((p.staggerTimer ?? 0) > 0) {
-      // Hit stagger recoil (clearly readable staggered posture)
-      const wobble = Math.sin(p.time * 26) * 0.05;
-      bodyY -= 0.08;
-      torsoLeanX = -0.32;
-      rig.bodyGroup.position.set(wobble * 0.4, bodyY, 0);
-      rig.torsoGroup.rotation.set(torsoLeanX, 0.16 + wobble, 0.08);
-      rig.headGroup.rotation.set(-0.26, -0.14, wobble);
-      rig.leftArmPivot.rotation.set(-0.32, 0, -0.72);
-      rig.leftForearmPivot.rotation.set(-0.42, 0, 0);
-      rig.rightArmPivot.rotation.set(-0.24, 0, 0.72);
-      rig.rightForearmPivot.rotation.set(-0.42, 0, 0);
-      rig.leftLegPivot.rotation.set(-0.24, 0, -0.12);
+    if (roundPose === 'victory') {
+      // Confident victory pose: chest proud, right fist raised skyward, relaxed stance
+      const cheer = Math.sin(p.time * 4.2) * 0.06;
+      bodyY = 0.74 - sinkY + Math.abs(cheer) * 0.35;
+      rig.bodyGroup.position.set(0, bodyY, 0);
+      rig.torsoGroup.rotation.set(-0.08, -0.18, 0);
+      rig.headGroup.rotation.set(-0.14 + cheer * 0.5, 0.18, 0.05);
+      rig.leftLegPivot.rotation.set(-0.18, 0, -0.16);
+      rig.leftShinPivot.rotation.set(0.24, 0, 0);
+      rig.rightLegPivot.rotation.set(0.14, 0, 0.16);
+      rig.rightShinPivot.rotation.set(0.18, 0, 0);
+      rig.leftArmPivot.rotation.set(-0.42, 0.2, -0.42);
+      rig.leftForearmPivot.rotation.set(-0.92, 0.28, 0);
+      rig.rightArmPivot.rotation.set(-2.58 + cheer, -0.18, 0.26);
+      rig.rightForearmPivot.rotation.set(-0.34, 0, 0);
+    } else if (roundPose === 'defeat') {
+      // Downed/KO kneeling pose: hunched forward, head bowed, one knee dropped
+      const breathe = Math.sin(p.time * 3.1) * 0.025;
+      bodyY = 0.52 - sinkY + breathe * 0.4;
+      rig.bodyGroup.position.set(0, bodyY, 0);
+      rig.torsoGroup.rotation.set(0.46 + breathe, 0.08, 0.06);
+      rig.headGroup.rotation.set(0.42, -0.12, 0.08);
+      rig.leftLegPivot.rotation.set(-0.92, 0, -0.16);
+      rig.leftShinPivot.rotation.set(1.24, 0, 0);
+      rig.rightLegPivot.rotation.set(-0.16, 0, 0.18);
+      rig.rightShinPivot.rotation.set(1.12, 0, 0);
+      rig.leftArmPivot.rotation.set(-0.48, 0, -0.34);
+      rig.leftForearmPivot.rotation.set(-0.62, 0, 0);
+      rig.rightArmPivot.rotation.set(-0.56, 0, 0.26);
+      rig.rightForearmPivot.rotation.set(-0.74, 0, 0);
+    } else if ((p.staggerTimer ?? 0) > 0) {
+      // Directional hit recoil (torso/arms/head jolt away from impact side without locking movement)
+      const wobble = Math.sin(p.time * 30) * 0.045;
+      const stagFade = Math.min(1, (p.staggerTimer ?? 0) / 0.18);
+      let sideBias = 0.0;
+      if (typeof p.hitFromAngle === 'number') {
+        const rel = _shortestAngleDiff(p.facingAngle, p.hitFromAngle);
+        sideBias = Math.max(-1, Math.min(1, Math.sin(rel)));
+      }
+      bodyY -= 0.06 * stagFade;
+      torsoLeanX = -0.36 * stagFade;
+      rig.bodyGroup.position.set(wobble * 0.35 - sideBias * 0.05 * stagFade, bodyY, -0.04 * stagFade);
+      rig.torsoGroup.rotation.set(torsoLeanX, -sideBias * 0.34 * stagFade + wobble, sideBias * 0.16 * stagFade);
+      rig.headGroup.rotation.set(-0.32 * stagFade, sideBias * 0.24 * stagFade, wobble * 1.2);
+      rig.leftArmPivot.rotation.set(-0.24, 0, -0.82 * stagFade - 0.2);
+      rig.leftForearmPivot.rotation.set(-0.48, 0, 0);
+      rig.rightArmPivot.rotation.set(-0.18, 0, 0.82 * stagFade + 0.2);
+      rig.rightForearmPivot.rotation.set(-0.48, 0, 0);
+      rig.leftLegPivot.rotation.set(-0.24, 0, -0.14);
       rig.leftShinPivot.rotation.set(0.38, 0, 0);
-      rig.rightLegPivot.rotation.set(0.2, 0, 0.14);
+      rig.rightLegPivot.rotation.set(0.22, 0, 0.14);
       rig.rightShinPivot.rotation.set(0.32, 0, 0);
     } else {
       // Combat run stride + idle martial guard + Esquiva Justa dodge + Attack 1/2/3 release
       const stride = Math.sin(p.walkPhase) * movingFactor;
       const strideCos = Math.cos(p.walkPhase) * movingFactor;
-      const idleBreath = Math.sin(p.time * rig.bobSpeed) * 0.022 * (1 - movingFactor);
+      const idleBreath = Math.sin(p.time * rig.bobSpeed) * 0.032 * (1 - movingFactor);
+      const idleArmFloat = Math.sin(p.time * rig.bobSpeed + 0.9) * 0.06 * (1 - movingFactor);
 
       const atkTier = p.attackTier ?? (p.attackAnimTimer > 0.02 ? 1 : 0);
       const atkT = Math.min(1, p.attackAnimTimer / (atkTier >= 2 ? 0.34 : 0.22));
@@ -4079,77 +4205,158 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       const dodgeFactor = p.isJustDodging ? 1 : 0;
 
       const arenaStrideBoost = p.isArenaLocomotion ? 1 : 0;
-      const lateralHipSway = arenaStrideBoost * strideCos * 0.028;
+      const lateralHipSway = arenaStrideBoost * strideCos * 0.042;
+      const runBounce = Math.abs(stride) * 0.044 * (0.65 + arenaStrideBoost * 0.35);
 
-      // Grounded stride: feet stay on the arena floor with no automatic jump/hop on idle, walk, or dash
-      bodyY += -Math.abs(strideCos) * 0.015 - windup * 0.04 - dodgeFactor * 0.04 + idleBreath * 0.3;
+      // Grounded stride with visible energetic bounce & breathing rhythm
+      bodyY += runBounce - windup * 0.045 - dodgeFactor * 0.05 + idleBreath * 0.55;
       torsoLeanX =
-        0.1 +
-        movingFactor * (0.18 + rig.leanFactor) +
-        dashFactor * 0.28 +
-        dodgeFactor * 0.22 -
-        windup * 0.16 +
-        atkT * (atkTier === 2 ? 0.3 : 0.22);
+        0.09 +
+        movingFactor * (0.24 + rig.leanFactor) +
+        dashFactor * 0.34 +
+        dodgeFactor * 0.24 -
+        windup * 0.18 +
+        atkT * (atkTier === 2 ? 0.32 : 0.24);
       torsoTwistY =
-        stride * (0.14 + arenaStrideBoost * 0.04) +
+        stride * (0.22 + arenaStrideBoost * 0.08) +
         windup * -0.45 +
-        dodgeFactor * 0.42 +
-        (atkTier === 2 ? 0 : atkT * 0.56);
+        dodgeFactor * 0.44 +
+        (atkTier === 2 ? 0 : atkT * 0.58);
+      const bankRoll =
+        dodgeFactor * -0.24 -
+        arenaStrideBoost * stride * 0.065 -
+        turnRate * movingFactor * 0.16;
+
+      // Head tracking toward rival/target + expressive breathing nod
+      let headLookYaw = 0;
+      if (typeof p.lookAngle === 'number') {
+        const relLook = _shortestAngleDiff(p.facingAngle, p.lookAngle);
+        headLookYaw = Math.max(-0.62, Math.min(0.62, -relLook));
+      }
+      const headRunBob = Math.sin(p.walkPhase * 2) * 0.045 * movingFactor;
 
       rig.bodyGroup.position.set(lateralHipSway, bodyY, 0);
-      rig.torsoGroup.rotation.set(
-        torsoLeanX,
-        torsoTwistY,
-        dodgeFactor * -0.22 - arenaStrideBoost * stride * 0.05
+      rig.torsoGroup.rotation.set(torsoLeanX, torsoTwistY, bankRoll);
+      rig.headGroup.rotation.set(
+        -torsoLeanX * 0.52 + headRunBob + idleBreath * 0.9 - dodgeFactor * 0.08,
+        -torsoTwistY * 0.42 + headLookYaw * (1 - atkT * 0.45),
+        dodgeFactor * 0.14 - bankRoll * 0.35
       );
-      rig.headGroup.rotation.set(-torsoLeanX * 0.55, -torsoTwistY * 0.45, dodgeFactor * 0.14);
 
-      // Articulated legs with natural knee bend & arena knee-lift during swing phase
-      const leftHipX = stride * (0.72 + arenaStrideBoost * 0.14) - (1 - movingFactor) * 0.22;
-      const rightHipX = -stride * (0.72 + arenaStrideBoost * 0.14) + (1 - movingFactor) * 0.16;
-      const airTuck = 0;
-      rig.leftLegPivot.rotation.set(leftHipX - (dashFactor + dodgeFactor) * 0.24, 0, -0.09);
+      // Articulated legs with clear swing, hip drive, and natural knee lift
+      const strideAmp = 0.92 + arenaStrideBoost * 0.22;
+      const leftHipX = stride * strideAmp - (1 - movingFactor) * 0.22;
+      const rightHipX = -stride * strideAmp + (1 - movingFactor) * 0.16;
+      const dashSpread = dashFactor * 0.42 + dodgeFactor * 0.34;
+      rig.leftLegPivot.rotation.set(leftHipX - dashSpread, 0, -0.1);
       rig.leftShinPivot.rotation.set(
-        Math.max(0.18, -stride * (0.45 + arenaStrideBoost * 0.18) + 0.35 + airTuck + (1 - movingFactor) * 0.22),
+        Math.max(0.14, -stride * (0.64 + arenaStrideBoost * 0.18) + 0.4 + (1 - movingFactor) * 0.22 + dashFactor * 0.32),
         0,
         0
       );
-      rig.rightLegPivot.rotation.set(rightHipX - (dashFactor + dodgeFactor) * 0.16, 0, 0.09);
+      rig.rightLegPivot.rotation.set(rightHipX + dashSpread * 0.4, 0, 0.1);
       rig.rightShinPivot.rotation.set(
-        Math.max(0.18, stride * (0.45 + arenaStrideBoost * 0.18) + 0.32 + airTuck + (1 - movingFactor) * 0.18),
+        Math.max(0.14, stride * (0.64 + arenaStrideBoost * 0.18) + 0.38 + (1 - movingFactor) * 0.18 + dashFactor * 0.48),
         0,
         0
       );
 
-      // Articulated arms: martial guard at rest, two-hand wave thrust on Attack 2, heroic cast on Attack 3
+      // Articulated arms: energetic opposite run swing, guard at rest, anime launch poses + recoil kick
       if (atkT > 0.02 && atkTier === 2) {
+        const recoil = atkT > 0.55 ? (atkT - 0.55) / 0.45 : 0;
+        rig.bodyGroup.position.z -= recoil * 0.085;
+        rig.torsoGroup.rotation.x -= recoil * 0.16;
         // Two-handed Kamehameha / energy thrust
-        rig.leftArmPivot.rotation.set(-1.45, -0.32, -0.14);
-        rig.leftForearmPivot.rotation.set(-0.22, 0.28, 0);
-        rig.rightArmPivot.rotation.set(-1.45, 0.32, 0.14);
-        rig.rightForearmPivot.rotation.set(-0.22, -0.28, 0);
+        rig.leftArmPivot.rotation.set(-1.48 - recoil * 0.14, -0.32, -0.14);
+        rig.leftForearmPivot.rotation.set(-0.2, 0.26, 0);
+        rig.rightArmPivot.rotation.set(-1.48 - recoil * 0.14, 0.32, 0.14);
+        rig.rightForearmPivot.rotation.set(-0.2, -0.26, 0);
       } else if (atkT > 0.02 && atkTier === 3) {
+        const recoil = atkT > 0.5 ? (atkT - 0.5) / 0.5 : 0;
+        rig.bodyGroup.position.z -= recoil * 0.12;
+        rig.torsoGroup.rotation.x -= recoil * 0.22;
         // Dramatic Definitiva release sweep
-        rig.leftArmPivot.rotation.set(-1.85 + atkT * 0.5, -0.25, -0.45);
-        rig.leftForearmPivot.rotation.set(-0.35, 0.15, 0);
-        rig.rightArmPivot.rotation.set(-1.85 + atkT * 0.5, 0.25, 0.45);
-        rig.rightForearmPivot.rotation.set(-0.35, -0.15, 0);
+        rig.leftArmPivot.rotation.set(-1.92 + atkT * 0.48 - recoil * 0.18, -0.25, -0.45);
+        rig.leftForearmPivot.rotation.set(-0.3, 0.15, 0);
+        rig.rightArmPivot.rotation.set(-1.92 + atkT * 0.48 - recoil * 0.18, 0.25, 0.45);
+        rig.rightForearmPivot.rotation.set(-0.3, -0.15, 0);
       } else {
-        const baseLeftArmX = -0.58 - stride * 0.55 + (dashFactor + dodgeFactor) * 0.85;
+        const armSwing = stride * (0.78 + arenaStrideBoost * 0.14);
+        const baseLeftArmX = -0.52 - armSwing + (dashFactor + dodgeFactor) * 1.1 + idleArmFloat;
         const baseRightArmX =
-          -0.64 + stride * 0.55 + windup * 0.9 - atkT * 1.18 + (dashFactor + dodgeFactor) * 0.85;
+          -0.6 + armSwing + windup * 0.9 - atkT * 1.24 + (dashFactor + dodgeFactor) * 1.1 - idleArmFloat;
 
-        rig.leftArmPivot.rotation.set(baseLeftArmX, 0.18, -0.22);
-        rig.leftForearmPivot.rotation.set(-0.88 - movingFactor * 0.25, 0.2, 0);
-        rig.rightArmPivot.rotation.set(baseRightArmX, -0.18 - atkT * 0.35, 0.24 - atkT * 0.12);
+        rig.leftArmPivot.rotation.set(baseLeftArmX, 0.2, -0.26 - movingFactor * 0.08);
+        rig.leftForearmPivot.rotation.set(
+          -0.96 - movingFactor * 0.34 - Math.max(0, stride) * 0.28 + dashFactor * 0.48,
+          0.2,
+          0
+        );
+        rig.rightArmPivot.rotation.set(
+          baseRightArmX,
+          -0.2 - atkT * 0.35,
+          0.26 + movingFactor * 0.08 - atkT * 0.12
+        );
         rig.rightForearmPivot.rotation.set(
-          -0.84 + atkT * 0.55 - windup * 0.25,
+          -0.92 + atkT * 0.58 - windup * 0.25 - movingFactor * 0.28 - Math.max(0, -stride) * 0.28 + dashFactor * 0.48,
           -0.2,
           0
         );
       }
     }
   }
+
+  // Micro squash-and-stretch on dash, dodge, hit recoil, and heavy release
+  let targetScaleX = 1;
+  let targetScaleY = 1;
+  let targetScaleZ = 1;
+  if (p.isDashing || p.isJustDodging) {
+    targetScaleX = 0.91;
+    targetScaleY = 1.07;
+    targetScaleZ = 1.08;
+  } else if ((p.staggerTimer ?? 0) > 0.02) {
+    const sf = Math.min(1, (p.staggerTimer ?? 0) / 0.18);
+    targetScaleX = 1 + 0.08 * sf;
+    targetScaleY = 1 - 0.09 * sf;
+    targetScaleZ = 1 + 0.06 * sf;
+  } else if (p.attackAnimTimer > 0.02 && (p.attackTier ?? 0) >= 2) {
+    targetScaleX = 1.04;
+    targetScaleY = 0.96;
+    targetScaleZ = 1.07;
+  }
+
+  // Frame-rate independent exponential damping for silky pose transitions
+  const isSnappyState =
+    p.isDashing ||
+    p.isJustDodging ||
+    (p.staggerTimer ?? 0) > 0.02 ||
+    p.attackAnimTimer > 0.02 ||
+    Boolean(p.techCastPhase && p.techCastPhase !== 'none');
+  const poseLambda = isSnappyState ? 24 : 15;
+  const blend = animState.init ? 1 - Math.exp(-poseLambda * effDt) : 1;
+
+  animState.bodyX += (rig.bodyGroup.position.x - animState.bodyX) * blend;
+  animState.bodyY += (rig.bodyGroup.position.y - animState.bodyY) * blend;
+  animState.bodyZ += (rig.bodyGroup.position.z - animState.bodyZ) * blend;
+  rig.bodyGroup.position.set(animState.bodyX, animState.bodyY, animState.bodyZ);
+
+  _dampTriple(animState.torso, rig.torsoGroup.rotation, blend);
+  _dampTriple(animState.head, rig.headGroup.rotation, blend);
+  _dampTriple(animState.lArm, rig.leftArmPivot.rotation, blend);
+  _dampTriple(animState.lFore, rig.leftForearmPivot.rotation, blend);
+  _dampTriple(animState.rArm, rig.rightArmPivot.rotation, blend);
+  _dampTriple(animState.rFore, rig.rightForearmPivot.rotation, blend);
+  _dampTriple(animState.lLeg, rig.leftLegPivot.rotation, blend);
+  _dampTriple(animState.lShin, rig.leftShinPivot.rotation, blend);
+  _dampTriple(animState.rLeg, rig.rightLegPivot.rotation, blend);
+  _dampTriple(animState.rShin, rig.rightShinPivot.rotation, blend);
+
+  const scaleBlend = animState.init ? 1 - Math.exp(-18 * effDt) : 1;
+  animState.scaleX += (targetScaleX - animState.scaleX) * scaleBlend;
+  animState.scaleY += (targetScaleY - animState.scaleY) * scaleBlend;
+  animState.scaleZ += (targetScaleZ - animState.scaleZ) * scaleBlend;
+  rig.bodyGroup.scale.set(animState.scaleX, animState.scaleY, animState.scaleZ);
+  animState.init = true;
 
   // Velocity, Dash, Hitstun & Ki-driven non-drifting secondary motion for hair/cloth
   const energyFlutter =

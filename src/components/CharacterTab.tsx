@@ -70,6 +70,8 @@ import {
   buildUserBackupJson,
   validateUserBackupJson,
 } from '../utils/backupJson';
+import { buildWorkoutHistoryCsv } from '../utils/historyCsv';
+import { BodyweightEvolutionCard } from './BodyweightEvolutionCard';
 import {
   computeAthleteBalanceSummary,
   downloadProfileShareCardPng,
@@ -1212,6 +1214,38 @@ export function CharacterTab({
                 <Download className="w-3.5 h-3.5" />
                 Exportar JSON
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const csvStr = buildWorkoutHistoryCsv(user);
+                    const blob = new Blob([csvStr], {
+                      type: 'text/csv;charset=utf-8;',
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `animefit_historial_${user.username}_${new Date().toISOString().slice(0, 10)}.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    setBackupFeedback({
+                      kind: 'ok',
+                      text: '✅ Historial CSV descargado (listo para Excel / Sheets).',
+                    });
+                  } catch {
+                    setBackupFeedback({
+                      kind: 'err',
+                      text: 'No se pudo generar el archivo CSV.',
+                    });
+                  }
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#0C1420] border border-sky-400/45 hover:border-sky-300 text-sky-200 text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar CSV
+              </button>
               {onRestoreBackup && (
                 <>
                   <input
@@ -1269,6 +1303,11 @@ export function CharacterTab({
               </div>
             )}
           </div>
+
+          <BodyweightEvolutionCard
+            username={user.username}
+            initialWeightKg={Number(user.profileSetup?.weightKg) || undefined}
+          />
 
           {/* Cuenta */}
           <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 space-y-3">

@@ -830,6 +830,10 @@ export function RoomTowerMode({
   const nextEnemyIdRef = useRef(1);
 
   const playerRef = useRef<PlayerRunState>(createInitialPlayerRunState(200, 28));
+  const playerHitRecoilRef = useRef<{ timer: number; fromAngle: number }>({
+    timer: 0,
+    fromAngle: 0,
+  });
 
   const petStateRef = useRef<PetRuntimeState>({
     x: ARENA_W / 2 - 34,
@@ -5337,9 +5341,23 @@ export function RoomTowerMode({
         rs.flashChallenge.progressValue = 0;
       }
       p.invulnTimer = 0.68;
-      p.hitFlashTimer = 0.24;
-      rs.shakeTimer = Math.max(rs.shakeTimer, 0.22);
-      rs.hitStopTimer = Math.min(0.042, Math.max(rs.hitStopTimer, 0.04));
+      p.hitFlashTimer = 0.22;
+      let nearestEnemyAngle = p.facingAngle;
+      let bestDistSq = Infinity;
+      for (let ei = 0; ei < rs.enemies.length; ei += 1) {
+        const en = rs.enemies[ei];
+        const dx = en.x - p.x;
+        const dy = en.y - p.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          nearestEnemyAngle = Math.atan2(dy, dx);
+        }
+      }
+      playerHitRecoilRef.current.timer = isHeavyTelegraphed ? 0.24 : 0.16;
+      playerHitRecoilRef.current.fromAngle = nearestEnemyAngle;
+      rs.shakeTimer = Math.max(rs.shakeTimer, isHeavyTelegraphed ? 0.2 : 0.13);
+      rs.hitStopTimer = Math.min(0.024, Math.max(rs.hitStopTimer, 0.02));
       if (rs.floats.length >= 24) {
         const dropIdx = rs.floats.findIndex((fl) => !fl.isPlayerDamage);
         if (dropIdx >= 0) {
@@ -5919,6 +5937,12 @@ export function RoomTowerMode({
         }
       }
       if (p.hitFlashTimer > 0) p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
+      if (playerHitRecoilRef.current.timer > 0) {
+        playerHitRecoilRef.current.timer = Math.max(
+          0,
+          playerHitRecoilRef.current.timer - dt
+        );
+      }
       if (p.tacticalBuffTimer > 0) {
         p.tacticalBuffTimer = Math.max(0, p.tacticalBuffTimer - dt);
       }
@@ -8884,6 +8908,22 @@ export function RoomTowerMode({
             isMoving: p.isMoving,
             attackAnimTimer: p.attackAnimTimer,
             hitFlashTimer: p.hitFlashTimer,
+            staggerTimer: playerHitRecoilRef.current.timer,
+            hitFromAngle: playerHitRecoilRef.current.fromAngle,
+            lookAngle: (() => {
+              let bestD = Infinity;
+              let ang: number | undefined;
+              for (let i = 0; i < rs.enemies.length; i += 1) {
+                const en = rs.enemies[i];
+                if (en.hp <= 0) continue;
+                const d = (en.x - p.x) * (en.x - p.x) + (en.y - p.y) * (en.y - p.y);
+                if (d < bestD) {
+                  bestD = d;
+                  ang = Math.atan2(en.y - p.y, en.x - p.x);
+                }
+              }
+              return ang;
+            })(),
             invulnTimer: p.invulnTimer,
             dashTimer: p.dashTimer,
             hp: p.hp,
@@ -9121,7 +9161,7 @@ export function RoomTowerMode({
         }
       } else if (rsPre.hitStopTimer > 0) {
         rsPre.hitStopTimer = Math.max(0, rsPre.hitStopTimer - dt);
-        simDt = dt * 0.14;
+        simDt = dt * 0.58;
       }
 
       stepSimulation(simDt);

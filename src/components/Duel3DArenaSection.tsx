@@ -400,6 +400,11 @@ export function Duel3DArenaSection({
   const { prefs: hudPrefs } = useHudPreferences();
   const hudScale = HUD_SCALE_FACTORS[hudPrefs.hudScale];
   const [roundOutcomeFlash, setRoundOutcomeFlash] = useState<'none' | 'win' | 'lose'>('none');
+  const [rivalThreat, setRivalThreat] = useState<{
+    active: boolean;
+    dir: 'top' | 'left' | 'right' | 'bottom';
+    color: string;
+  }>({ active: false, dir: 'top', color: '#FB7185' });
   const [cds, setCds] = useState<CooldownUiState>({
     shot: 0,
     shotMax: SHOT_BASE_CD,
@@ -550,6 +555,12 @@ export function Duel3DArenaSection({
     meWalkPhase: 0,
     meAtkTimer: 0,
     meHitFlash: 0,
+    meStaggerTimer: 0,
+    meHitFromAngle: 0,
+    meJustDodgeTimer: 0,
+    stepDustTimer: 0,
+    prevJoyDx: 0,
+    prevJoyDy: 0,
     meDashTimer: 0,
     meDashCooldown: 0,
     meDashMaxCd: DASH_BASE_CD,
@@ -569,6 +580,8 @@ export function Duel3DArenaSection({
     mePetShotCooldown: 2.2,
     oppX: ARENA_W / 2,
     oppY: 145,
+    oppVx: 0,
+    oppVy: 0,
     oppTargetX: ARENA_W / 2,
     oppTargetY: 145,
     oppFacing: Math.PI / 2,
@@ -576,6 +589,7 @@ export function Duel3DArenaSection({
     oppWalkPhase: 0,
     oppMoving: false,
     oppDashing: false,
+    oppDashingUntil: 0,
     oppTelegraphKind: 'none' as 'none' | 'beam_line' | 'aoe_blast',
     oppTelegraphTimer: 0,
     oppTelegraphMax: 0.45,
@@ -586,9 +600,20 @@ export function Duel3DArenaSection({
     oppPetY: 145,
     oppPetTargetX: ARENA_W / 2 - 32,
     oppPetTargetY: 145,
+    oppPetCastFlash: 0,
     oppHitFlash: 0,
+    oppStaggerTimer: 0,
+    oppHitFromAngle: 0,
     oppAtkTimer: 0,
+    oppAttackTier: 0 as 0 | 1 | 2 | 3,
+    oppTechPoseId: undefined as 'kamehameha_cup_thrust' | 'overhead_gather_orb' | undefined,
+    oppTechAccentColor: '#FB7185',
     oppChargingKiUntil: 0,
+    oppStepDustTimer: 0,
+    kiSparkTimer: 0,
+    oppThreatUntil: 0,
+    oppThreatDir: 'top' as 'top' | 'left' | 'right' | 'bottom',
+    oppThreatColor: '#FB7185',
     joyActive: false,
     joyPointerId: null as number | null,
     joyOriginX: 0,
@@ -1466,6 +1491,16 @@ export function Duel3DArenaSection({
       sim.pendingCast = null;
       sim.meChargingKi = false;
       sim.meChargePulseCd = 0;
+      sim.meStaggerTimer = 0;
+      sim.oppStaggerTimer = 0;
+      sim.oppVx = 0;
+      sim.oppVy = 0;
+      sim.oppDashing = false;
+      sim.oppDashingUntil = 0;
+      sim.oppAttackTier = 0;
+      sim.oppTechPoseId = undefined;
+      sim.oppThreatUntil = 0;
+      setRivalThreat((prev) => (prev.active ? { ...prev, active: false } : prev));
       setIsChargingKi(false);
       sim.oppTelegraphKind = 'none';
       sim.oppTelegraphTimer = 0;
@@ -1479,16 +1514,22 @@ export function Duel3DArenaSection({
       sim.pendingCast = null;
       sim.meChargingKi = false;
       sim.meChargePulseCd = 0;
+      sim.oppDashing = false;
+      sim.oppDashingUntil = 0;
+      sim.oppThreatUntil = 0;
+      setRivalThreat((prev) => (prev.active ? { ...prev, active: false } : prev));
       setIsChargingKi(false);
       sim.oppTelegraphKind = 'none';
       sim.oppTelegraphTimer = 0;
       sim.meVx = 0;
       sim.meVy = 0;
+      sim.oppVx = 0;
+      sim.oppVy = 0;
       if (duel3dState.status === 'round_end') {
         const wonRound = duel3dState.roundWinner === currentUser.username;
         setRoundOutcomeFlash(wonRound ? 'win' : 'lose');
-        sim.hitstopTimer = 0.065;
-        sim.shakeTimer = Math.max(sim.shakeTimer, 0.34);
+        sim.hitstopTimer = 0.04;
+        sim.shakeTimer = Math.max(sim.shakeTimer, 0.24);
         setSpeedLinesKey((k) => k + 1);
       }
     } else {
@@ -1509,248 +1550,7 @@ export function Duel3DArenaSection({
     }
   }, [duel3dState, currentUser.username]);
 
-  // Subscribe to low-latency WebSocket events (poses, projectiles, hits, sky drops)
-  useEffect(() => {
-    if (!onSubscribeEvents) return;
-    return onSubscribeEvents({
-      onPose: (pose) => {
-        const m = matchRef.current;
-        if (!m || pose.username === currentUser.username) return;
-        const sim = simRef.current;
-        sim.oppTargetX = pose.x;
-        sim.oppTargetY = pose.y;
-        sim.oppTargetFacing = pose.facingAngle;
-        sim.oppMoving = pose.isMoving;
-        sim.oppDashing = pose.dashing;
-        if (Number.isFinite(pose.petX)) sim.oppPetTargetX = pose.petX;
-        if (Number.isFinite(pose.petY)) sim.oppPetTargetY = pose.petY;
-      },
-      onProjectile: (ev) => {
-        const m = matchRef.current;
-        if (!m || ev.matchId !== m.matchId) return;
-        const sim = simRef.current;
-        const isMe = ev.from === currentUser.username;
-        if (ev.action === 'dash') {
-          if (!isMe) sim.oppDashing = true;
-          sim.particles.push({
-            x: ev.x,
-            y: ev.y,
-            radius: 16,
-            color: '#A78BFA',
-            life: 0.32,
-            maxLife: 0.32,
-          });
-          return;
-        }
-        if (ev.action === 'charge_ki') {
-          if (!isMe) {
-            sim.oppChargingKiUntil = Date.now() + 550;
-            setOppChargingKi(true);
-          }
-          sim.particles.push({
-            x: ev.x,
-            y: ev.y,
-            radius: isMe ? 26 : 32,
-            color: '#38BDF8',
-            life: 0.3,
-            maxLife: 0.3,
-          });
-          return;
-        }
-        const speed =
-          ev.action === 'ultimate'
-            ? 255
-            : ev.action === 'special'
-              ? 230
-              : ev.action === 'pet'
-                ? 200
-                : 275;
-        const radius =
-          ev.action === 'ultimate' ? 18 : ev.action === 'special' ? 12 : 7.5;
-        sim.projectiles.push({
-          id: ev.id,
-          from: ev.from,
-          fromMe: isMe,
-          action: ev.action,
-          x: ev.x + Math.cos(ev.angle) * 20,
-          y: ev.y + Math.sin(ev.angle) * 20,
-          vx: Math.cos(ev.angle) * speed,
-          vy: Math.sin(ev.angle) * speed,
-          radius,
-          color: ev.color,
-          life: 2.0,
-        });
-        if (!isMe) {
-          sim.oppAtkTimer = ev.action === 'ultimate' ? 0.42 : 0.28;
-          sim.oppTargetFacing = ev.angle;
-          if (ev.action === 'special' || ev.action === 'ultimate') {
-            const teleDur = ev.action === 'ultimate' ? 0.5 : 0.36;
-            sim.oppTelegraphKind = ev.action === 'ultimate' ? 'beam_line' : 'aoe_blast';
-            sim.oppTelegraphTimer = teleDur;
-            sim.oppTelegraphMax = teleDur;
-            sim.oppTelegraphColor = ev.action === 'ultimate' ? '#FACC15' : ev.color || '#FB7185';
-            sim.oppTelegraphTargetX = sim.oppX + Math.cos(ev.angle) * 260;
-            sim.oppTelegraphTargetY = sim.oppY + Math.sin(ev.angle) * 260;
-          }
-        }
-        if (soundEnabled && (ev.action === 'special' || ev.action === 'ultimate')) {
-          setSpeedLinesKey((k) => k + 1);
-          playTechniqueCombatSound({
-            slot: ev.action === 'ultimate' ? 'ultimate' : 'special',
-          });
-        }
-      },
-      onHit: (ev) => {
-        const m = matchRef.current;
-        if (!m || ev.matchId !== m.matchId) return;
-        const sim = simRef.current;
-        const hitMe = ev.target === currentUser.username;
-        const isDodged = ev.damage === 0 && ev.blocked;
-
-        if (isDodged) {
-          sim.particles.push({
-            x: ev.x,
-            y: ev.y,
-            radius: 24,
-            color: '#FACC15',
-            life: 0.34,
-            maxLife: 0.34,
-          });
-          sim.floats.push({
-            x: ev.x + (Math.random() - 0.5) * 12,
-            y: ev.y - 24,
-            text: '⚡ ¡ESQUIVA JUSTA! +15% Ki',
-            color: '#FDE047',
-            life: 1.05,
-            vy: -44,
-          });
-          if (hitMe) {
-            sim.shakeTimer = Math.max(sim.shakeTimer, 0.08);
-            if (soundEnabled) playTechniqueCombatSound({ slot: 'guard' });
-          }
-          return;
-        }
-
-        if (hitMe) {
-          sim.meHitFlash = ev.action === 'ultimate' || ev.action === 'meteor' ? 0.3 : 0.22;
-          sim.shakeTimer = ev.action === 'ultimate' || ev.action === 'meteor' ? 0.36 : 0.19;
-          if (ev.action === 'special' || ev.action === 'ultimate' || ev.action === 'meteor') {
-            sim.hitstopTimer = Math.max(
-              sim.hitstopTimer,
-              ev.action === 'ultimate' || ev.action === 'meteor' ? 0.055 : 0.032
-            );
-            // Smooth knockback impulse away from rival/meteor blast
-            const kbAng = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
-            const kbPow = ev.action === 'ultimate' || ev.action === 'meteor' ? 255 : 165;
-            sim.meVx += Math.cos(kbAng) * kbPow;
-            sim.meVy += Math.sin(kbAng) * kbPow;
-          }
-        } else {
-          sim.oppHitFlash = ev.action === 'ultimate' || ev.action === 'meteor' ? 0.3 : 0.24;
-          if (ev.action === 'special') {
-            sim.shakeTimer = Math.max(sim.shakeTimer, 0.18);
-            sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.03);
-          } else if (ev.action === 'ultimate' || ev.action === 'meteor') {
-            sim.shakeTimer = 0.34;
-            sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.055);
-            setFinisherFlashKey((k) => k + 1);
-          } else {
-            sim.shakeTimer = Math.max(sim.shakeTimer, 0.08);
-          }
-        }
-        sim.floats.push({
-          x: ev.x + (Math.random() - 0.5) * 16,
-          y: ev.y - 20,
-          text:
-            ev.blocked
-              ? `🛡️ -${ev.damage}`
-              : ev.suddenDeath
-                ? `⚔️ -${ev.damage}!`
-                : `-${ev.damage}`,
-          color:
-            ev.blocked
-              ? '#38BDF8'
-              : ev.suddenDeath
-                ? '#FACC15'
-                : hitMe
-                  ? '#FB7185'
-                  : '#FFFFFF',
-          life: 0.9,
-          vy: -36,
-          isPlayerDamage: hitMe,
-        });
-        sim.impacts.push({
-          x: ev.x,
-          y: ev.y,
-          radius: ev.action === 'ultimate' || ev.action === 'meteor' ? 46 : 24,
-          color: ev.action === 'meteor' ? '#F97316' : ev.suddenDeath ? '#FACC15' : '#FACC15',
-          coreColor: '#FFFFFF',
-          kind:
-            ev.action === 'ultimate'
-              ? 'dragon_flare'
-              : ev.action === 'meteor'
-                ? 'flame_pillar'
-                : 'shock_dome',
-          life: 0.36,
-          maxLife: 0.36,
-          angle: Math.random() * Math.PI * 2,
-        });
-      },
-      onDropSpawned: (drop) => {
-        const m = matchRef.current;
-        if (!m || (drop.matchId && drop.matchId !== m.matchId)) return;
-        const sim = simRef.current;
-        sim.localDrops.set(drop.id, drop);
-        const meta = BOOST_VISUAL_META[drop.kind];
-        sim.floats.push({
-          x: drop.x,
-          y: drop.y - 18,
-          text: `${meta.icon} ${meta.label.split(' ')[0]}`,
-          color: meta.color,
-          life: 1.5,
-          vy: -14,
-        });
-      },
-      onDropClaimed: (ev) => {
-        const sim = simRef.current;
-        sim.localDrops.delete(ev.dropId);
-        const byMe = ev.username === currentUser.username;
-        if (byMe) {
-          setMilestoneFlashKey((k) => k + 1);
-          if (soundEnabled) playConsumeItemSound('buff');
-        }
-        const m = matchRef.current;
-        const fighter = m?.fighters[ev.username];
-        if (fighter) {
-          sim.floats.push({
-            x: fighter.x,
-            y: fighter.y - 34,
-            text: ev.label,
-            color: ev.color,
-            life: 1.25,
-            vy: -32,
-          });
-        }
-        if (ev.meteorTarget) {
-          sim.impacts.push({
-            x: ev.meteorTarget.x,
-            y: ev.meteorTarget.y,
-            radius: 56,
-            color: '#F97316',
-            coreColor: '#FEF08A',
-            kind: 'flame_pillar',
-            life: 0.52,
-            maxLife: 0.52,
-            angle: 0,
-          });
-          sim.shakeTimer = 0.36;
-          setSpeedLinesKey((k) => k + 1);
-        }
-      },
-    });
-  }, [onSubscribeEvents, currentUser.username, soundEnabled]);
-
-  // Mirror combat event handlers so Bot IA duels reuse the exact same visual pipeline
+  // Single unified combat event pipeline shared by WebSocket and Bot IA duels
   dispatchCombatEventRef.current = {
     onPose: (pose) => {
       const m = matchRef.current;
@@ -1760,7 +1560,14 @@ export function Duel3DArenaSection({
       sim.oppTargetY = pose.y;
       sim.oppTargetFacing = pose.facingAngle;
       sim.oppMoving = pose.isMoving;
-      sim.oppDashing = pose.dashing;
+      if (pose.dashing) {
+        sim.oppDashing = true;
+        sim.oppDashingUntil = Date.now() + 260;
+      } else if (Date.now() >= sim.oppDashingUntil) {
+        sim.oppDashing = false;
+      }
+      if (Number.isFinite(pose.petX)) sim.oppPetTargetX = pose.petX;
+      if (Number.isFinite(pose.petY)) sim.oppPetTargetY = pose.petY;
     },
     onProjectile: (ev) => {
       const m = matchRef.current;
@@ -1768,20 +1575,25 @@ export function Duel3DArenaSection({
       const sim = simRef.current;
       const isMe = ev.from === currentUser.username;
       if (ev.action === 'dash') {
-        if (!isMe) sim.oppDashing = true;
-        sim.particles.push({
-          x: ev.x,
-          y: ev.y,
-          radius: 16,
-          color: '#A78BFA',
-          life: 0.32,
-          maxLife: 0.32,
-        });
+        if (!isMe) {
+          sim.oppDashing = true;
+          sim.oppDashingUntil = Date.now() + 260;
+        }
+        for (let i = 0; i < 3; i += 1) {
+          sim.particles.push({
+            x: ev.x + (Math.random() - 0.5) * 14,
+            y: ev.y + (Math.random() - 0.5) * 14,
+            radius: 12 + i * 2,
+            color: i === 0 ? '#A78BFA' : '#CBD5E1',
+            life: 0.28,
+            maxLife: 0.28,
+          });
+        }
         return;
       }
       if (ev.action === 'charge_ki') {
         if (!isMe) {
-          sim.oppChargingKiUntil = Date.now() + 550;
+          sim.oppChargingKiUntil = Date.now() + 620;
           setOppChargingKi(true);
         }
         sim.particles.push({
@@ -1793,6 +1605,9 @@ export function Duel3DArenaSection({
           maxLife: 0.3,
         });
         return;
+      }
+      if (ev.action === 'pet' && !isMe) {
+        sim.oppPetCastFlash = 0.28;
       }
       const speed =
         ev.action === 'ultimate'
@@ -1818,7 +1633,17 @@ export function Duel3DArenaSection({
         life: 2.0,
       });
       if (!isMe) {
-        sim.oppAtkTimer = ev.action === 'ultimate' ? 0.42 : 0.28;
+        sim.oppAtkTimer = ev.action === 'ultimate' ? 0.48 : ev.action === 'special' ? 0.36 : 0.24;
+        sim.oppAttackTier =
+          ev.action === 'ultimate' ? 3 : ev.action === 'special' ? 2 : 1;
+        sim.oppTechPoseId =
+          ev.action === 'ultimate'
+            ? 'overhead_gather_orb'
+            : ev.action === 'special'
+              ? 'kamehameha_cup_thrust'
+              : undefined;
+        sim.oppTechAccentColor =
+          ev.action === 'ultimate' ? '#FACC15' : ev.color || '#FB7185';
         sim.oppTargetFacing = ev.angle;
         if (ev.action === 'special' || ev.action === 'ultimate') {
           const teleDur = ev.action === 'ultimate' ? 0.5 : 0.36;
@@ -1828,6 +1653,20 @@ export function Duel3DArenaSection({
           sim.oppTelegraphColor = ev.action === 'ultimate' ? '#FACC15' : ev.color || '#FB7185';
           sim.oppTelegraphTargetX = sim.oppX + Math.cos(ev.angle) * 260;
           sim.oppTelegraphTargetY = sim.oppY + Math.sin(ev.angle) * 260;
+          const dx = sim.oppX - sim.meX;
+          const dy = sim.oppY - sim.meY;
+          const dir: 'top' | 'left' | 'right' | 'bottom' =
+            Math.abs(dx) > Math.abs(dy)
+              ? dx < 0
+                ? 'left'
+                : 'right'
+              : dy < 0
+                ? 'top'
+                : 'bottom';
+          sim.oppThreatUntil = Date.now() + 750;
+          sim.oppThreatDir = dir;
+          sim.oppThreatColor = sim.oppTelegraphColor;
+          setRivalThreat({ active: true, dir, color: sim.oppTelegraphColor });
         }
       }
       if (soundEnabled && (ev.action === 'special' || ev.action === 'ultimate')) {
@@ -1843,6 +1682,7 @@ export function Duel3DArenaSection({
       const sim = simRef.current;
       const hitMe = ev.target === currentUser.username;
       const isDodged = ev.damage === 0 && ev.blocked;
+
       if (isDodged) {
         sim.particles.push({
           x: ev.x,
@@ -1861,35 +1701,41 @@ export function Duel3DArenaSection({
           vy: -44,
         });
         if (hitMe) {
-          sim.shakeTimer = Math.max(sim.shakeTimer, 0.08);
+          sim.meJustDodgeTimer = 0.45;
+          sim.shakeTimer = Math.max(sim.shakeTimer, 0.06);
           if (soundEnabled) playTechniqueCombatSound({ slot: 'guard' });
         }
         return;
       }
+
+      const isHeavyHit = ev.action === 'ultimate' || ev.action === 'meteor';
       if (hitMe) {
-        sim.meHitFlash = ev.action === 'ultimate' || ev.action === 'meteor' ? 0.3 : 0.22;
-        sim.shakeTimer = ev.action === 'ultimate' || ev.action === 'meteor' ? 0.36 : 0.19;
-        if (ev.action === 'special' || ev.action === 'ultimate' || ev.action === 'meteor') {
-          sim.hitstopTimer = Math.max(
-            sim.hitstopTimer,
-            ev.action === 'ultimate' || ev.action === 'meteor' ? 0.055 : 0.032
-          );
+        sim.meHitFlash = isHeavyHit ? 0.28 : 0.2;
+        sim.meStaggerTimer = isHeavyHit ? 0.26 : ev.action === 'special' ? 0.2 : 0.14;
+        sim.meHitFromAngle = Math.atan2(sim.oppY - sim.meY, sim.oppX - sim.meX);
+        sim.shakeTimer = isHeavyHit ? 0.26 : 0.13;
+        if (ev.action === 'special' || isHeavyHit) {
+          if (isHeavyHit) {
+            sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.028);
+          }
           const kbAng = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
-          const kbPow = ev.action === 'ultimate' || ev.action === 'meteor' ? 255 : 165;
+          const kbPow = isHeavyHit ? 105 : 68;
           sim.meVx += Math.cos(kbAng) * kbPow;
           sim.meVy += Math.sin(kbAng) * kbPow;
         }
       } else {
-        sim.oppHitFlash = ev.action === 'ultimate' || ev.action === 'meteor' ? 0.3 : 0.24;
+        sim.oppHitFlash = isHeavyHit ? 0.28 : 0.22;
+        sim.oppStaggerTimer = isHeavyHit ? 0.28 : ev.action === 'special' ? 0.22 : 0.14;
+        sim.oppHitFromAngle = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
         if (ev.action === 'special') {
-          sim.shakeTimer = Math.max(sim.shakeTimer, 0.18);
-          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.03);
-        } else if (ev.action === 'ultimate' || ev.action === 'meteor') {
-          sim.shakeTimer = 0.34;
-          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.055);
+          sim.shakeTimer = Math.max(sim.shakeTimer, 0.14);
+          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.022);
+        } else if (isHeavyHit) {
+          sim.shakeTimer = 0.26;
+          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.036);
           setFinisherFlashKey((k) => k + 1);
         } else {
-          sim.shakeTimer = Math.max(sim.shakeTimer, 0.08);
+          sim.shakeTimer = Math.max(sim.shakeTimer, 0.06);
         }
       }
       sim.floats.push({
@@ -1908,7 +1754,7 @@ export function Duel3DArenaSection({
       sim.impacts.push({
         x: ev.x,
         y: ev.y,
-        radius: ev.action === 'ultimate' || ev.action === 'meteor' ? 46 : 24,
+        radius: isHeavyHit ? 46 : 24,
         color: ev.action === 'meteor' ? '#F97316' : '#FACC15',
         coreColor: '#FFFFFF',
         kind:
@@ -1969,11 +1815,23 @@ export function Duel3DArenaSection({
           maxLife: 0.52,
           angle: 0,
         });
-        sim.shakeTimer = 0.36;
+        sim.shakeTimer = 0.28;
         setSpeedLinesKey((k) => k + 1);
       }
     },
   };
+
+  // Subscribe to low-latency WebSocket events delegating straight to unified handlers
+  useEffect(() => {
+    if (!onSubscribeEvents) return;
+    return onSubscribeEvents({
+      onPose: (p) => dispatchCombatEventRef.current.onPose(p),
+      onProjectile: (e) => dispatchCombatEventRef.current.onProjectile(e),
+      onHit: (e) => dispatchCombatEventRef.current.onHit(e),
+      onDropSpawned: (d) => dispatchCombatEventRef.current.onDropSpawned(d),
+      onDropClaimed: (e) => dispatchCombatEventRef.current.onDropClaimed(e),
+    });
+  }, [onSubscribeEvents]);
 
   // Action triggers (Attack / Special / Ultimate / Dash) with wind-up telegraph & cleaner cadence
   const triggerAction = useCallback(
@@ -2005,6 +1863,18 @@ export function Duel3DArenaSection({
         sim.meTargetFacing = moveAng;
         sim.meVx = Math.cos(moveAng) * 340;
         sim.meVy = Math.sin(moveAng) * 340;
+        // Dash launch dust puff
+        for (let i = 0; i < 4; i += 1) {
+          const spread = (Math.random() - 0.5) * 0.9;
+          sim.particles.push({
+            x: sim.meX - Math.cos(moveAng + spread) * (8 + i * 3),
+            y: sim.meY - Math.sin(moveAng + spread) * (8 + i * 3),
+            radius: 10 + Math.random() * 6,
+            color: '#E2E8F0',
+            life: 0.26,
+            maxLife: 0.26,
+          });
+        }
         if (soundEnabled) playTechniqueCombatSound({ slot: 'guard' });
         effectiveOnSendAction(m.matchId, 'dash', moveAng);
         return;
@@ -2196,13 +2066,16 @@ export function Duel3DArenaSection({
       if (sim.shakeTimer > 0) sim.shakeTimer = Math.max(0, sim.shakeTimer - rawDt);
       if (sim.meHitFlash > 0) sim.meHitFlash = Math.max(0, sim.meHitFlash - rawDt);
       if (sim.oppHitFlash > 0) sim.oppHitFlash = Math.max(0, sim.oppHitFlash - rawDt);
+      if (sim.meStaggerTimer > 0) sim.meStaggerTimer = Math.max(0, sim.meStaggerTimer - rawDt);
+      if (sim.oppStaggerTimer > 0) sim.oppStaggerTimer = Math.max(0, sim.oppStaggerTimer - rawDt);
+      if (sim.meJustDodgeTimer > 0) sim.meJustDodgeTimer = Math.max(0, sim.meJustDodgeTimer - rawDt);
 
-      // Brief tactile hitstop on heavy strikes / round KO
-      const dt = sim.hitstopTimer > 0 ? rawDt * 0.14 : rawDt;
+      // Gentle micro-hitstop for heavy strikes without freezing player control
+      const dt = sim.hitstopTimer > 0 ? rawDt * 0.65 : rawDt;
       if (sim.hitstopTimer > 0) sim.hitstopTimer = Math.max(0, sim.hitstopTimer - rawDt);
 
-      if (sim.meAtkTimer > 0) sim.meAtkTimer = Math.max(0, sim.meAtkTimer - dt);
-      if (sim.oppAtkTimer > 0) sim.oppAtkTimer = Math.max(0, sim.oppAtkTimer - dt);
+      if (sim.meAtkTimer > 0) sim.meAtkTimer = Math.max(0, sim.meAtkTimer - rawDt);
+      if (sim.oppAtkTimer > 0) sim.oppAtkTimer = Math.max(0, sim.oppAtkTimer - rawDt);
       if (sim.oppTelegraphTimer > 0) {
         sim.oppTelegraphTimer = Math.max(0, sim.oppTelegraphTimer - dt);
         if (sim.oppTelegraphTimer <= 0) sim.oppTelegraphKind = 'none';
@@ -2262,11 +2135,11 @@ export function Duel3DArenaSection({
       // Move local player with progressive acceleration/deceleration, interpolated rotation & sliding collision
       if (fighting && myF) {
         const hasteBonus = myF.hasteUntil > now ? 1.32 : 1;
-        const speed = 132 * hasteBonus * (sim.meChargingKi ? 0.35 : 1);
+        const speed = 132 * hasteBonus * (sim.meChargingKi ? 0.42 : 1);
         const castMoveMult = sim.pendingCast
           ? sim.pendingCast.action === 'shot'
-            ? 0.72
-            : 0.48
+            ? 0.85
+            : 0.66
           : 1;
 
         if (sim.meDashTimer > 0) {
@@ -2362,7 +2235,29 @@ export function Duel3DArenaSection({
         sim.meY = ny;
         const moveSpeed = Math.hypot(sim.meVx, sim.meVy);
         const isMoving = moveSpeed > 12;
-        if (isMoving) sim.meWalkPhase += dt * (6.5 + Math.min(5, moveSpeed / 32));
+        if (isMoving) {
+          sim.meWalkPhase += rawDt * (6.8 + Math.min(5.2, moveSpeed / 30));
+          sim.stepDustTimer -= rawDt;
+          const prevMag = Math.hypot(sim.prevJoyDx, sim.prevJoyDy);
+          const curMag = Math.hypot(sim.joyDx, sim.joyDy);
+          const sharpTurn =
+            prevMag > 0.35 && curMag > 0.35 && sim.prevJoyDx * sim.joyDx + sim.prevJoyDy * sim.joyDy < 0.25;
+          if ((sim.stepDustTimer <= 0 && moveSpeed > 52) || sharpTurn) {
+            sim.stepDustTimer = sharpTurn ? 0.14 : 0.22;
+            sim.particles.push({
+              x: sim.meX - (sim.meVx / Math.max(1, moveSpeed)) * 8 + (Math.random() - 0.5) * 6,
+              y: sim.meY - (sim.meVy / Math.max(1, moveSpeed)) * 8 + (Math.random() - 0.5) * 6,
+              radius: sharpTurn ? 10 : 7,
+              color: '#CBD5E1',
+              life: 0.24,
+              maxLife: 0.24,
+            });
+          }
+        } else {
+          sim.stepDustTimer = 0.08;
+        }
+        sim.prevJoyDx = sim.joyDx;
+        sim.prevJoyDy = sim.joyDy;
 
         const petDef = callbacksRef.current.equippedPet;
         // Orbit companion pet & auto-fire tactical bolt
@@ -2413,15 +2308,82 @@ export function Duel3DArenaSection({
         }
       }
 
-      // Smoothly interpolate opponent position, facing angle & pet 3D poses
+      // Smoothly interpolate opponent position, real velocity, facing angle & pet 3D poses
+      const prevOppX = sim.oppX;
+      const prevOppY = sim.oppY;
       const posJump = Math.hypot(sim.oppTargetX - sim.oppX, sim.oppTargetY - sim.oppY);
-      const lerpFactor = posJump > 160 ? 1 : 1 - Math.exp(-10.5 * dt);
+      const lerpFactor = posJump > 160 ? 1 : 1 - Math.exp(-10.5 * rawDt);
       sim.oppX += (sim.oppTargetX - sim.oppX) * lerpFactor;
       sim.oppY += (sim.oppTargetY - sim.oppY) * lerpFactor;
-      sim.oppFacing = lerpAngle(sim.oppFacing, sim.oppTargetFacing, 1 - Math.exp(-13 * dt));
+      if (posJump > 160) {
+        sim.oppVx = 0;
+        sim.oppVy = 0;
+      } else {
+        const instVx = (sim.oppX - prevOppX) / Math.max(0.008, rawDt);
+        const instVy = (sim.oppY - prevOppY) / Math.max(0.008, rawDt);
+        const velBlend = 1 - Math.exp(-12 * rawDt);
+        sim.oppVx += (instVx - sim.oppVx) * velBlend;
+        sim.oppVy += (instVy - sim.oppVy) * velBlend;
+      }
+      sim.oppFacing = lerpAngle(sim.oppFacing, sim.oppTargetFacing, 1 - Math.exp(-13 * rawDt));
       sim.oppPetX += (sim.oppPetTargetX - sim.oppPetX) * lerpFactor;
       sim.oppPetY += (sim.oppPetTargetY - sim.oppPetY) * lerpFactor;
-      if (sim.oppMoving) sim.oppWalkPhase += dt * 9.5;
+      const oppSpeed = Math.hypot(sim.oppVx, sim.oppVy);
+      if (sim.oppDashing && now >= sim.oppDashingUntil) {
+        sim.oppDashing = false;
+      }
+      if (sim.oppPetCastFlash > 0) {
+        sim.oppPetCastFlash = Math.max(0, sim.oppPetCastFlash - rawDt);
+      }
+      if (sim.oppThreatUntil > 0 && now >= sim.oppThreatUntil) {
+        sim.oppThreatUntil = 0;
+        setRivalThreat((prev) => (prev.active ? { ...prev, active: false } : prev));
+      }
+      const oppChargingNow = fighting && now < sim.oppChargingKiUntil;
+      if (sim.oppMoving || oppSpeed > 12) {
+        sim.oppWalkPhase += rawDt * (6.6 + Math.min(5.2, oppSpeed / 30));
+        sim.oppStepDustTimer -= rawDt;
+        if (sim.oppStepDustTimer <= 0 && oppSpeed > 52) {
+          sim.oppStepDustTimer = 0.24;
+          sim.particles.push({
+            x: sim.oppX - (sim.oppVx / Math.max(1, oppSpeed)) * 8 + (Math.random() - 0.5) * 6,
+            y: sim.oppY - (sim.oppVy / Math.max(1, oppSpeed)) * 8 + (Math.random() - 0.5) * 6,
+            radius: 7,
+            color: '#CBD5E1',
+            life: 0.22,
+            maxLife: 0.22,
+          });
+        }
+      }
+      // Rising Ki ground sparks for both fighters while charging
+      if (fighting && (sim.meChargingKi || oppChargingNow)) {
+        sim.kiSparkTimer -= rawDt;
+        if (sim.kiSparkTimer <= 0) {
+          sim.kiSparkTimer = 0.09;
+          if (sim.meChargingKi) {
+            const ang = Math.random() * Math.PI * 2;
+            sim.particles.push({
+              x: sim.meX + Math.cos(ang) * (10 + Math.random() * 14),
+              y: sim.meY + Math.sin(ang) * (10 + Math.random() * 14),
+              radius: 4.5 + Math.random() * 3,
+              color: Math.random() > 0.35 ? '#38BDF8' : '#E0F2FE',
+              life: 0.28,
+              maxLife: 0.28,
+            });
+          }
+          if (oppChargingNow) {
+            const ang = Math.random() * Math.PI * 2;
+            sim.particles.push({
+              x: sim.oppX + Math.cos(ang) * (10 + Math.random() * 14),
+              y: sim.oppY + Math.sin(ang) * (10 + Math.random() * 14),
+              radius: 4.5 + Math.random() * 3,
+              color: Math.random() > 0.35 ? '#38BDF8' : '#FDE047',
+              life: 0.28,
+              maxLife: 0.28,
+            });
+          }
+        }
+      }
 
       // Advance projectiles, check true circle-vs-rect pillar collisions & resolve projectile clashes
       const movedProj: ActiveProjectile[] = [];
@@ -2665,9 +2627,30 @@ export function Duel3DArenaSection({
           : null;
 
       // Push 3D frame directly into Three.js controller
+      const roundOver = m.status === 'round_end' || m.status === 'finished';
+      const winnerName = m.status === 'finished' ? m.winner : m.roundWinner;
+      const meRoundPose: 'none' | 'victory' | 'defeat' = roundOver && winnerName
+        ? winnerName === currentUser.username
+          ? 'victory'
+          : 'defeat'
+        : 'none';
+      const oppRoundPose: 'none' | 'victory' | 'defeat' = roundOver && winnerName
+        ? winnerName === currentUser.username
+          ? 'defeat'
+          : 'victory'
+        : 'none';
+      const meCastPose = sim.pendingCast
+        ? sim.pendingCast.action === 'ultimate'
+          ? 'overhead_gather_orb'
+          : sim.pendingCast.action === 'special'
+            ? 'kamehameha_cup_thrust'
+            : undefined
+        : undefined;
+
       domRegistryRef.current.syncThreeFrame?.({
         animTime: sim.animTime,
         shakeTimer: sim.shakeTimer,
+        justDodgeFlashTimer: sim.meJustDodgeTimer,
         portalOpen: false,
         player: {
           x: sim.meX,
@@ -2679,14 +2662,23 @@ export function Duel3DArenaSection({
           isMoving: Math.hypot(sim.meVx, sim.meVy) > 12,
           attackAnimTimer: sim.meAtkTimer,
           hitFlashTimer: sim.meHitFlash,
+          staggerTimer: sim.meStaggerTimer,
+          hitFromAngle: sim.meHitFromAngle,
+          lookAngle: oppF ? aimToOpp : undefined,
+          roundPose: meRoundPose,
           invulnTimer: sim.meDashTimer > 0 ? 0.2 : 0,
           dashTimer: sim.meDashTimer,
+          isJustDodging: sim.meJustDodgeTimer > 0.14,
           hp: myF?.hp ?? 100,
           maxHp: myF?.maxHp ?? 100,
           shieldCharges: myF?.shieldCharges ?? 0,
-          isChargingKi:
-            sim.meChargingKi || Boolean(sim.pendingCast && sim.pendingCast.action !== 'shot'),
-          techCastPhase: sim.pendingCast ? 'windup' : sim.meAtkTimer > 0.12 ? 'release' : 'none',
+          isChargingKi: sim.meChargingKi,
+          techPoseId: meCastPose,
+          techCastPhase: sim.pendingCast
+            ? 'windup'
+            : sim.meAtkTimer > 0.12
+              ? 'release'
+              : 'none',
           techCastProgress: castProg,
           attackTier: sim.pendingCast
             ? sim.pendingCast.action === 'ultimate'
@@ -2694,7 +2686,9 @@ export function Duel3DArenaSection({
               : sim.pendingCast.action === 'special'
                 ? 2
                 : 1
-            : 0,
+            : sim.meAtkTimer > 0.02
+              ? 1
+              : 0,
           awakeningActive: Boolean(myF && myF.furyUntil > now),
           techAccentColor: sim.pendingCast
             ? sim.pendingCast.action === 'ultimate'
@@ -2724,8 +2718,8 @@ export function Duel3DArenaSection({
                 id: 999,
                 x: sim.oppX,
                 y: sim.oppY,
-                vx: 0,
-                vy: 0,
+                vx: sim.oppVx,
+                vy: sim.oppVy,
                 radius: PLAYER_RADIUS + 1,
                 hp: oppF.hp,
                 maxHp: oppF.maxHp,
@@ -2733,6 +2727,17 @@ export function Duel3DArenaSection({
                 walkPhase: sim.oppWalkPhase,
                 attackAnimTimer: sim.oppAtkTimer,
                 hitFlashTimer: sim.oppHitFlash,
+                staggerTimer: sim.oppStaggerTimer,
+                isDashing: sim.oppDashing,
+                isChargingKi: fighting && now < sim.oppChargingKiUntil,
+                attackTier: sim.oppAtkTimer > 0.02 ? sim.oppAttackTier : 0,
+                techPoseId: sim.oppAtkTimer > 0.06 ? sim.oppTechPoseId : undefined,
+                techCastPhase: sim.oppAtkTimer > 0.14 ? 'release' : 'none',
+                techCastProgress: sim.oppAtkTimer > 0.02 ? 1 - Math.min(1, sim.oppAtkTimer / 0.42) : 0,
+                techAccentColor: sim.oppTechAccentColor,
+                hitFromAngle: sim.oppHitFromAngle,
+                lookAngle: Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX),
+                roundPose: oppRoundPose,
                 isBoss: false,
                 isElite: oppF.furyUntil > now,
                 bossPhase2: Boolean(oppF.furyUntil > now),
@@ -2760,8 +2765,8 @@ export function Duel3DArenaSection({
                       maxHp: 100,
                       facingAngle: Math.atan2(sim.meY - sim.oppPetY, sim.meX - sim.oppPetX),
                       walkPhase: sim.animTime * 4,
-                      attackAnimTimer: 0,
-                      hitFlashTimer: 0,
+                      attackAnimTimer: sim.oppPetCastFlash,
+                      hitFlashTimer: sim.oppPetCastFlash > 0 ? 0.14 : 0,
                       isBoss: false,
                       isElite: false,
                       isEnemyPet: true,
@@ -3195,6 +3200,24 @@ export function Duel3DArenaSection({
             >
               Mover
             </div>
+          )}
+
+          {/* Subtle off-angle threat indicator when rival launches Special/Ultimate */}
+          {duel3dState.status === 'fighting' && rivalThreat.active && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20"
+              style={{
+                boxShadow:
+                  rivalThreat.dir === 'top'
+                    ? `inset 0 28px 34px -22px ${rivalThreat.color}`
+                    : rivalThreat.dir === 'bottom'
+                      ? `inset 0 -28px 34px -22px ${rivalThreat.color}`
+                      : rivalThreat.dir === 'left'
+                        ? `inset 28px 0 34px -22px ${rivalThreat.color}`
+                        : `inset -28px 0 34px -22px ${rivalThreat.color}`,
+              }}
+            />
           )}
 
           {/* Golpe Decisivo Edge Vignette (final 15s / 1-hit KO overdrive) */}

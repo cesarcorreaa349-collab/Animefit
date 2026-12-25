@@ -85,6 +85,16 @@ export interface SyncEnemyInput {
   punishWindow?: boolean;
   frozen?: boolean;
   staggerTimer?: number;
+  isDashing?: boolean;
+  isChargingKi?: boolean;
+  attackTier?: 0 | 1 | 2 | 3;
+  techPoseId?: TechPoseId;
+  techCastPhase?: 'none' | 'windup' | 'release';
+  techCastProgress?: number;
+  techAccentColor?: string;
+  hitFromAngle?: number;
+  lookAngle?: number;
+  roundPose?: 'none' | 'victory' | 'defeat';
   isGoldenChest?: boolean;
   isBossClone?: boolean;
   bossShieldHits?: number;
@@ -242,6 +252,10 @@ export interface ArenaFrameSyncPayload {
     techCastProgress?: number;
     techAccentColor?: string;
     awakeningActive?: boolean;
+    staggerTimer?: number;
+    hitFromAngle?: number;
+    lookAngle?: number;
+    roundPose?: 'none' | 'victory' | 'defeat';
   };
   pet: {
     x: number;
@@ -899,6 +913,7 @@ export class ArenaScene3DController {
     mat: THREE.MeshBasicMaterial;
   }> = [];
   private dashTrailTimer = 0;
+  private rivalDashTrailTimer = 0;
   private dashTrailCursor = 0;
   private dashTrailPool: Array<{
     group: THREE.Group;
@@ -5338,8 +5353,12 @@ export class ArenaScene3DController {
         : 1.0;
     this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.12;
 
-    const shakeX = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
-    const shakeZ = payload.shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
+    const shakeAmt =
+      payload.shakeTimer > 0 ? Math.min(1, payload.shakeTimer / 0.28) * 0.17 : 0;
+    const shakeX =
+      shakeAmt > 0 ? Math.sin(payload.animTime * 68) * shakeAmt : 0;
+    const shakeZ =
+      shakeAmt > 0 ? Math.cos(payload.animTime * 57) * shakeAmt * 0.85 : 0;
 
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
@@ -5621,7 +5640,11 @@ export class ArenaScene3DController {
         isChargingKi: Boolean(payload.player.isChargingKi),
         isDashing: payload.player.dashTimer > 0,
         frozen: false,
-        staggerTimer: 0,
+        staggerTimer: payload.player.staggerTimer ?? 0,
+        hitFromAngle: payload.player.hitFromAngle,
+        lookAngle: payload.player.lookAngle,
+        roundPose: payload.player.roundPose,
+        dt,
         sinkY: 0,
         justDodgeFlashTimer: payload.justDodgeFlashTimer,
         ultimateBlastTimer: payload.ultimateFlashTimer,
@@ -5807,7 +5830,7 @@ export class ArenaScene3DController {
         this.justDodgeRingMesh.visible = false;
       }
     }
-    if (payload.player.dashTimer > 0) {
+    if (payload.player.dashTimer > 0 || (payload.justDodgeFlashTimer || 0) > 0.14) {
       this.dashTrailTimer -= dt;
       if (this.dashTrailTimer <= 0) {
         this.dashTrailTimer = 0.03;
@@ -5819,7 +5842,11 @@ export class ArenaScene3DController {
         ghost.group.rotation.y = Math.PI * 0.5 - payload.player.facingAngle;
         const baseScale = this.playerRig ? this.playerRig.baseScale : 1;
         ghost.group.scale.setScalar(baseScale);
-        if (trailHex) {
+        if ((payload.justDodgeFlashTimer || 0) > 0.14) {
+          ghost.bodyMat.color.set('#2DD4BF');
+          ghost.ringMat.color.set('#FACC15');
+          ghost.streakMat.color.set('#2DD4BF');
+        } else if (trailHex) {
           ghost.bodyMat.color.set(trailHex);
           ghost.ringMat.color.set(trailHex);
           ghost.streakMat.color.set(trailHex);
@@ -5958,8 +5985,35 @@ export class ArenaScene3DController {
             bossPhase2: e.bossPhase2,
             frozen: Boolean(e.frozen),
             staggerTimer: e.staggerTimer,
+            isDashing: Boolean(e.isDashing),
+            isChargingKi: Boolean(e.isChargingKi),
+            attackTier: e.attackTier,
+            techPoseId: e.techPoseId,
+            techCastPhase: e.techCastPhase,
+            techCastProgress: e.techCastProgress,
+            techAccentColor: e.techAccentColor,
+            hitFromAngle: e.hitFromAngle,
+            lookAngle: e.lookAngle,
+            roundPose: e.roundPose,
+            dt,
             isArenaLocomotion: true,
           });
+          if (e.isDashing) {
+            this.rivalDashTrailTimer -= dt;
+            if (this.rivalDashTrailTimer <= 0 && this.dashTrailPool.length > 0) {
+              this.rivalDashTrailTimer = 0.04;
+              const ghost = this.dashTrailPool[this.dashTrailCursor];
+              this.dashTrailCursor = (this.dashTrailCursor + 1) % this.dashTrailPool.length;
+              ghost.life = ghost.maxLife;
+              ghost.group.visible = true;
+              ghost.group.position.set(eWX, 0, eWZ);
+              ghost.group.rotation.y = Math.PI * 0.5 - e.facingAngle;
+              ghost.group.scale.setScalar(rig.baseScale);
+              ghost.bodyMat.color.set('#A78BFA');
+              ghost.ringMat.color.set('#FB7185');
+              ghost.streakMat.color.set('#A78BFA');
+            }
+          }
         }
       }
 
