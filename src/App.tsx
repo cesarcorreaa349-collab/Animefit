@@ -225,6 +225,7 @@ export default function App() {
     useState(false);
   const [levelUpEvent, setLevelUpEvent] =
     useState<LevelUpCelebrationEvent | null>(null);
+  const [pvpFullscreenLocal, setPvpFullscreenLocal] = useState(false);
   const levelUpTimerRef = useRef<number | null>(null);
   const lastCelebratedUnlockRef = useRef<string | null>(null);
 
@@ -702,6 +703,25 @@ export default function App() {
     onSessionResumed: handlePvpSessionResumed,
     onReward: handlePvpReward,
   });
+
+  useEffect(() => {
+    const syncClass = () => {
+      setPvpFullscreenLocal(
+        document.body.classList.contains('af-pvp-fullscreen-active')
+      );
+    };
+    const onFsEvt = (ev: Event) => {
+      const detail = (ev as CustomEvent<boolean>).detail;
+      setPvpFullscreenLocal(Boolean(detail));
+    };
+    syncClass();
+    window.addEventListener('af-pvp-fullscreen-change', onFsEvt as EventListener);
+    return () => {
+      window.removeEventListener('af-pvp-fullscreen-change', onFsEvt as EventListener);
+    };
+  }, []);
+
+  const hideAppChromeForDuel = Boolean(pvp.duel3dState) || pvpFullscreenLocal;
 
   const handleLogin = async (rawIdentifier: string, rawPass: string) => {
     const identifier = rawIdentifier.trim();
@@ -3827,7 +3847,8 @@ export default function App() {
       {toastLayer}
       <LevelUpCelebration event={levelUpEvent} />
 
-      {/* Top Navigation Bar */}
+      {/* Top Navigation Bar (unmounted during fullscreen 3D PvP duel) */}
+      {!hideAppChromeForDuel && (
       <header className="af-header-chrome">
         <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-1.5 sm:gap-3">
           <div className="text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
@@ -4011,8 +4032,9 @@ export default function App() {
           className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#F97316]/90 to-[#FACC15]/80 opacity-95 shadow-[0_0_12px_rgba(249,115,22,0.5)]"
         />
       </header>
+      )}
 
-      <main className="relative z-10 w-full max-w-5xl mx-auto af-safe-x sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip">
+      <main className={hideAppChromeForDuel ? 'p-0 m-0 w-full max-w-none' : 'relative z-10 w-full max-w-5xl mx-auto af-safe-x sm:px-4 pt-3 pb-4 sm:py-4 overflow-x-clip'}>
         {(mainTab === 'entrenar' || mainTab === 'personaje') &&
           inactivityReminder.isInactive24h &&
           !inactivityReminder.inAppAlertDismissedToday &&
@@ -4350,7 +4372,8 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mobile Bottom 5-Tab Navigation */}
+      {/* Mobile Bottom 5-Tab Navigation (unmounted during fullscreen 3D PvP duel) */}
+      {!hideAppChromeForDuel && (
       <nav
         aria-label="Navegación principal"
         className="md:hidden af-bottom-nav"
@@ -4432,6 +4455,7 @@ export default function App() {
           </button>
         </div>
       </nav>
+      )}
 
       {/* Auto-assigned warrior welcome modal */}
       <Modal

@@ -457,6 +457,7 @@ export function Duel3DArenaSection({
     document.body.style.overflow = 'hidden';
     document.body.style.overscrollBehavior = 'none';
     document.body.classList.add('af-pvp-fullscreen-active');
+    window.dispatchEvent(new CustomEvent('af-pvp-fullscreen-change', { detail: true }));
     const onFsChange = () => {
       const fsDoc = document as Document & { webkitFullscreenElement?: Element | null };
       setIsNativeFullscreen(Boolean(document.fullscreenElement || fsDoc.webkitFullscreenElement));
@@ -467,6 +468,7 @@ export function Duel3DArenaSection({
       document.body.style.overflow = prevOverflow;
       document.body.style.overscrollBehavior = prevOverscroll;
       document.body.classList.remove('af-pvp-fullscreen-active');
+      window.dispatchEvent(new CustomEvent('af-pvp-fullscreen-change', { detail: false }));
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('webkitfullscreenchange', onFsChange);
       const fsDoc = document as Document & {
@@ -3149,7 +3151,8 @@ export function Duel3DArenaSection({
     const duelOverlay = (
       <section
         ref={fullscreenRootRef}
-        className="fixed inset-0 z-[999] h-[100dvh] w-screen overflow-hidden bg-[#04060D] select-none touch-none"
+        className="fixed inset-0 z-[99999] h-[100dvh] w-screen overflow-hidden bg-[#04060D] select-none touch-none"
+        style={{ position: 'fixed', inset: 0, width: '100vw', height: '100dvh', zIndex: 99999 }}
       >
         {/* Fullscreen 9:16 Adaptive Real Three.js 3D Arena — occupies 100% of every viewport */}
         <div
