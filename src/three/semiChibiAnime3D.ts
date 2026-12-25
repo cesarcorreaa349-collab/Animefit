@@ -747,6 +747,30 @@ export function buildSculptedEmblemMesh(
 
 export type ChibiMatFinish = 'skin' | 'cloth' | 'hair' | 'armor' | 'metal' | 'boot' | 'vinyl';
 
+function boostAnimeColor(hex: string, finish: ChibiMatFinish): THREE.Color {
+  const c = new THREE.Color(hex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  // Keep pure neutrals (black/white/grays) faithful while making chromatic anime palettes pop richly under ACES!
+  if (hsl.s > 0.08 && hsl.l > 0.08 && hsl.l < 0.94) {
+    if (finish === 'skin') {
+      hsl.s = Math.min(0.88, hsl.s + 0.12);
+      hsl.l = Math.max(0.28, hsl.l - 0.045);
+    } else if (finish === 'cloth' || finish === 'hair' || finish === 'vinyl') {
+      hsl.s = Math.min(0.96, hsl.s + 0.18);
+      hsl.l = Math.max(0.14, hsl.l - 0.075);
+    } else if (finish === 'armor' || finish === 'metal') {
+      hsl.s = Math.min(0.92, hsl.s + 0.12);
+      hsl.l = Math.max(0.18, hsl.l - 0.055);
+    } else if (finish === 'boot') {
+      hsl.s = Math.min(0.82, hsl.s + 0.08);
+      hsl.l = Math.max(0.08, hsl.l - 0.04);
+    }
+    c.setHSL(hsl.h, hsl.s, hsl.l);
+  }
+  return c;
+}
+
 function makeToonMat(
   colorHex: string,
   opts?: {
@@ -763,33 +787,28 @@ function makeToonMat(
       intensities: number[];
     };
   }
-): THREE.MeshPhysicalMaterial {
-  // Stylized PBR Nendoroid/Bandai vinyl figure finish — utilizes RoomEnvironment PMREM + crisp rim light!
+): THREE.MeshStandardMaterial {
+  // Rich, vibrant stylized 3D Chibi finish — ZERO chalky white sheen, crisp controlled studio glint!
   const finish = opts?.finish ?? 'vinyl';
   const preset =
     finish === 'skin'
-      ? { roughness: 0.56, metalness: 0.01, clearcoat: 0.08, clearcoatRoughness: 0.65, sheen: 0.35, sheenRoughness: 0.72, envMapIntensity: 0.72 }
+      ? { roughness: 0.52, metalness: 0.0, envMapIntensity: 0.18 }
       : finish === 'hair'
-      ? { roughness: 0.34, metalness: 0.08, clearcoat: 0.42, clearcoatRoughness: 0.36, sheen: 0.28, sheenRoughness: 0.5, envMapIntensity: 1.05 }
+      ? { roughness: 0.36, metalness: 0.06, envMapIntensity: 0.32 }
       : finish === 'cloth'
-      ? { roughness: 0.76, metalness: 0.0, clearcoat: 0.0, clearcoatRoughness: 0.9, sheen: 0.5, sheenRoughness: 0.85, envMapIntensity: 0.55 }
+      ? { roughness: 0.72, metalness: 0.0, envMapIntensity: 0.14 }
       : finish === 'armor'
-      ? { roughness: 0.28, metalness: 0.38, clearcoat: 0.62, clearcoatRoughness: 0.25, sheen: 0.1, sheenRoughness: 0.4, envMapIntensity: 1.2 }
+      ? { roughness: 0.28, metalness: 0.36, envMapIntensity: 0.52 }
       : finish === 'metal'
-      ? { roughness: 0.22, metalness: 0.72, clearcoat: 0.5, clearcoatRoughness: 0.2, sheen: 0, sheenRoughness: 0.5, envMapIntensity: 1.35 }
+      ? { roughness: 0.22, metalness: 0.68, envMapIntensity: 0.75 }
       : finish === 'boot'
-      ? { roughness: 0.42, metalness: 0.08, clearcoat: 0.28, clearcoatRoughness: 0.38, sheen: 0.15, sheenRoughness: 0.6, envMapIntensity: 0.8 }
-      : { roughness: 0.46, metalness: 0.04, clearcoat: 0.18, clearcoatRoughness: 0.48, sheen: 0.22, sheenRoughness: 0.65, envMapIntensity: 0.82 };
+      ? { roughness: 0.44, metalness: 0.06, envMapIntensity: 0.22 }
+      : { roughness: 0.48, metalness: 0.02, envMapIntensity: 0.22 };
 
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: colorHex,
+  const mat = new THREE.MeshStandardMaterial({
+    color: boostAnimeColor(colorHex, finish),
     roughness: preset.roughness,
     metalness: preset.metalness,
-    clearcoat: preset.clearcoat,
-    clearcoatRoughness: preset.clearcoatRoughness,
-    sheen: preset.sheen,
-    sheenRoughness: preset.sheenRoughness,
-    sheenColor: new THREE.Color('#FFF8EE'),
     envMapIntensity: preset.envMapIntensity,
     emissive: opts?.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
     emissiveIntensity: opts?.emissiveIntensity ?? 0,
@@ -810,7 +829,7 @@ let _sharedCelOutlineMat: THREE.MeshBasicMaterial | null = null;
 function getSharedCelOutlineMat(): THREE.MeshBasicMaterial {
   if (!_sharedCelOutlineMat) {
     _sharedCelOutlineMat = new THREE.MeshBasicMaterial({
-      color: '#111524',
+      color: '#090C16',
       side: THREE.BackSide,
       depthWrite: true,
     });
@@ -2096,11 +2115,11 @@ function buildExpressiveFace(
     faceRoot.add(mesh);
   };
 
-  const eyeW = 0.132;
-  const eyeH = eyeShape === 'wide' ? 0.104 : eyeShape === 'cool' || eyeShape === 'deadpan' ? 0.08 : 0.092;
-  const eyeY = -0.022;
-  const eyeZ = 0.214;
-  const eyeSpread = 0.094;
+  const eyeW = 0.148;
+  const eyeH = eyeShape === 'wide' ? 0.118 : eyeShape === 'cool' || eyeShape === 'deadpan' ? 0.092 : 0.106;
+  const eyeY = -0.025;
+  const eyeZ = 0.222;
+  const eyeSpread = 0.096;
   const curvedEyeGeo = createCurvedEyePlaneGeo(eyeW, eyeH, 0.019);
 
   for (const side of [-1, 1] as const) {
@@ -3300,10 +3319,10 @@ export function buildSemiChibiRig3D(params: {
   );
   torsoGroup.add(neckMesh);
 
-  // Head Group (slightly larger Nendoroid/FighterZ chibi proportions for crisp iconic readability)
+  // True iconic Nendoroid / DB FighterZ Lobby 3D Chibi Head (~41% of total height, nestled snugly on collar!)
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.715, 0.014);
-  headGroup.scale.setScalar(1.03);
+  headGroup.position.set(0, 0.745, 0.022);
+  headGroup.scale.setScalar(1.34);
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
@@ -3314,7 +3333,7 @@ export function buildSemiChibiRig3D(params: {
     headMesh.scale.set(1.09, 0.96, 1.06);
   }
   headMesh.castShadow = true;
-  addCelOutline(headMesh, 1.05);
+  addCelOutline(headMesh, 1.055);
   headGroup.add(headMesh);
 
   // Character-accurate Ears (NO human ears on Majin Buu, Freezer, or Hit! Pointed Namekian ears + antennae on Piccolo!)

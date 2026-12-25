@@ -1067,7 +1067,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.96;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -1099,14 +1099,14 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Calibrated 3-point stylized PBR vinyl anime studio lighting: rich volume + crisp rim separation
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
+    // Calibrated rich anime 3D Chibi studio lighting: deep vibrant color + crisp rim separation (zero whiteout!)
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.18);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x3b332d, 0.58);
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2a201b, 0.42);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff4dc, 1.65);
+    this.keyLight = new THREE.DirectionalLight(0xfff0d4, 1.48);
     this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -1124,11 +1124,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xcbeafe, 1.38);
+    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 1.05);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.48);
+    this.fillLight = new THREE.DirectionalLight(0xffe8cc, 0.26);
     this.fillLight.position.set(-2, 10, 22);
     this.scene.add(this.fillLight);
 
@@ -6081,7 +6081,7 @@ export class ArenaScene3DController {
 
       const barInfo = payload.hudOverlay.enemyBars.get(e.id);
       if (barInfo) {
-        const headY = e.isBoss ? 3.12 : e.isEnemyPet ? 2.12 : e.isElite ? 2.48 : 2.24;
+        const headY = e.isBoss ? 3.38 : e.isEnemyPet ? 2.15 : e.isElite ? 2.78 : 2.58;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';

@@ -3398,10 +3398,10 @@ export function Duel3DArenaSection({
             <div
               aria-hidden="true"
               style={{
-                bottom: 'max(14px, env(safe-area-inset-bottom))',
-                left: 'max(14px, env(safe-area-inset-left))',
+                bottom: 'max(18px, env(safe-area-inset-bottom))',
+                left: 'max(16px, env(safe-area-inset-left))',
               }}
-              className="pointer-events-none absolute z-20 flex h-16 w-16 sm:h-[72px] sm:w-[72px] items-center justify-center rounded-full border border-white/30 bg-[#05080F]/45 text-[9px] font-black uppercase tracking-wider text-white/75"
+              className="pointer-events-none absolute z-20 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full border-2 border-white/35 bg-[#05080F]/50 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white/80"
             >
               Mover
             </div>
@@ -3575,56 +3575,121 @@ export function Duel3DArenaSection({
                   ? {}
                   : { transform: `scale(${hudScale})`, transformOrigin: 'bottom right' }),
               }}
-              className="pointer-events-auto absolute z-20 flex items-end gap-1.5 sm:gap-2 touch-none select-none"
+              className="pointer-events-auto absolute z-20 flex flex-col items-end gap-2 touch-none select-none"
             >
-              {/* CARGAR KI */}
-              <div className="flex flex-col items-center gap-0.5 pb-0.5">
-                <button
-                  type="button"
-                  aria-label="Cargar Ki"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      // ignore capture error
-                    }
-                    handleKiChargeStart();
-                  }}
-                  onPointerUp={(e) => {
-                    e.stopPropagation();
-                    handleKiChargeEnd();
-                  }}
-                  onPointerCancel={() => handleKiChargeEnd()}
-                  onPointerLeave={() => handleKiChargeEnd()}
-                  onLostPointerCapture={() => handleKiChargeEnd()}
-                  title="Mantén para cargar Ki (Especial 35% · Definitiva 100%)"
-                  className={`relative w-[42px] h-[42px] sm:w-[50px] sm:h-[50px] rounded-full border-2 flex flex-col items-center justify-center transition-transform select-none touch-none ${
-                    isChargingKi
-                      ? 'bg-[radial-gradient(circle_at_50%_40%,#38BDF8,#0369A1_78%)] border-[#BAE6FD] text-white shadow-[0_0_24px_rgba(56,189,248,0.9)] scale-95'
-                      : myKi >= 100
-                        ? 'bg-[radial-gradient(circle_at_50%_40%,#0284C7,#0B2742_82%)] border-amber-300/80 text-white shadow-[0_0_16px_rgba(250,204,21,0.45)]'
-                        : 'bg-[radial-gradient(circle_at_50%_40%,#0EA5E9,#0B2742_82%)] border-[#7DD3FC] text-white shadow-[0_0_16px_rgba(14,165,233,0.55)] active:scale-95'
-                  }`}
-                >
-                  <span className="text-[7.5px] sm:text-[8.5px] font-black uppercase leading-tight tracking-tight text-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                    CARGAR
-                    <br />
-                    KI
+              {/* Top utility pair: CARGAR KI + Esquiva cleanly above the main attack arc (big buttons, compact width!) */}
+              <div className="flex items-end gap-3 pr-1">
+                {/* CARGAR KI */}
+                <div className="flex flex-col items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label="Cargar Ki"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // ignore capture error
+                      }
+                      handleKiChargeStart();
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      handleKiChargeEnd();
+                    }}
+                    onPointerCancel={() => handleKiChargeEnd()}
+                    onPointerLeave={() => handleKiChargeEnd()}
+                    onLostPointerCapture={() => handleKiChargeEnd()}
+                    title="Mantén para cargar Ki (Especial 35% · Definitiva 100%)"
+                    className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full border-2 flex flex-col items-center justify-center transition-transform select-none touch-none ${
+                      isChargingKi
+                        ? 'bg-[radial-gradient(circle_at_50%_40%,#38BDF8,#0369A1_78%)] border-[#BAE6FD] text-white shadow-[0_0_24px_rgba(56,189,248,0.9)] scale-95'
+                        : myKi >= 100
+                          ? 'bg-[radial-gradient(circle_at_50%_40%,#0284C7,#0B2742_82%)] border-amber-300/80 text-white shadow-[0_0_16px_rgba(250,204,21,0.45)]'
+                          : 'bg-[radial-gradient(circle_at_50%_40%,#0EA5E9,#0B2742_82%)] border-[#7DD3FC] text-white shadow-[0_0_16px_rgba(14,165,233,0.55)] active:scale-95'
+                    }`}
+                  >
+                    <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase leading-tight tracking-tight text-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                      CARGAR
+                      <br />
+                      KI
+                    </span>
+                  </button>
+                  <span
+                    className="text-[8.5px] sm:text-[9.5px] font-black text-sky-200 leading-none text-center tabular-nums whitespace-nowrap"
+                    style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
+                  >
+                    {myKi}%
                   </span>
-                </button>
-                <span
-                  className="text-[7px] sm:text-[7.5px] font-black text-sky-200 leading-none text-center tabular-nums whitespace-nowrap"
-                  style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
-                >
-                  {myKi}%
-                </span>
+                </div>
+
+                {/* Esquiva (Dash) */}
+                <div className="flex flex-col items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label="Esquiva"
+                    aria-disabled={dashBusy}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      if (dashBusy) return;
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // ignore
+                      }
+                      handleActionPressStart('dash', e.pointerId);
+                    }}
+                    onPointerUp={(e) => {
+                      e.stopPropagation();
+                      handleActionPressEnd(e.pointerId);
+                    }}
+                    onPointerCancel={(e) => {
+                      e.stopPropagation();
+                      handleActionPressEnd(e.pointerId);
+                    }}
+                    onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
+                    title="Esquiva con invulnerabilidad"
+                    className={`relative w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
+                      !dashBusy
+                        ? 'bg-gradient-to-br from-teal-400 to-emerald-700 border-teal-200 text-white shadow-[0_0_16px_rgba(45,212,191,0.68)] active:scale-90'
+                        : 'bg-[#081214]/92 border-slate-700 text-slate-400'
+                    } ${pressedAction === 'dash' ? 'scale-90' : ''}`}
+                  >
+                    <svg
+                      viewBox="0 0 40 40"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
+                    >
+                      <circle cx="20" cy="20" r="17.5" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.4" />
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="17.5"
+                        fill="none"
+                        stroke={!dashBusy ? '#5EEAD4' : '#2DD4BF'}
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        strokeDasharray={109.96}
+                        strokeDashoffset={109.96 * (1 - dashReadyPct / 100)}
+                      />
+                    </svg>
+                    <Wind className="relative z-10 w-5 h-5 sm:w-6 sm:h-6" />
+                  </button>
+                  <span
+                    className={`text-[8.5px] sm:text-[9px] font-black leading-none text-center tabular-nums whitespace-nowrap ${
+                      !dashBusy ? 'text-emerald-300' : 'text-slate-300'
+                    }`}
+                    style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
+                  >
+                    {dashBusy ? `${cds.dash.toFixed(1)}s` : 'Esquiva'}
+                  </span>
+                </div>
               </div>
 
               {/* Staggered 3-Button Arc: BÁSICO, ESPECIAL, DEFINITIVA */}
-              <div className="flex items-end gap-1 sm:gap-1.5">
+              <div className="flex items-end gap-2 sm:gap-2.5">
                 {/* BÁSICO (Ráfaga) */}
-                <div className="flex flex-col items-center gap-0.5 w-[44px] sm:w-[54px] pb-0">
+                <div className="flex flex-col items-center gap-1 w-[58px] sm:w-[66px] pb-0">
                   <button
                     type="button"
                     aria-label="Básico"
@@ -3648,7 +3713,7 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[42px] h-[42px] sm:w-[50px] sm:h-[50px] rounded-full border-2 border-slate-200/90 bg-[radial-gradient(circle_at_35%_30%,#38BDF8,#1E3A8A_65%,#091326_100%)] text-white shadow-[0_0_16px_rgba(56,189,248,0.45)] flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full border-2 border-slate-200/90 bg-[radial-gradient(circle_at_35%_30%,#38BDF8,#1E3A8A_65%,#091326_100%)] text-white shadow-[0_0_16px_rgba(56,189,248,0.45)] flex items-center justify-center transition-transform select-none touch-none ${
                       pressedAction === 'shot' || cds.casting === 'shot' ? 'scale-90' : ''
                     } ${shotBusy ? 'opacity-80' : 'active:scale-90'}`}
                   >
@@ -3670,10 +3735,10 @@ export function Duel3DArenaSection({
                         strokeDashoffset={135.09 * (1 - shotCdPct / 100)}
                       />
                     </svg>
-                    <Swords className={`relative z-10 w-4 h-4 sm:w-5 sm:h-5 text-sky-100 drop-shadow ${shotBusy ? 'opacity-65' : ''}`} />
+                    <Swords className={`relative z-10 w-6 h-6 sm:w-7 sm:h-7 text-sky-100 drop-shadow ${shotBusy ? 'opacity-65' : ''}`} />
                   </button>
                   <span
-                    className="text-[7px] sm:text-[7.5px] font-black text-white leading-none truncate w-full text-center"
+                    className="text-[8.5px] sm:text-[9.5px] font-black text-white leading-none truncate w-full text-center"
                     style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
                   >
                     {shotBusy ? `${cds.shot.toFixed(1)}s` : 'Básico'}
@@ -3681,7 +3746,7 @@ export function Duel3DArenaSection({
                 </div>
 
                 {/* ESPECIAL */}
-                <div className="flex flex-col items-center gap-0.5 w-[46px] sm:w-[56px] pb-[10px] sm:pb-[22px]">
+                <div className="flex flex-col items-center gap-1 w-[60px] sm:w-[68px] pb-[10px] sm:pb-[16px]">
                   <button
                     type="button"
                     aria-label="Especial"
@@ -3705,7 +3770,7 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[44px] h-[44px] sm:w-[54px] sm:h-[54px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
                       specReady
                         ? 'bg-[radial-gradient(circle_at_45%_40%,#67E8F9,#0284C7_62%,#0C4A6E_100%)] border-amber-300 text-white shadow-[0_0_22px_rgba(56,189,248,0.82)] ring-2 ring-cyan-300/40 active:scale-90'
                         : 'bg-[#08131E]/92 border-sky-900/80 text-slate-400'
@@ -3729,10 +3794,10 @@ export function Duel3DArenaSection({
                         strokeDashoffset={135.09 * (1 - specRingPct / 100)}
                       />
                     </svg>
-                    <Zap className={`relative z-10 w-4 h-4 sm:w-5 sm:h-5 ${specReady ? 'text-white' : 'text-sky-400/75'}`} />
+                    <Zap className={`relative z-10 w-6 h-6 sm:w-7 sm:h-7 ${specReady ? 'text-white' : 'text-sky-400/75'}`} />
                   </button>
                   <span
-                    className={`text-[7px] sm:text-[7.5px] font-black leading-none truncate w-full text-center tabular-nums ${
+                    className={`text-[8.5px] sm:text-[9.5px] font-black leading-none truncate w-full text-center tabular-nums ${
                       specReady ? 'text-emerald-300' : 'text-slate-300'
                     }`}
                     style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
@@ -3742,7 +3807,7 @@ export function Duel3DArenaSection({
                 </div>
 
                 {/* DEFINITIVA */}
-                <div className="flex flex-col items-center gap-0.5 w-[48px] sm:w-[58px] pb-[20px] sm:pb-[38px]">
+                <div className="flex flex-col items-center gap-1 w-[66px] sm:w-[74px] pb-[20px] sm:pb-[28px]">
                   <button
                     type="button"
                     aria-label="Definitiva"
@@ -3766,7 +3831,7 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[48px] h-[48px] sm:w-[58px] sm:h-[58px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
                       ultReady
                         ? 'bg-[radial-gradient(circle_at_50%_45%,#E0F2FE,#38BDF8_52%,#0284C7_100%)] border-amber-300 text-white shadow-[0_0_24px_rgba(250,204,21,0.85)] active:scale-90'
                         : 'bg-[#12101A]/92 border-amber-900/65 text-slate-400'
@@ -3796,10 +3861,10 @@ export function Duel3DArenaSection({
                         strokeDashoffset={135.09 * (1 - ultRingPct / 100)}
                       />
                     </svg>
-                    <Flame className={`relative z-10 w-5 h-5 sm:w-6 sm:h-6 ${ultReady ? 'text-white' : 'text-amber-400/75'}`} />
+                    <Flame className={`relative z-10 w-7 h-7 sm:w-8 sm:h-8 ${ultReady ? 'text-white' : 'text-amber-400/75'}`} />
                   </button>
                   <span
-                    className={`text-[7px] sm:text-[7.5px] font-black leading-none truncate w-full text-center tabular-nums ${
+                    className={`text-[8.5px] sm:text-[9.5px] font-black leading-none truncate w-full text-center tabular-nums ${
                       ultReady ? 'text-amber-300' : 'text-slate-300'
                     }`}
                     style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
@@ -3807,68 +3872,6 @@ export function Duel3DArenaSection({
                     {cds.ultimate > 0.05 ? `${cds.ultimate.toFixed(1)}s` : ultReady ? 'LISTO' : `Ki ${myKi}%`}
                   </span>
                 </div>
-              </div>
-
-              {/* Far-Right Utility: Esquiva (Dash) */}
-              <div className="flex flex-col items-center gap-0.5 pb-0.5">
-                <button
-                  type="button"
-                  aria-label="Esquiva"
-                  aria-disabled={dashBusy}
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    if (dashBusy) return;
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      // ignore
-                    }
-                    handleActionPressStart('dash', e.pointerId);
-                  }}
-                  onPointerUp={(e) => {
-                    e.stopPropagation();
-                    handleActionPressEnd(e.pointerId);
-                  }}
-                  onPointerCancel={(e) => {
-                    e.stopPropagation();
-                    handleActionPressEnd(e.pointerId);
-                  }}
-                  onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                  title="Esquiva con invulnerabilidad"
-                  className={`relative w-[36px] h-[36px] sm:w-[42px] sm:h-[42px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
-                    !dashBusy
-                      ? 'bg-gradient-to-br from-teal-400 to-emerald-700 border-teal-200 text-white shadow-[0_0_16px_rgba(45,212,191,0.68)] active:scale-90'
-                      : 'bg-[#081214]/92 border-slate-700 text-slate-400'
-                  } ${pressedAction === 'dash' ? 'scale-90' : ''}`}
-                >
-                  <svg
-                    viewBox="0 0 40 40"
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-[2px] w-[calc(100%+4px)] h-[calc(100%+4px)] -rotate-90"
-                  >
-                    <circle cx="20" cy="20" r="17.5" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="2.4" />
-                    <circle
-                      cx="20"
-                      cy="20"
-                      r="17.5"
-                      fill="none"
-                      stroke={!dashBusy ? '#5EEAD4' : '#2DD4BF'}
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      strokeDasharray={109.96}
-                      strokeDashoffset={109.96 * (1 - dashReadyPct / 100)}
-                    />
-                  </svg>
-                  <Wind className="relative z-10 w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </button>
-                <span
-                  className={`text-[6.5px] sm:text-[7px] font-black leading-none text-center tabular-nums whitespace-nowrap ${
-                    !dashBusy ? 'text-emerald-300' : 'text-slate-300'
-                  }`}
-                  style={{ textShadow: '0 1px 2px rgba(0,0,0,0.95)' }}
-                >
-                  {dashBusy ? `${cds.dash.toFixed(1)}s` : 'Esquiva'}
-                </span>
               </div>
             </div>
           )}

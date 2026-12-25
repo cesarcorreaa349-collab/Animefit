@@ -63,7 +63,7 @@ interface ReminderRecord {
 
 const sw = self as unknown as SWGlobal;
 
-const PRECACHE_NAME = 'animefit-precache-v3';
+const PRECACHE_NAME = 'animefit-precache-v4';
 const RUNTIME_FONTS_CACHE = 'google-fonts-cache';
 const RUNTIME_PORTRAITS_CACHE = 'anime-portraits-cache';
 const REMINDER_DB_NAME = 'animefit-reminder-db';
