@@ -2771,8 +2771,8 @@ export function TrainTab({
                           </span>
                           {rampUpSets.length > 0 ? (
                             <span className="text-[10.5px] font-extrabold text-[#FDE68A] tabular-nums">
-                              ({rampUpSets[0].weight} →{' '}
-                              {rampUpSets[rampUpSets.length - 1].weight} kg)
+                              ({rampUpSets.length} {rampUpSets.length === 1 ? 'serie' : 'series'}:{' '}
+                              {rampUpSets.map((st) => st.weight).join(' → ')} kg)
                             </span>
                           ) : (
                             <span className="text-[10px] text-[#64748B]">
@@ -2871,8 +2871,8 @@ export function TrainTab({
                             ) : (
                               <p className="text-[11px] text-[#94A3B8] leading-snug py-0.5">
                                 Ingresa tu peso de trabajo (kg) en las series de
-                                abajo para calcular al instante los escalones de
-                                aproximación (~40%, ~60%, ~75%, ~85%).
+                                abajo para calcular al instante tus 2 series de
+                                aproximación en pesos redondos (~50% y ~80%).
                               </p>
                             )}
                           </div>

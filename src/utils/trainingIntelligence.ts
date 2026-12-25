@@ -770,8 +770,9 @@ function roundToGymIncrement(rawWeight: number, increment: number): number {
 }
 
 /**
- * Calcula series progresivas de aproximación (ramp up) a partir del peso de trabajo actual,
- * redondeadas de forma práctica para discos/mancuernas y sin sumar como series efectivas.
+ * Calcula exactamente 2 series de aproximación (ramp up) con pesos redondos
+ * y prácticos para cargar en el gym (múltiplos de 10 kg desde 30 kg en adelante,
+ * múltiplos de 5 kg entre 10 y 29 kg), sin sumar como series efectivas.
  */
 export function computeRampUpSets(params: {
   exercise: ExerciseDef;
@@ -781,67 +782,49 @@ export function computeRampUpSets(params: {
   if (!isMainCompoundRampUpExercise(exercise)) return [];
   if (!Number.isFinite(workingWeight) || workingWeight <= 0) return [];
 
-  const n = exercise.name.toLowerCase();
-  const sub = exercise.subTag.toLowerCase();
-  const isDumbbell =
-    sub.includes('manc') ||
-    sub.includes('kettlebell') ||
-    n.includes('mancuerna') ||
-    n.includes('kettlebell');
+  const increment = workingWeight >= 30 ? 10 : workingWeight >= 10 ? 5 : 1;
+  const maxStep2 = Math.floor((workingWeight * 0.88) / increment) * increment;
+  const strictMax =
+    workingWeight % increment === 0
+      ? workingWeight - increment
+      : Math.floor(workingWeight / increment) * increment;
 
-  const increment = isDumbbell
-    ? workingWeight < 18
-      ? 1
-      : 2
-    : workingWeight < 18
-    ? 1
-    : 2.5;
+  let w2 = roundToGymIncrement(workingWeight * 0.8, increment);
+  if (w2 > maxStep2 && maxStep2 > 0) w2 = maxStep2;
+  if (w2 >= workingWeight) w2 = strictMax;
 
-  // Para cargas muy ligeras (< 16 kg) evitamos 4 escalones repetidos
-  const template =
-    workingWeight < 16
-      ? [
-          { pct: 50, repsLabel: '6–8 reps', focusNote: 'Activación y técnica' },
-          { pct: 75, repsLabel: '3–4 reps', focusNote: 'Aproximación previa' },
-        ]
-      : [
-          { pct: 40, repsLabel: '6–8 reps', focusNote: 'Activación y técnica' },
-          { pct: 60, repsLabel: '4–5 reps', focusNote: 'Fluidez y velocidad' },
-          { pct: 75, repsLabel: '2–3 reps', focusNote: 'Aproximación media' },
-          { pct: 85, repsLabel: '1–2 reps', focusNote: 'Potenciación sin fatiga' },
-        ];
+  let w1 = Math.floor((workingWeight * 0.5) / increment) * increment;
+  if (w1 < increment) w1 = increment;
+
+  // Asegurar 2 escalones distintos y ascendentes siempre que el peso objetivo lo permita
+  if (w2 > 0 && w1 >= w2) {
+    if (w2 - increment >= increment) {
+      w1 = w2 - increment;
+    } else if (w2 + increment <= strictMax) {
+      w2 = w2 + increment;
+    }
+  }
 
   const steps: RampUpSetSuggestion[] = [];
-  let prevWeight = 0;
-
-  for (const item of template) {
-    const raw = (workingWeight * item.pct) / 100;
-    let rounded = roundToGymIncrement(raw, increment);
-
-    // Mantener el peso de aproximación útil y estrictamente por debajo del peso de trabajo
-    if (rounded < increment) rounded = increment;
-    if (rounded >= workingWeight) {
-      const cap = roundToGymIncrement(workingWeight - increment, increment);
-      if (cap <= 0) continue;
-      rounded = cap;
-    }
-
-    if (rounded <= prevWeight) {
-      const bumped = Math.round((prevWeight + increment) * 100) / 100;
-      if (bumped >= workingWeight) continue;
-      rounded = bumped;
-    }
-
-    prevWeight = rounded;
+  if (w1 > 0 && w1 < workingWeight) {
+    steps.push({
+      stepNumber: 1,
+      pct: Math.round((w1 / workingWeight) * 100),
+      weight: w1,
+      repsLabel: '6–8 reps',
+      focusNote: 'Activación y técnica',
+    });
+  }
+  if (w2 > 0 && w2 < workingWeight && w2 > w1) {
     steps.push({
       stepNumber: steps.length + 1,
-      pct: item.pct,
-      weight: rounded,
-      repsLabel: item.repsLabel,
-      focusNote: item.focusNote,
+      pct: Math.round((w2 / workingWeight) * 100),
+      weight: w2,
+      repsLabel: '2–3 reps',
+      focusNote: 'Aproximación previa',
     });
   }
 
-  return steps;
+  return steps.slice(0, 2);
 }
 
