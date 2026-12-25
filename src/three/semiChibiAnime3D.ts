@@ -147,6 +147,51 @@ export interface SemiChibiPetRig3D {
 const TOON_RAMP_CACHE = new Map<number, THREE.DataTexture>();
 const GLOW_TEX_CACHE = new Map<string, THREE.DataTexture>();
 const STONE_TEX_CACHE = new Map<string, THREE.DataTexture>();
+const MATERIAL_BUMP_CACHE = new Map<string, THREE.DataTexture>();
+
+function getMaterialBumpTex(kind: 'hair' | 'cloth' | 'boot'): THREE.DataTexture {
+  const cached = MATERIAL_BUMP_CACHE.get(kind);
+  if (cached) return cached;
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      let v = 128;
+      if (kind === 'hair') {
+        // Fine vertical anime hair strand grooves
+        const strand = Math.sin(x * 0.92 + Math.sin(y * 0.14) * 0.7) * 44;
+        const fine = (hash2i(x, y >> 1, 91) - 0.5) * 28;
+        v = Math.max(0, Math.min(255, Math.round(128 + strand + fine)));
+      } else if (kind === 'cloth') {
+        // Subtle woven martial-arts cotton linen texture
+        const warp = Math.sin(x * 1.55) * 22;
+        const weft = Math.sin(y * 1.55 + (x % 2) * 1.1) * 18;
+        const grain = (hash2i(x, y, 47) - 0.5) * 20;
+        v = Math.max(0, Math.min(255, Math.round(128 + warp + weft + grain)));
+      } else {
+        // Fine pebbled satin leather boot grain
+        const cell = (hash2i(x >> 1, y >> 1, 213) - 0.5) * 46;
+        const micro = (hash2i(x, y, 311) - 0.5) * 22;
+        v = Math.max(0, Math.min(255, Math.round(128 + cell + micro)));
+      }
+      const idx = (y * size + x) * 4;
+      data[idx] = v;
+      data[idx + 1] = v;
+      data[idx + 2] = v;
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(kind === 'cloth' ? 3 : 2, kind === 'hair' ? 1 : 2);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  MATERIAL_BUMP_CACHE.set(kind, tex);
+  return tex;
+}
 
 function hash2i(x: number, y: number, seed: number): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
@@ -805,11 +850,24 @@ function makeToonMat(
       ? { roughness: 0.44, metalness: 0.06, envMapIntensity: 0.22 }
       : { roughness: 0.48, metalness: 0.02, envMapIntensity: 0.22 };
 
+  const bumpTex =
+    finish === 'hair'
+      ? getMaterialBumpTex('hair')
+      : finish === 'cloth'
+      ? getMaterialBumpTex('cloth')
+      : finish === 'boot'
+      ? getMaterialBumpTex('boot')
+      : null;
+  const bumpScale =
+    finish === 'hair' ? 0.013 : finish === 'cloth' ? 0.0085 : finish === 'boot' ? 0.007 : 0;
+
   const mat = new THREE.MeshStandardMaterial({
     color: boostAnimeColor(colorHex, finish),
     roughness: preset.roughness,
     metalness: preset.metalness,
     envMapIntensity: preset.envMapIntensity,
+    bumpMap: bumpTex,
+    bumpScale,
     emissive: opts?.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
     emissiveIntensity: opts?.emissiveIntensity ?? 0,
     transparent: opts?.transparent ?? false,
@@ -1424,6 +1482,39 @@ function buildStylizedHairGroup(
   if (isSaiyanSpiky) {
     const isSSJ = style === 'spiky_ssj' || style === 'ssj2_spiky' || (stageIndex > 0 && style !== 'spiky_naruto');
     const extraTall = style === 'gohan_beast_hair' ? 1.38 : style === 'ssj2_spiky' ? 1.2 : style === 'broly_wild' ? 1.25 : 1;
+
+    // Smooth inner hair crown base cap so ZERO bare skin peeks between spikes from overhead 9:16 camera!
+    const innerCrown = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: -0.02, rx: 0.278, rz: 0.258, zOff: -0.022 },
+          { y: 0.08, rx: 0.286, rz: 0.264, zOff: -0.022 },
+          { y: 0.18, rx: 0.262, rz: 0.244, zOff: -0.024 },
+          { y: 0.265, rx: 0.182, rz: 0.172, zOff: -0.022 },
+          { y: 0.302, rx: 0.03, rz: 0.03, zOff: -0.02 },
+        ],
+        20
+      ),
+      shadeMat
+    );
+    innerCrown.castShadow = true;
+    addCelOutline(innerCrown, 1.04);
+    hairPivot.add(innerCrown);
+
+    // Classic glossy anime "angel-ring" specular highlight crescent on hair crown
+    const haloColor = new THREE.Color(hairColor).offsetHSL(0, -0.05, 0.28);
+    const hairSheenArc = new THREE.Mesh(
+      createSculptedRingGeo(0.228, 0.017, 20, 0.32),
+      new THREE.MeshBasicMaterial({
+        color: haloColor,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    hairSheenArc.position.set(0, 0.215, 0.012);
+    hairSheenArc.rotation.x = 0.24;
+    hairPivot.add(hairSheenArc);
 
     if (style === 'spiky_saiyan' && (charId === 'goku' || charId === 'gohan')) {
       // Iconic asymmetric Goku base silhouette: 4 bold spikes fanning right, 3 left, upright crest + brow bangs
@@ -2139,6 +2230,42 @@ function buildExpressiveFace(
     eyePlane.rotation.x = 0.03;
     eyePlane.userData.isAnimeFaceDetail = true;
     eyeGroup.add(eyePlane);
+
+    // Sculpted 3D upper eyelid lash arc giving true eye-socket depth
+    const lashArc = new THREE.Mesh(
+      createSculptedSlabGeo(eyeW * 0.94, 0.016, 0.022, 0.004, 0.006),
+      browMat
+    );
+    lashArc.position.set(side * eyeSpread, eyeY + eyeH * 0.46, eyeZ + 0.012);
+    lashArc.rotation.set(0.08, side * 0.22, side * -0.09);
+    lashArc.userData.isAnimeFaceDetail = true;
+    eyeGroup.add(lashArc);
+
+    // Glossy 3D white catchlight pearl sitting proud of the curved iris for lively sparkling eyes
+    const glint = new THREE.Mesh(
+      createSculptedOrbGeo(0.016, 0.016, 0.008, 10, 8),
+      new THREE.MeshBasicMaterial({ color: '#FFFFFF', depthWrite: false })
+    );
+    glint.position.set(side * eyeSpread - side * 0.026, eyeY + 0.018, eyeZ + 0.02);
+    glint.userData.isAnimeFaceDetail = true;
+    eyeGroup.add(glint);
+
+    // Subtle warm Nendoroid cheek blush right under outer eye corner (skipped for Majin/alien eyes)
+    if (facialMark !== 'majin_eyes') {
+      const blush = new THREE.Mesh(
+        createSculptedOrbGeo(0.036, 0.017, 0.008, 10, 6),
+        new THREE.MeshBasicMaterial({
+          color: '#FB7185',
+          transparent: true,
+          opacity: 0.26,
+          depthWrite: false,
+        })
+      );
+      blush.position.set(side * (eyeSpread + 0.032), eyeY - eyeH * 0.62, eyeZ - 0.008);
+      blush.rotation.y = side * 0.34;
+      blush.userData.isAnimeFaceDetail = true;
+      faceRoot.add(blush);
+    }
   }
 
   // Nose (Usopp long nose, Chopper blue nose, or clean subtle anime nose ridge)
@@ -3112,17 +3239,28 @@ export function buildSemiChibiRig3D(params: {
       ? 0.94
       : 1.0;
 
-  // Ground contact shadow + cel aura ring (0 primitives, 0 canvas)
+  // Dual-layer grounded contact shadow (soft outer ambient shadow + tight dark boot core shadow!)
   const shadowMesh = new THREE.Mesh(
-    createSculptedDiscPlateGeo(0.56 * buildFactor, 0.56 * buildFactor, 0.008, 18),
+    createSculptedDiscPlateGeo(0.62 * buildFactor, 0.62 * buildFactor, 0.008, 22),
     new THREE.MeshBasicMaterial({
       map: getSoftShadowDataTexture(),
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       depthWrite: false,
     })
   );
   shadowMesh.position.y = 0.012;
+  const shadowCore = new THREE.Mesh(
+    createSculptedDiscPlateGeo(0.36 * buildFactor, 0.32 * buildFactor, 0.006, 18),
+    new THREE.MeshBasicMaterial({
+      color: '#03050C',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    })
+  );
+  shadowCore.position.y = 0.004;
+  shadowMesh.add(shadowCore);
   root.add(shadowMesh);
 
   const auraRing = new THREE.Mesh(
@@ -3283,6 +3421,25 @@ export function buildSemiChibiRig3D(params: {
       chestSeal.rotation.x = Math.PI * 0.5;
       chestSeal.position.set(-0.088 * buildFactor, 0.29, 0.175);
       torsoGroup.add(chestSeal);
+
+      // 3D layered Gi V-neck lapel folds + dark inner undershirt chest triangle
+      for (const s of [-1, 1] as const) {
+        const lapel = new THREE.Mesh(
+          createSculptedSlabGeo(0.048 * buildFactor, 0.23, 0.028, 0.008, 0.01),
+          primaryMat
+        );
+        lapel.position.set(s * 0.068 * buildFactor, 0.315, 0.156);
+        lapel.rotation.set(-0.18, s * 0.2, s * -0.44);
+        addCelOutline(lapel, 1.03);
+        torsoGroup.add(lapel);
+      }
+      const underV = new THREE.Mesh(
+        createSculptedSpireGeo(0.065 * buildFactor, 0.024, 0.19, 10, 0),
+        secondaryMat
+      );
+      underV.rotation.x = Math.PI;
+      underV.position.set(0, 0.425, 0.158);
+      torsoGroup.add(underV);
     }
   }
 
@@ -3361,14 +3518,28 @@ export function buildSemiChibiRig3D(params: {
       headGroup.add(ant);
     }
   } else if (charId !== 'freezer' && charId !== 'hit') {
+    const innerEarMat = makeToonMat(shadeColor(profile.skinColor || '#F2C094', -0.22), {
+      steps: 3,
+      finish: 'skin',
+      trackFlash,
+    });
     for (const s of [-1, 1] as const) {
       const ear = new THREE.Mesh(
-        createSculptedOrbGeo(0.03, 0.052, 0.024, 8, 5),
+        createSculptedOrbGeo(0.036, 0.058, 0.026, 14, 10),
         skinMat
       );
       ear.position.set(s * 0.252, -0.02, -0.01);
       ear.rotation.z = s * -0.18;
+      ear.castShadow = true;
+      addCelOutline(ear, 1.045);
       ear.userData.isAnimeFaceDetail = true;
+      // Recessed sculpted inner ear concha hollow for true 3D side silhouette
+      const concha = new THREE.Mesh(
+        createSculptedOrbGeo(0.02, 0.032, 0.012, 10, 8),
+        innerEarMat
+      );
+      concha.position.set(s * 0.01, 0, 0.018);
+      ear.add(concha);
       headGroup.add(ear);
     }
   }
@@ -4125,325 +4296,401 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       : Math.max(0.12, (1 - prog) * 0.38);
     rig.auraShell.scale.setScalar(isWindup ? 1.04 + prog * 0.14 : 1.18 - prog * 0.12);
 
+    // Anime sakuga ease-out for blindingly snappy release frames
+    const easeOut = 1 - Math.pow(1 - prog, 3);
+    const tremor = Math.sin(p.time * 54) * 0.018;
+
+    // Subtle ground Ki flare beneath caster during windup & blast release
+    rig.kiChargeAura.visible = isWindup ? prog > 0.18 : prog < 0.62;
+    if (rig.kiChargeAura.visible) {
+      const kd = rig.kiChargeAura.userData as {
+        groundDisc: THREE.Mesh;
+        coreMesh: THREE.Mesh;
+        petalsGroup: THREE.Group;
+        waveRings: THREE.Mesh[];
+        streaksGroup: THREE.Group;
+        petalMatOuter: THREE.MeshBasicMaterial;
+      };
+      kd.petalMatOuter.color.set(colHex);
+      (kd.groundDisc.material as THREE.MeshBasicMaterial).color.set(colHex);
+      const aStrength = isWindup ? 0.55 + prog * 0.45 : Math.max(0.25, 1 - prog * 1.1);
+      kd.groundDisc.scale.setScalar((0.88 + aStrength * 0.42) + Math.sin(p.time * 24) * 0.08);
+      kd.groundDisc.rotation.y = p.time * 4.5;
+      kd.coreMesh.scale.set(0.68 * aStrength, 0.78 * aStrength, 0.68 * aStrength);
+      kd.petalsGroup.rotation.y = p.time * 6.0;
+      kd.petalsGroup.scale.set(0.76 * aStrength, 0.72 * aStrength, 0.76 * aStrength);
+      for (let i = 0; i < kd.waveRings.length; i += 1) {
+        const ring = kd.waveRings[i];
+        const cycle = ((p.time * 3.0 + i * 0.5) % 1);
+        ring.position.y = 0.08 + cycle * 1.9;
+        ring.scale.setScalar(0.72 + cycle * 0.82);
+        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.72 * aStrength;
+      }
+      for (let i = 0; i < kd.streaksGroup.children.length; i += 1) {
+        const st = kd.streaksGroup.children[i];
+        const ph = Number(st.userData.phase || 0);
+        const rad = Number(st.userData.rad || 0.65);
+        const ang = Number(st.userData.ang || 0) + p.time * 2.2;
+        const cycle = ((p.time * 3.6 + ph) % 1);
+        st.position.set(Math.cos(ang) * rad, cycle * 2.1, Math.sin(ang) * rad);
+        st.scale.set(1, 0.65 + Math.sin(cycle * Math.PI) * 0.85, 1);
+      }
+    }
+
     if (pose === 'kamehameha_cup_thrust') {
       if (isWindup) {
-        const tremble = Math.sin(p.time * 42) * 0.016;
-        bodyY -= 0.1;
-        rig.bodyGroup.position.set(tremble, bodyY, 0);
-        rig.torsoGroup.rotation.set(0.22, -0.68, 0.06);
-        rig.headGroup.rotation.set(-0.18, 0.56, 0);
-        rig.leftLegPivot.rotation.set(-0.48, 0, -0.24);
-        rig.leftShinPivot.rotation.set(0.76, 0, 0);
-        rig.rightLegPivot.rotation.set(-0.36, 0, 0.24);
-        rig.rightShinPivot.rotation.set(0.68, 0, 0);
-        // Both hands pulled back cupping energy at right hip
-        rig.leftArmPivot.rotation.set(-0.62, -0.82, -0.18);
-        rig.leftForearmPivot.rotation.set(-0.98, 0.48, 0);
-        rig.rightArmPivot.rotation.set(-0.44, -0.45, 0.24);
-        rig.rightForearmPivot.rotation.set(-1.12, -0.35, 0);
+        // Iconic Dragon Ball hip-cupped deep horse stance
+        bodyY -= 0.14;
+        rig.bodyGroup.position.set(tremor, bodyY, -0.04 * prog);
+        rig.torsoGroup.rotation.set(0.26, -0.84, 0.08);
+        rig.headGroup.rotation.set(-0.2, 0.72, -0.04);
+        rig.leftLegPivot.rotation.set(-0.56, -0.1, -0.28);
+        rig.leftShinPivot.rotation.set(0.86, 0, 0);
+        rig.rightLegPivot.rotation.set(-0.42, 0.1, 0.28);
+        rig.rightShinPivot.rotation.set(0.78, 0, 0);
+        // Both wrists cupped tightly behind right hip cradling energy ball
+        rig.leftArmPivot.rotation.set(-0.68, -0.96, -0.14);
+        rig.leftForearmPivot.rotation.set(-1.12, 0.56, 0);
+        rig.rightArmPivot.rotation.set(-0.42, -0.58, 0.28);
+        rig.rightForearmPivot.rotation.set(-1.26, -0.44, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0.28, 0.66, -0.04);
-        rig.chargeOrb.scale.setScalar(0.65 + prog * 0.62 + Math.sin(p.time * 32) * 0.12);
+        rig.chargeOrb.position.set(0.32, 0.64, -0.08);
+        rig.chargeOrb.scale.setScalar(0.72 + prog * 0.72 + Math.sin(p.time * 42) * 0.16);
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.94;
+        chargeOrbMat.opacity = 0.96;
       } else {
-        const snap = Math.min(1, prog * 3.5);
-        bodyY -= 0.07 * (1 - prog);
-        rig.bodyGroup.position.set(0, bodyY, 0);
-        rig.torsoGroup.rotation.set(0.32 * snap, 0.04, 0);
-        rig.headGroup.rotation.set(-0.22, 0, 0);
-        rig.leftLegPivot.rotation.set(-0.46, 0, -0.2);
-        rig.leftShinPivot.rotation.set(0.7, 0, 0);
-        rig.rightLegPivot.rotation.set(0.28, 0, 0.2);
-        rig.rightShinPivot.rotation.set(0.34, 0, 0);
-        // Iconic twin-palm forward Kamehameha beam thrust
-        rig.leftArmPivot.rotation.set(-1.54, -0.24, -0.06);
-        rig.leftForearmPivot.rotation.set(-0.08, 0.18, 0);
-        rig.rightArmPivot.rotation.set(-1.54, 0.24, 0.06);
-        rig.rightForearmPivot.rotation.set(-0.08, -0.18, 0);
-        rig.chargeOrb.visible = prog < 0.75;
-        rig.chargeOrb.position.set(0, 0.84, 0.56);
-        rig.chargeOrb.scale.setScalar(0.95 * Math.max(0.2, 1 - prog * 0.6));
+        // Explosive straight-ahead Kamehameha twin-palm blast thrust + recoil tremor
+        const snap = easeOut;
+        const recoil = Math.sin(p.time * 58) * 0.028 * (1 - prog * 0.6);
+        bodyY -= 0.09 * (1 - prog * 0.55);
+        rig.bodyGroup.position.set(recoil * 0.4, bodyY, -0.09 * Math.sin(prog * Math.PI) + recoil);
+        rig.torsoGroup.rotation.set(0.38 * snap - recoil * 0.9, 0.04, 0);
+        rig.headGroup.rotation.set(-0.28, -0.02, 0);
+        rig.leftLegPivot.rotation.set(-0.54, 0, -0.22);
+        rig.leftShinPivot.rotation.set(0.78, 0, 0);
+        rig.rightLegPivot.rotation.set(0.34, 0, 0.22);
+        rig.rightShinPivot.rotation.set(0.38, 0, 0);
+        // Locked twin palms firing dead center straight forward
+        rig.leftArmPivot.rotation.set(-1.58 - recoil * 0.6, -0.28, -0.04);
+        rig.leftForearmPivot.rotation.set(-0.06, 0.22, 0);
+        rig.rightArmPivot.rotation.set(-1.58 - recoil * 0.6, 0.28, 0.04);
+        rig.rightForearmPivot.rotation.set(-0.06, -0.22, 0);
+        rig.chargeOrb.visible = prog < 0.85;
+        rig.chargeOrb.position.set(0, 0.84, 0.64);
+        rig.chargeOrb.scale.setScalar((1.15 + Math.sin(p.time * 48) * 0.16) * Math.max(0.28, 1 - prog * 0.55));
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.92;
+        chargeOrbMat.opacity = 0.95;
       }
     } else if (pose === 'twin_palm_cannon') {
       if (isWindup) {
-        bodyY -= 0.06;
-        rig.bodyGroup.position.set(Math.sin(p.time * 34) * 0.014, bodyY, 0);
-        rig.torsoGroup.rotation.set(-0.12, 0, 0);
-        rig.headGroup.rotation.set(0.05, 0, 0);
-        rig.leftLegPivot.rotation.set(-0.32, 0, -0.22);
-        rig.leftShinPivot.rotation.set(0.5, 0, 0);
-        rig.rightLegPivot.rotation.set(-0.32, 0, 0.22);
-        rig.rightShinPivot.rotation.set(0.5, 0, 0);
-        rig.leftArmPivot.rotation.set(-0.9, 0.65, -1.08);
-        rig.leftForearmPivot.rotation.set(-0.2, 0, 0);
-        rig.rightArmPivot.rotation.set(-0.9, -0.65, 1.08);
-        rig.rightForearmPivot.rotation.set(-0.2, 0, 0);
+        // Iconic Vegeta Final Flash wide T-spread charge
+        bodyY -= 0.1;
+        rig.bodyGroup.position.set(tremor * 1.1, bodyY, -0.03 * prog);
+        rig.torsoGroup.rotation.set(-0.22, 0, 0);
+        rig.headGroup.rotation.set(-0.14, 0, 0);
+        rig.leftLegPivot.rotation.set(-0.42, -0.08, -0.26);
+        rig.leftShinPivot.rotation.set(0.66, 0, 0);
+        rig.rightLegPivot.rotation.set(-0.42, 0.08, 0.26);
+        rig.rightShinPivot.rotation.set(0.66, 0, 0);
+        rig.leftArmPivot.rotation.set(-0.98, 0.72, -1.36);
+        rig.leftForearmPivot.rotation.set(-0.24, 0, 0);
+        rig.rightArmPivot.rotation.set(-0.98, -0.72, 1.36);
+        rig.rightForearmPivot.rotation.set(-0.24, 0, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0, 0.92, 0.36);
-        rig.chargeOrb.scale.setScalar(0.6 + prog * 0.75);
+        rig.chargeOrb.position.set(0, 0.94, 0.42);
+        rig.chargeOrb.scale.setScalar(0.68 + prog * 0.88 + Math.sin(p.time * 38) * 0.12);
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.88;
+        chargeOrbMat.opacity = 0.94;
       } else {
-        rig.bodyGroup.position.set(0, bodyY - 0.04, 0);
-        rig.torsoGroup.rotation.set(0.28, 0, 0);
-        rig.headGroup.rotation.set(-0.18, 0, 0);
-        rig.leftLegPivot.rotation.set(-0.38, 0, -0.2);
-        rig.leftShinPivot.rotation.set(0.55, 0, 0);
-        rig.rightLegPivot.rotation.set(0.24, 0, 0.2);
-        rig.rightShinPivot.rotation.set(0.32, 0, 0);
-        rig.leftArmPivot.rotation.set(-1.5, -0.2, -0.14);
-        rig.leftForearmPivot.rotation.set(-0.1, 0.16, 0);
-        rig.rightArmPivot.rotation.set(-1.5, 0.2, 0.14);
-        rig.rightForearmPivot.rotation.set(-0.1, -0.16, 0);
-        rig.chargeOrb.visible = false;
+        // Whipping hands together parallel forward into twin-rail cannon blast
+        const recoil = Math.sin(p.time * 52) * 0.025 * (1 - prog * 0.5);
+        rig.bodyGroup.position.set(0, bodyY - 0.06, -0.1 * (1 - prog * 0.6) + recoil);
+        rig.torsoGroup.rotation.set(0.36 * easeOut, 0, 0);
+        rig.headGroup.rotation.set(-0.26, 0, 0);
+        rig.leftLegPivot.rotation.set(-0.48, 0, -0.22);
+        rig.leftShinPivot.rotation.set(0.66, 0, 0);
+        rig.rightLegPivot.rotation.set(0.32, 0, 0.22);
+        rig.rightShinPivot.rotation.set(0.34, 0, 0);
+        rig.leftArmPivot.rotation.set(-1.58, -0.22, -0.12);
+        rig.leftForearmPivot.rotation.set(-0.08, 0.18, 0);
+        rig.rightArmPivot.rotation.set(-1.58, 0.22, 0.12);
+        rig.rightForearmPivot.rotation.set(-0.08, -0.18, 0);
+        rig.chargeOrb.visible = prog < 0.65;
+        rig.chargeOrb.position.set(0, 0.86, 0.6);
+        rig.chargeOrb.scale.setScalar(1.0 * (1 - prog * 0.6));
+        chargeOrbMat.color.set(colHex);
+        chargeOrbMat.opacity = 0.9;
       }
     } else if (pose === 'one_hand_cannon' || pose === 'finger_beam_snap') {
       const isFinger = pose === 'finger_beam_snap';
-      rig.bodyGroup.position.set(0, bodyY - (isWindup ? 0.05 : 0.02), 0);
-      rig.torsoGroup.rotation.set(isWindup ? -0.1 : 0.22, isWindup ? -0.35 : 0.34, 0);
-      rig.headGroup.rotation.set(-0.12, isWindup ? 0.25 : -0.28, 0);
-      rig.leftLegPivot.rotation.set(-0.34, 0, -0.16);
-      rig.leftShinPivot.rotation.set(0.48, 0, 0);
-      rig.rightLegPivot.rotation.set(0.24, 0, 0.16);
-      rig.rightShinPivot.rotation.set(0.3, 0, 0);
+      const recoil = !isWindup ? Math.sin(p.time * 50) * 0.022 * (1 - prog) : 0;
+      rig.bodyGroup.position.set(tremor * (isWindup ? 0.8 : 0.3), bodyY - (isWindup ? 0.08 : 0.04), recoil);
+      rig.torsoGroup.rotation.set(isWindup ? -0.14 : 0.28, isWindup ? -0.48 : 0.44 * easeOut, 0);
+      rig.headGroup.rotation.set(-0.16, isWindup ? 0.38 : -0.36, 0);
+      rig.leftLegPivot.rotation.set(-0.42, 0, -0.2);
+      rig.leftShinPivot.rotation.set(0.6, 0, 0);
+      rig.rightLegPivot.rotation.set(0.3, 0, 0.2);
+      rig.rightShinPivot.rotation.set(0.36, 0, 0);
       if (isWindup) {
-        rig.rightArmPivot.rotation.set(isFinger ? -2.1 : -0.55, -0.25, 0.4);
-        rig.rightForearmPivot.rotation.set(isFinger ? -1.4 : -1.05, 0, 0);
-        rig.leftArmPivot.rotation.set(-0.85, 0.2, -0.28);
-        rig.leftForearmPivot.rotation.set(-0.55, 0, 0);
+        // Makankosappo / Death Beam / Hollow Purple / Father-Son windup
+        rig.rightArmPivot.rotation.set(isFinger ? -2.25 : -0.58, -0.28, 0.44);
+        rig.rightForearmPivot.rotation.set(isFinger ? -1.48 : -1.16, 0, 0);
+        rig.leftArmPivot.rotation.set(isFinger ? -1.2 : -0.92, 0.24, -0.32);
+        rig.leftForearmPivot.rotation.set(-0.62, 0, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0.16, isFinger ? 1.18 : 0.92, 0.28);
-        rig.chargeOrb.scale.setScalar(0.45 + prog * 0.45);
+        rig.chargeOrb.position.set(0.18, isFinger ? 1.24 : 0.9, 0.32);
+        rig.chargeOrb.scale.setScalar(0.52 + prog * 0.56 + Math.sin(p.time * 40) * 0.1);
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.9;
+        chargeOrbMat.opacity = 0.94;
       } else {
-        rig.rightArmPivot.rotation.set(-1.58, 0.04, 0.04);
+        // Sniper-straight extended cannon/finger blast with off-arm counterbalance
+        rig.rightArmPivot.rotation.set(-1.62 - recoil * 0.8, 0.04, 0.04);
         rig.rightForearmPivot.rotation.set(-0.04, 0, 0);
-        rig.leftArmPivot.rotation.set(isFinger ? 0.45 : -1.15, isFinger ? 0.1 : -0.35, -0.24);
-        rig.leftForearmPivot.rotation.set(isFinger ? -0.45 : -0.42, 0.25, 0);
-        rig.chargeOrb.visible = prog < 0.45;
-        rig.chargeOrb.position.set(0.08, 0.9, 0.62);
-        rig.chargeOrb.scale.setScalar(0.55 * (1 - prog));
+        rig.leftArmPivot.rotation.set(isFinger ? 0.58 : -1.18, isFinger ? 0.12 : -0.38, -0.28);
+        rig.leftForearmPivot.rotation.set(isFinger ? -0.45 : -0.48, 0.25, 0);
+        rig.chargeOrb.visible = prog < 0.6;
+        rig.chargeOrb.position.set(0.1, 0.9, 0.72);
+        rig.chargeOrb.scale.setScalar(0.75 * (1 - prog * 0.5));
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.85;
+        chargeOrbMat.opacity = 0.92;
       }
     } else if (pose === 'overhead_gather_orb') {
       if (isWindup) {
-        rig.bodyGroup.position.set(0, bodyY + 0.06, 0);
-        rig.torsoGroup.rotation.set(-0.18, 0, 0);
-        rig.headGroup.rotation.set(-0.32, 0, 0);
-        rig.leftLegPivot.rotation.set(-0.28, 0, -0.18);
-        rig.leftShinPivot.rotation.set(0.4, 0, 0);
-        rig.rightLegPivot.rotation.set(-0.28, 0, 0.18);
-        rig.rightShinPivot.rotation.set(0.4, 0, 0);
-        rig.leftArmPivot.rotation.set(-2.78, 0.15, -0.24);
-        rig.leftForearmPivot.rotation.set(-0.2, 0, 0);
-        rig.rightArmPivot.rotation.set(-2.78, -0.15, 0.24);
-        rig.rightForearmPivot.rotation.set(-0.2, 0, 0);
+        // Monumental Genkidama / Supernova / Bajrang Gun sky-gathering pose
+        rig.bodyGroup.position.set(tremor * 0.7, bodyY + 0.1 + prog * 0.08, 0);
+        rig.torsoGroup.rotation.set(-0.24, 0, 0);
+        rig.headGroup.rotation.set(-0.42, 0, 0);
+        rig.leftLegPivot.rotation.set(-0.24, 0, -0.22);
+        rig.leftShinPivot.rotation.set(0.42, 0, 0);
+        rig.rightLegPivot.rotation.set(-0.24, 0, 0.22);
+        rig.rightShinPivot.rotation.set(0.42, 0, 0);
+        rig.leftArmPivot.rotation.set(-2.92, 0.14, -0.32);
+        rig.leftForearmPivot.rotation.set(-0.14, 0, 0);
+        rig.rightArmPivot.rotation.set(-2.92, -0.14, 0.32);
+        rig.rightForearmPivot.rotation.set(-0.14, 0, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0, 2.08 + prog * 0.2, 0.08);
-        rig.chargeOrb.scale.setScalar(1.0 + prog * 1.15);
+        rig.chargeOrb.position.set(0, 2.26 + prog * 0.24, 0.08);
+        rig.chargeOrb.scale.setScalar(1.22 + prog * 1.4 + Math.sin(p.time * 30) * 0.16);
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.92;
+        chargeOrbMat.opacity = 0.95;
       } else {
-        rig.bodyGroup.position.set(0, bodyY - 0.08, 0);
-        rig.torsoGroup.rotation.set(0.46, 0, 0);
-        rig.headGroup.rotation.set(-0.2, 0, 0);
-        rig.leftLegPivot.rotation.set(-0.42, 0, -0.18);
-        rig.leftShinPivot.rotation.set(0.6, 0, 0);
-        rig.rightLegPivot.rotation.set(0.28, 0, 0.18);
-        rig.rightShinPivot.rotation.set(0.35, 0, 0);
-        rig.leftArmPivot.rotation.set(-0.85, -0.15, -0.22);
-        rig.leftForearmPivot.rotation.set(-0.15, 0, 0);
-        rig.rightArmPivot.rotation.set(-0.85, 0.15, 0.22);
-        rig.rightForearmPivot.rotation.set(-0.15, 0, 0);
+        // Violent two-arm overhead hurl slam forward
+        const hurl = easeOut;
+        rig.bodyGroup.position.set(0, bodyY - 0.12 * hurl, 0.06 * hurl);
+        rig.torsoGroup.rotation.set(0.56 * hurl, 0, 0);
+        rig.headGroup.rotation.set(-0.28, 0, 0);
+        rig.leftLegPivot.rotation.set(-0.52, 0, -0.22);
+        rig.leftShinPivot.rotation.set(0.76, 0, 0);
+        rig.rightLegPivot.rotation.set(0.36, 0, 0.22);
+        rig.rightShinPivot.rotation.set(0.4, 0, 0);
+        const armSwing = -2.4 + hurl * 1.68;
+        rig.leftArmPivot.rotation.set(armSwing, -0.14, -0.24);
+        rig.leftForearmPivot.rotation.set(-0.12, 0, 0);
+        rig.rightArmPivot.rotation.set(armSwing, 0.14, 0.24);
+        rig.rightForearmPivot.rotation.set(-0.12, 0, 0);
         rig.chargeOrb.visible = false;
       }
     } else if (pose === 'rasengan_lunge' || pose === 'chidori_sprint') {
       const isChidori = pose === 'chidori_sprint';
-      rig.bodyGroup.position.set(0, bodyY - 0.11, 0);
-      rig.torsoGroup.rotation.set(isChidori ? 0.52 : 0.38, isWindup ? -0.45 : 0.48, 0);
-      rig.headGroup.rotation.set(-0.32, isWindup ? 0.35 : -0.35, 0);
-      rig.leftLegPivot.rotation.set(-0.62, 0, -0.18);
-      rig.leftShinPivot.rotation.set(0.84, 0, 0);
-      rig.rightLegPivot.rotation.set(0.46, 0, 0.18);
-      rig.rightShinPivot.rotation.set(0.42, 0, 0);
+      rig.bodyGroup.position.set(tremor * 0.7, bodyY - 0.15, isWindup ? -0.04 : 0.08 * easeOut);
+      rig.torsoGroup.rotation.set(isChidori ? 0.58 : 0.44, isWindup ? -0.58 : 0.58 * easeOut, 0);
+      rig.headGroup.rotation.set(-0.38, isWindup ? 0.42 : -0.44, 0);
+      rig.leftLegPivot.rotation.set(-0.72, 0, -0.2);
+      rig.leftShinPivot.rotation.set(0.96, 0, 0);
+      rig.rightLegPivot.rotation.set(0.54, 0, 0.2);
+      rig.rightShinPivot.rotation.set(0.46, 0, 0);
       if (isWindup) {
-        rig.rightArmPivot.rotation.set(isChidori ? 0.85 : 0.35, 0.2, 0.38);
-        rig.rightForearmPivot.rotation.set(-0.4, 0, 0);
-        rig.leftArmPivot.rotation.set(-1.15, -0.3, -0.25);
-        rig.leftForearmPivot.rotation.set(-0.5, 0, 0);
+        // Chidori drags lightning arm behind; Rasengan cradles spinning orb tight at waist
+        rig.rightArmPivot.rotation.set(isChidori ? 1.08 : 0.42, 0.22, 0.44);
+        rig.rightForearmPivot.rotation.set(isChidori ? -0.35 : -0.78, 0, 0);
+        rig.leftArmPivot.rotation.set(-1.26, -0.38, -0.22);
+        rig.leftForearmPivot.rotation.set(-0.62, 0, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0.32, 0.56, isChidori ? -0.34 : -0.12);
-        rig.chargeOrb.scale.setScalar(0.55 + Math.sin(p.time * 36) * 0.14);
+        rig.chargeOrb.position.set(0.36, 0.56, isChidori ? -0.4 : -0.1);
+        rig.chargeOrb.scale.setScalar(0.66 + Math.sin(p.time * 48) * 0.18);
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.92;
+        chargeOrbMat.opacity = 0.96;
       } else {
-        rig.rightArmPivot.rotation.set(-1.55, 0.18, 0.12);
-        rig.rightForearmPivot.rotation.set(-0.12, 0, 0);
-        rig.leftArmPivot.rotation.set(0.55, 0.15, -0.35);
-        rig.leftForearmPivot.rotation.set(-0.35, 0, 0);
-        rig.chargeOrb.visible = !isChidori && prog < 0.7;
-        rig.chargeOrb.position.set(0.08, 0.72, 0.55);
-        rig.chargeOrb.scale.setScalar(0.75 * (1 - prog * 0.5));
+        // Explosive palm-first Rasengan drive / Chidori javelin pierce
+        rig.rightArmPivot.rotation.set(-1.62, 0.16, 0.08);
+        rig.rightForearmPivot.rotation.set(-0.08, 0, 0);
+        rig.leftArmPivot.rotation.set(0.72, 0.18, -0.42);
+        rig.leftForearmPivot.rotation.set(-0.38, 0, 0);
+        rig.chargeOrb.visible = prog < 0.85;
+        rig.chargeOrb.position.set(0.1, 0.74, 0.64);
+        rig.chargeOrb.scale.setScalar((isChidori ? 0.68 : 0.96) * Math.max(0.35, 1 - prog * 0.45));
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.88;
+        chargeOrbMat.opacity = 0.95;
       }
     } else if (pose === 'katana_iaijutsu' || pose === 'twin_blade_x') {
       const isTwin = pose === 'twin_blade_x';
-      const swing = isWindup ? -0.85 : -0.85 + prog * 1.75;
-      rig.bodyGroup.position.set(0, bodyY - 0.05, 0);
-      rig.torsoGroup.rotation.set(0.24, swing, isTwin ? 0 : -0.12);
-      rig.headGroup.rotation.set(-0.18, -swing * 0.55, 0);
-      rig.leftLegPivot.rotation.set(-0.4, 0, -0.2);
-      rig.leftShinPivot.rotation.set(0.58, 0, 0);
-      rig.rightLegPivot.rotation.set(0.3, 0, 0.2);
-      rig.rightShinPivot.rotation.set(0.36, 0, 0);
+      // Deep battoujutsu sheath coil -> blinding ease-out follow-through arc
+      const swing = isWindup ? -1.08 : -1.08 + easeOut * 2.42;
+      rig.bodyGroup.position.set(0, bodyY - (isWindup ? 0.14 : 0.07), isWindup ? -0.05 : 0.08 * easeOut);
+      rig.torsoGroup.rotation.set(isWindup ? 0.34 : 0.28, swing, isTwin ? 0 : -0.16);
+      rig.headGroup.rotation.set(-0.24, -swing * 0.52, 0);
+      rig.leftLegPivot.rotation.set(-0.52, 0, -0.24);
+      rig.leftShinPivot.rotation.set(0.74, 0, 0);
+      rig.rightLegPivot.rotation.set(0.4, 0, 0.24);
+      rig.rightShinPivot.rotation.set(0.42, 0, 0);
       if (isTwin) {
-        const crossAngle = isWindup ? 0.55 : -0.95 * prog;
-        rig.leftArmPivot.rotation.set(-1.35, crossAngle, -0.35 - prog * 0.65);
-        rig.leftForearmPivot.rotation.set(-0.3, 0, 0);
-        rig.rightArmPivot.rotation.set(-1.35, -crossAngle, 0.35 + prog * 0.65);
-        rig.rightForearmPivot.rotation.set(-0.3, 0, 0);
+        const crossAngle = isWindup ? 0.72 : -1.12 * easeOut;
+        rig.leftArmPivot.rotation.set(-1.38, crossAngle, -0.42 - easeOut * 0.75);
+        rig.leftForearmPivot.rotation.set(-0.26, 0, 0);
+        rig.rightArmPivot.rotation.set(-1.38, -crossAngle, 0.42 + easeOut * 0.75);
+        rig.rightForearmPivot.rotation.set(-0.26, 0, 0);
       } else {
-        const arc = isWindup ? -0.95 : -0.95 + prog * 2.15;
-        rig.rightArmPivot.rotation.set(-1.35, arc, 0.45);
-        rig.rightForearmPivot.rotation.set(-0.22, 0, 0);
-        rig.leftArmPivot.rotation.set(-1.05, arc * 0.75 - 0.35, -0.25);
-        rig.leftForearmPivot.rotation.set(-0.42, 0.25, 0);
+        const arc = isWindup ? -1.18 : -1.18 + easeOut * 2.55;
+        rig.rightArmPivot.rotation.set(-1.36, arc, 0.48);
+        rig.rightForearmPivot.rotation.set(-0.18, 0, 0);
+        rig.leftArmPivot.rotation.set(-1.12, arc * 0.78 - 0.36, -0.28);
+        rig.leftForearmPivot.rotation.set(-0.46, 0.28, 0);
       }
-      rig.chargeOrb.visible = false;
-    } else if (pose === 'hand_seal_summon') {
-      // Ninja Ram / Shadow Monarch hand seal -> commanding clone summon sweep
-      rig.bodyGroup.position.set(0, bodyY - (isWindup ? 0.06 : 0), 0);
-      rig.torsoGroup.rotation.set(isWindup ? 0.12 : 0.2, 0, 0);
-      rig.headGroup.rotation.set(-0.12, 0, 0);
-      rig.leftLegPivot.rotation.set(-0.32, 0, -0.18);
-      rig.leftShinPivot.rotation.set(0.5, 0, 0);
-      rig.rightLegPivot.rotation.set(0.18, 0, 0.18);
-      rig.rightShinPivot.rotation.set(0.28, 0, 0);
+      rig.chargeOrb.visible = isWindup;
       if (isWindup) {
-        rig.leftArmPivot.rotation.set(-1.12, -0.58, -0.15);
-        rig.leftForearmPivot.rotation.set(-1.25, 0.4, 0);
-        rig.rightArmPivot.rotation.set(-1.12, 0.58, 0.15);
-        rig.rightForearmPivot.rotation.set(-1.25, -0.4, 0);
-        rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0, 0.94, 0.32);
-        rig.chargeOrb.scale.setScalar(0.35 + Math.sin(p.time * 28) * 0.08);
+        rig.chargeOrb.position.set(-0.22, 0.72, 0.16);
+        rig.chargeOrb.scale.setScalar(0.32 + prog * 0.28);
         chargeOrbMat.color.set(colHex);
         chargeOrbMat.opacity = 0.85;
+      }
+    } else if (pose === 'hand_seal_summon') {
+      // Crisp ninja hand seal / Shadow Monarch ARISE command sweep
+      rig.bodyGroup.position.set(0, bodyY - (isWindup ? 0.08 : 0), 0);
+      rig.torsoGroup.rotation.set(isWindup ? 0.16 : 0.24, isWindup ? 0 : 0.18 * easeOut, 0);
+      rig.headGroup.rotation.set(-0.16, 0, 0);
+      rig.leftLegPivot.rotation.set(-0.38, 0, -0.2);
+      rig.leftShinPivot.rotation.set(0.58, 0, 0);
+      rig.rightLegPivot.rotation.set(0.24, 0, 0.2);
+      rig.rightShinPivot.rotation.set(0.32, 0, 0);
+      if (isWindup) {
+        rig.leftArmPivot.rotation.set(-1.18, -0.64, -0.14);
+        rig.leftForearmPivot.rotation.set(-1.34, 0.44, 0);
+        rig.rightArmPivot.rotation.set(-1.18, 0.64, 0.14);
+        rig.rightForearmPivot.rotation.set(-1.34, -0.44, 0);
+        rig.chargeOrb.visible = true;
+        rig.chargeOrb.position.set(0, 0.94, 0.34);
+        rig.chargeOrb.scale.setScalar(0.4 + Math.sin(p.time * 34) * 0.1);
+        chargeOrbMat.color.set(colHex);
+        chargeOrbMat.opacity = 0.9;
       } else {
-        rig.rightArmPivot.rotation.set(-2.15 + prog * 0.65, 0.12, 0.28);
-        rig.rightForearmPivot.rotation.set(-0.15, 0, 0);
-        rig.leftArmPivot.rotation.set(-0.8, -0.3, -0.26);
-        rig.leftForearmPivot.rotation.set(-0.85, 0.2, 0);
+        rig.rightArmPivot.rotation.set(-2.32 + easeOut * 0.82, 0.12, 0.3);
+        rig.rightForearmPivot.rotation.set(-0.12, 0, 0);
+        rig.leftArmPivot.rotation.set(-0.82, -0.32, -0.28);
+        rig.leftForearmPivot.rotation.set(-0.92, 0.22, 0);
         rig.chargeOrb.visible = false;
       }
     } else if (pose === 'rapid_fist_barrage') {
-      const punch = Math.sin(p.time * 48);
-      rig.bodyGroup.position.set(punch * 0.03, bodyY - 0.05, 0);
-      rig.torsoGroup.rotation.set(0.28, punch * 0.34, 0);
-      rig.headGroup.rotation.set(-0.2, -punch * 0.24, 0);
-      rig.leftLegPivot.rotation.set(-0.36, 0, -0.18);
-      rig.leftShinPivot.rotation.set(0.54, 0, 0);
-      rig.rightLegPivot.rotation.set(0.24, 0, 0.18);
-      rig.rightShinPivot.rotation.set(0.34, 0, 0);
-      rig.leftArmPivot.rotation.set(-1.28 + punch * 0.55, 0.12, -0.16);
-      rig.leftForearmPivot.rotation.set(punch > 0 ? -0.18 : -1.05, 0, 0);
-      rig.rightArmPivot.rotation.set(-1.28 - punch * 0.55, -0.12, 0.16);
-      rig.rightForearmPivot.rotation.set(punch < 0 ? -0.18 : -1.05, 0, 0);
+      // Consecutive Normal Punches / Meteor barrage alternating pistons
+      const punch = Math.sin(p.time * 58);
+      rig.bodyGroup.position.set(punch * 0.038, bodyY - 0.07, 0.03);
+      rig.torsoGroup.rotation.set(0.34, punch * 0.42, 0);
+      rig.headGroup.rotation.set(-0.24, -punch * 0.28, 0);
+      rig.leftLegPivot.rotation.set(-0.44, 0, -0.2);
+      rig.leftShinPivot.rotation.set(0.62, 0, 0);
+      rig.rightLegPivot.rotation.set(0.3, 0, 0.2);
+      rig.rightShinPivot.rotation.set(0.38, 0, 0);
+      rig.leftArmPivot.rotation.set(-1.34 + punch * 0.64, 0.14, -0.14);
+      rig.leftForearmPivot.rotation.set(punch > 0 ? -0.12 : -1.16, 0, 0);
+      rig.rightArmPivot.rotation.set(-1.34 - punch * 0.64, -0.14, 0.14);
+      rig.rightForearmPivot.rotation.set(punch < 0 ? -0.12 : -1.16, 0, 0);
       rig.chargeOrb.visible = false;
     } else if (pose === 'heavy_hook_slam') {
       if (isWindup) {
-        rig.bodyGroup.position.set(0, bodyY - 0.08, 0);
-        rig.torsoGroup.rotation.set(0.14, -0.82, 0.08);
-        rig.headGroup.rotation.set(-0.12, 0.58, 0);
-        rig.leftLegPivot.rotation.set(-0.42, 0, -0.18);
-        rig.leftShinPivot.rotation.set(0.6, 0, 0);
-        rig.rightLegPivot.rotation.set(0.22, 0, 0.18);
-        rig.rightShinPivot.rotation.set(0.4, 0, 0);
-        rig.rightArmPivot.rotation.set(0.38, -0.45, 0.62);
-        rig.rightForearmPivot.rotation.set(-0.75, 0, 0);
-        rig.leftArmPivot.rotation.set(-1.12, 0.25, -0.3);
-        rig.leftForearmPivot.rotation.set(-0.48, 0, 0);
+        // Saitama Serious Punch / Luffy Red Hawk / Gon Jajanken pulled-back coil
+        bodyY -= 0.12;
+        rig.bodyGroup.position.set(tremor, bodyY, -0.05 * prog);
+        rig.torsoGroup.rotation.set(0.18, -1.02, 0.12);
+        rig.headGroup.rotation.set(-0.14, 0.74, 0);
+        rig.leftLegPivot.rotation.set(-0.5, 0, -0.22);
+        rig.leftShinPivot.rotation.set(0.7, 0, 0);
+        rig.rightLegPivot.rotation.set(0.28, 0, 0.22);
+        rig.rightShinPivot.rotation.set(0.46, 0, 0);
+        rig.rightArmPivot.rotation.set(0.62, -0.52, 0.72);
+        rig.rightForearmPivot.rotation.set(-0.88, 0, 0);
+        rig.leftArmPivot.rotation.set(-1.18, 0.28, -0.34);
+        rig.leftForearmPivot.rotation.set(-0.52, 0, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(0.36, 0.74, -0.28);
-        rig.chargeOrb.scale.setScalar(0.55 + prog * 0.38);
+        rig.chargeOrb.position.set(0.42, 0.72, -0.34);
+        rig.chargeOrb.scale.setScalar(0.64 + prog * 0.52 + Math.sin(p.time * 42) * 0.12);
+        chargeOrbMat.color.set(colHex);
+        chargeOrbMat.opacity = 0.94;
+      } else {
+        // Earth-shattering straight/hook follow-through with shoulder whip
+        const snap = easeOut;
+        const recoil = Math.sin(p.time * 50) * 0.024 * (1 - prog);
+        rig.bodyGroup.position.set(0, bodyY - 0.07, 0.09 * snap + recoil);
+        rig.torsoGroup.rotation.set(0.44, -0.7 + snap * 1.62, -0.06);
+        rig.headGroup.rotation.set(-0.28, 0.48 - snap * 1.04, 0);
+        rig.leftLegPivot.rotation.set(-0.58, 0, -0.22);
+        rig.leftShinPivot.rotation.set(0.78, 0, 0);
+        rig.rightLegPivot.rotation.set(0.44, 0, 0.22);
+        rig.rightShinPivot.rotation.set(0.36, 0, 0);
+        rig.rightArmPivot.rotation.set(-1.58, -0.18 + snap * 0.46, 0.1);
+        rig.rightForearmPivot.rotation.set(-0.06, 0, 0);
+        rig.leftArmPivot.rotation.set(0.56, 0.22, -0.4);
+        rig.leftForearmPivot.rotation.set(-0.52, 0, 0);
+        rig.chargeOrb.visible = prog < 0.35;
+        rig.chargeOrb.position.set(0.08, 0.86, 0.68);
+        rig.chargeOrb.scale.setScalar(0.95 * (1 - prog));
         chargeOrbMat.color.set(colHex);
         chargeOrbMat.opacity = 0.88;
-      } else {
-        const snap = Math.min(1, prog * 3);
-        rig.bodyGroup.position.set(0, bodyY - 0.04, 0);
-        rig.torsoGroup.rotation.set(0.36, -0.6 + snap * 1.38, 0);
-        rig.headGroup.rotation.set(-0.22, 0.4 - snap * 0.9, 0);
-        rig.leftLegPivot.rotation.set(-0.46, 0, -0.18);
-        rig.leftShinPivot.rotation.set(0.64, 0, 0);
-        rig.rightLegPivot.rotation.set(0.32, 0, 0.18);
-        rig.rightShinPivot.rotation.set(0.34, 0, 0);
-        rig.rightArmPivot.rotation.set(-1.52, -0.15 + snap * 0.42, 0.12);
-        rig.rightForearmPivot.rotation.set(-0.08, 0, 0);
-        rig.leftArmPivot.rotation.set(0.42, 0.2, -0.36);
-        rig.leftForearmPivot.rotation.set(-0.48, 0, 0);
-        rig.chargeOrb.visible = false;
       }
     } else if (pose === 'bow_draw_arrow') {
-      rig.bodyGroup.position.set(0, bodyY - 0.04, 0);
-      rig.torsoGroup.rotation.set(0.12, -0.58, 0);
-      rig.headGroup.rotation.set(-0.1, 0.48, 0);
-      rig.leftLegPivot.rotation.set(-0.32, 0, -0.2);
-      rig.leftShinPivot.rotation.set(0.46, 0, 0);
-      rig.rightLegPivot.rotation.set(0.22, 0, 0.2);
-      rig.rightShinPivot.rotation.set(0.3, 0, 0);
-      rig.leftArmPivot.rotation.set(-1.48, 0.45, -0.15);
-      rig.leftForearmPivot.rotation.set(-0.08, 0, 0);
+      // Sukuna Fuga / Sasuke Indra's Arrow taut archer draw
+      rig.bodyGroup.position.set(tremor * (isWindup ? 0.5 : 0.2), bodyY - 0.06, 0);
+      rig.torsoGroup.rotation.set(0.14, -0.68, 0);
+      rig.headGroup.rotation.set(-0.12, 0.56, 0);
+      rig.leftLegPivot.rotation.set(-0.38, 0, -0.22);
+      rig.leftShinPivot.rotation.set(0.54, 0, 0);
+      rig.rightLegPivot.rotation.set(0.28, 0, 0.22);
+      rig.rightShinPivot.rotation.set(0.34, 0, 0);
+      rig.leftArmPivot.rotation.set(-1.54, 0.48, -0.14);
+      rig.leftForearmPivot.rotation.set(-0.06, 0, 0);
       if (isWindup) {
-        rig.rightArmPivot.rotation.set(-1.22, -0.58, 0.65);
-        rig.rightForearmPivot.rotation.set(-1.38, 0, 0);
+        rig.rightArmPivot.rotation.set(-1.26, -0.68, 0.72);
+        rig.rightForearmPivot.rotation.set(-1.46, 0, 0);
         rig.chargeOrb.visible = true;
-        rig.chargeOrb.position.set(-0.05, 0.98, 0.52);
-        rig.chargeOrb.scale.setScalar(0.5 + prog * 0.45);
+        rig.chargeOrb.position.set(-0.05, 0.98, 0.58);
+        rig.chargeOrb.scale.setScalar(0.58 + prog * 0.52 + Math.sin(p.time * 40) * 0.1);
         chargeOrbMat.color.set(colHex);
-        chargeOrbMat.opacity = 0.92;
+        chargeOrbMat.opacity = 0.96;
       } else {
-        rig.rightArmPivot.rotation.set(-1.42, 0.22, 0.35);
-        rig.rightForearmPivot.rotation.set(-0.22, 0, 0);
+        rig.rightArmPivot.rotation.set(-1.44, 0.26, 0.42);
+        rig.rightForearmPivot.rotation.set(-0.18, 0, 0);
         rig.chargeOrb.visible = false;
       }
     } else if (pose === 'domain_mudra') {
-      // Sovereign levitating Domain Expansion mudra pose
-      rig.bodyGroup.position.set(0, bodyY + 0.14 + Math.sin(p.time * 9) * 0.03, 0);
-      rig.torsoGroup.rotation.set(-0.08, 0, 0);
-      rig.headGroup.rotation.set(-0.08, 0, 0);
-      rig.leftLegPivot.rotation.set(-0.14, 0, -0.12);
-      rig.leftShinPivot.rotation.set(0.32, 0, 0);
-      rig.rightLegPivot.rotation.set(-0.04, 0, 0.12);
-      rig.rightShinPivot.rotation.set(0.24, 0, 0);
-      rig.rightArmPivot.rotation.set(-1.62, -0.25, 0.12);
-      rig.rightForearmPivot.rotation.set(-1.18, 0.18, 0);
-      rig.leftArmPivot.rotation.set(0.18, 0, -0.34);
-      rig.leftForearmPivot.rotation.set(-0.32, 0, 0);
+      // Sovereign levitating Domain Expansion mudra pose (Gojo / Sukuna / Mob 100%)
+      rig.bodyGroup.position.set(0, bodyY + 0.18 + Math.sin(p.time * 9) * 0.04, 0);
+      rig.torsoGroup.rotation.set(-0.1, 0, 0);
+      rig.headGroup.rotation.set(-0.1, 0, 0);
+      rig.leftLegPivot.rotation.set(-0.18, 0, -0.14);
+      rig.leftShinPivot.rotation.set(0.38, 0, 0);
+      rig.rightLegPivot.rotation.set(-0.06, 0, 0.14);
+      rig.rightShinPivot.rotation.set(0.28, 0, 0);
+      rig.rightArmPivot.rotation.set(-1.72, -0.26, 0.1);
+      rig.rightForearmPivot.rotation.set(-1.28, 0.2, 0);
+      rig.leftArmPivot.rotation.set(0.22, 0, -0.38);
+      rig.leftForearmPivot.rotation.set(-0.34, 0, 0);
       rig.chargeOrb.visible = true;
-      rig.chargeOrb.position.set(0.1, 1.15, 0.26);
-      rig.chargeOrb.scale.setScalar(0.38 + Math.sin(p.time * 22) * 0.1);
+      rig.chargeOrb.position.set(0.1, 1.18, 0.28);
+      rig.chargeOrb.scale.setScalar(0.46 + Math.sin(p.time * 26) * 0.14);
       chargeOrbMat.color.set(colHex);
-      chargeOrbMat.opacity = 0.85;
+      chargeOrbMat.opacity = 0.92;
     } else {
-      // scythe_chain_whirl: full spinning tornado slash
-      const spinYaw = prog * Math.PI * 2.2;
-      rig.bodyGroup.position.set(0, bodyY + Math.sin(prog * Math.PI) * 0.14, 0);
-      rig.torsoGroup.rotation.set(0.18, spinYaw, 0.12);
-      rig.headGroup.rotation.set(-0.14, 0, 0);
-      rig.leftLegPivot.rotation.set(-0.28, 0, -0.24);
-      rig.leftShinPivot.rotation.set(0.45, 0, 0);
-      rig.rightLegPivot.rotation.set(0.24, 0, 0.24);
-      rig.rightShinPivot.rotation.set(0.45, 0, 0);
-      rig.leftArmPivot.rotation.set(-1.25, 0, -0.95);
-      rig.leftForearmPivot.rotation.set(-0.25, 0, 0);
-      rig.rightArmPivot.rotation.set(-1.25, 0, 0.95);
-      rig.rightForearmPivot.rotation.set(-0.25, 0, 0);
+      // scythe_chain_whirl: full airborne corkscrew tornado slash
+      const spinYaw = easeOut * Math.PI * 2.6;
+      rig.bodyGroup.position.set(0, bodyY + 0.06 + Math.sin(prog * Math.PI) * 0.18, 0);
+      rig.torsoGroup.rotation.set(0.22, spinYaw, 0.14);
+      rig.headGroup.rotation.set(-0.16, 0, 0);
+      rig.leftLegPivot.rotation.set(-0.36, 0, -0.28);
+      rig.leftShinPivot.rotation.set(0.54, 0, 0);
+      rig.rightLegPivot.rotation.set(0.3, 0, 0.28);
+      rig.rightShinPivot.rotation.set(0.54, 0, 0);
+      rig.leftArmPivot.rotation.set(-1.32, 0, -1.08);
+      rig.leftForearmPivot.rotation.set(-0.22, 0, 0);
+      rig.rightArmPivot.rotation.set(-1.32, 0, 1.08);
+      rig.rightForearmPivot.rotation.set(-0.22, 0, 0);
       rig.chargeOrb.visible = false;
     }
   } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0) {
@@ -4701,7 +4948,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     }
   }
 
-  // Micro squash-and-stretch on dash, dodge, hit recoil, and heavy release
+  // Micro squash-and-stretch on dash, dodge, hit recoil, and anime windup/release
   let targetScaleX = 1;
   let targetScaleY = 1;
   let targetScaleZ = 1;
@@ -4714,20 +4961,32 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     targetScaleX = 1 + 0.08 * sf;
     targetScaleY = 1 - 0.09 * sf;
     targetScaleZ = 1 + 0.06 * sf;
+  } else if (p.techCastPhase === 'windup') {
+    const wp = Math.max(0, Math.min(1, p.techCastProgress ?? 0.5));
+    targetScaleX = 1 + 0.07 * wp;
+    targetScaleY = 1 - 0.08 * wp;
+    targetScaleZ = 1 + 0.05 * wp;
+  } else if (p.techCastPhase === 'release') {
+    const rp = Math.max(0, Math.min(1, p.techCastProgress ?? 0.5));
+    const snapAmt = Math.max(0, 1 - rp * 1.4);
+    targetScaleX = 1 - 0.06 * snapAmt;
+    targetScaleY = 1 + 0.05 * snapAmt;
+    targetScaleZ = 1 + 0.11 * snapAmt;
   } else if (p.attackAnimTimer > 0.02 && (p.attackTier ?? 0) >= 2) {
-    targetScaleX = 1.04;
-    targetScaleY = 0.96;
-    targetScaleZ = 1.07;
+    targetScaleX = 1.05;
+    targetScaleY = 0.95;
+    targetScaleZ = 1.08;
   }
 
-  // Frame-rate independent exponential damping for silky pose transitions
+  // Frame-rate independent exponential damping for silky yet snappy anime pose pops
+  const isTechCast = Boolean(p.techCastPhase && p.techCastPhase !== 'none');
   const isSnappyState =
     p.isDashing ||
     p.isJustDodging ||
     (p.staggerTimer ?? 0) > 0.02 ||
     p.attackAnimTimer > 0.02 ||
-    Boolean(p.techCastPhase && p.techCastPhase !== 'none');
-  const poseLambda = isSnappyState ? 24 : 15;
+    isTechCast;
+  const poseLambda = isTechCast ? 32 : isSnappyState ? 25 : 15;
   const blend = animState.init ? 1 - Math.exp(-poseLambda * effDt) : 1;
 
   animState.bodyX += (rig.bodyGroup.position.x - animState.bodyX) * blend;
@@ -5266,6 +5525,7 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
     ...TOON_RAMP_CACHE.values(),
     ...GLOW_TEX_CACHE.values(),
     ...STONE_TEX_CACHE.values(),
+    ...MATERIAL_BUMP_CACHE.values(),
     ...ANIME_EYE_TEX_CACHE.values(),
   ]);
   group.traverse((obj) => {
@@ -5288,9 +5548,11 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
       if (mat.userData?.sharedOutline) continue;
       const m = mat as THREE.MeshStandardMaterial & {
         map?: THREE.Texture | null;
+        bumpMap?: THREE.Texture | null;
         gradientMap?: THREE.Texture | null;
       };
       if (m.map && !cachedTextures.has(m.map)) m.map.dispose();
+      if (m.bumpMap && !cachedTextures.has(m.bumpMap)) m.bumpMap.dispose();
       if (m.gradientMap && !cachedTextures.has(m.gradientMap)) m.gradientMap.dispose();
       mat.dispose();
     }

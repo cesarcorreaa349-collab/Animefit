@@ -59,15 +59,54 @@ import {
   WALL_PAD,
   WALL_TOP,
 } from '../utils/roomTowerTypes';
+import { getStarterAttackLoadoutPresets } from '../data/movesets';
+import {
+  resolveRoomTowerTechnique,
+  type RoomTowerTechniqueDef,
+  type TechImpactKind,
+  type TechPoseId,
+  type TechVisualPattern,
+} from '../data/roomTowerTechniques';
+import type { ProjectileVisualStyle } from '../data/roomVisualCatalog';
 import type {
   SyncBerryInput,
   SyncEnemyInput,
   SyncFloatInput,
   SyncHazardInput,
   SyncParticleInput,
+  SyncPlayerBeamInput,
   SyncProjectileInput,
+  SyncTechAuraInput,
   SyncTechImpactInput,
 } from '../three/arenaScene3D';
+
+const _DUEL_TECH_CACHE = new Map<string, RoomTowerTechniqueDef>();
+
+function resolveDuelCharacterTech(
+  charId: string | undefined,
+  action: 'shot' | 'special' | 'ultimate'
+): RoomTowerTechniqueDef {
+  const safeChar = charId || 'goku';
+  const key = `${safeChar}:${action}`;
+  const cached = _DUEL_TECH_CACHE.get(key);
+  if (cached) return cached;
+  const slot =
+    action === 'ultimate' ? 'ultimate' : action === 'special' ? 'special' : 'physical';
+  const presets = getStarterAttackLoadoutPresets(safeChar, 50);
+  const candidate =
+    presets[0]?.[slot] || {
+      id: `${safeChar}_${slot}`,
+      slot,
+      name: slot,
+      effect: '',
+      dmgPct: 100,
+      accentColor: '#38BDF8',
+      charId: safeChar,
+    };
+  const resolved = resolveRoomTowerTechnique(candidate, slot);
+  _DUEL_TECH_CACHE.set(key, resolved);
+  return resolved;
+}
 import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
 import {
   ChibiArenaStage,
@@ -213,7 +252,16 @@ interface ActiveProjectile {
   vy: number;
   radius: number;
   color: string;
+  coreColor?: string;
+  style?: ProjectileVisualStyle;
+  visualPattern?: TechVisualPattern;
+  impactKind?: TechImpactKind;
+  isGenkidama?: boolean;
   life: number;
+}
+
+interface ActiveDuelBeam extends SyncPlayerBeamInput {
+  casterSide: 'me' | 'opp';
 }
 
 interface PendingCastState {
@@ -681,8 +729,13 @@ export function Duel3DArenaSection({
     oppHitFromAngle: 0,
     oppAtkTimer: 0,
     oppAttackTier: 0 as 0 | 1 | 2 | 3,
-    oppTechPoseId: undefined as 'kamehameha_cup_thrust' | 'overhead_gather_orb' | undefined,
+    oppLastCastMaxAtk: 0.42,
+    oppTechPoseId: undefined as TechPoseId | undefined,
     oppTechAccentColor: '#FB7185',
+    meLastCastPose: undefined as TechPoseId | undefined,
+    meLastCastColor: '#38BDF8',
+    meLastCastTier: 0 as 0 | 1 | 2 | 3,
+    meLastCastMaxAtk: 0.42,
     oppChargingKiUntil: 0,
     oppStepDustTimer: 0,
     kiSparkTimer: 0,
@@ -696,6 +749,8 @@ export function Duel3DArenaSection({
     joyDx: 0,
     joyDy: 0,
     projectiles: [] as ActiveProjectile[],
+    beams: [] as ActiveDuelBeam[],
+    techAuras: [] as SyncTechAuraInput[],
     particles: [] as SyncParticleInput[],
     floats: [] as SyncFloatInput[],
     impacts: [] as SyncTechImpactInput[],
@@ -1596,6 +1651,8 @@ export function Duel3DArenaSection({
       sim.oppDashingUntil = 0;
       sim.oppAttackTier = 0;
       sim.oppTechPoseId = undefined;
+      sim.meLastCastPose = undefined;
+      sim.meLastCastTier = 0;
       sim.oppThreatUntil = 0;
       setRivalThreat((prev) => (prev.active ? { ...prev, active: false } : prev));
       setIsChargingKi(false);
@@ -1603,6 +1660,8 @@ export function Duel3DArenaSection({
       sim.oppTelegraphTimer = 0;
       sim.hitstopTimer = 0;
       sim.projectiles = [];
+      sim.beams = [];
+      sim.techAuras = [];
       sim.meteorStrikes = [];
       sim.localDrops.clear();
       sim.claimedSent.clear();
@@ -1713,6 +1772,21 @@ export function Duel3DArenaSection({
       if (ev.action === 'pet' && !isMe) {
         sim.oppPetCastFlash = 0.28;
       }
+      const casterCharId =
+        m.fighters[ev.from]?.charId || (isMe ? currentUser.charId : 'vegeta');
+      const tech =
+        ev.action === 'shot' || ev.action === 'special' || ev.action === 'ultimate'
+          ? resolveDuelCharacterTech(casterCharId, ev.action)
+          : null;
+      const projColor = tech?.accentColor || ev.color;
+      const projCoreColor = tech?.coreColor || '#FFFFFF';
+      const isBeamTech =
+        (ev.action === 'special' || ev.action === 'ultimate') &&
+        Boolean(
+          tech &&
+            (tech.visualPattern === 'kamehameha_beam' ||
+              tech.visualPattern === 'twin_rail_beam')
+        );
       const speed =
         ev.action === 'ultimate'
           ? 255
@@ -1733,28 +1807,93 @@ export function Duel3DArenaSection({
         vx: Math.cos(ev.angle) * speed,
         vy: Math.sin(ev.angle) * speed,
         radius,
-        color: ev.color,
+        color: projColor,
+        coreColor: projCoreColor,
+        style: tech?.projStyle || (ev.action === 'pet' ? 'meteor_orb' : 'ki_beam'),
+        visualPattern: tech?.visualPattern,
+        impactKind: tech?.impactKind,
+        isGenkidama: tech?.id === 'u_genkidama',
         life: 2.0,
       });
+
+      // Spawn anime signature beams, swirling helix/domain auras, and launch flares
+      if (tech && (ev.action === 'special' || ev.action === 'ultimate')) {
+        const launchX = ev.x + Math.cos(ev.angle) * 22;
+        const launchY = ev.y + Math.sin(ev.angle) * 22;
+        if (isBeamTech) {
+          const beamMaxLife = ev.action === 'ultimate' ? 0.56 : 0.38;
+          sim.beams.push({
+            casterSide: isMe ? 'me' : 'opp',
+            x: launchX,
+            y: launchY,
+            angle: ev.angle,
+            length: Math.min(310, Math.max(195, tech.beamLength * 0.72)),
+            width: Math.max(ev.action === 'ultimate' ? 24 : 16, tech.beamWidth * 0.92),
+            color: projColor,
+            coreColor: projCoreColor,
+            visualPattern: tech.visualPattern,
+            life: beamMaxLife,
+            maxLife: beamMaxLife,
+          });
+        }
+        if (
+          tech.visualPattern === 'dragon_helix_surge' ||
+          tech.visualPattern === 'void_domain_collapse' ||
+          tech.visualPattern === 'petal_storm_orbit'
+        ) {
+          const auraLife = ev.action === 'ultimate' ? 0.62 : 0.44;
+          sim.techAuras.push({
+            x: ev.x,
+            y: ev.y,
+            radius: ev.action === 'ultimate' ? 82 : 56,
+            color: projColor,
+            coreColor: projCoreColor,
+            visualPattern: tech.visualPattern,
+            life: auraLife,
+            maxLife: auraLife,
+            angle: ev.angle,
+          });
+        }
+        sim.impacts.push({
+          x: launchX,
+          y: launchY,
+          radius: ev.action === 'ultimate' ? 38 : 24,
+          color: projColor,
+          coreColor: projCoreColor,
+          kind: tech.impactKind,
+          life: 0.28,
+          maxLife: 0.28,
+          angle: ev.angle,
+        });
+      }
+
+      if (isMe && tech) {
+        const atkDur =
+          ev.action === 'ultimate' ? 0.58 : ev.action === 'special' ? 0.44 : 0.24;
+        sim.meAtkTimer = Math.max(sim.meAtkTimer, atkDur);
+        sim.meLastCastMaxAtk = atkDur;
+        sim.meLastCastPose = tech.poseId;
+        sim.meLastCastColor = projColor;
+        sim.meLastCastTier =
+          ev.action === 'ultimate' ? 3 : ev.action === 'special' ? 2 : 1;
+      }
+
       if (!isMe) {
-        sim.oppAtkTimer = ev.action === 'ultimate' ? 0.48 : ev.action === 'special' ? 0.36 : 0.24;
+        const oppAtkDur =
+          ev.action === 'ultimate' ? 0.58 : ev.action === 'special' ? 0.44 : 0.24;
+        sim.oppAtkTimer = oppAtkDur;
+        sim.oppLastCastMaxAtk = oppAtkDur;
         sim.oppAttackTier =
           ev.action === 'ultimate' ? 3 : ev.action === 'special' ? 2 : 1;
-        sim.oppTechPoseId =
-          ev.action === 'ultimate'
-            ? 'overhead_gather_orb'
-            : ev.action === 'special'
-              ? 'kamehameha_cup_thrust'
-              : undefined;
-        sim.oppTechAccentColor =
-          ev.action === 'ultimate' ? '#FACC15' : ev.color || '#FB7185';
+        sim.oppTechPoseId = tech?.poseId;
+        sim.oppTechAccentColor = projColor || '#FB7185';
         sim.oppTargetFacing = ev.angle;
         if (ev.action === 'special' || ev.action === 'ultimate') {
           const teleDur = ev.action === 'ultimate' ? 0.5 : 0.36;
-          sim.oppTelegraphKind = ev.action === 'ultimate' ? 'beam_line' : 'aoe_blast';
+          sim.oppTelegraphKind = isBeamTech || ev.action === 'ultimate' ? 'beam_line' : 'aoe_blast';
           sim.oppTelegraphTimer = teleDur;
           sim.oppTelegraphMax = teleDur;
-          sim.oppTelegraphColor = ev.action === 'ultimate' ? '#FACC15' : ev.color || '#FB7185';
+          sim.oppTelegraphColor = projColor || '#FB7185';
           sim.oppTelegraphTargetX = sim.oppX + Math.cos(ev.angle) * 260;
           sim.oppTelegraphTargetY = sim.oppY + Math.sin(ev.angle) * 260;
           const dx = sim.oppX - sim.meX;
@@ -1855,21 +1994,30 @@ export function Duel3DArenaSection({
         vy: -36,
         isPlayerDamage: hitMe,
       });
+      const attackerName = m.playerOrder.find((n) => n !== ev.target);
+      const attackerCharId = attackerName ? m.fighters[attackerName]?.charId : undefined;
+      const hitTech =
+        ev.action === 'shot' || ev.action === 'special' || ev.action === 'ultimate'
+          ? resolveDuelCharacterTech(attackerCharId, ev.action)
+          : null;
       sim.impacts.push({
         x: ev.x,
         y: ev.y,
-        radius: isHeavyHit ? 46 : 24,
-        color: ev.action === 'meteor' ? '#F97316' : '#FACC15',
-        coreColor: '#FFFFFF',
+        radius: isHeavyHit ? 52 : ev.action === 'special' ? 34 : 22,
+        color: ev.action === 'meteor' ? '#F97316' : hitTech?.accentColor || '#FACC15',
+        coreColor: hitTech?.coreColor || '#FFFFFF',
         kind:
-          ev.action === 'ultimate'
-            ? 'dragon_flare'
-            : ev.action === 'meteor'
-              ? 'flame_pillar'
-              : 'shock_dome',
-        life: 0.36,
-        maxLife: 0.36,
-        angle: Math.random() * Math.PI * 2,
+          ev.action === 'meteor'
+            ? 'flame_pillar'
+            : hitTech?.impactKind || (isHeavyHit ? 'dragon_flare' : 'shock_dome'),
+        life: isHeavyHit ? 0.44 : 0.34,
+        maxLife: isHeavyHit ? 0.44 : 0.34,
+        angle: hitTech
+          ? Math.atan2(
+              hitMe ? sim.meY - sim.oppY : sim.oppY - sim.meY,
+              hitMe ? sim.meX - sim.oppX : sim.oppX - sim.meX
+            )
+          : Math.random() * Math.PI * 2,
       });
     },
     onDropSpawned: (drop) => {
@@ -2213,10 +2361,18 @@ export function Duel3DArenaSection({
         if (sim.pendingCast.timer <= 0) {
           const cast = sim.pendingCast;
           sim.pendingCast = null;
-          sim.meAtkTimer = cast.action === 'ultimate' ? 0.42 : cast.action === 'special' ? 0.34 : 0.22;
+          const castTech = resolveDuelCharacterTech(myF.charId, cast.action);
+          const atkDur =
+            cast.action === 'ultimate' ? 0.58 : cast.action === 'special' ? 0.44 : 0.24;
+          sim.meAtkTimer = atkDur;
+          sim.meLastCastMaxAtk = atkDur;
+          sim.meLastCastPose = castTech.poseId;
+          sim.meLastCastColor = castTech.accentColor;
+          sim.meLastCastTier =
+            cast.action === 'ultimate' ? 3 : cast.action === 'special' ? 2 : 1;
           sim.shakeTimer = Math.max(
             sim.shakeTimer,
-            cast.action === 'ultimate' ? 0.22 : cast.action === 'special' ? 0.12 : 0.04
+            cast.action === 'ultimate' ? 0.24 : cast.action === 'special' ? 0.14 : 0.04
           );
           callbacksRef.current.onSendAction?.(m.matchId, cast.action, cast.angle);
         }
@@ -2644,10 +2800,18 @@ export function Duel3DArenaSection({
           vx: p.vx,
           vy: p.vy,
           radius: p.radius,
-          style: p.action === 'ultimate' ? 'ki_beam' : p.action === 'special' ? 'flame_arc' : 'meteor_orb',
+          style:
+            p.style ||
+            (p.action === 'ultimate'
+              ? 'ki_beam'
+              : p.action === 'special'
+                ? 'flame_arc'
+                : 'meteor_orb'),
           color: p.color,
-          coreColor: '#FFFFFF',
+          coreColor: p.coreColor || '#FFFFFF',
           attackTier: p.action === 'ultimate' ? 3 : p.action === 'special' ? 2 : 1,
+          visualPattern: p.visualPattern,
+          isGenkidama: p.isGenkidama,
         });
       }
       sim.projectiles = nextProj;
@@ -2745,7 +2909,7 @@ export function Duel3DArenaSection({
         sim.meteorStrikes = remainingMeteors;
       }
 
-      // Decay particles, floats, impacts
+      // Decay particles, floats, impacts, active anime beams & swirling auras
       sim.particles = sim.particles
         .map((pt) => ({ ...pt, life: pt.life - dt }))
         .filter((pt) => pt.life > 0);
@@ -2755,6 +2919,21 @@ export function Duel3DArenaSection({
       sim.impacts = sim.impacts
         .map((im) => ({ ...im, life: im.life - dt }))
         .filter((im) => im.life > 0);
+      sim.beams = sim.beams
+        .map((bm) => {
+          const cx = bm.casterSide === 'me' ? sim.meX : sim.oppX;
+          const cy = bm.casterSide === 'me' ? sim.meY : sim.oppY;
+          return {
+            ...bm,
+            x: cx + Math.cos(bm.angle) * 20,
+            y: cy + Math.sin(bm.angle) * 20,
+            life: bm.life - dt,
+          };
+        })
+        .filter((bm) => bm.life > 0);
+      sim.techAuras = sim.techAuras
+        .map((au) => ({ ...au, life: au.life - dt }))
+        .filter((au) => au.life > 0);
 
       // Subtle directional aim/heading indicator toward the rival (dims when blocked by a pillar!)
       const aimToOpp = oppF ? Math.atan2(sim.oppY - sim.meY, sim.oppX - sim.meX) : sim.meFacing;
@@ -2812,13 +2991,40 @@ export function Duel3DArenaSection({
           ? 'defeat'
           : 'victory'
         : 'none';
-      const meCastPose = sim.pendingCast
-        ? sim.pendingCast.action === 'ultimate'
-          ? 'overhead_gather_orb'
-          : sim.pendingCast.action === 'special'
-            ? 'kamehameha_cup_thrust'
-            : undefined
-        : undefined;
+      const pendingTech = sim.pendingCast
+        ? resolveDuelCharacterTech(myF?.charId || currentUser.charId, sim.pendingCast.action)
+        : null;
+      const meCastPose: TechPoseId | undefined = pendingTech
+        ? pendingTech.poseId
+        : sim.meAtkTimer > 0.03
+          ? sim.meLastCastPose
+          : undefined;
+      const meCastPhase: 'none' | 'windup' | 'release' = pendingTech
+        ? 'windup'
+        : sim.meAtkTimer > 0.03 && sim.meLastCastPose
+          ? 'release'
+          : 'none';
+      const meCastProgress = pendingTech
+        ? castProg
+        : sim.meAtkTimer > 0.03
+          ? 1 - Math.max(0, Math.min(1, sim.meAtkTimer / Math.max(0.08, sim.meLastCastMaxAtk)))
+          : 0;
+      const meCastColor = pendingTech
+        ? pendingTech.accentColor
+        : sim.meAtkTimer > 0.03 && sim.meLastCastPose
+          ? sim.meLastCastColor
+          : myF && myF.furyUntil > now
+            ? '#FB7185'
+            : myF?.auraColor;
+      const meCastTier: 0 | 1 | 2 | 3 = pendingTech
+        ? sim.pendingCast?.action === 'ultimate'
+          ? 3
+          : sim.pendingCast?.action === 'special'
+            ? 2
+            : 1
+        : sim.meAtkTimer > 0.03
+          ? sim.meLastCastTier || 1
+          : 0;
 
       try {
         domRegistryRef.current.syncThreeFrame?.({
@@ -2848,31 +3054,11 @@ export function Duel3DArenaSection({
           shieldCharges: myF?.shieldCharges ?? 0,
           isChargingKi: sim.meChargingKi,
           techPoseId: meCastPose,
-          techCastPhase: sim.pendingCast
-            ? 'windup'
-            : sim.meAtkTimer > 0.12
-              ? 'release'
-              : 'none',
-          techCastProgress: castProg,
-          attackTier: sim.pendingCast
-            ? sim.pendingCast.action === 'ultimate'
-              ? 3
-              : sim.pendingCast.action === 'special'
-                ? 2
-                : 1
-            : sim.meAtkTimer > 0.02
-              ? 1
-              : 0,
+          techCastPhase: meCastPhase,
+          techCastProgress: meCastProgress,
+          attackTier: meCastTier,
           awakeningActive: Boolean(myF && myF.furyUntil > now),
-          techAccentColor: sim.pendingCast
-            ? sim.pendingCast.action === 'ultimate'
-              ? '#FACC15'
-              : sim.pendingCast.action === 'special'
-                ? '#FB7185'
-                : '#38BDF8'
-            : myF && myF.furyUntil > now
-              ? '#FB7185'
-              : myF?.auraColor,
+          techAccentColor: meCastColor,
         },
         pet: callbacksRef.current.equippedPet
           ? {
@@ -2905,9 +3091,13 @@ export function Duel3DArenaSection({
                 isDashing: sim.oppDashing,
                 isChargingKi: fighting && now < sim.oppChargingKiUntil,
                 attackTier: sim.oppAtkTimer > 0.02 ? sim.oppAttackTier : 0,
-                techPoseId: sim.oppAtkTimer > 0.06 ? sim.oppTechPoseId : undefined,
-                techCastPhase: sim.oppAtkTimer > 0.14 ? 'release' : 'none',
-                techCastProgress: sim.oppAtkTimer > 0.02 ? 1 - Math.min(1, sim.oppAtkTimer / 0.42) : 0,
+                techPoseId: sim.oppAtkTimer > 0.03 ? sim.oppTechPoseId : undefined,
+                techCastPhase:
+                  sim.oppAtkTimer > 0.03 && sim.oppTechPoseId ? 'release' : 'none',
+                techCastProgress:
+                  sim.oppAtkTimer > 0.03
+                    ? 1 - Math.max(0, Math.min(1, sim.oppAtkTimer / Math.max(0.08, sim.oppLastCastMaxAtk)))
+                    : 0,
                 techAccentColor: sim.oppTechAccentColor,
                 hitFromAngle: sim.oppHitFromAngle,
                 lookAngle: Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX),
@@ -2958,6 +3148,8 @@ export function Duel3DArenaSection({
             ] as SyncEnemyInput[])
           : [],
         projectiles: syncProjectiles,
+        playerBeams: sim.beams,
+        techAuras: sim.techAuras,
         techImpacts: sim.impacts,
         meteorStrikes: sim.meteorStrikes,
         safeZone,
