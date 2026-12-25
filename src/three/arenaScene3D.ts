@@ -1067,7 +1067,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -1099,14 +1099,14 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Calibrated 3-point cel-shaded anime studio lighting: crisp lit/shadow contrast + bright rim separation
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
+    // Calibrated 3-point stylized PBR vinyl anime studio lighting: rich volume + crisp rim separation
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.24);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x3f3833, 0.52);
+    this.hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x3b332d, 0.58);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff5e0, 1.34);
+    this.keyLight = new THREE.DirectionalLight(0xfff4dc, 1.65);
     this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -1124,11 +1124,11 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xcbeafe, 1.28);
+    this.rimLight = new THREE.DirectionalLight(0xcbeafe, 1.38);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.44);
+    this.fillLight = new THREE.DirectionalLight(0xfff7ed, 0.48);
     this.fillLight.position.set(-2, 10, 22);
     this.scene.add(this.fillLight);
 
@@ -2457,9 +2457,11 @@ export class ArenaScene3DController {
     // - Salas/Torre Portrait & Landscape: preserve established framing
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = this.isPvpDuel ? 8.65 : 9.05;
+    const neededHalfW = this.isPvpDuel
+      ? Math.max(9.85, this.arenaW * 0.5 * WORLD_SCALE + 1.55)
+      : 9.05;
     const neededHalfH = this.isPvpDuel
-      ? THREE.MathUtils.lerp(13.6, 8.9, landscapeMix)
+      ? THREE.MathUtils.lerp(13.8, 9.1, landscapeMix)
       : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
@@ -5369,11 +5371,19 @@ export class ArenaScene3DController {
         ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
         : 0;
     const isLandscapeVp = this.vpW > this.vpH * 1.05;
-    const rawLeadX = isTransforming ? pWX * 0.48 : pWX * (isLandscapeVp ? 0.16 : 0.22);
+    const rawLeadX = isTransforming
+      ? pWX * 0.48
+      : this.isPvpDuel
+      ? 0
+      : pWX * (isLandscapeVp ? 0.16 : 0.22);
     const targetLeadX = isTransforming
       ? rawLeadX
       : THREE.MathUtils.clamp(rawLeadX, -1.35, 1.35);
-    const zFollowFactor = isLandscapeVp ? 0.34 : 0.24;
+    const zFollowFactor = this.isPvpDuel
+      ? 0.07
+      : isLandscapeVp
+      ? 0.34
+      : 0.24;
     const baseCenterZ = this.camCenterZ + this.camPortraitBiasZ;
     const rawLeadZ = baseCenterZ + (pWZ - this.camCenterZ) * zFollowFactor + focusZShift;
     const targetLeadZ = isTransforming

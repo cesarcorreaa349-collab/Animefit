@@ -136,6 +136,13 @@
   height: 4rem;
 }
 
+/* Fullscreen 3D PvP duel hides app chrome so top VS HUD & bottom buttons never collide */
+body.af-pvp-fullscreen-active .af-header-chrome,
+body.af-pvp-fullscreen-active .af-bottom-nav {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 .af-nav-btn {
   position: relative;
   display: flex;

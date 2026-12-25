@@ -29,6 +29,11 @@ export type SemiChibiRoleKind =
 
 export type SemiChibiExpression = 'default' | 'attack' | 'hit' | 'fierce' | 'charge';
 
+export type SemiChibiFlashMat =
+  | THREE.MeshToonMaterial
+  | THREE.MeshStandardMaterial
+  | THREE.MeshPhysicalMaterial;
+
 export interface SemiChibiRig3D {
   root: THREE.Group;
   proceduralGroup: THREE.Group;
@@ -63,7 +68,7 @@ export interface SemiChibiRig3D {
   bobAmp: number;
   leanFactor: number;
   baseScale: number;
-  materialsToFlash: THREE.MeshToonMaterial[];
+  materialsToFlash: SemiChibiFlashMat[];
   baseEmissiveColors: THREE.Color[];
   baseEmissiveIntensities: number[];
   expressionNodes: {
@@ -131,7 +136,7 @@ export interface SemiChibiPetRig3D {
   signatureSeed: number;
   isFlying: boolean;
   bobAmp: number;
-  materialsToFlash: THREE.MeshToonMaterial[];
+  materialsToFlash: SemiChibiFlashMat[];
   baseEmissiveColors: THREE.Color[];
 }
 
@@ -448,12 +453,14 @@ export function createSculptedOrbGeo(
   rx: number,
   ry: number,
   rz: number,
-  segU = 14,
-  segV = 10
+  segU = 16,
+  segV = 12
 ): THREE.BufferGeometry {
+  const uSegs = Math.max(segU, 14);
+  const vSegs = Math.max(segV, 10);
   const profile: Array<{ y: number; rx: number; rz: number }> = [];
-  for (let i = 0; i <= segV; i += 1) {
-    const t = i / segV;
+  for (let i = 0; i <= vSegs; i += 1) {
+    const t = i / vSegs;
     const phi = t * Math.PI;
     const s = Math.sin(phi);
     const c = -Math.cos(phi);
@@ -463,25 +470,29 @@ export function createSculptedOrbGeo(
       rz: Math.max(0.001, s * rz),
     });
   }
-  return createSculptedLoftGeo(profile, segU);
+  return createSculptedLoftGeo(profile, uSegs);
 }
 
 export function createSculptedSpireGeo(
   baseRx: number,
   baseRz: number,
   height: number,
-  sides = 6,
+  sides = 12,
   curveBias = 0.04
 ): THREE.BufferGeometry {
-  return createSculptedLoftGeo(
-    [
-      { y: 0, rx: baseRx, rz: baseRz, zOff: 0 },
-      { y: height * 0.25, rx: baseRx * 0.92, rz: baseRz * 0.94, zOff: curveBias * 0.25 },
-      { y: height * 0.65, rx: baseRx * 0.56, rz: baseRz * 0.6, zOff: curveBias * 0.65 },
-      { y: height, rx: 0.004, rz: 0.004, zOff: curveBias },
-    ],
-    sides
-  );
+  // Plump, curved, smooth anime vinyl lock (never a flat 6-sided pyramid!)
+  const smoothSides = Math.max(sides, 10);
+  const rings: Array<{ y: number; rx: number; rz: number; zOff?: number }> = [
+    { y: -height * 0.03, rx: baseRx * 0.78, rz: baseRz * 0.78, zOff: 0 },
+    { y: height * 0.08, rx: baseRx * 1.04, rz: baseRz * 1.02, zOff: curveBias * 0.08 },
+    { y: height * 0.24, rx: baseRx * 0.96, rz: baseRz * 0.95, zOff: curveBias * 0.22 },
+    { y: height * 0.44, rx: baseRx * 0.79, rz: baseRz * 0.8, zOff: curveBias * 0.44 },
+    { y: height * 0.65, rx: baseRx * 0.56, rz: baseRz * 0.58, zOff: curveBias * 0.68 },
+    { y: height * 0.84, rx: baseRx * 0.3, rz: baseRz * 0.32, zOff: curveBias * 0.9 },
+    { y: height * 0.96, rx: baseRx * 0.1, rz: baseRz * 0.11, zOff: curveBias * 0.99 },
+    { y: height, rx: 0.004, rz: 0.004, zOff: curveBias },
+  ];
+  return createSculptedLoftGeo(rings, smoothSides);
 }
 
 export function createSculptedRingGeo(
@@ -605,37 +616,45 @@ export function createSculptedAnimeHeadGeo(
 ): THREE.BufferGeometry {
   const jawWidth =
     headShape === 'sharp_v'
-      ? 0.78
+      ? 0.84
       : headShape === 'square_jaw'
-      ? 1.06
+      ? 1.05
       : headShape === 'slender_oval'
-      ? 0.86
-      : 0.94;
-  const chinZ = headShape === 'sharp_v' ? 0.055 : 0.032;
+      ? 0.9
+      : 0.97;
+  const chinZ = headShape === 'sharp_v' ? 0.048 : 0.028;
 
+  // Plush Nendoroid/FighterZ 13-ring x 26-segment head (smooth curved cheeks, zero faceting!)
   const profile: Array<{ y: number; rx: number; rz: number; zOff?: number }> = [
-    { y: -0.27, rx: 0.02, rz: 0.02, zOff: chinZ * 0.9 },
-    { y: -0.23, rx: 0.115 * jawWidth, rz: 0.115, zOff: chinZ },
-    { y: -0.14, rx: 0.215 * jawWidth, rz: 0.198, zOff: 0.022 },
-    { y: -0.02, rx: 0.258, rz: 0.235, zOff: 0.012 },
-    { y: 0.1, rx: 0.264, rz: 0.242, zOff: 0 },
-    { y: 0.2, rx: 0.228, rz: 0.218, zOff: -0.01 },
-    { y: 0.265, rx: 0.135, rz: 0.132, zOff: -0.015 },
-    { y: 0.295, rx: 0.015, rz: 0.015, zOff: -0.015 },
+    { y: -0.272, rx: 0.018, rz: 0.018, zOff: chinZ * 0.8 },
+    { y: -0.25, rx: 0.095 * jawWidth, rz: 0.092, zOff: chinZ * 0.95 },
+    { y: -0.21, rx: 0.16 * jawWidth, rz: 0.15, zOff: chinZ * 0.82 },
+    { y: -0.155, rx: 0.212 * jawWidth, rz: 0.194, zOff: 0.024 },
+    { y: -0.095, rx: 0.244 * jawWidth, rz: 0.222, zOff: 0.018 },
+    { y: -0.028, rx: 0.262, rz: 0.24, zOff: 0.011 },
+    { y: 0.04, rx: 0.27, rz: 0.248, zOff: 0.004 },
+    { y: 0.105, rx: 0.268, rz: 0.246, zOff: -0.002 },
+    { y: 0.165, rx: 0.254, rz: 0.236, zOff: -0.008 },
+    { y: 0.215, rx: 0.222, rz: 0.21, zOff: -0.012 },
+    { y: 0.255, rx: 0.164, rz: 0.158, zOff: -0.015 },
+    { y: 0.282, rx: 0.088, rz: 0.086, zOff: -0.016 },
+    { y: 0.296, rx: 0.014, rz: 0.014, zOff: -0.016 },
   ];
 
-  const geo = createSculptedLoftGeo(profile, 18);
+  const geo = createSculptedLoftGeo(profile, 26);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     let z = pos.getZ(i);
-    // Crisp anime front face plane + subtle cheek fullness + slight brow ridge
-    if (z > 0.08 && y < 0.08 && y > -0.2) {
-      z *= 0.94;
+    // Soft plump anime cheek contour + smooth rounded front face plane
+    if (z > 0.06 && y < 0.075 && y > -0.21) {
+      z *= 0.955;
+      const cheekBump = Math.exp(-Math.pow((Math.abs(x) - 0.13) / 0.07, 2) - Math.pow((y + 0.09) / 0.075, 2));
+      z += cheekBump * 0.014;
     }
-    if (z > 0.12 && y >= 0.04 && y <= 0.13 && Math.abs(x) < 0.18) {
-      z += 0.012;
+    if (z > 0.12 && y >= 0.045 && y <= 0.125 && Math.abs(x) < 0.18) {
+      z += 0.009;
     }
     pos.setZ(i, z);
   }
@@ -726,6 +745,8 @@ export function buildSculptedEmblemMesh(
 // MATERIAL HELPERS (CEL-SHADED ANIME PALETTE)
 // ============================================================================
 
+export type ChibiMatFinish = 'skin' | 'cloth' | 'hair' | 'armor' | 'metal' | 'boot' | 'vinyl';
+
 function makeToonMat(
   colorHex: string,
   opts?: {
@@ -735,16 +756,41 @@ function makeToonMat(
     transparent?: boolean;
     opacity?: number;
     side?: THREE.Side;
+    finish?: ChibiMatFinish;
     trackFlash?: {
-      mats: THREE.MeshToonMaterial[];
+      mats: SemiChibiFlashMat[];
       colors: THREE.Color[];
       intensities: number[];
     };
   }
-): THREE.MeshToonMaterial {
-  const mat = new THREE.MeshToonMaterial({
+): THREE.MeshPhysicalMaterial {
+  // Stylized PBR Nendoroid/Bandai vinyl figure finish — utilizes RoomEnvironment PMREM + crisp rim light!
+  const finish = opts?.finish ?? 'vinyl';
+  const preset =
+    finish === 'skin'
+      ? { roughness: 0.56, metalness: 0.01, clearcoat: 0.08, clearcoatRoughness: 0.65, sheen: 0.35, sheenRoughness: 0.72, envMapIntensity: 0.72 }
+      : finish === 'hair'
+      ? { roughness: 0.34, metalness: 0.08, clearcoat: 0.42, clearcoatRoughness: 0.36, sheen: 0.28, sheenRoughness: 0.5, envMapIntensity: 1.05 }
+      : finish === 'cloth'
+      ? { roughness: 0.76, metalness: 0.0, clearcoat: 0.0, clearcoatRoughness: 0.9, sheen: 0.5, sheenRoughness: 0.85, envMapIntensity: 0.55 }
+      : finish === 'armor'
+      ? { roughness: 0.28, metalness: 0.38, clearcoat: 0.62, clearcoatRoughness: 0.25, sheen: 0.1, sheenRoughness: 0.4, envMapIntensity: 1.2 }
+      : finish === 'metal'
+      ? { roughness: 0.22, metalness: 0.72, clearcoat: 0.5, clearcoatRoughness: 0.2, sheen: 0, sheenRoughness: 0.5, envMapIntensity: 1.35 }
+      : finish === 'boot'
+      ? { roughness: 0.42, metalness: 0.08, clearcoat: 0.28, clearcoatRoughness: 0.38, sheen: 0.15, sheenRoughness: 0.6, envMapIntensity: 0.8 }
+      : { roughness: 0.46, metalness: 0.04, clearcoat: 0.18, clearcoatRoughness: 0.48, sheen: 0.22, sheenRoughness: 0.65, envMapIntensity: 0.82 };
+
+  const mat = new THREE.MeshPhysicalMaterial({
     color: colorHex,
-    gradientMap: getToonRampTexture(opts?.steps ?? 4),
+    roughness: preset.roughness,
+    metalness: preset.metalness,
+    clearcoat: preset.clearcoat,
+    clearcoatRoughness: preset.clearcoatRoughness,
+    sheen: preset.sheen,
+    sheenRoughness: preset.sheenRoughness,
+    sheenColor: new THREE.Color('#FFF8EE'),
+    envMapIntensity: preset.envMapIntensity,
     emissive: opts?.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
     emissiveIntensity: opts?.emissiveIntensity ?? 0,
     transparent: opts?.transparent ?? false,
@@ -764,7 +810,7 @@ let _sharedCelOutlineMat: THREE.MeshBasicMaterial | null = null;
 function getSharedCelOutlineMat(): THREE.MeshBasicMaterial {
   if (!_sharedCelOutlineMat) {
     _sharedCelOutlineMat = new THREE.MeshBasicMaterial({
-      color: '#0A0E1B',
+      color: '#111524',
       side: THREE.BackSide,
       depthWrite: true,
     });
@@ -773,12 +819,52 @@ function getSharedCelOutlineMat(): THREE.MeshBasicMaterial {
   return _sharedCelOutlineMat;
 }
 
-function addCelOutline(mesh: THREE.Mesh, thickness = 1.055): void {
-  const outline = new THREE.Mesh(mesh.geometry, getSharedCelOutlineMat());
-  outline.scale.setScalar(thickness);
+function buildNormalOutlineGeo(srcGeo: THREE.BufferGeometry, offset: number): THREE.BufferGeometry {
+  const geo = srcGeo.clone();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  let norm = geo.attributes.normal as THREE.BufferAttribute | undefined;
+  if (!norm) {
+    geo.computeVertexNormals();
+    norm = geo.attributes.normal as THREE.BufferAttribute;
+  }
+  // Average normals across coincident seam positions so UV-split loft seams NEVER split open
+  const accum = new Map<string, [number, number, number]>();
+  for (let i = 0; i < pos.count; i += 1) {
+    const key = `${Math.round(pos.getX(i) * 1000)}_${Math.round(pos.getY(i) * 1000)}_${Math.round(pos.getZ(i) * 1000)}`;
+    const prev = accum.get(key);
+    const nx = norm.getX(i);
+    const ny = norm.getY(i);
+    const nz = norm.getZ(i);
+    if (prev) {
+      prev[0] += nx;
+      prev[1] += ny;
+      prev[2] += nz;
+    } else {
+      accum.set(key, [nx, ny, nz]);
+    }
+  }
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const key = `${Math.round(x * 1000)}_${Math.round(y * 1000)}_${Math.round(z * 1000)}`;
+    const n = accum.get(key)!;
+    const len = Math.hypot(n[0], n[1], n[2]) || 1;
+    pos.setXYZ(i, x + (n[0] / len) * offset, y + (n[1] / len) * offset, z + (n[2] / len) * offset);
+  }
+  pos.needsUpdate = true;
+  return geo;
+}
+
+function addCelOutline(mesh: THREE.Mesh, thickness = 1.05): void {
+  // Convert legacy scale ratio (1.05..1.07) into crisp uniform world-unit ink contour (0.011..0.016)
+  const offset = THREE.MathUtils.clamp((thickness - 1) * 0.24, 0.0085, 0.0165);
+  const outlineGeo = buildNormalOutlineGeo(mesh.geometry, offset);
+  const outline = new THREE.Mesh(outlineGeo, getSharedCelOutlineMat());
   outline.castShadow = false;
   outline.receiveShadow = false;
   outline.userData.isCelOutline = true;
+  outline.userData.disposeOutlineGeo = true;
   mesh.add(outline);
 }
 
@@ -798,17 +884,18 @@ function buildStylizedHairGroup(
   secondaryColor: string | undefined,
   charId: string,
   stageIndex: number,
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] },
+  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] },
   skinColor?: string
 ): { hairPivot: THREE.Group; hairLocks: THREE.Object3D[] } {
   const hairPivot = new THREE.Group();
   const hairLocks: THREE.Object3D[] = [];
-  const mainMat = makeToonMat(hairColor, { steps: 4, trackFlash });
+  const mainMat = makeToonMat(hairColor, { steps: 4, finish: 'hair', trackFlash });
   const tipMat = makeToonMat(secondaryColor || shadeColor(hairColor, 0.1), {
     steps: 4,
+    finish: 'hair',
     trackFlash,
   });
-  const shadeMat = makeToonMat(shadeColor(hairColor, -0.14), { steps: 3, trackFlash });
+  const shadeMat = makeToonMat(shadeColor(hairColor, -0.14), { steps: 3, finish: 'hair', trackFlash });
 
   const registerSway = (obj: THREE.Object3D) => {
     obj.userData.baseRotX = obj.rotation.x;
@@ -829,15 +916,15 @@ function buildStylizedHairGroup(
     curve = 0.06,
     sway = false,
     useTip = false,
-    customMat?: THREE.MeshToonMaterial
+    customMat?: SemiChibiFlashMat
   ) => {
     const spike = new THREE.Mesh(
-      createSculptedSpireGeo(baseW, baseW * 0.72, len, 6, curve),
+      createSculptedSpireGeo(baseW, baseW * 0.78, len, 12, curve),
       customMat || (useTip ? tipMat : mainMat)
     );
     spike.position.set(px, py, pz);
     spike.rotation.set(rx, ry, rz);
-    addCelOutline(spike, 1.06);
+    addCelOutline(spike, 1.045);
     spike.castShadow = true;
     hairPivot.add(spike);
     if (sway) registerSway(spike);
@@ -1995,7 +2082,7 @@ function buildExpressiveFace(
   eyeColor: string,
   skinColor: string,
   facialMark: ChibiFacialMark,
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] }
+  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] }
 ): SemiChibiRig3D['expressionNodes'] & { faceRoot: THREE.Group } {
   const faceRoot = new THREE.Group();
   const eyeGroup = new THREE.Group();
@@ -2418,7 +2505,7 @@ function addHeadgear3D(
   headgear: ChibiHeadgear,
   primaryColor: string,
   secondaryColor: string,
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] },
+  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] },
   charId?: string
 ): void {
   if (headgear === 'none') return;
@@ -2657,7 +2744,7 @@ function addBackGearAndAccessories3D(
   trimColor: string,
   auraColor: string,
   clothPanels: THREE.Object3D[],
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] },
+  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] },
   equippedAccessories: AnimeAccessoryDef[]
 ): void {
   const accentMat = makeToonMat(trimColor || secondaryColor, { steps: 4, trackFlash });
@@ -2890,7 +2977,7 @@ function addHandItem3D(
   handPivot: THREE.Group,
   handItem: ChibiHandItem,
   auraColor: string,
-  trackFlash: { mats: THREE.MeshToonMaterial[]; colors: THREE.Color[]; intensities: number[] }
+  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] }
 ): void {
   if (handItem === 'none') return;
   const bladeMat = makeToonMat('#F1F5F9', {
@@ -2980,7 +3067,7 @@ export function buildSemiChibiRig3D(params: {
   } = params;
 
   const trackFlash: {
-    mats: THREE.MeshToonMaterial[];
+    mats: SemiChibiFlashMat[];
     colors: THREE.Color[];
     intensities: number[];
   } = { mats: [], colors: [], intensities: [] };
@@ -2990,11 +3077,12 @@ export function buildSemiChibiRig3D(params: {
   root.add(proceduralGroup);
 
   const auraColor = profile.trimColor || profile.auraColor || '#38BDF8';
-  const skinMat = makeToonMat(profile.skinColor || '#F2C094', { steps: 4, trackFlash });
-  const primaryMat = makeToonMat(profile.primaryColor || '#F97316', { steps: 4, trackFlash });
-  const secondaryMat = makeToonMat(profile.secondaryColor || '#1E3A8A', { steps: 4, trackFlash });
-  const trimMat = makeToonMat(profile.trimColor || '#38BDF8', { steps: 4, trackFlash });
-  const bootMat = makeToonMat('#111827', { steps: 3, trackFlash });
+  const isArmorChar = profile.outfitStyle === 'saiyan_armor' || charId === 'freezer';
+  const skinMat = makeToonMat(profile.skinColor || '#F2C094', { steps: 4, finish: 'skin', trackFlash });
+  const primaryMat = makeToonMat(profile.primaryColor || '#F97316', { steps: 4, finish: isArmorChar ? 'armor' : 'cloth', trackFlash });
+  const secondaryMat = makeToonMat(profile.secondaryColor || '#1E3A8A', { steps: 4, finish: isArmorChar ? 'armor' : 'cloth', trackFlash });
+  const trimMat = makeToonMat(profile.trimColor || '#38BDF8', { steps: 4, finish: 'armor', trackFlash });
+  const bootMat = makeToonMat('#111827', { steps: 3, finish: 'boot', trackFlash });
 
   const buildFactor =
     profile.bodyBuild === 'muscular' || profile.bulky
@@ -3042,79 +3130,91 @@ export function buildSemiChibiRig3D(params: {
   const isFatBuu = isBuu && stageIndex === 0;
   const pantsMat = isBuu ? makeToonMat('#F8FAFC', { steps: 4, trackFlash }) : primaryMat;
 
-  // Pelvis / Hips (puffy white Majin pants for Buu!)
+  // Pelvis / Hips (smooth 20-seg rounded anatomical curves!)
   const pelvisMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: -0.14, rx: (isBuu ? 0.2 : 0.165) * buildFactor, rz: isBuu ? 0.175 : 0.132 },
-        { y: -0.06, rx: (isBuu ? 0.215 : 0.175) * buildFactor, rz: isBuu ? 0.185 : 0.142 },
-        { y: 0.02, rx: (isBuu ? 0.195 : 0.155) * buildFactor, rz: isBuu ? 0.16 : 0.128 },
+        { y: -0.155, rx: (isBuu ? 0.19 : 0.148) * buildFactor, rz: isBuu ? 0.165 : 0.122 },
+        { y: -0.1, rx: (isBuu ? 0.215 : 0.172) * buildFactor, rz: isBuu ? 0.185 : 0.142 },
+        { y: -0.04, rx: (isBuu ? 0.218 : 0.176) * buildFactor, rz: isBuu ? 0.186 : 0.145 },
+        { y: 0.02, rx: (isBuu ? 0.198 : 0.156) * buildFactor, rz: isBuu ? 0.165 : 0.13 },
       ],
-      12
+      20
     ),
     pantsMat
   );
   pelvisMesh.castShadow = true;
-  addCelOutline(pelvisMesh, 1.055);
+  addCelOutline(pelvisMesh, 1.048);
   torsoGroup.add(pelvisMesh);
 
   // Waist / Obi Belt wrap + dimensional front buckle/knot (Majin gold/black M belt for Buu!)
+  const beltMat = isBuu ? makeToonMat('#111827', { steps: 3, finish: 'boot', trackFlash }) : secondaryMat;
   const beltMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       [
-        { y: -0.025, rx: (isFatBuu ? 0.22 : 0.16) * buildFactor, rz: isFatBuu ? 0.185 : 0.135 },
-        { y: 0.072, rx: (isFatBuu ? 0.225 : 0.168) * buildFactor, rz: isFatBuu ? 0.19 : 0.14 },
+        { y: -0.032, rx: (isFatBuu ? 0.218 : 0.158) * buildFactor, rz: isFatBuu ? 0.186 : 0.134 },
+        { y: 0.018, rx: (isFatBuu ? 0.232 : 0.174) * buildFactor, rz: isFatBuu ? 0.198 : 0.148 },
+        { y: 0.072, rx: (isFatBuu ? 0.222 : 0.164) * buildFactor, rz: isFatBuu ? 0.188 : 0.138 },
       ],
-      14
+      20
     ),
-    isBuu ? makeToonMat('#111827', { steps: 3, trackFlash }) : secondaryMat
+    beltMat
   );
   beltMesh.castShadow = true;
+  addCelOutline(beltMesh, 1.04);
   torsoGroup.add(beltMesh);
 
   const bucklePlate = new THREE.Mesh(
-    createSculptedSlabGeo(0.092 * buildFactor, 0.068, 0.036, 0.008, 0.014),
-    isBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : trimMat
+    isBuu
+      ? createSculptedSlabGeo(0.095 * buildFactor, 0.072, 0.036, 0.012, 0.016)
+      : createSculptedOrbGeo(0.056 * buildFactor, 0.042, 0.032, 14, 10),
+    isBuu ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash }) : beltMat
   );
-  bucklePlate.position.set(0, 0.024, isFatBuu ? 0.188 : 0.136);
+  bucklePlate.position.set(0, 0.022, isFatBuu ? 0.192 : 0.142);
   torsoGroup.add(bucklePlate);
 
   if (isBuu) {
     // Iconic dark 'M' embossed on Majin Buu's golden belt buckle
-    const mMat = makeToonMat('#111827', { steps: 3 });
+    const mMat = makeToonMat('#111827', { steps: 3, finish: 'boot' });
     for (const s of [-1, 1] as const) {
       const mLeg = new THREE.Mesh(createSculptedSlabGeo(0.012, 0.044, 0.012, 0.001, 0.002), mMat);
-      mLeg.position.set(s * 0.022, 0.024, isFatBuu ? 0.206 : 0.154);
+      mLeg.position.set(s * 0.022, 0.024, isFatBuu ? 0.209 : 0.158);
       torsoGroup.add(mLeg);
     }
     const mMid = new THREE.Mesh(createSculptedSlabGeo(0.026, 0.014, 0.012, 0.001, 0.002), mMat);
-    mMid.position.set(0, 0.03, isFatBuu ? 0.206 : 0.154);
+    mMid.position.set(0, 0.03, isFatBuu ? 0.209 : 0.158);
     torsoGroup.add(mMid);
   }
 
-  // Torso (Round chubby pink belly for Fat Buu; bare pink torso for Kid/Super Buu; athletic V-taper for others!)
+  // Smooth anatomical Torso (7-ring curved ribcage + rounded shoulders/lats — zero blocky cylinder!)
   const chestMat = isBuu ? skinMat : primaryMat;
   const chestMesh = new THREE.Mesh(
     createSculptedLoftGeo(
       isFatBuu
         ? [
-            { y: 0.05, rx: 0.235 * buildFactor, rz: 0.205 },
-            { y: 0.19, rx: 0.295 * buildFactor, rz: 0.245 },
-            { y: 0.34, rx: 0.27 * buildFactor, rz: 0.198 },
-            { y: 0.435, rx: 0.18 * buildFactor, rz: 0.135 },
+            { y: 0.045, rx: 0.228 * buildFactor, rz: 0.198 },
+            { y: 0.115, rx: 0.278 * buildFactor, rz: 0.236 },
+            { y: 0.195, rx: 0.298 * buildFactor, rz: 0.248 },
+            { y: 0.275, rx: 0.288 * buildFactor, rz: 0.226 },
+            { y: 0.345, rx: 0.264 * buildFactor, rz: 0.196 },
+            { y: 0.402, rx: 0.218 * buildFactor, rz: 0.162 },
+            { y: 0.44, rx: 0.168 * buildFactor, rz: 0.128 },
           ]
         : [
-            { y: 0.05, rx: 0.142 * buildFactor, rz: 0.118 },
-            { y: 0.19, rx: 0.232 * buildFactor, rz: 0.156 },
-            { y: 0.35, rx: 0.272 * buildFactor, rz: 0.168 },
-            { y: 0.435, rx: 0.172 * buildFactor, rz: 0.122 },
+            { y: 0.045, rx: 0.14 * buildFactor, rz: 0.116 },
+            { y: 0.112, rx: 0.172 * buildFactor, rz: 0.132 },
+            { y: 0.19, rx: 0.222 * buildFactor, rz: 0.152 },
+            { y: 0.27, rx: 0.256 * buildFactor, rz: 0.166 },
+            { y: 0.348, rx: 0.268 * buildFactor, rz: 0.164 },
+            { y: 0.402, rx: 0.226 * buildFactor, rz: 0.144 },
+            { y: 0.44, rx: 0.166 * buildFactor, rz: 0.116 },
           ],
-      14
+      22
     ),
     chestMat
   );
   chestMesh.castShadow = true;
-  addCelOutline(chestMesh, 1.055);
+  addCelOutline(chestMesh, 1.048);
   torsoGroup.add(chestMesh);
 
   if (isFatBuu) {
@@ -3132,12 +3232,38 @@ export function buildSemiChibiRig3D(params: {
   } else if (!isBuu) {
     for (const s of [-1, 1] as const) {
       const pec = new THREE.Mesh(
-        createSculptedOrbGeo(0.098 * buildFactor, 0.068, 0.054, 8, 5),
+        createSculptedOrbGeo(0.104 * buildFactor, 0.074, 0.056, 14, 10),
         profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
       );
-      pec.position.set(s * 0.094 * buildFactor, 0.262, 0.132);
-      pec.rotation.y = s * -0.18;
+      pec.position.set(s * 0.092 * buildFactor, 0.268, 0.13);
+      pec.rotation.y = s * -0.16;
       torsoGroup.add(pec);
+    }
+    // Iconic martial-arts Gi front & back crest discs (gives gorgeous back detail in overhead PvP!)
+    if (profile.outfitStyle !== 'saiyan_armor' && charId !== 'freezer' && charId !== 'cell') {
+      const crestRimMat = makeToonMat('#F8FAFC', { steps: 4, finish: 'cloth' });
+      const crestMarkMat = makeToonMat('#111827', { steps: 3, finish: 'cloth' });
+      const backCrest = new THREE.Mesh(
+        createSculptedDiscPlateGeo(0.088 * buildFactor, 0.088 * buildFactor, 0.012, 20),
+        crestRimMat
+      );
+      backCrest.rotation.x = Math.PI * 0.5;
+      backCrest.position.set(0, 0.295, -0.168);
+      torsoGroup.add(backCrest);
+      const backSeal = new THREE.Mesh(
+        createSculptedRingGeo(0.052 * buildFactor, 0.012, 16, 0.7),
+        crestMarkMat
+      );
+      backSeal.rotation.x = Math.PI * 0.5;
+      backSeal.position.set(0, 0.295, -0.175);
+      torsoGroup.add(backSeal);
+      const chestSeal = new THREE.Mesh(
+        createSculptedDiscPlateGeo(0.042 * buildFactor, 0.042 * buildFactor, 0.01, 16),
+        crestRimMat
+      );
+      chestSeal.rotation.x = Math.PI * 0.5;
+      chestSeal.position.set(-0.088 * buildFactor, 0.29, 0.175);
+      torsoGroup.add(chestSeal);
     }
   }
 
@@ -3267,7 +3393,7 @@ export function buildSemiChibiRig3D(params: {
     torsoGroup.add(shoulderPivot);
 
     const shoulderCap = new THREE.Mesh(
-      createSculptedOrbGeo(0.106 * buildFactor, 0.094, 0.096, 10, 6),
+      createSculptedOrbGeo(0.108 * buildFactor, 0.098, 0.1, 16, 12),
       isBuu || charId === 'freezer'
         ? skinMat
         : profile.outfitStyle === 'saiyan_armor'
@@ -3275,26 +3401,28 @@ export function buildSemiChibiRig3D(params: {
         : primaryMat
     );
     shoulderCap.castShadow = true;
-    addCelOutline(shoulderCap, 1.06);
+    addCelOutline(shoulderCap, 1.046);
     shoulderPivot.add(shoulderCap);
 
-    // Sculpted deltoid/bicep ridge for crisp shonen silhouette
+    // Sculpted deltoid/bicep sleeve cuff for crisp shonen silhouette
     const deltoidAccent = new THREE.Mesh(
-      createSculptedRingGeo(0.072 * buildFactor, 0.016, 10, 0.65),
+      createSculptedRingGeo(0.075 * buildFactor, 0.018, 16, 0.72),
       isBuu ? skinMat : secondaryMat
     );
-    deltoidAccent.position.set(0, -0.055, 0);
+    deltoidAccent.position.set(0, -0.052, 0);
     deltoidAccent.visible = !isBuu;
     shoulderPivot.add(deltoidAccent);
 
     const upperArm = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.22, rx: 0.056 * buildFactor, rz: 0.056 * buildFactor },
-          { y: -0.1, rx: 0.074 * buildFactor, rz: 0.071 * buildFactor },
-          { y: 0, rx: 0.075 * buildFactor, rz: 0.072 * buildFactor },
+          { y: -0.22, rx: 0.054 * buildFactor, rz: 0.054 * buildFactor },
+          { y: -0.155, rx: 0.068 * buildFactor, rz: 0.066 * buildFactor },
+          { y: -0.09, rx: 0.077 * buildFactor, rz: 0.074 * buildFactor },
+          { y: -0.03, rx: 0.074 * buildFactor, rz: 0.072 * buildFactor },
+          { y: 0, rx: 0.07 * buildFactor, rz: 0.068 * buildFactor },
         ],
-        10
+        16
       ),
       isBuu ||
         charId === 'freezer' ||
@@ -3303,7 +3431,7 @@ export function buildSemiChibiRig3D(params: {
         : primaryMat
     );
     upperArm.castShadow = true;
-    addCelOutline(upperArm, 1.065);
+    addCelOutline(upperArm, 1.048);
     shoulderPivot.add(upperArm);
 
     const forearmPivot = new THREE.Group();
@@ -3311,7 +3439,7 @@ export function buildSemiChibiRig3D(params: {
     shoulderPivot.add(forearmPivot);
 
     const elbowJoint = new THREE.Mesh(
-      createSculptedOrbGeo(0.056 * buildFactor, 0.054, 0.056, 8, 5),
+      createSculptedOrbGeo(0.056 * buildFactor, 0.056, 0.056, 14, 10),
       skinMat
     );
     forearmPivot.add(elbowJoint);
@@ -3319,52 +3447,63 @@ export function buildSemiChibiRig3D(params: {
     const forearm = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.2, rx: 0.049 * buildFactor, rz: 0.049 * buildFactor },
-          { y: -0.09, rx: 0.062 * buildFactor, rz: 0.059 * buildFactor },
+          { y: -0.2, rx: 0.047 * buildFactor, rz: 0.047 * buildFactor },
+          { y: -0.13, rx: 0.058 * buildFactor, rz: 0.057 * buildFactor },
+          { y: -0.065, rx: 0.063 * buildFactor, rz: 0.06 * buildFactor },
           { y: 0, rx: 0.056 * buildFactor, rz: 0.055 * buildFactor },
         ],
-        10
+        16
       ),
       skinMat
     );
     forearm.castShadow = true;
-    addCelOutline(forearm, 1.065);
+    addCelOutline(forearm, 1.048);
     forearmPivot.add(forearm);
 
     const wristband = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.198, rx: 0.058 * buildFactor, rz: 0.058 * buildFactor },
-          { y: -0.102, rx: 0.063 * buildFactor, rz: 0.063 * buildFactor },
+          { y: -0.198, rx: 0.059 * buildFactor, rz: 0.059 * buildFactor },
+          { y: -0.15, rx: 0.063 * buildFactor, rz: 0.063 * buildFactor },
+          { y: -0.102, rx: 0.065 * buildFactor, rz: 0.065 * buildFactor },
         ],
-        10
+        16
       ),
       isFatBuu
-        ? makeToonMat('#FACC15', { steps: 4, trackFlash })
+        ? makeToonMat('#FACC15', { steps: 4, finish: 'boot', trackFlash })
         : isBuu
-        ? makeToonMat('#111827', { steps: 3, trackFlash })
+        ? makeToonMat('#111827', { steps: 3, finish: 'boot', trackFlash })
         : secondaryMat
     );
     forearmPivot.add(wristband);
 
     const wristRim = new THREE.Mesh(
-      createSculptedRingGeo(0.063 * buildFactor, 0.011, 10, 0.7),
-      isBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : trimMat
+      createSculptedRingGeo(0.065 * buildFactor, 0.012, 16, 0.72),
+      isBuu ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash }) : trimMat
     );
-    wristRim.position.y = -0.105;
+    wristRim.position.y = -0.104;
     forearmPivot.add(wristRim);
 
+    const fistMat = isFatBuu
+      ? makeToonMat('#FACC15', { steps: 4, finish: 'boot', trackFlash })
+      : profile.outfitStyle === 'saiyan_armor'
+      ? bootMat
+      : skinMat;
     const hand = new THREE.Mesh(
-      createSculptedOrbGeo(0.066 * buildFactor, 0.07, 0.07, 10, 6),
-      isFatBuu
-        ? makeToonMat('#FACC15', { steps: 4, trackFlash })
-        : profile.outfitStyle === 'saiyan_armor'
-        ? bootMat
-        : skinMat
+      createSculptedOrbGeo(0.068 * buildFactor, 0.064, 0.072, 16, 12),
+      fistMat
     );
-    hand.position.set(0, -0.235, 0.01);
+    hand.position.set(0, -0.236, 0.01);
     hand.castShadow = true;
-    addCelOutline(hand, 1.07);
+    addCelOutline(hand, 1.052);
+    // Distinct sculpted thumb lobe for readable anime clenched fists
+    const thumb = new THREE.Mesh(
+      createSculptedOrbGeo(0.029 * buildFactor, 0.036, 0.03, 10, 8),
+      fistMat
+    );
+    thumb.position.set(-side * 0.044 * buildFactor, 0.01, 0.038);
+    thumb.rotation.set(0.35, 0, side * 0.55);
+    hand.add(thumb);
     forearmPivot.add(hand);
 
     return { shoulderPivot, forearmPivot, hand };
@@ -3378,7 +3517,7 @@ export function buildSemiChibiRig3D(params: {
   rightArm.forearmPivot.add(handWeaponPivot);
   addHandItem3D(handWeaponPivot, profile.handItem, auraColor, trackFlash);
 
-  // Articulated Upper + Lower Legs (Hip -> Thigh -> Knee Pivot -> Shin + Martial Boot)
+  // Articulated Upper + Lower Legs (smooth curved quad -> calf -> rounded plush anime boot!)
   const buildLeg = (side: -1 | 1) => {
     const hipPivot = new THREE.Group();
     hipPivot.position.set(side * (0.118 * buildFactor), -0.12, 0);
@@ -3387,16 +3526,18 @@ export function buildSemiChibiRig3D(params: {
     const thigh = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.28, rx: (isBuu ? 0.118 : 0.088) * buildFactor, rz: isBuu ? 0.118 : 0.088 * buildFactor },
-          { y: -0.14, rx: (isBuu ? 0.142 : 0.118) * buildFactor, rz: isBuu ? 0.138 : 0.112 * buildFactor },
-          { y: 0, rx: (isBuu ? 0.125 : 0.106) * buildFactor, rz: isBuu ? 0.122 : 0.102 * buildFactor },
+          { y: -0.28, rx: (isBuu ? 0.116 : 0.086) * buildFactor, rz: isBuu ? 0.116 : 0.086 * buildFactor },
+          { y: -0.2, rx: (isBuu ? 0.136 : 0.108) * buildFactor, rz: isBuu ? 0.134 : 0.104 * buildFactor },
+          { y: -0.12, rx: (isBuu ? 0.146 : 0.12) * buildFactor, rz: isBuu ? 0.14 : 0.115 * buildFactor },
+          { y: -0.05, rx: (isBuu ? 0.136 : 0.114) * buildFactor, rz: isBuu ? 0.132 : 0.11 * buildFactor },
+          { y: 0, rx: (isBuu ? 0.12 : 0.104) * buildFactor, rz: isBuu ? 0.118 : 0.1 * buildFactor },
         ],
-        12
+        18
       ),
       isBuu ? pantsMat : charId === 'freezer' ? skinMat : primaryMat
     );
     thigh.castShadow = true;
-    addCelOutline(thigh, 1.06);
+    addCelOutline(thigh, 1.046);
     hipPivot.add(thigh);
 
     const shinPivot = new THREE.Group();
@@ -3404,7 +3545,7 @@ export function buildSemiChibiRig3D(params: {
     hipPivot.add(shinPivot);
 
     const kneePad = new THREE.Mesh(
-      createSculptedOrbGeo(0.08 * buildFactor, 0.072, 0.082, 10, 6),
+      createSculptedOrbGeo(0.08 * buildFactor, 0.072, 0.084, 14, 10),
       isBuu ? pantsMat : charId === 'freezer' ? skinMat : primaryMat
     );
     shinPivot.add(kneePad);
@@ -3413,47 +3554,74 @@ export function buildSemiChibiRig3D(params: {
       createSculptedLoftGeo(
         [
           { y: -0.24, rx: 0.068 * buildFactor, rz: 0.072 * buildFactor },
-          { y: -0.1, rx: (isBuu ? 0.1 : 0.084) * buildFactor, rz: (isBuu ? 0.1 : 0.086) * buildFactor },
-          { y: 0, rx: (isBuu ? 0.105 : 0.082) * buildFactor, rz: (isBuu ? 0.105 : 0.082) * buildFactor },
+          { y: -0.17, rx: (isBuu ? 0.088 : 0.078) * buildFactor, rz: (isBuu ? 0.09 : 0.082) * buildFactor },
+          { y: -0.1, rx: (isBuu ? 0.104 : 0.088) * buildFactor, rz: (isBuu ? 0.104 : 0.09) * buildFactor },
+          { y: -0.04, rx: (isBuu ? 0.108 : 0.086) * buildFactor, rz: (isBuu ? 0.108 : 0.086) * buildFactor },
+          { y: 0, rx: (isBuu ? 0.102 : 0.08) * buildFactor, rz: (isBuu ? 0.102 : 0.08) * buildFactor },
         ],
-        12
+        18
       ),
-      isBuu ? makeToonMat('#78350F', { steps: 3, trackFlash }) : charId === 'freezer' ? skinMat : secondaryMat
+      isBuu
+        ? makeToonMat('#78350F', { steps: 3, finish: 'boot', trackFlash })
+        : charId === 'freezer'
+        ? skinMat
+        : secondaryMat
     );
     shin.castShadow = true;
-    addCelOutline(shin, 1.06);
+    addCelOutline(shin, 1.046);
     shinPivot.add(shin);
 
     // Boot trim band (iconic golden boot cuff on Majin Buu!)
     const bootCuff = new THREE.Mesh(
-      createSculptedRingGeo(0.078 * buildFactor, 0.018, 12, 0.9),
-      isBuu ? makeToonMat('#FACC15', { steps: 4, trackFlash }) : trimMat
+      createSculptedRingGeo(0.082 * buildFactor, 0.019, 18, 0.88),
+      isBuu ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash }) : trimMat
     );
-    bootCuff.position.y = -0.11;
+    bootCuff.position.y = -0.105;
     shinPivot.add(bootCuff);
 
+    const bootMainMat = isBuu
+      ? makeToonMat('#78350F', { steps: 3, finish: 'boot', trackFlash })
+      : charId === 'freezer'
+      ? skinMat
+      : bootMat;
+
+    // Smooth curved rounded anime boot (plush toe dome + arched instep — zero blocky slab!)
     const foot = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.315, rx: 0.08 * buildFactor, rz: 0.128, zOff: 0.044 },
-          { y: -0.255, rx: 0.072 * buildFactor, rz: 0.104, zOff: 0.032 },
-          { y: -0.22, rx: 0.066 * buildFactor, rz: 0.076, zOff: 0.01 },
+          { y: -0.314, rx: 0.082 * buildFactor, rz: 0.132, zOff: 0.042 },
+          { y: -0.292, rx: 0.084 * buildFactor, rz: 0.134, zOff: 0.046 },
+          { y: -0.262, rx: 0.078 * buildFactor, rz: 0.114, zOff: 0.036 },
+          { y: -0.236, rx: 0.07 * buildFactor, rz: 0.088, zOff: 0.016 },
+          { y: -0.215, rx: 0.066 * buildFactor, rz: 0.074, zOff: 0.008 },
         ],
-        12
+        18
       ),
-      isBuu ? makeToonMat('#78350F', { steps: 3, trackFlash }) : charId === 'freezer' ? skinMat : bootMat
+      bootMainMat
     );
     foot.castShadow = true;
-    addCelOutline(foot, 1.06);
+    addCelOutline(foot, 1.046);
     shinPivot.add(foot);
 
-    // Distinct sole tread ledge anchoring boots visually to floorY
-    const soleLedge = new THREE.Mesh(
-      createSculptedSlabGeo(0.146 * buildFactor, 0.022, 0.235, 0.005, 0.026),
+    const toeCap = new THREE.Mesh(
+      createSculptedOrbGeo(0.076 * buildFactor, 0.044, 0.064, 14, 10),
+      bootMainMat
+    );
+    toeCap.position.set(0, -0.28, 0.108);
+    shinPivot.add(toeCap);
+
+    // Subtle curved sole rim stripe (rounded ring, NOT a flat box)
+    const soleBand = new THREE.Mesh(
+      createSculptedLoftGeo(
+        [
+          { y: -0.318, rx: 0.086 * buildFactor, rz: 0.138, zOff: 0.048 },
+          { y: -0.301, rx: 0.087 * buildFactor, rz: 0.139, zOff: 0.048 },
+        ],
+        18
+      ),
       trimMat
     );
-    soleLedge.position.set(0, -0.308, 0.044);
-    shinPivot.add(soleLedge);
+    shinPivot.add(soleBand);
 
     return { hipPivot, shinPivot };
   };
@@ -3468,16 +3636,32 @@ export function buildSemiChibiRig3D(params: {
 
   const clothPanels: THREE.Object3D[] = [];
   if (!isBuu && charId !== 'freezer' && charId !== 'cell') {
+    // Flowing waist sash knot + twin curved fluttering cloth tails (looks dynamic from behind!)
+    const sashKnot = new THREE.Mesh(
+      createSculptedOrbGeo(0.068 * buildFactor, 0.056, 0.05, 14, 10),
+      secondaryMat
+    );
+    sashKnot.position.set(0, 0.02, -0.148);
+    torsoGroup.add(sashKnot);
     for (const s of [-1, 1] as const) {
-      const hemPanel = new THREE.Mesh(
-        createSculptedSlabGeo(0.11 * buildFactor, 0.21, 0.026, 0.008, 0.015),
-        s === -1 ? secondaryMat : primaryMat
+      const sashTail = new THREE.Mesh(
+        createSculptedLoftGeo(
+          [
+            { y: -0.24, rx: 0.042 * buildFactor, rz: 0.016, zOff: -0.055 },
+            { y: -0.14, rx: 0.048 * buildFactor, rz: 0.018, zOff: -0.032 },
+            { y: -0.04, rx: 0.036 * buildFactor, rz: 0.018, zOff: -0.008 },
+            { y: 0.02, rx: 0.026 * buildFactor, rz: 0.016, zOff: 0 },
+          ],
+          12
+        ),
+        secondaryMat
       );
-      hemPanel.position.set(s * 0.155 * buildFactor, -0.095, -0.035);
-      hemPanel.rotation.z = s * 0.18;
-      hemPanel.castShadow = true;
-      torsoGroup.add(hemPanel);
-      clothPanels.push(hemPanel);
+      sashTail.position.set(s * 0.052 * buildFactor, 0.012, -0.156);
+      sashTail.rotation.set(0.18, s * 0.22, s * 0.24);
+      sashTail.castShadow = true;
+      addCelOutline(sashTail, 1.04);
+      torsoGroup.add(sashTail);
+      clothPanels.push(sashTail);
     }
   }
   addBackGearAndAccessories3D(
@@ -4598,7 +4782,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
 
 export function buildSemiChibiPetRig3D(pet: MiniPetDef): SemiChibiPetRig3D {
   const trackFlash: {
-    mats: THREE.MeshToonMaterial[];
+    mats: SemiChibiFlashMat[];
     colors: THREE.Color[];
     intensities: number[];
   } = { mats: [], colors: [], intensities: [] };
@@ -5068,6 +5252,9 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.userData?.isCelOutline) {
+      if (mesh.userData?.disposeOutlineGeo && mesh.geometry && typeof mesh.geometry.dispose === 'function') {
+        mesh.geometry.dispose();
+      }
       return;
     }
     if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
