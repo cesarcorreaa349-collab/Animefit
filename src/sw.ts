@@ -63,7 +63,7 @@ interface ReminderRecord {
 
 const sw = self as unknown as SWGlobal;
 
-const PRECACHE_NAME = 'animefit-precache-v8';
+const PRECACHE_NAME = 'animefit-precache-v9';
 const RUNTIME_FONTS_CACHE = 'google-fonts-cache';
 const RUNTIME_PORTRAITS_CACHE = 'anime-portraits-cache';
 const REMINDER_DB_NAME = 'animefit-reminder-db';
@@ -184,7 +184,7 @@ async function cacheFirst(request: Request, cacheName: string): Promise<Response
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response && (response.status === 200 || response.type === 'opaque')) {
+  if (response && response.status === 200 && response.type !== 'opaque') {
     void cache.put(request, response.clone());
   }
   return response;

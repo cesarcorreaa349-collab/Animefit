@@ -1999,7 +1999,7 @@ export function Duel3DArenaSection({
         if (cutInTimerRef.current) window.clearTimeout(cutInTimerRef.current);
         cutInTimerRef.current = window.setTimeout(() => {
           setCutIn(null);
-        }, isUlt ? 860 : 560);
+        }, isUlt ? 680 : 480);
       }
       if (soundEnabled && (ev.action === 'special' || ev.action === 'ultimate')) {
         setSpeedLinesKey((k) => k + 1);
@@ -2037,11 +2037,11 @@ export function Duel3DArenaSection({
         });
         sim.floats.push({
           x: ev.x + (Math.random() - 0.5) * 12,
-          y: ev.y - 26,
-          text: '⚡ ¡TELETRANSPORTE! +15% Ki',
+          y: ev.y - 24,
+          text: '¡ESQUIVA! +15%',
           color: '#7DD3FC',
-          life: 1.08,
-          vy: -48,
+          life: 0.85,
+          vy: -44,
         });
         if (hitMe) {
           sim.meJustDodgeTimer = 0.52;
@@ -2855,11 +2855,11 @@ export function Duel3DArenaSection({
               sim.shakeTimer = Math.max(sim.shakeTimer, 0.2);
               sim.floats.push({
                 x: mx,
-                y: my - 22,
-                text: '⚡ ¡CHOQUE DE PODERES!',
+                y: my - 20,
+                text: '¡CHOQUE!',
                 color: '#FDE047',
-                life: 0.92,
-                vy: -42,
+                life: 0.72,
+                vy: -40,
               });
               setImpactFrameKey((k) => k + 1);
               if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
@@ -3716,92 +3716,81 @@ export function Duel3DArenaSection({
 
           <MangaSpeedLinesOverlay triggerKey={speedLinesKey} color={duel3dState.suddenDeath ? '#38BDF8' : '#FACC15'} />
 
-          {/* Crisp Anime B&W Impact Frame Flash on Heavy/Ultimate Hits */}
+          {/* Subtle ultra-fast impact edge pulse on heavy hits (never blinds screen) */}
           {impactFrameKey > 0 && (
             <div
               key={`imp_${impactFrameKey}`}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-40"
+              className="pointer-events-none absolute inset-0 z-30"
               style={{
-                background:
-                  'repeating-conic-gradient(from 0deg at 50% 48%, rgba(255,255,255,0.92) 0deg 6deg, rgba(10,12,18,0.88) 6deg 12deg)',
-                mixBlendMode: 'difference',
-                opacity: 0.72,
+                boxShadow: 'inset 0 0 60px rgba(255,255,255,0.45)',
               }}
             />
           )}
 
-          {/* Diagonal Manga Ultimate / Special Cut-In Banner (real anime portrait, zero backdrop-filter) */}
+          {/* Compact Corner Anime Technique Callout (zero blocking of fighters!) */}
           {cutIn && (
             <div
               key={`cutin_${cutIn.key}`}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 z-40 flex items-center justify-center overflow-hidden"
-              style={{ top: cutIn.isUlt ? '22%' : '26%' }}
+              className="pointer-events-none absolute right-2.5 z-30 flex items-center gap-1.5 rounded-lg border-2 border-[#070A12] bg-[#0B1220]/90 pl-2.5 pr-1 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.58)]"
+              style={{
+                top: 'max(66px, calc(env(safe-area-inset-top) + 58px))',
+                borderLeftColor: cutIn.accentColor,
+                borderLeftWidth: 4,
+                maxWidth: '188px',
+              }}
             >
-              <div
-                className="relative flex w-[112%] items-center justify-between px-6 sm:px-10 py-1.5 sm:py-2 border-y-[3px] border-[#070A12] shadow-[0_10px_28px_rgba(0,0,0,0.68)]"
-                style={{
-                  transform: 'skewY(-3.5deg)',
-                  background: `linear-gradient(95deg, #070A12 0%, ${cutIn.accentColor} 58%, #070A12 100%)`,
-                }}
-              >
-                <div className="min-w-0 flex-1 pr-3">
-                  <div className="text-[10px] sm:text-xs font-black uppercase tracking-[0.22em] text-amber-200 drop-shadow-[0_2px_2px_rgba(0,0,0,0.95)]">
-                    {cutIn.isUlt ? '★ TÉCNICA DEFINITIVA ★' : 'ATAQUE ESPECIAL'}
-                  </div>
-                  <div className="truncate text-lg sm:text-2xl font-black italic uppercase tracking-wide text-white drop-shadow-[0_3px_0_#070A12]">
-                    {cutIn.techName}
-                  </div>
+              <div className="min-w-0">
+                <div className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                  {cutIn.isUlt ? 'DEFINITIVA' : 'ESPECIAL'}
                 </div>
-                {CHARACTER_IMAGES[cutIn.charId] && (
-                  <div
-                    className="relative h-16 w-24 sm:h-20 sm:w-32 shrink-0 overflow-hidden border-[3px] border-[#070A12] bg-[#0B1220] shadow-[0_4px_14px_rgba(0,0,0,0.6)]"
-                    style={{ transform: 'skewX(-12deg)' }}
-                  >
-                    <img
-                      src={CHARACTER_IMAGES[cutIn.charId]}
-                      alt=""
-                      className="h-full w-full object-cover object-top"
-                      style={{ transform: 'skewX(12deg) scale(1.18)' }}
-                    />
-                  </div>
-                )}
+                <div className="truncate text-[11px] font-black italic uppercase text-white leading-tight mt-0.5">
+                  {cutIn.techName}
+                </div>
               </div>
+              {CHARACTER_IMAGES[cutIn.charId] && (
+                <img
+                  src={CHARACTER_IMAGES[cutIn.charId]}
+                  alt=""
+                  className="h-7 w-7 shrink-0 rounded border border-white/25 object-cover object-top"
+                />
+              )}
             </div>
           )}
 
-          {/* Arcade Combo Counter with Rank Ladder (left edge, zero backdrop-filter) */}
+          {/* Compact Combo Counter Pill (left edge, never covers center) */}
           {duel3dState.status === 'fighting' && comboHud.count >= 2 && (
             <div
               key={`combo_${comboHud.key}`}
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 sm:left-5 z-30 select-none"
-              style={{ top: '34%', transform: 'skewX(-10deg)' }}
+              className="pointer-events-none absolute left-2.5 z-30 select-none"
+              style={{
+                top: 'max(68px, calc(env(safe-area-inset-top) + 60px))',
+                transform: 'skewX(-8deg)',
+              }}
             >
-              <div className="rounded-lg border-2 border-[#070A12] bg-[#0B1220]/90 px-3 py-1.5 shadow-[0_6px_18px_rgba(0,0,0,0.62)]">
-                <div className="flex items-baseline gap-1.5 leading-none">
-                  <span className="text-2xl sm:text-3xl font-black italic text-amber-300 tabular-nums drop-shadow-[0_2px_0_#070A12]">
-                    {comboHud.count}
+              <div className="rounded-md border border-[#070A12] bg-[#0B1220]/88 px-2 py-0.5 shadow-[0_3px_10px_rgba(0,0,0,0.5)]">
+                <div className="flex items-baseline gap-1 leading-none">
+                  <span className="text-base font-black italic text-amber-300 tabular-nums">
+                    {comboHud.count}x
                   </span>
-                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
-                    HIT
-                  </span>
+                  <span className="text-[9px] font-black uppercase text-white">HIT</span>
                   <span
-                    className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-black border border-[#070A12] ${
+                    className={`rounded px-1 text-[8px] font-black text-[#070A12] ${
                       comboHud.count >= 9
-                        ? 'bg-rose-500 text-white'
+                        ? 'bg-rose-400'
                         : comboHud.count >= 6
-                          ? 'bg-amber-400 text-[#070A12]'
+                          ? 'bg-amber-300'
                           : comboHud.count >= 4
-                            ? 'bg-sky-400 text-[#070A12]'
-                            : 'bg-emerald-400 text-[#070A12]'
+                            ? 'bg-sky-300'
+                            : 'bg-emerald-300'
                     }`}
                   >
                     {comboHud.count >= 9 ? 'SS' : comboHud.count >= 6 ? 'S' : comboHud.count >= 4 ? 'A' : 'B'}
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 w-24 sm:w-28 overflow-hidden rounded-full bg-black/70 border border-white/15">
+                <div className="mt-0.5 h-1 w-14 overflow-hidden rounded-full bg-black/70">
                   <div
                     className="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-[width] duration-75"
                     style={{ width: `${comboHud.pct.toFixed(0)}%` }}
@@ -3811,18 +3800,19 @@ export function Duel3DArenaSection({
             </div>
           )}
 
-          {/* Slanted Arcade ¡PELEA! Start Splash */}
+          {/* Compact ¡PELEA! Start Badge */}
           {fightSplashKey > 0 && duel3dState.status === 'fighting' && (
             <div
               key={`pelea_${fightSplashKey}`}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center"
+              className="pointer-events-none absolute inset-x-0 z-30 flex justify-center"
+              style={{ top: '19%' }}
             >
               <div
-                className="border-y-4 border-[#070A12] bg-gradient-to-r from-[#070A12] via-amber-400 to-[#070A12] px-10 sm:px-14 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.72)]"
-                style={{ transform: 'skewX(-12deg) rotate(-2deg)' }}
+                className="rounded-md border-2 border-[#070A12] bg-amber-400 px-5 py-0.5 shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+                style={{ transform: 'skewX(-10deg)' }}
               >
-                <span className="text-3xl sm:text-5xl font-black italic uppercase tracking-wider text-white drop-shadow-[0_4px_0_#070A12]">
+                <span className="text-xl font-black italic uppercase tracking-wider text-[#070A12]">
                   ¡PELEA!
                 </span>
               </div>
@@ -3912,20 +3902,20 @@ export function Duel3DArenaSection({
             />
           )}
 
-          {/* Countdown / Round End Center Overlay */}
+          {/* Compact Countdown / Round End Overlay (leaves arena unobstructed) */}
           {(duel3dState.status === 'countdown' || duel3dState.status === 'round_end') && (
-            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/40">
+            <div className="pointer-events-none absolute inset-x-0 z-20 flex justify-center" style={{ top: '20%' }}>
               <div
-                className={`rounded-2xl border-2 px-7 py-3.5 text-center shadow-2xl ${
+                className={`rounded-xl border-2 px-5 py-2 text-center shadow-xl ${
                   duel3dState.status === 'round_end'
                     ? duel3dState.roundWinner === currentUser.username
-                      ? 'border-emerald-400 bg-[#061512]/95 shadow-[0_0_28px_rgba(52,211,153,0.42)]'
-                      : 'border-rose-400 bg-[#18080E]/95 shadow-[0_0_28px_rgba(244,63,94,0.45)]'
-                    : 'border-amber-400/80 bg-[#080B14]/92'
+                      ? 'border-emerald-400 bg-[#061512]/90'
+                      : 'border-rose-400 bg-[#18080E]/90'
+                    : 'border-amber-400/80 bg-[#080B14]/88'
                 }`}
               >
                 <div
-                  className={`text-[10px] font-black uppercase tracking-widest ${
+                  className={`text-[9px] font-black uppercase tracking-widest ${
                     duel3dState.status === 'round_end'
                       ? duel3dState.roundWinner === currentUser.username
                         ? 'text-emerald-300'
@@ -3935,22 +3925,18 @@ export function Duel3DArenaSection({
                 >
                   {duel3dState.status === 'countdown'
                     ? `Ronda ${duel3dState.roundNumber} / 3`
-                    : duel3dState.roundWinner === currentUser.username
-                      ? '★ FINAL DRAMÁTICO ★'
-                      : '¡K.O.! · Fin de Ronda'}
+                    : '¡K.O.!'}
                 </div>
-                <div
-                  className="text-2xl sm:text-3xl font-black italic uppercase text-white mt-0.5 tabular-nums drop-shadow-[0_3px_0_#070A12]"
-                >
+                <div className="text-xl font-black italic uppercase text-white leading-tight tabular-nums">
                   {duel3dState.status === 'countdown'
                     ? `¡${remainingSec}!`
                     : duel3dState.roundWinner === currentUser.username
-                      ? '¡K.O.! · ¡VICTORIA!'
-                      : '¡K.O.! · RIVAL'}
+                      ? '¡VICTORIA!'
+                      : 'RIVAL'}
                 </div>
                 {duel3dState.status === 'round_end' && (
-                  <div className="mt-1 text-xs font-black text-slate-200 tabular-nums tracking-wider">
-                    Marcador: <span className="text-emerald-300">{myScore}</span> —{' '}
+                  <div className="text-[10px] font-black text-slate-200 tabular-nums">
+                    <span className="text-emerald-300">{myScore}</span> —{' '}
                     <span className="text-rose-300">{oppScore}</span>
                   </div>
                 )}
@@ -4017,13 +4003,10 @@ export function Duel3DArenaSection({
               }}
               className="pointer-events-auto absolute z-20 flex flex-col items-end gap-2 touch-none select-none"
             >
-              {/* Crisp static MAX KI overdrive callout when Ultimate is ready */}
+              {/* Tiny static MAX badge when Ultimate is ready */}
               {duel3dState.status === 'fighting' && myKi >= 100 && (
-                <div
-                  className="mr-1 rounded border-2 border-[#070A12] bg-gradient-to-r from-amber-500 to-yellow-300 px-2.5 py-0.5 text-[9.5px] sm:text-[10.5px] font-black italic uppercase tracking-wider text-[#070A12] shadow-[0_4px_12px_rgba(250,204,21,0.45)]"
-                  style={{ transform: 'skewX(-10deg)' }}
-                >
-                  MAX KI · ¡DEFINITIVA!
+                <div className="mr-1 rounded border border-[#070A12] bg-amber-400 px-1.5 py-0.5 text-[8px] font-black uppercase leading-none text-[#070A12]">
+                  MAX KI
                 </div>
               )}
               {/* Top utility pair: CARGAR KI + Esquiva cleanly above the main attack arc (big buttons, compact width!) */}

@@ -1086,7 +1086,7 @@ export class ArenaScene3DController {
     this.renderer = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = this.isPvpDuel ? 1.08 : 0.96;
+    renderer.toneMappingExposure = this.isPvpDuel ? 1.0 : 0.96;
     renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -2763,13 +2763,14 @@ export class ArenaScene3DController {
 
     // Shift scene lighting temperature to match current saga/tier/altitude biome
     if (this.isPvpDuel) {
-      this.hemiLight.color.set('#CFE8FF');
-      this.hemiLight.groundColor.set('#8A6A46');
-      this.hemiLight.intensity = 0.78;
-      this.keyLight.color.set('#FFF4DC');
-      this.keyLight.intensity = 1.75;
+      this.ambientLight.intensity = 0.22;
+      this.hemiLight.color.set('#D6EDFF');
+      this.hemiLight.groundColor.set('#6E5233');
+      this.hemiLight.intensity = 0.56;
+      this.keyLight.color.set('#FFF2D6');
+      this.keyLight.intensity = 1.58;
       this.rimLight.color.set('#FDE68A');
-      this.rimLight.intensity = 1.15;
+      this.rimLight.intensity = 1.18;
     } else {
       this.hemiLight.color.set(
         isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'
@@ -5021,7 +5022,7 @@ export class ArenaScene3DController {
       equippedAccessories: playerMeta.equippedAccessories,
     });
     if (this.isPvpDuel) {
-      this.playerRig.baseScale = 1.2;
+      this.playerRig.baseScale = 1.46;
       this.playerRig.root.scale.setScalar(this.playerRig.baseScale);
       const allyRing = new THREE.Mesh(
         this.createAnnulusXYGeo(0.58, 0.72, 28),
@@ -5044,23 +5045,10 @@ export class ArenaScene3DController {
       playerMeta.charId === 'goku' && playerMeta.stageIndex === 0
         ? playerMeta.profile.trimColor || playerMeta.profile.auraColor || '#F59E0B'
         : playerMeta.profile.auraColor || '#38BDF8';
-    if (this.isPvpDuel) {
-      if (this.playerStandee) {
-        this.entitiesGroup.remove(this.playerStandee.root);
-        this.playerStandee.dispose();
-        this.playerStandee = null;
-      }
-      const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
-      this.playerStandee = createAnimeStandee25D(
-        playerMeta.charId,
-        this.basePlayerAuraColor,
-        maxAniso
-      );
-      this.playerStandee.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
-      this.entitiesGroup.add(this.playerStandee.root);
-      if (this.playerRig) {
-        this.playerRig.root.visible = false;
-      }
+    if (this.playerStandee) {
+      this.entitiesGroup.remove(this.playerStandee.root);
+      this.playerStandee.dispose();
+      this.playerStandee = null;
     }
     this.basePlayerAuraIntensity =
       playerMeta.stageIndex > 0 ? 0.96 : playerMeta.charId === 'goku' ? 0.72 : 0.56;
@@ -5307,7 +5295,7 @@ export class ArenaScene3DController {
           roleKind: e.enemyRole || (e.isBoss ? 'boss' : wantElite ? 'elite' : 'normal'),
         });
         if (this.isPvpDuel) {
-          rig.baseScale = 1.2;
+          rig.baseScale = 1.46;
           rig.root.scale.setScalar(rig.baseScale);
           const rivalRing = new THREE.Mesh(
             this.createAnnulusXYGeo(0.58, 0.74, 28),
@@ -5326,23 +5314,12 @@ export class ArenaScene3DController {
         this.entitiesGroup.add(rig.root);
         this.enemyRigs.set(e.id, rig);
         this.enemyRoleMap.set(e.id, e.enemyRole);
-        if (this.isPvpDuel) {
-          rig.root.visible = false;
-        }
       }
-      if (this.isPvpDuel) {
-        const existingStandee = this.oppStandees.get(e.id);
-        const wantAura = e.profile.auraColor || '#FB7185';
-        if (!existingStandee || existingStandee.charId !== e.charId || existingStandee.auraColor !== wantAura) {
-          if (existingStandee) {
-            this.entitiesGroup.remove(existingStandee.root);
-            existingStandee.dispose();
-          }
-          const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy() || 4);
-          const standee = createAnimeStandee25D(e.charId, wantAura, maxAniso);
-          this.entitiesGroup.add(standee.root);
-          this.oppStandees.set(e.id, standee);
-        }
+      const oldStandee = this.oppStandees.get(e.id);
+      if (oldStandee) {
+        this.entitiesGroup.remove(oldStandee.root);
+        oldStandee.dispose();
+        this.oppStandees.delete(e.id);
       }
     }
   }
@@ -6357,7 +6334,7 @@ export class ArenaScene3DController {
       if (barInfo) {
         const headY =
           this.isPvpDuel && !e.isEnemyPet
-            ? 3.55
+            ? 2.95
             : e.isBoss
               ? 3.38
               : e.isEnemyPet
