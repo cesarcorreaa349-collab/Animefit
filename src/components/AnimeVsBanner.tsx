@@ -196,12 +196,10 @@ export function MangaSpeedLinesOverlay({
     <div
       key={String(triggerKey)}
       aria-hidden="true"
-      className="af-speed-lines-burst pointer-events-none fixed inset-0 z-[72]"
-      style={
-        {
-          '--af-burst-color': color,
-        } as React.CSSProperties
-      }
+      className="pointer-events-none fixed inset-0 z-[72] transition-opacity duration-300"
+      style={{
+        boxShadow: `inset 0 0 72px ${color}55, inset 0 0 24px ${color}33`,
+      }}
     />
   );
 }

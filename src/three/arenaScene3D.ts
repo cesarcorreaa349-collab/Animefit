@@ -2547,11 +2547,11 @@ export class ArenaScene3DController {
 
     const aspect = w / h;
     const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 44 : 48, this.isPvpDuel ? 39 : 43, landscapeMix);
-    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 33.5 : 51.5, this.isPvpDuel ? 28.5 : 44.0, landscapeMix);
+    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 49 : 48, this.isPvpDuel ? 44 : 43, landscapeMix);
+    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 20.5 : 51.5, this.isPvpDuel ? 16.5 : 44.0, landscapeMix);
     this.camPortraitBiasZ =
       aspect < 0.95
-        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.35 : 1.15)
+        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.15 : 1.15)
         : 0;
 
     this.camera.aspect = aspect;
@@ -2559,32 +2559,33 @@ export class ArenaScene3DController {
     this.renderer.setSize(w, h, false);
 
     // Orientation-aware framing:
-    // - Fullscreen 2.5D Anime PvP Duel: heroic lower fighting-game angle showing sky horizon & huge illustrated fighters
+    // - Fullscreen 2.5D Anime PvP Duel: true low heroic fighting-game angle showing sky horizon & big sculpted fighters
     // - Salas/Torre Portrait & Landscape: preserve established overhead framing
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
     const neededHalfW = this.isPvpDuel
-      ? Math.max(8.75, this.arenaW * 0.5 * WORLD_SCALE + 0.65)
+      ? Math.max(7.25, this.arenaW * 0.5 * WORLD_SCALE - 0.8)
       : 9.05;
     const neededHalfH = this.isPvpDuel
-      ? THREE.MathUtils.lerp(11.15, 7.35, landscapeMix)
+      ? THREE.MathUtils.lerp(7.65, 5.75, landscapeMix)
       : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.camDist + (this.isPvpDuel ? 18 : 22);
-      this.scene.fog.far = this.camDist + (this.isPvpDuel ? 78 : 92);
+      this.scene.fog.near = this.camDist + (this.isPvpDuel ? 10 : 22);
+      this.scene.fog.far = this.camDist + (this.isPvpDuel ? 58 : 92);
     }
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
     const targetZ = this.smoothCamTargetZ || this.camCenterZ + this.camPortraitBiasZ;
+    const lookY = this.isPvpDuel ? 1.45 : 0.35;
     this.camera.position.set(
       this.smoothCamTargetX,
-      activeDist * Math.sin(elevRad),
+      lookY + activeDist * Math.sin(elevRad),
       targetZ + activeDist * Math.cos(elevRad)
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.35, targetZ - 0.5);
+    this.camera.lookAt(this.smoothCamTargetX, lookY, targetZ - (this.isPvpDuel ? 1.35 : 0.5));
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -3068,7 +3069,7 @@ export class ArenaScene3DController {
     });
 
     const wallThick = 1.15;
-    const wallH = isTorreMode ? 0.54 : 2.42;
+    const wallH = isTorreMode ? 0.54 : this.isPvpDuel ? 1.38 : 2.42;
 
     if (!isTorreMode) {
       const bermMat = new THREE.MeshStandardMaterial({
@@ -3572,18 +3573,31 @@ export class ArenaScene3DController {
         trunk.position.set(tx, -0.8, tz);
         this.arenaGroup.add(trunk);
 
-        // Multi-cluster organic tree canopy
-        for (let k = 0; k < 3; k += 1) {
-          const cluster = new THREE.Mesh(
-            createOrganicBoulderGeo(1.9 - k * 0.2, 1.35 - k * 0.15, 1.9 - k * 0.2, i + k * 2, 2),
-            k === 2 ? leafTopMat : leafMat
-          );
-          cluster.position.set(
-            tx + (k - 1) * 0.85,
-            4.5 + (k === 2 ? 0.85 : 0),
-            tz + (k === 1 ? 0.45 : -0.25)
-          );
-          this.arenaGroup.add(cluster);
+        // Multi-tiered stylized anime pine/forest canopy
+        if (this.isPvpDuel) {
+          for (let tier = 0; tier < 3; tier += 1) {
+            const r = (2.35 - tier * 0.52) * (0.94 + (Math.abs(i) % 2) * 0.14);
+            const crown = new THREE.Mesh(
+              new THREE.ConeGeometry(r, 2.35 - tier * 0.28, 7),
+              tier === 2 ? leafTopMat : leafMat
+            );
+            crown.position.set(tx, 3.6 + tier * 1.45, tz);
+            crown.rotation.y = i * 0.55 + tier * 0.4;
+            this.arenaGroup.add(crown);
+          }
+        } else {
+          for (let k = 0; k < 3; k += 1) {
+            const cluster = new THREE.Mesh(
+              createOrganicBoulderGeo(1.9 - k * 0.2, 1.35 - k * 0.15, 1.9 - k * 0.2, i + k * 2, 2),
+              k === 2 ? leafTopMat : leafMat
+            );
+            cluster.position.set(
+              tx + (k - 1) * 0.85,
+              4.5 + (k === 2 ? 0.85 : 0),
+              tz + (k === 1 ? 0.45 : -0.25)
+            );
+            this.arenaGroup.add(cluster);
+          }
         }
       }
       // Curved multi-node bamboo stalks flanking courtyard
@@ -5597,40 +5611,61 @@ export class ArenaScene3DController {
         ? -0.95 * Math.sin((this.bossIntroTimer / 1.25) * Math.PI)
         : 0;
     const isLandscapeVp = this.vpW > this.vpH * 1.05;
+    let oppWX = pWX;
+    let oppWZ = pWZ;
+    let hasOpp = false;
+    if (this.isPvpDuel && payload.enemies.length > 0) {
+      const e0 = payload.enemies.find((en) => !en.isEnemyPet) || payload.enemies[0];
+      if (e0) {
+        oppWX = this.toWorldX(e0.x);
+        oppWZ = this.toWorldZ(e0.y);
+        hasOpp = true;
+      }
+    }
+    const fightMidX = hasOpp ? (pWX + oppWX) * 0.5 : pWX;
+    const fightMidZ = hasOpp ? (pWZ + oppWZ) * 0.5 : pWZ;
+    const fightDist = hasOpp ? Math.hypot(pWX - oppWX, pWZ - oppWZ) : 8.5;
+
     const rawLeadX = isTransforming
       ? pWX * 0.48
       : this.isPvpDuel
-      ? 0
+      ? fightMidX * 0.42
       : pWX * (isLandscapeVp ? 0.16 : 0.22);
     const targetLeadX = isTransforming
       ? rawLeadX
-      : THREE.MathUtils.clamp(rawLeadX, -1.35, 1.35);
+      : THREE.MathUtils.clamp(rawLeadX, this.isPvpDuel ? -2.8 : -1.35, this.isPvpDuel ? 2.8 : 1.35);
     const zFollowFactor = this.isPvpDuel
-      ? 0.07
+      ? 0.22
       : isLandscapeVp
       ? 0.34
       : 0.24;
     const baseCenterZ = this.camCenterZ + this.camPortraitBiasZ;
-    const rawLeadZ = baseCenterZ + (pWZ - this.camCenterZ) * zFollowFactor + focusZShift;
+    const rawLeadZ =
+      baseCenterZ +
+      ((this.isPvpDuel ? fightMidZ : pWZ) - this.camCenterZ) * zFollowFactor +
+      focusZShift;
     const targetLeadZ = isTransforming
       ? rawLeadZ
-      : THREE.MathUtils.clamp(rawLeadZ, baseCenterZ - 2.9, baseCenterZ + 2.9);
-    this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.14;
-    this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.14;
+      : THREE.MathUtils.clamp(rawLeadZ, baseCenterZ - 3.4, baseCenterZ + 3.4);
+    this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.12;
+    this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
 
+    const duelDynamicZoom = hasOpp
+      ? THREE.MathUtils.clamp(0.76 + (fightDist / 16.5) * 0.2, 0.76, 0.96)
+      : 0.84;
     const pvpZoomBoost =
       this.isPvpDuel &&
       (payload.player.isChargingKi ||
         (payload.player.techCastPhase && payload.player.techCastPhase !== 'none'))
-        ? 0.91
+        ? Math.max(0.74, duelDynamicZoom - 0.06)
         : this.isPvpDuel
-          ? 0.96
+          ? duelDynamicZoom
           : 1.0;
     const desiredZoom =
       isTransforming
         ? 0.88 + Math.abs(0.5 - transformProg) * 0.06
         : this.finisherFlashTimer > 0
-        ? 0.88
+        ? 0.84
         : this.bossIntroTimer > 0
         ? 0.93
         : this.portalFocusTimer > 0
@@ -5638,7 +5673,7 @@ export class ArenaScene3DController {
         : this.roomEnterTimer > 0
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
         : pvpZoomBoost;
-    this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.12;
+    this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.1;
 
     const shakeAmt =
       payload.shakeTimer > 0 ? Math.min(1, payload.shakeTimer / 0.28) * 0.17 : 0;
@@ -5647,16 +5682,25 @@ export class ArenaScene3DController {
     const shakeZ =
       shakeAmt > 0 ? Math.cos(payload.animTime * 57) * shakeAmt * 0.85 : 0;
 
+    // Gentle live 2.5D orbit offset reveals extruded character depth & parallax background
+    const orbitParallaxX = this.isPvpDuel
+      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.14, -1.65, 1.65)
+      : 0;
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
-    const camY = activeDist * Math.sin(elevRad);
+    const lookY = this.isPvpDuel ? 1.45 : 0.35;
+    const camY = lookY + activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
     this.camera.position.set(
-      this.smoothCamTargetX + shakeX,
+      this.smoothCamTargetX + orbitParallaxX + shakeX,
       camY,
       this.smoothCamTargetZ + camZOffset + shakeZ
     );
-    this.camera.lookAt(this.smoothCamTargetX, 0.35, this.smoothCamTargetZ - 0.5);
+    this.camera.lookAt(
+      this.smoothCamTargetX,
+      lookY,
+      this.smoothCamTargetZ - (this.isPvpDuel ? 1.35 : 0.5)
+    );
 
     // Animate portal & 3D crystal/ember pillar cores
     if (this.portalBannerRing && payload.portalOpen) {
@@ -7092,11 +7136,11 @@ export class ArenaScene3DController {
       slot.group.rotation.y = -imp.angle;
 
       slot.ringMat.color.set(imp.color || '#38BDF8');
-      slot.ringMat.opacity = rem * 0.88;
-      slot.coreMat.color.set(imp.coreColor || '#FFFFFF');
-      slot.coreMat.opacity = rem * 0.92;
+      slot.ringMat.opacity = rem * (this.isPvpDuel ? 0.78 : 0.88);
+      slot.coreMat.color.set(this.isPvpDuel ? (imp.color || '#38BDF8') : (imp.coreColor || '#FFFFFF'));
+      slot.coreMat.opacity = rem * (this.isPvpDuel ? 0.28 : 0.92);
       slot.accentMat.color.set(imp.color || '#FACC15');
-      slot.accentMat.opacity = rem * 0.85;
+      slot.accentMat.opacity = rem * (this.isPvpDuel ? 0.76 : 0.85);
 
       const expand = 0.55 + prog * 1.35;
       slot.ringMesh.scale.set(radW * expand, radW * expand, 1);
