@@ -26,6 +26,9 @@ export interface HeroAnimeRig3D {
   auraConeMat: THREE.MeshBasicMaterial;
   auraRing: THREE.Mesh;
   auraRingMat: THREE.MeshBasicMaterial;
+  auraOrbsGroup: THREE.Group;
+  auraOrbs: THREE.Mesh[];
+  auraOrbsMat: THREE.MeshBasicMaterial;
   groundRing: THREE.Mesh;
   shadowMesh: THREE.Mesh;
   flashMats: THREE.MeshToonMaterial[];
@@ -87,43 +90,9 @@ function getInkOutlineMat(): THREE.MeshBasicMaterial {
   return SHARED_OUTLINE_MAT;
 }
 
-let SHARED_SHADOW_TEX: THREE.CanvasTexture | null = null;
-function getCrispShadowTex(): THREE.CanvasTexture {
-  if (SHARED_SHADOW_TEX) return SHARED_SHADOW_TEX;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 58);
-  g.addColorStop(0, 'rgba(12,14,22,0.58)');
-  g.addColorStop(0.55, 'rgba(12,14,22,0.28)');
-  g.addColorStop(1, 'rgba(12,14,22,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  const t = new THREE.CanvasTexture(c);
-  SHARED_SHADOW_TEX = t;
-  return t;
-}
-
-let SHARED_AURA_RING_TEX: THREE.CanvasTexture | null = null;
-function getEnergyRingTex(): THREE.CanvasTexture {
-  if (SHARED_AURA_RING_TEX) return SHARED_AURA_RING_TEX;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(128, 128, 48, 128, 128, 124);
-  g.addColorStop(0, 'rgba(255,255,255,0)');
-  g.addColorStop(0.62, 'rgba(255,255,255,0.18)');
-  g.addColorStop(0.78, 'rgba(255,255,255,0.92)');
-  g.addColorStop(0.9, 'rgba(255,255,255,0.25)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 256);
-  const t = new THREE.CanvasTexture(c);
-  SHARED_AURA_RING_TEX = t;
-  return t;
-}
+// Shared crisp 3D aura & shadow helpers (zero flat 2D sprite planes)
+const _targetQuat = new THREE.Quaternion();
+const _yAxis = new THREE.Vector3(0, 1, 0);
 
 // Saturate anime palette so colors look vivid and authentic under sunlit lighting (never chalky!)
 function enrichAnimeColor(hex: string, role: 'skin' | 'cloth' | 'hair' | 'dark'): THREE.Color {
@@ -373,34 +342,39 @@ export function buildHeroAnimeFighter3D(opts: {
 
   const root = new THREE.Group();
 
-  // Ground contact shadow + clean stance ring
+  // Volumetric soft contact shadow disc under feet (real 3D cylinder, zero flat PlaneGeometry texture)
   const shadowMat = new THREE.MeshBasicMaterial({
-    map: getCrispShadowTex(),
+    color: 0x0f121d,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.42,
     depthWrite: false,
   });
   disposables.push(shadowMat);
-  const shadowMesh = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(1.55, 1.05)), shadowMat);
-  shadowMesh.rotation.x = -Math.PI / 2;
-  shadowMesh.position.y = 0.02;
+  const shadowMesh = new THREE.Mesh(
+    regGeo(new THREE.CylinderGeometry(0.62, 0.72, 0.018, 22)),
+    shadowMat
+  );
+  shadowMesh.position.y = 0.014;
   root.add(shadowMesh);
 
+  // Volumetric 3D torus status/team ring around feet
   const ringColor = isOpponent ? '#FB7185' : '#34D399';
   const groundRingMat = new THREE.MeshBasicMaterial({
-    map: getEnergyRingTex(),
     color: new THREE.Color(ringColor),
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.82,
     depthWrite: false,
   });
   disposables.push(groundRingMat);
-  const groundRing = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(1.65, 1.65)), groundRingMat);
-  groundRing.rotation.x = -Math.PI / 2;
-  groundRing.position.y = 0.032;
+  const groundRing = new THREE.Mesh(
+    regGeo(new THREE.TorusGeometry(0.78, 0.042, 8, 32)),
+    groundRingMat
+  );
+  groundRing.rotation.x = Math.PI / 2;
+  groundRing.position.y = 0.045;
   root.add(groundRing);
 
-  // Clean translucent Ki aura cone & floor vortex (NEVER blinding white opaque ball!)
+  // Volumetric 3D Ki aura shell, torus ring & orbiting energy crystals (NEVER flat opaque planes!)
   const auraGroup = new THREE.Group();
   root.add(auraGroup);
   const auraColorObj = new THREE.Color(pal.aura);
@@ -414,12 +388,14 @@ export function buildHeroAnimeFighter3D(opts: {
     side: THREE.DoubleSide,
   });
   disposables.push(auraConeMat);
-  const auraCone = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.45, 0.92, 2.35, 10, 1, true)), auraConeMat);
-  auraCone.position.y = 1.18;
+  const auraCone = new THREE.Mesh(
+    regGeo(new THREE.CylinderGeometry(0.46, 0.94, 2.38, 12, 1, true)),
+    auraConeMat
+  );
+  auraCone.position.y = 1.19;
   auraGroup.add(auraCone);
 
   const auraRingMat = new THREE.MeshBasicMaterial({
-    map: getEnergyRingTex(),
     color: auraColorObj,
     transparent: true,
     opacity: 0,
@@ -427,10 +403,33 @@ export function buildHeroAnimeFighter3D(opts: {
     depthWrite: false,
   });
   disposables.push(auraRingMat);
-  const auraRing = new THREE.Mesh(regGeo(new THREE.PlaneGeometry(2.35, 2.35)), auraRingMat);
-  auraRing.rotation.x = -Math.PI / 2;
-  auraRing.position.y = 0.05;
+  const auraRing = new THREE.Mesh(
+    regGeo(new THREE.TorusGeometry(1.06, 0.055, 8, 32)),
+    auraRingMat
+  );
+  auraRing.rotation.x = Math.PI / 2;
+  auraRing.position.y = 0.08;
   auraGroup.add(auraRing);
+
+  // 6 orbiting 3D volumetric Ki energy crystals
+  const auraOrbsGroup = new THREE.Group();
+  auraOrbsGroup.visible = false;
+  auraGroup.add(auraOrbsGroup);
+  const auraOrbsMat = new THREE.MeshBasicMaterial({
+    color: auraColorObj,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  disposables.push(auraOrbsMat);
+  const orbGeo = regGeo(new THREE.OctahedronGeometry(0.11, 0));
+  const auraOrbs: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const om = new THREE.Mesh(orbGeo, auraOrbsMat);
+    auraOrbsGroup.add(om);
+    auraOrbs.push(om);
+  }
 
   // Body pivot (feet touch y = 0!)
   const bodyPivot = new THREE.Group();
@@ -452,16 +451,23 @@ export function buildHeroAnimeFighter3D(opts: {
   addOutline(belt, 1.07);
   pelvisGroup.add(belt);
 
+  // Sculpted back belt knot (clearly visible when running away from camera / de espaldas)
+  const knot = new THREE.Mesh(regGeo(new THREE.SphereGeometry(0.11, 8, 8)), trimMat);
+  knot.position.set(0, 0.08, -0.255);
+  knot.scale.set(1.2, 0.9, 0.75);
+  addOutline(knot, 1.09);
+  pelvisGroup.add(knot);
+
   // Dynamic fluttering sash tails
-  const tailGeo = regGeo(new THREE.BoxGeometry(0.11, 0.42, 0.045));
+  const tailGeo = regGeo(new THREE.BoxGeometry(0.11, 0.44, 0.045));
   const sashTailL = new THREE.Mesh(tailGeo, trimMat);
-  sashTailL.position.set(-0.1, -0.06, -0.22);
+  sashTailL.position.set(-0.1, -0.06, -0.24);
   sashTailL.rotation.set(0.32, 0, -0.18);
   addOutline(sashTailL, 1.09);
   pelvisGroup.add(sashTailL);
 
   const sashTailR = new THREE.Mesh(tailGeo, trimMat);
-  sashTailR.position.set(0.1, -0.06, -0.22);
+  sashTailR.position.set(0.1, -0.06, -0.24);
   sashTailR.rotation.set(0.26, 0, 0.18);
   addOutline(sashTailR, 1.09);
   pelvisGroup.add(sashTailR);
@@ -548,7 +554,20 @@ export function buildHeroAnimeFighter3D(opts: {
     torsoGroup.add(capeMesh);
   }
 
-  // Optional iconic back sword / katana
+  // Sculpted back emblem (gives unmistakable rear silhouette when running toward background!)
+  const lowCharId = charId.toLowerCase();
+  if (lowCharId === 'goku' || lowCharId === 'naruto' || lowCharId === 'luffy') {
+    const backCrestColor =
+      lowCharId === 'naruto' ? '#DC2626' : lowCharId === 'goku' ? '#F8FAFC' : '#FACC15';
+    const backCrestMat = mkMat(backCrestColor, 'cloth');
+    const crest = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.145, 0.145, 0.032, 12)), backCrestMat);
+    crest.rotation.x = Math.PI / 2;
+    crest.position.set(0, 0.46, -0.175);
+    addOutline(crest, 1.08);
+    torsoGroup.add(crest);
+  }
+
+  // Optional iconic back sword / katana (material tracked for strict dispose!)
   let weaponMesh: THREE.Group | undefined;
   if (pal.hasSword) {
     weaponMesh = new THREE.Group();
@@ -558,7 +577,9 @@ export function buildHeroAnimeFighter3D(opts: {
     hilt.position.y = 0.34;
     const guard = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.16, 0.035, 0.1)), trimMat);
     guard.position.y = 0.16;
-    const blade = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.045, 1.08, 0.025)), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+    const bladeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    disposables.push(bladeMat);
+    const blade = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.045, 1.08, 0.025)), bladeMat);
     blade.position.y = -0.38;
     addOutline(blade, 1.12);
     weaponMesh.add(hilt, guard, blade);
@@ -685,12 +706,14 @@ export function buildHeroAnimeFighter3D(opts: {
   mouth.position.set(0, -0.145, 0.242);
   headGroup.add(mouth);
 
-  // Optional Naruto/ninja forehead headband with shiny metal plate
+  // Optional Naruto/ninja forehead headband with shiny metal plate (material tracked for dispose!)
   if (pal.hasHeadband) {
     const band = new THREE.Mesh(regGeo(new THREE.CylinderGeometry(0.268, 0.262, 0.082, 14)), trimMat);
     band.position.y = 0.1;
     headGroup.add(band);
-    const plate = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.21, 0.072, 0.03)), new THREE.MeshBasicMaterial({ color: 0xcbd5e1 }));
+    const plateMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1 });
+    disposables.push(plateMat);
+    const plate = new THREE.Mesh(regGeo(new THREE.BoxGeometry(0.21, 0.072, 0.03)), plateMat);
     plate.position.set(0, 0.1, 0.258);
     addOutline(plate, 1.09);
     headGroup.add(plate);
@@ -798,12 +821,15 @@ export function buildHeroAnimeFighter3D(opts: {
     auraConeMat,
     auraRing,
     auraRingMat,
+    auraOrbsGroup,
+    auraOrbs,
+    auraOrbsMat,
     groundRing,
     shadowMesh,
     flashMats,
     baseEmissiveColors,
     baseEmissiveIntensities,
-    baseScale: 1.18,
+    baseScale: 1.24,
     charId,
     auraColor: pal.aura,
     idlePhase: Math.random() * Math.PI * 2,
@@ -818,15 +844,24 @@ export function animateHeroAnimeFighter3D(
   rig: HeroAnimeRig3D,
   p: HeroAnimeAnimParams
 ): void {
-  const { time, dt } = p;
-  const k = 1 - Math.exp(-Math.max(12, p.techCastPhase && p.techCastPhase !== 'none' ? 28 : 16) * Math.max(0.008, dt));
+  const { time } = p;
+  const clampedDt = Math.min(0.05, Math.max(0.001, p.dt));
+  const isCasting = Boolean(p.techCastPhase && p.techCastPhase !== 'none');
+  const k = 1 - Math.exp(-(isCasting ? 22 : 15) * clampedDt);
 
-  // Smooth facing yaw (model forward is +Z)
-  const targetYaw = Math.PI * 0.5 - p.facingAngle;
-  let dy = targetYaw - rig.bodyPivot.rotation.y;
-  while (dy > Math.PI) dy -= Math.PI * 2;
-  while (dy < -Math.PI) dy += Math.PI * 2;
-  rig.bodyPivot.rotation.y += dy * k;
+  // Mandatory camera-relative directional orientation (model forward = +Z):
+  // - Moving UP on screen (away from camera, vy < 0): Math.atan2(0, -1) = Math.PI (back visible!)
+  // - Moving DOWN on screen (toward camera, vy > 0): Math.atan2(0, +1) = 0 (front visible!)
+  // - Moving LEFT/RIGHT (vx < 0 / vx > 0): profile left (-PI/2) / right (+PI/2)
+  // - When stationary or releasing a technique: orient toward rival facingAngle
+  const moveSpeed = Math.hypot(p.vx, p.vy);
+  const targetYaw =
+    moveSpeed > 14 && p.techCastPhase !== 'release'
+      ? Math.atan2(p.vx, p.vy)
+      : Math.atan2(Math.cos(p.facingAngle), Math.sin(p.facingAngle));
+  _targetQuat.setFromAxisAngle(_yAxis, targetYaw);
+  const slerpAlpha = 1 - Math.exp(-(isCasting ? 22 : 15) * clampedDt);
+  rig.bodyPivot.quaternion.slerp(_targetQuat, slerpAlpha);
 
   let rootY = 0;
   let torsoRx = 0.04;
@@ -988,8 +1023,30 @@ export function animateHeroAnimeFighter3D(
   );
   rig.auraCone.rotation.y = time * 3.8;
   rig.auraRingMat.color.copy(auraCol);
-  rig.auraRingMat.opacity = auraOp * 1.15;
+  rig.auraRingMat.opacity = auraOp * 1.1;
   rig.auraRing.rotation.z = -time * 3.2;
+
+  // Volumetric 3D orbiting energy crystals (front + back depth during charge / cast / dash)
+  const showOrbs = auraOp > 0.14;
+  rig.auraOrbsGroup.visible = showOrbs;
+  if (showOrbs) {
+    rig.auraOrbsMat.color.copy(auraCol);
+    rig.auraOrbsMat.opacity = Math.min(0.88, auraOp * 1.65);
+    for (let i = 0; i < rig.auraOrbs.length; i += 1) {
+      const om = rig.auraOrbs[i];
+      const ang = time * 4.2 + (i * Math.PI * 2) / rig.auraOrbs.length;
+      const cycle = (time * 1.85 + i * 0.29) % 1;
+      const rad = 0.88 + Math.sin(cycle * Math.PI) * 0.28;
+      om.position.set(
+        Math.cos(ang) * rad,
+        0.24 + cycle * 1.85,
+        Math.sin(ang) * rad
+      );
+      om.rotation.set(time * 3, ang, 0);
+      const os = Math.sin(cycle * Math.PI) * 1.15;
+      om.scale.set(os, os * 1.45, os);
+    }
+  }
 
   // Hit flash tint
   const flash = p.hitFlashTimer > 0 ? Math.min(0.65, p.hitFlashTimer * 3.2) : 0;

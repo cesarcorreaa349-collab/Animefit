@@ -50,10 +50,10 @@ import {
   type AnimeStandeeRig25D,
 } from './animeStandee25D';
 import {
-  animateAnimeMiniSprite25D,
-  buildAnimeMiniSpriteRig25D,
-  type AnimeMiniSpriteRig25D,
-} from './animeMiniSprite25D';
+  animateHeroAnimeFighter3D,
+  buildHeroAnimeFighter3D,
+  type HeroAnimeRig3D,
+} from './animeFighterHero3D';
 
 export type FighterRoleKind = SemiChibiRoleKind;
 
@@ -1036,11 +1036,8 @@ export class ArenaScene3DController {
   private isPvpDuel = false;
   private playerStandee: AnimeStandeeRig25D | null = null;
   private oppStandees = new Map<number, AnimeStandeeRig25D>();
-  private miniPlayerRig: AnimeMiniSpriteRig25D | null = null;
-  private miniOppRigs = new Map<
-    number,
-    { rig: AnimeMiniSpriteRig25D; charId: string; stageIndex: number }
-  >();
+  private heroPlayerRig: HeroAnimeRig3D | null = null;
+  private heroOppRigs = new Map<number, HeroAnimeRig3D>();
   private craterPool: THREE.Mesh[] = [];
   private craterCursor = 0;
   private stampedImpactKeys = new Set<string>();
@@ -2547,11 +2544,11 @@ export class ArenaScene3DController {
 
     const aspect = w / h;
     const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 58 : 48, this.isPvpDuel ? 46 : 43, landscapeMix);
-    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 14.0 : 51.5, this.isPvpDuel ? 12.0 : 44.0, landscapeMix);
+    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 39 : 48, this.isPvpDuel ? 35 : 43, landscapeMix);
+    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 34.5 : 51.5, this.isPvpDuel ? 29.5 : 44.0, landscapeMix);
     this.camPortraitBiasZ =
       aspect < 0.95
-        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.0 : 1.15)
+        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.35 : 1.15)
         : 0;
 
     this.camera.aspect = aspect;
@@ -2559,31 +2556,35 @@ export class ArenaScene3DController {
     this.renderer.setSize(w, h, false);
 
     // Orientation-aware framing:
-    // - Fullscreen 2.5D Anime PvP Duel: true low 14° eye-level fighting camera (never pushed 35m back by portrait aspect!)
+    // - Fullscreen 2.5D Miniature Diorama PvP Duel: tilt-shift telephoto angle framing courtyard, torii, trees & mountains
     // - Salas/Torre Portrait & Landscape: preserve established overhead framing
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
-    const neededHalfW = 9.05;
-    const neededHalfH = THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
+    const neededHalfW = this.isPvpDuel
+      ? Math.max(8.8, this.arenaW * 0.5 * WORLD_SCALE + 0.6)
+      : 9.05;
+    const neededHalfH = this.isPvpDuel
+      ? THREE.MathUtils.lerp(10.6, 7.6, landscapeMix)
+      : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = this.isPvpDuel
-      ? THREE.MathUtils.lerp(22.5, 15.6, landscapeMix)
+      ? THREE.MathUtils.clamp(Math.max(distW * 0.88, distH), 21.5, 34.5)
       : Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.isPvpDuel ? 48 : this.camDist + 22;
-      this.scene.fog.far = this.isPvpDuel ? 148 : this.camDist + 92;
+      this.scene.fog.near = this.isPvpDuel ? 52 : this.camDist + 22;
+      this.scene.fog.far = this.isPvpDuel ? 150 : this.camDist + 92;
     }
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
     const targetZ = this.smoothCamTargetZ || this.camCenterZ + this.camPortraitBiasZ;
-    const lookY = this.isPvpDuel ? 1.85 : 0.35;
+    const lookY = this.isPvpDuel ? 1.15 : 0.35;
     this.camera.position.set(
       this.smoothCamTargetX,
       lookY + activeDist * Math.sin(elevRad),
       targetZ + activeDist * Math.cos(elevRad)
     );
-    this.camera.lookAt(this.smoothCamTargetX, lookY, targetZ - (this.isPvpDuel ? 1.65 : 0.5));
+    this.camera.lookAt(this.smoothCamTargetX, lookY, targetZ - (this.isPvpDuel ? 0.85 : 0.5));
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -5136,20 +5137,21 @@ export class ArenaScene3DController {
       this.playerStandee.dispose();
       this.playerStandee = null;
     }
-    if (this.miniPlayerRig) {
-      this.entitiesGroup.remove(this.miniPlayerRig.root);
-      this.miniPlayerRig.dispose();
-      this.miniPlayerRig = null;
+    if (this.heroPlayerRig) {
+      this.entitiesGroup.remove(this.heroPlayerRig.root);
+      this.heroPlayerRig.dispose();
+      this.heroPlayerRig = null;
     }
     if (this.isPvpDuel) {
-      this.miniPlayerRig = buildAnimeMiniSpriteRig25D({
+      this.heroPlayerRig = buildHeroAnimeFighter3D({
         charId: playerMeta.charId,
         stageIndex: playerMeta.stageIndex,
         profile: playerMeta.profile,
         isOpponent: false,
       });
-      this.miniPlayerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
-      this.entitiesGroup.add(this.miniPlayerRig.root);
+      this.heroPlayerRig.root.scale.setScalar(this.heroPlayerRig.baseScale);
+      this.heroPlayerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
+      this.entitiesGroup.add(this.heroPlayerRig.root);
       if (this.playerRig) {
         this.playerRig.root.visible = false;
       }
@@ -5213,11 +5215,11 @@ export class ArenaScene3DController {
           oldStandee.dispose();
           this.oppStandees.delete(id);
         }
-        const oldMini = this.miniOppRigs.get(id);
-        if (oldMini) {
-          this.entitiesGroup.remove(oldMini.rig.root);
-          oldMini.rig.dispose();
-          this.miniOppRigs.delete(id);
+        const oldHero = this.heroOppRigs.get(id);
+        if (oldHero) {
+          this.entitiesGroup.remove(oldHero.root);
+          oldHero.dispose();
+          this.heroOppRigs.delete(id);
         }
       }
     }
@@ -5432,29 +5434,21 @@ export class ArenaScene3DController {
         this.oppStandees.delete(e.id);
       }
       if (this.isPvpDuel && !e.isEnemyPet) {
-        const prevMini = this.miniOppRigs.get(e.id);
-        const needSwap =
-          !prevMini ||
-          prevMini.charId !== e.charId ||
-          (e.charId === 'goku' &&
-            (prevMini.stageIndex <= 1) !== (e.stageIndex <= 1));
-        if (needSwap) {
-          if (prevMini) {
-            this.entitiesGroup.remove(prevMini.rig.root);
-            prevMini.rig.dispose();
+        const prevHero = this.heroOppRigs.get(e.id);
+        if (!prevHero || prevHero.charId !== e.charId) {
+          if (prevHero) {
+            this.entitiesGroup.remove(prevHero.root);
+            prevHero.dispose();
           }
-          const mRig = buildAnimeMiniSpriteRig25D({
+          const hRig = buildHeroAnimeFighter3D({
             charId: e.charId,
             stageIndex: e.stageIndex,
             profile: e.profile,
             isOpponent: true,
           });
-          this.entitiesGroup.add(mRig.root);
-          this.miniOppRigs.set(e.id, {
-            rig: mRig,
-            charId: e.charId,
-            stageIndex: e.stageIndex,
-          });
+          hRig.root.scale.setScalar(hRig.baseScale);
+          this.entitiesGroup.add(hRig.root);
+          this.heroOppRigs.set(e.id, hRig);
         }
         const oldRig = this.enemyRigs.get(e.id);
         if (oldRig) oldRig.root.visible = false;
@@ -5713,16 +5707,16 @@ export class ArenaScene3DController {
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.12;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
 
-    // Frame close when fighters engage; ease back cleanly only when they spread wide across corners
-    const spreadFactor = Math.max(0, fightDistX - 5.2) * 0.08 + Math.max(0, fightDistZ - 6.8) * 0.04;
+    // Frame miniature diorama cleanly while keeping stepped trees, torii & courtyard visible
+    const spreadFactor = Math.max(0, fightDistX - 5.8) * 0.065 + Math.max(0, fightDistZ - 7.4) * 0.035;
     const duelDynamicZoom = hasOpp
-      ? THREE.MathUtils.clamp(0.84 + spreadFactor, 0.82, 1.24)
-      : 0.88;
+      ? THREE.MathUtils.clamp(0.92 + spreadFactor, 0.88, 1.18)
+      : 0.94;
     const pvpZoomBoost =
       this.isPvpDuel &&
       (payload.player.isChargingKi ||
         (payload.player.techCastPhase && payload.player.techCastPhase !== 'none'))
-        ? Math.max(0.76, duelDynamicZoom - 0.08)
+        ? Math.max(0.84, duelDynamicZoom - 0.06)
         : this.isPvpDuel
           ? duelDynamicZoom
           : 1.0;
@@ -5747,13 +5741,13 @@ export class ArenaScene3DController {
     const shakeZ =
       shakeAmt > 0 ? Math.cos(payload.animTime * 57) * shakeAmt * 0.85 : 0;
 
-    // Live 2.5D orbit swing reveals extruded 3D character depth & parallax mountains/torii
+    // Gentle 2.5D diorama parallax swing reveals volumetric 3D fighter depth & stepped scenery
     const orbitParallaxX = this.isPvpDuel
-      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.24, -2.6, 2.6)
+      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.16, -2.0, 2.0)
       : 0;
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
-    const lookY = this.isPvpDuel ? 1.85 : 0.35;
+    const lookY = this.isPvpDuel ? 1.15 : 0.35;
     const camY = lookY + activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
     this.camera.position.set(
@@ -5764,7 +5758,7 @@ export class ArenaScene3DController {
     this.camera.lookAt(
       this.smoothCamTargetX,
       lookY,
-      this.smoothCamTargetZ - (this.isPvpDuel ? 1.65 : 0.5)
+      this.smoothCamTargetZ - (this.isPvpDuel ? 0.85 : 0.5)
     );
 
     // Animate portal & 3D crystal/ember pillar cores
@@ -6059,13 +6053,12 @@ export class ArenaScene3DController {
           Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
         ).toFixed(1)}%`;
       }
-    } else if (this.miniPlayerRig && this.isPvpDuel) {
+    } else if (this.heroPlayerRig && this.isPvpDuel) {
       if (this.playerRig) this.playerRig.root.visible = false;
-      this.miniPlayerRig.root.position.set(pWX, playerClimbY, pWZ);
-      animateAnimeMiniSprite25D(this.miniPlayerRig, {
+      this.heroPlayerRig.root.position.set(pWX, playerClimbY, pWZ);
+      animateHeroAnimeFighter3D(this.heroPlayerRig, {
         dt,
-        elapsed: payload.animTime,
-        camera: this.camera,
+        time: payload.animTime,
         vx: payload.player.vx,
         vy: payload.player.vy,
         facingAngle: payload.player.facingAngle,
@@ -6075,19 +6068,16 @@ export class ArenaScene3DController {
         attackAnimTimer: payload.player.attackAnimTimer,
         hitFlashTimer: payload.player.hitFlashTimer,
         staggerTimer: payload.player.staggerTimer ?? 0,
-        techCastPhase: payload.player.techCastPhase ?? 'none',
-        techCastProgress: payload.player.techCastProgress ?? 0,
+        techPoseId: payload.player.techPoseId,
+        techCastPhase: payload.player.techCastPhase,
+        techCastProgress: payload.player.techCastProgress,
         techAccentColor: payload.player.techAccentColor,
         roundPose: payload.player.roundPose,
       });
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(
-          pWX,
-          this.miniPlayerRig.baseHeight + 0.56 + playerClimbY,
-          pWZ
-        );
+        const scr = this.projectToScreen(pWX, 3.25 + playerClimbY, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -6450,15 +6440,14 @@ export class ArenaScene3DController {
         }
       } else {
         const rig = this.enemyRigs.get(e.id);
-        const miniOpp = this.isPvpDuel ? this.miniOppRigs.get(e.id) : undefined;
+        const heroOpp = this.isPvpDuel ? this.heroOppRigs.get(e.id) : undefined;
         const standee = this.isPvpDuel ? this.oppStandees.get(e.id) : undefined;
-        if (miniOpp) {
+        if (heroOpp) {
           if (rig) rig.root.visible = false;
-          miniOpp.rig.root.position.set(eWX, 0, eWZ);
-          animateAnimeMiniSprite25D(miniOpp.rig, {
+          heroOpp.root.position.set(eWX, 0, eWZ);
+          animateHeroAnimeFighter3D(heroOpp, {
             dt,
-            elapsed: payload.animTime,
-            camera: this.camera,
+            time: payload.animTime,
             vx: e.vx,
             vy: e.vy,
             facingAngle: e.facingAngle,
@@ -6468,8 +6457,9 @@ export class ArenaScene3DController {
             attackAnimTimer: e.attackAnimTimer,
             hitFlashTimer: e.hitFlashTimer,
             staggerTimer: e.staggerTimer ?? 0,
-            techCastPhase: e.techCastPhase ?? 'none',
-            techCastProgress: e.techCastProgress ?? 0,
+            techPoseId: e.techPoseId,
+            techCastPhase: e.techCastPhase,
+            techCastProgress: e.techCastProgress,
             techAccentColor: e.techAccentColor,
             roundPose: e.roundPose,
           });
@@ -6565,7 +6555,7 @@ export class ArenaScene3DController {
       if (barInfo) {
         const headY =
           this.isPvpDuel && !e.isEnemyPet
-            ? (this.miniOppRigs.get(e.id)?.rig.baseHeight ?? 2.35) + 0.56
+            ? 3.25
             : e.isBoss
               ? 3.38
               : e.isEnemyPet
@@ -7499,14 +7489,14 @@ export class ArenaScene3DController {
       this.playerStandee.dispose();
       this.playerStandee = null;
     }
-    if (this.miniPlayerRig) {
-      this.miniPlayerRig.dispose();
-      this.miniPlayerRig = null;
+    if (this.heroPlayerRig) {
+      this.heroPlayerRig.dispose();
+      this.heroPlayerRig = null;
     }
-    for (const m of this.miniOppRigs.values()) {
-      m.rig.dispose();
+    for (const h of this.heroOppRigs.values()) {
+      h.dispose();
     }
-    this.miniOppRigs.clear();
+    this.heroOppRigs.clear();
     for (const s of this.oppStandees.values()) {
       s.dispose();
     }

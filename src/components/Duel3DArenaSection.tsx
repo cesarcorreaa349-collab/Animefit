@@ -2315,17 +2315,22 @@ export function Duel3DArenaSection({
     setPressedAction(remaining.length > 0 ? remaining[remaining.length - 1] : '');
   }, []);
 
-  const handleKiChargeStart = useCallback(() => {
+  const kiChargePointerIdRef = useRef<number | null>(null);
+
+  const handleKiChargeStart = useCallback((pointerId: number) => {
     const m = matchRef.current;
     if (!m || m.status !== 'fighting') return;
-    const myF = m.fighters[currentUser.username];
     const sim = simRef.current;
+    // Do not steal joystick's pointerId
+    if (sim.joyPointerId !== null && sim.joyPointerId === pointerId) return;
+    const myF = m.fighters[currentUser.username];
     // Solo se puede cargar Ki estando completamente quieto
     const movingNow =
       sim.joyActive && Math.hypot(sim.joyDx, sim.joyDy) > 0.14;
     if (movingNow || sim.meDashTimer > 0 || Math.hypot(sim.meVx, sim.meVy) > 22) {
       return;
     }
+    kiChargePointerIdRef.current = pointerId;
     sim.meVx = 0;
     sim.meVy = 0;
     sim.meChargingKi = true;
@@ -2344,7 +2349,15 @@ export function Duel3DArenaSection({
     }
   }, [currentUser.username]);
 
-  const handleKiChargeEnd = useCallback(() => {
+  const handleKiChargeEnd = useCallback((pointerId?: number) => {
+    if (
+      pointerId !== undefined &&
+      kiChargePointerIdRef.current !== null &&
+      kiChargePointerIdRef.current !== pointerId
+    ) {
+      return;
+    }
+    kiChargePointerIdRef.current = null;
     if (!simRef.current.meChargingKi) return;
     simRef.current.meChargingKi = false;
     setIsChargingKi(false);
@@ -4048,15 +4061,15 @@ export function Duel3DArenaSection({
                       } catch {
                         // ignore capture error
                       }
-                      handleKiChargeStart();
+                      handleKiChargeStart(e.pointerId);
                     }}
                     onPointerUp={(e) => {
                       e.stopPropagation();
-                      handleKiChargeEnd();
+                      handleKiChargeEnd(e.pointerId);
                     }}
-                    onPointerCancel={() => handleKiChargeEnd()}
-                    onPointerLeave={() => handleKiChargeEnd()}
-                    onLostPointerCapture={() => handleKiChargeEnd()}
+                    onPointerCancel={(e) => handleKiChargeEnd(e.pointerId)}
+                    onPointerLeave={(e) => handleKiChargeEnd(e.pointerId)}
+                    onLostPointerCapture={(e) => handleKiChargeEnd(e.pointerId)}
                     title="Mantén para cargar Ki (Especial 35% · Definitiva 100%)"
                     className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full border-2 flex flex-col items-center justify-center transition-transform select-none touch-none ${
                       isChargingKi
