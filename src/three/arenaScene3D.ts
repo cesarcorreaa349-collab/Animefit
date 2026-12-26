@@ -49,11 +49,6 @@ import {
   getSunlitAnimeFloorTexture,
   type AnimeStandeeRig25D,
 } from './animeStandee25D';
-import {
-  animateHeroAnimeFighter3D,
-  buildHeroAnimeFighter3D,
-  type HeroAnimeRig3D,
-} from './animeFighterHero3D';
 
 export type FighterRoleKind = SemiChibiRoleKind;
 
@@ -1036,8 +1031,6 @@ export class ArenaScene3DController {
   private isPvpDuel = false;
   private playerStandee: AnimeStandeeRig25D | null = null;
   private oppStandees = new Map<number, AnimeStandeeRig25D>();
-  private heroPlayerRig: HeroAnimeRig3D | null = null;
-  private heroOppRigs = new Map<number, HeroAnimeRig3D>();
   private craterPool: THREE.Mesh[] = [];
   private craterCursor = 0;
   private stampedImpactKeys = new Set<string>();
@@ -5137,24 +5130,8 @@ export class ArenaScene3DController {
       this.playerStandee.dispose();
       this.playerStandee = null;
     }
-    if (this.heroPlayerRig) {
-      this.entitiesGroup.remove(this.heroPlayerRig.root);
-      this.heroPlayerRig.dispose();
-      this.heroPlayerRig = null;
-    }
-    if (this.isPvpDuel) {
-      this.heroPlayerRig = buildHeroAnimeFighter3D({
-        charId: playerMeta.charId,
-        stageIndex: playerMeta.stageIndex,
-        profile: playerMeta.profile,
-        isOpponent: false,
-      });
-      this.heroPlayerRig.root.scale.setScalar(this.heroPlayerRig.baseScale);
-      this.heroPlayerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
-      this.entitiesGroup.add(this.heroPlayerRig.root);
-      if (this.playerRig) {
-        this.playerRig.root.visible = false;
-      }
+    if (this.playerRig) {
+      this.playerRig.root.visible = true;
     }
     this.basePlayerAuraIntensity =
       playerMeta.stageIndex > 0 ? 0.96 : playerMeta.charId === 'goku' ? 0.72 : 0.56;
@@ -5214,12 +5191,6 @@ export class ArenaScene3DController {
           this.entitiesGroup.remove(oldStandee.root);
           oldStandee.dispose();
           this.oppStandees.delete(id);
-        }
-        const oldHero = this.heroOppRigs.get(id);
-        if (oldHero) {
-          this.entitiesGroup.remove(oldHero.root);
-          oldHero.dispose();
-          this.heroOppRigs.delete(id);
         }
       }
     }
@@ -5434,24 +5405,8 @@ export class ArenaScene3DController {
         this.oppStandees.delete(e.id);
       }
       if (this.isPvpDuel && !e.isEnemyPet) {
-        const prevHero = this.heroOppRigs.get(e.id);
-        if (!prevHero || prevHero.charId !== e.charId) {
-          if (prevHero) {
-            this.entitiesGroup.remove(prevHero.root);
-            prevHero.dispose();
-          }
-          const hRig = buildHeroAnimeFighter3D({
-            charId: e.charId,
-            stageIndex: e.stageIndex,
-            profile: e.profile,
-            isOpponent: true,
-          });
-          hRig.root.scale.setScalar(hRig.baseScale);
-          this.entitiesGroup.add(hRig.root);
-          this.heroOppRigs.set(e.id, hRig);
-        }
-        const oldRig = this.enemyRigs.get(e.id);
-        if (oldRig) oldRig.root.visible = false;
+        const oppRig = this.enemyRigs.get(e.id);
+        if (oppRig) oppRig.root.visible = true;
       }
     }
   }
@@ -6053,40 +6008,6 @@ export class ArenaScene3DController {
           Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
         ).toFixed(1)}%`;
       }
-    } else if (this.heroPlayerRig && this.isPvpDuel) {
-      if (this.playerRig) this.playerRig.root.visible = false;
-      this.heroPlayerRig.root.position.set(pWX, playerClimbY, pWZ);
-      animateHeroAnimeFighter3D(this.heroPlayerRig, {
-        dt,
-        time: payload.animTime,
-        vx: payload.player.vx,
-        vy: payload.player.vy,
-        facingAngle: payload.player.facingAngle,
-        isMoving: Math.hypot(payload.player.vx, payload.player.vy) > 12,
-        isChargingKi: Boolean(payload.player.isChargingKi),
-        isDashing: payload.player.dashTimer > 0,
-        attackAnimTimer: payload.player.attackAnimTimer,
-        hitFlashTimer: payload.player.hitFlashTimer,
-        staggerTimer: payload.player.staggerTimer ?? 0,
-        techPoseId: payload.player.techPoseId,
-        techCastPhase: payload.player.techCastPhase,
-        techCastProgress: payload.player.techCastProgress,
-        techAccentColor: payload.player.techAccentColor,
-        roundPose: payload.player.roundPose,
-      });
-      const bar = payload.hudOverlay.playerBarWrap;
-      const fill = payload.hudOverlay.playerHpFill;
-      if (bar) {
-        const scr = this.projectToScreen(pWX, 3.25 + playerClimbY, pWZ);
-        bar.style.display = scr.visible ? 'flex' : 'none';
-        bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-      }
-      if (fill) {
-        fill.style.width = `${Math.max(
-          0,
-          Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
-        ).toFixed(1)}%`;
-      }
     } else if (this.playerRig) {
       this.playerRig.root.visible = true;
       this.playerRig.root.position.set(pWX, playerClimbY, pWZ);
@@ -6129,7 +6050,8 @@ export class ArenaScene3DController {
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
         const tallOffset = Math.max(0, (this.playerRig.baseScale - 0.96) * 0.42);
-        const scr = this.projectToScreen(pWX, 2.48 + tallOffset + playerClimbY, pWZ);
+        const headY = this.isPvpDuel ? 3.05 : 2.48 + tallOffset;
+        const scr = this.projectToScreen(pWX, headY + playerClimbY, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -6440,30 +6362,8 @@ export class ArenaScene3DController {
         }
       } else {
         const rig = this.enemyRigs.get(e.id);
-        const heroOpp = this.isPvpDuel ? this.heroOppRigs.get(e.id) : undefined;
         const standee = this.isPvpDuel ? this.oppStandees.get(e.id) : undefined;
-        if (heroOpp) {
-          if (rig) rig.root.visible = false;
-          heroOpp.root.position.set(eWX, 0, eWZ);
-          animateHeroAnimeFighter3D(heroOpp, {
-            dt,
-            time: payload.animTime,
-            vx: e.vx,
-            vy: e.vy,
-            facingAngle: e.facingAngle,
-            isMoving: Math.hypot(e.vx, e.vy) > 12,
-            isChargingKi: Boolean(e.isChargingKi),
-            isDashing: Boolean(e.isDashing),
-            attackAnimTimer: e.attackAnimTimer,
-            hitFlashTimer: e.hitFlashTimer,
-            staggerTimer: e.staggerTimer ?? 0,
-            techPoseId: e.techPoseId,
-            techCastPhase: e.techCastPhase,
-            techCastProgress: e.techCastProgress,
-            techAccentColor: e.techAccentColor,
-            roundPose: e.roundPose,
-          });
-        } else if (standee) {
+        if (standee) {
           if (rig) rig.root.visible = false;
           standee.root.position.set(eWX, 0, eWZ);
           animateAnimeStandee25D(standee, {
@@ -6555,7 +6455,7 @@ export class ArenaScene3DController {
       if (barInfo) {
         const headY =
           this.isPvpDuel && !e.isEnemyPet
-            ? 3.25
+            ? 3.05
             : e.isBoss
               ? 3.38
               : e.isEnemyPet
@@ -7489,14 +7389,6 @@ export class ArenaScene3DController {
       this.playerStandee.dispose();
       this.playerStandee = null;
     }
-    if (this.heroPlayerRig) {
-      this.heroPlayerRig.dispose();
-      this.heroPlayerRig = null;
-    }
-    for (const h of this.heroOppRigs.values()) {
-      h.dispose();
-    }
-    this.heroOppRigs.clear();
     for (const s of this.oppStandees.values()) {
       s.dispose();
     }

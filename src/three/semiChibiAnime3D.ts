@@ -3900,8 +3900,8 @@ export function buildSemiChibiRig3D(params: {
       color: auraColor,
       transparent: true,
       opacity: 0,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      side: THREE.FrontSide,
+      blending: THREE.NormalBlending,
       depthWrite: false,
     })
   );
@@ -3909,32 +3909,32 @@ export function buildSemiChibiRig3D(params: {
   auraShell.visible = false;
   proceduralGroup.add(auraShell);
 
-  // Multi-layered procedural anime Ki-Charging Aura (flame petals + white inner core + rising rings + vertical streaks)
+  // Multi-layered procedural anime Ki-Charging Aura (balanced translucency so it never blows out white on bright arenas)
   const kiChargeAura = new THREE.Group();
   kiChargeAura.visible = false;
   const kiGroundDisc = new THREE.Mesh(
-    createSculptedDiscPlateGeo(0.95 * buildFactor, 0.95 * buildFactor, 0.014, 24),
+    createSculptedDiscPlateGeo(0.92 * buildFactor, 0.92 * buildFactor, 0.014, 24),
     new THREE.MeshBasicMaterial({
       map: getRadialGlowDataTexture('ring'),
       color: auraColor,
       transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.66,
+      blending: THREE.NormalBlending,
       depthWrite: false,
     })
   );
   kiGroundDisc.position.y = 0.04;
   kiChargeAura.add(kiGroundDisc);
 
-  const kiCoreGeo = createSculptedSpireGeo(0.56 * buildFactor, 0.56 * buildFactor, 1.95, 10, 0);
+  const kiCoreGeo = createSculptedSpireGeo(0.52 * buildFactor, 0.52 * buildFactor, 1.82, 12, 0);
   const kiCoreMesh = new THREE.Mesh(
     kiCoreGeo,
     new THREE.MeshBasicMaterial({
-      color: '#E0F2FE',
+      color: auraColor,
       transparent: true,
-      opacity: 0.42,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.2,
+      side: THREE.FrontSide,
+      blending: THREE.NormalBlending,
       depthWrite: false,
     })
   );
@@ -3943,21 +3943,21 @@ export function buildSemiChibiRig3D(params: {
 
   const kiPetalsGroup = new THREE.Group();
   const kiPetalCount = 8;
-  const kiPetalGeo = createSculptedSpireGeo(0.28 * buildFactor, 0.14 * buildFactor, 1.85, 6, 0.12);
+  const kiPetalGeo = createSculptedSpireGeo(0.26 * buildFactor, 0.13 * buildFactor, 1.72, 6, 0.12);
   const kiPetalMatOuter = new THREE.MeshBasicMaterial({
     color: auraColor,
     transparent: true,
-    opacity: 0.62,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.36,
+    side: THREE.FrontSide,
+    blending: THREE.NormalBlending,
     depthWrite: false,
   });
   const kiPetalMatInner = new THREE.MeshBasicMaterial({
-    color: '#FFFFFF',
+    color: '#E0F2FE',
     transparent: true,
-    opacity: 0.48,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.22,
+    side: THREE.FrontSide,
+    blending: THREE.NormalBlending,
     depthWrite: false,
   });
   for (let i = 0; i < kiPetalCount; i += 1) {
@@ -3981,8 +3981,8 @@ export function buildSemiChibiRig3D(params: {
       new THREE.MeshBasicMaterial({
         color: i === 0 ? '#FFFFFF' : auraColor,
         transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
+        opacity: 0.52,
+        blending: THREE.NormalBlending,
         depthWrite: false,
       })
     );
@@ -3992,12 +3992,12 @@ export function buildSemiChibiRig3D(params: {
   }
 
   const kiStreaksGroup = new THREE.Group();
-  const kiStreakGeo = createSculptedSpireGeo(0.032, 0.022, 0.72, 4, 0);
+  const kiStreakGeo = createSculptedSpireGeo(0.028, 0.02, 0.66, 4, 0);
   const kiStreakMat = new THREE.MeshBasicMaterial({
-    color: '#FFFFFF',
+    color: auraColor,
     transparent: true,
-    opacity: 0.76,
-    blending: THREE.AdditiveBlending,
+    opacity: 0.48,
+    blending: THREE.NormalBlending,
     depthWrite: false,
   });
   for (let i = 0; i < 6; i += 1) {
@@ -4105,6 +4105,8 @@ export function buildSemiChibiRig3D(params: {
 const _flashWhite = new THREE.Color('#FFFFFF');
 const _flashBlue = new THREE.Color('#7DD3FC');
 const _flashGold = new THREE.Color('#FACC15');
+const _scTargetQuat = new THREE.Quaternion();
+const _scYAxis = new THREE.Vector3(0, 1, 0);
 
 function _shortestAngleDiff(from: number, to: number): number {
   let d = (to - from) % (Math.PI * 2);
@@ -4196,8 +4198,25 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
   const movingFactor = Math.min(1, speed / 88);
   const sinkY = p.sinkY ?? 0;
 
-  // Facing orientation (+Z is model front; atan2(vx, vz) aligns with 2D world facingAngle)
-  rig.proceduralGroup.rotation.y = Math.PI * 0.5 - safeFacing;
+  // Camera-relative smooth directional orientation (+Z is model front)
+  const isCastingTech = Boolean(p.techCastPhase && p.techCastPhase !== 'none');
+  if (p.isArenaLocomotion) {
+    const targetYaw =
+      speed > 14 && p.techCastPhase !== 'release'
+        ? Math.atan2(safeVx, safeVy)
+        : Math.PI * 0.5 - safeFacing;
+    _scTargetQuat.setFromAxisAngle(_scYAxis, targetYaw);
+    if (!animState.init) {
+      rig.proceduralGroup.quaternion.copy(_scTargetQuat);
+    } else {
+      rig.proceduralGroup.quaternion.slerp(
+        _scTargetQuat,
+        1 - Math.exp(-(isCastingTech ? 20 : 14) * effDt)
+      );
+    }
+  } else {
+    rig.proceduralGroup.rotation.y = Math.PI * 0.5 - safeFacing;
+  }
 
   // 3D Face Expression State
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
@@ -4735,51 +4754,52 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     const isTransform = (p.transformTimer ?? 0) > 0;
     const targetAuraHex = isTransform ? p.transformColor || '#FACC15' : p.techAccentColor || kd.auraColor || '#38BDF8';
     kd.petalMatOuter.color.set(targetAuraHex);
-    (kd.groundDisc.material as THREE.MeshBasicMaterial).color.set(targetAuraHex);
-    const pulse = 1 + Math.sin(p.time * 24) * 0.12;
-    kd.groundDisc.scale.setScalar(1.06 + Math.sin(p.time * 20) * 0.16);
-    kd.groundDisc.rotation.y = p.time * 3.8;
-    kd.coreMesh.scale.set(
-      0.86 + Math.sin(p.time * 28) * 0.1,
-      1.0 + Math.cos(p.time * 22) * 0.16,
-      0.86 + Math.sin(p.time * 28) * 0.1
-    );
-    kd.coreMesh.rotation.y = -p.time * 5.2;
-    kd.petalsGroup.rotation.y = p.time * 4.6;
-    kd.petalsGroup.scale.set(pulse, 0.92 + Math.sin(p.time * 26) * 0.2, pulse);
-    for (let i = 0; i < kd.petalsGroup.children.length; i += 1) {
-      const pet = kd.petalsGroup.children[i];
-      const wave = 0.84 + Math.sin(p.time * 28 + i * 1.3) * 0.24;
-      pet.scale.set(1, wave, 1);
-    }
-    for (let i = 0; i < kd.waveRings.length; i += 1) {
-      const ring = kd.waveRings[i];
-      const cycle = ((p.time * 2.2 + i * 0.5) % 1);
-      ring.position.y = 0.08 + cycle * 2.15;
-      ring.scale.setScalar(0.82 + cycle * 0.88);
-      (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.82;
-    }
-    for (let i = 0; i < kd.streaksGroup.children.length; i += 1) {
-      const st = kd.streaksGroup.children[i];
-      const ph = Number(st.userData.phase || 0);
-      const rad = Number(st.userData.rad || 0.65);
-      const ang = Number(st.userData.ang || 0) + p.time * 1.8;
-      const cycle = ((p.time * 3.1 + ph) % 1);
-      st.position.set(Math.cos(ang) * rad, cycle * 2.25, Math.sin(ang) * rad);
-      st.scale.set(1, 0.7 + Math.sin(cycle * Math.PI) * 0.95, 1);
-    }
-  } else {
-    rig.kiChargeAura.visible = false;
-    rig.chargeOrb.visible = false;
-    chargeOrbMat.color.set(baseOrbColor);
-    const showBurstShell =
-      (p.ultimateBlastTimer ?? 0) > 0 || (p.justDodgeFlashTimer ?? 0) > 0;
-    rig.auraShell.visible = showBurstShell;
-    if (showBurstShell) {
-      const f = Math.max(p.ultimateBlastTimer ?? 0, p.justDodgeFlashTimer ?? 0);
-      rig.auraShell.scale.setScalar(1.1 + f * 0.5);
-      (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = Math.min(0.45, f * 0.6);
-    }
+      (kd.groundDisc.material as THREE.MeshBasicMaterial).color.set(targetAuraHex);
+      (kd.coreMesh.material as THREE.MeshBasicMaterial).color.set(targetAuraHex);
+      const pulse = 1 + Math.sin(p.time * 24) * 0.08;
+      kd.groundDisc.scale.setScalar(1.04 + Math.sin(p.time * 20) * 0.12);
+      kd.groundDisc.rotation.y = p.time * 3.8;
+      kd.coreMesh.scale.set(
+        0.84 + Math.sin(p.time * 28) * 0.07,
+        0.96 + Math.cos(p.time * 22) * 0.1,
+        0.84 + Math.sin(p.time * 28) * 0.07
+      );
+      kd.coreMesh.rotation.y = -p.time * 4.4;
+      kd.petalsGroup.rotation.y = p.time * 3.8;
+      kd.petalsGroup.scale.set(pulse, 0.9 + Math.sin(p.time * 26) * 0.14, pulse);
+      for (let i = 0; i < kd.petalsGroup.children.length; i += 1) {
+        const pet = kd.petalsGroup.children[i];
+        const wave = 0.84 + Math.sin(p.time * 24 + i * 1.3) * 0.18;
+        pet.scale.set(1, wave, 1);
+      }
+      for (let i = 0; i < kd.waveRings.length; i += 1) {
+        const ring = kd.waveRings[i];
+        const cycle = ((p.time * 2.0 + i * 0.5) % 1);
+        ring.position.y = 0.08 + cycle * 1.95;
+        ring.scale.setScalar(0.82 + cycle * 0.72);
+        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.5;
+      }
+      for (let i = 0; i < kd.streaksGroup.children.length; i += 1) {
+        const st = kd.streaksGroup.children[i];
+        const ph = Number(st.userData.phase || 0);
+        const rad = Number(st.userData.rad || 0.65);
+        const ang = Number(st.userData.ang || 0) + p.time * 1.8;
+        const cycle = ((p.time * 2.8 + ph) % 1);
+        st.position.set(Math.cos(ang) * rad, cycle * 2.05, Math.sin(ang) * rad);
+        st.scale.set(1, 0.65 + Math.sin(cycle * Math.PI) * 0.75, 1);
+      }
+    } else {
+      rig.kiChargeAura.visible = false;
+      rig.chargeOrb.visible = false;
+      chargeOrbMat.color.set(baseOrbColor);
+      const showBurstShell =
+        (p.ultimateBlastTimer ?? 0) > 0 || (p.justDodgeFlashTimer ?? 0) > 0;
+      rig.auraShell.visible = showBurstShell;
+      if (showBurstShell) {
+        const f = Math.max(p.ultimateBlastTimer ?? 0, p.justDodgeFlashTimer ?? 0);
+        rig.auraShell.scale.setScalar(1.06 + f * 0.35);
+        (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = Math.min(0.26, f * 0.36);
+      }
 
     if (roundPose === 'victory') {
       // Confident victory pose: chest proud, right fist raised skyward, relaxed stance
