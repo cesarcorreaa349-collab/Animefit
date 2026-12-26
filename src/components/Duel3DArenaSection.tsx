@@ -1539,37 +1539,42 @@ export function Duel3DArenaSection({
       const dy = sim.meY - sim.oppY;
       const dist = Math.max(1, Math.hypot(dx, dy));
       const angToMe = Math.atan2(dy, dx);
-      let mvX = Math.cos(angToMe + (Math.PI / 2) * rt.botStrafeDir) * 0.82;
-      let mvY = Math.sin(angToMe + (Math.PI / 2) * rt.botStrafeDir) * 0.82;
-      if (dist > 255) {
-        mvX += (dx / dist) * 0.72;
-        mvY += (dy / dist) * 0.72;
-      } else if (dist < 135) {
-        mvX -= (dx / dist) * 0.72;
-        mvY -= (dy / dist) * 0.72;
+      if (now < sim.oppChargingKiUntil && !sim.oppDashing) {
+        sim.oppTargetFacing = angToMe;
+        sim.oppMoving = false;
+      } else {
+        let mvX = Math.cos(angToMe + (Math.PI / 2) * rt.botStrafeDir) * 0.82;
+        let mvY = Math.sin(angToMe + (Math.PI / 2) * rt.botStrafeDir) * 0.82;
+        if (dist > 255) {
+          mvX += (dx / dist) * 0.72;
+          mvY += (dy / dist) * 0.72;
+        } else if (dist < 135) {
+          mvX -= (dx / dist) * 0.72;
+          mvY -= (dy / dist) * 0.72;
+        }
+        const mvLen = Math.hypot(mvX, mvY) || 1;
+        const speed = botDifficulty === 'hard' ? 148 : 112;
+        let nx = sim.oppTargetX + (mvX / mvLen) * speed * dt;
+        let ny = sim.oppTargetY + (mvY / mvLen) * speed * dt;
+        nx = Math.max(WALL_PAD + PLAYER_RADIUS + 4, Math.min(ARENA_W - WALL_PAD - PLAYER_RADIUS - 4, nx));
+        ny = Math.max(WALL_TOP + PLAYER_RADIUS + 4, Math.min(ARENA_H - WALL_PAD - PLAYER_RADIUS - 4, ny));
+        for (const obs of m.obstacles) {
+          const res = circleRectResolve(nx, ny, PLAYER_RADIUS, {
+            id: obs.id,
+            kind: 'low_pillar',
+            x: obs.x,
+            y: obs.y,
+            w: obs.w,
+            h: obs.h,
+          });
+          nx = res.x;
+          ny = res.y;
+        }
+        sim.oppTargetX = nx;
+        sim.oppTargetY = ny;
+        sim.oppTargetFacing = angToMe;
+        sim.oppMoving = true;
       }
-      const mvLen = Math.hypot(mvX, mvY) || 1;
-      const speed = botDifficulty === 'hard' ? 148 : 112;
-      let nx = sim.oppTargetX + (mvX / mvLen) * speed * dt;
-      let ny = sim.oppTargetY + (mvY / mvLen) * speed * dt;
-      nx = Math.max(WALL_PAD + PLAYER_RADIUS + 4, Math.min(ARENA_W - WALL_PAD - PLAYER_RADIUS - 4, nx));
-      ny = Math.max(WALL_TOP + PLAYER_RADIUS + 4, Math.min(ARENA_H - WALL_PAD - PLAYER_RADIUS - 4, ny));
-      for (const obs of m.obstacles) {
-        const res = circleRectResolve(nx, ny, PLAYER_RADIUS, {
-          id: obs.id,
-          kind: 'low_pillar',
-          x: obs.x,
-          y: obs.y,
-          w: obs.w,
-          h: obs.h,
-        });
-        nx = res.x;
-        ny = res.y;
-      }
-      sim.oppTargetX = nx;
-      sim.oppTargetY = ny;
-      sim.oppTargetFacing = angToMe;
-      sim.oppMoving = true;
 
       // Bot cooldowns & attack/dodge/charge decisions
       const hasteMult = botF.hasteUntil > now ? HASTE_CD_MULT : 1;
@@ -1837,10 +1842,10 @@ export function Duel3DArenaSection({
         sim.particles.push({
           x: ev.x,
           y: ev.y,
-          radius: isMe ? 26 : 32,
+          radius: 9,
           color: '#38BDF8',
-          life: 0.3,
-          maxLife: 0.3,
+          life: 0.24,
+          maxLife: 0.24,
         });
         return;
       }
@@ -2315,6 +2320,14 @@ export function Duel3DArenaSection({
     if (!m || m.status !== 'fighting') return;
     const myF = m.fighters[currentUser.username];
     const sim = simRef.current;
+    // Solo se puede cargar Ki estando completamente quieto
+    const movingNow =
+      sim.joyActive && Math.hypot(sim.joyDx, sim.joyDy) > 0.14;
+    if (movingNow || sim.meDashTimer > 0 || Math.hypot(sim.meVx, sim.meVy) > 22) {
+      return;
+    }
+    sim.meVx = 0;
+    sim.meVy = 0;
     sim.meChargingKi = true;
     setIsChargingKi(true);
     if (myF && myF.ki < 100 && sim.meChargePulseCd <= 0) {
@@ -2323,10 +2336,10 @@ export function Duel3DArenaSection({
       sim.particles.push({
         x: sim.meX,
         y: sim.meY,
-        radius: 26,
+        radius: 9,
         color: '#38BDF8',
-        life: 0.26,
-        maxLife: 0.26,
+        life: 0.24,
+        maxLife: 0.24,
       });
     }
   }, [currentUser.username]);
@@ -2493,7 +2506,13 @@ export function Duel3DArenaSection({
 
       if (sim.meChargePulseCd > 0) sim.meChargePulseCd = Math.max(0, sim.meChargePulseCd - rawDt);
 
-      // Hold CARGAR KI: pulse Ki gain every ~0.21s with cyan aura particles
+      // Hold CARGAR KI: solo mientras estás quieto; moverse o esquivar cancela la carga
+      const playerTryingToMove =
+        sim.joyActive && Math.hypot(sim.joyDx, sim.joyDy) > 0.14;
+      if (sim.meChargingKi && (!fighting || playerTryingToMove || sim.meDashTimer > 0)) {
+        sim.meChargingKi = false;
+        setIsChargingKi(false);
+      }
       if (fighting && myF && sim.meChargingKi) {
         if (myF.ki < 100 && sim.meChargePulseCd <= 0) {
           sim.meChargePulseCd = 0.21;
@@ -2501,20 +2520,18 @@ export function Duel3DArenaSection({
           sim.particles.push({
             x: sim.meX,
             y: sim.meY,
-            radius: 26,
+            radius: 9,
             color: '#38BDF8',
-            life: 0.26,
-            maxLife: 0.26,
+            life: 0.24,
+            maxLife: 0.24,
           });
         }
-      } else if (!fighting && sim.meChargingKi) {
-        sim.meChargingKi = false;
       }
 
       // Move local player with progressive acceleration/deceleration, interpolated rotation & sliding collision
       if (fighting && myF) {
         const hasteBonus = myF.hasteUntil > now ? 1.32 : 1;
-        const speed = 132 * hasteBonus * (sim.meChargingKi ? 0.42 : 1);
+        const speed = sim.meChargingKi ? 0 : 132 * hasteBonus;
         const castMoveMult = sim.pendingCast
           ? sim.pendingCast.action === 'shot'
             ? 0.85
@@ -2526,6 +2543,14 @@ export function Duel3DArenaSection({
           const dashDecay = Math.exp(-4.2 * dt);
           sim.meVx *= dashDecay;
           sim.meVy *= dashDecay;
+        } else if (sim.meChargingKi) {
+          // Firmly planted while powering up Ki
+          sim.meVx *= 0.6;
+          sim.meVy *= 0.6;
+          if (Math.hypot(sim.meVx, sim.meVy) < 2) {
+            sim.meVx = 0;
+            sim.meVy = 0;
+          }
         } else if (sim.joyActive) {
           const targetVx = sim.joyDx * speed * castMoveMult;
           const targetVy = sim.joyDy * speed * castMoveMult;

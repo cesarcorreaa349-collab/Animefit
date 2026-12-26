@@ -866,39 +866,39 @@ export function getScorchCraterTexture(): THREE.CanvasTexture {
 
   ctx.clearRect(0, 0, size, size);
 
-  // Charred radial blast scorch
+  // Soft earthy sandstone scorch (zero stark black spider sticker!)
   const g = ctx.createRadialGradient(cx, cy, 8, cx, cy, 118);
-  g.addColorStop(0, 'rgba(18,14,12,0.92)');
-  g.addColorStop(0.32, 'rgba(32,22,16,0.78)');
-  g.addColorStop(0.65, 'rgba(56,38,24,0.34)');
-  g.addColorStop(1, 'rgba(56,38,24,0)');
+  g.addColorStop(0, 'rgba(72,49,31,0.48)');
+  g.addColorStop(0.35, 'rgba(98,70,44,0.32)');
+  g.addColorStop(0.68, 'rgba(128,95,60,0.12)');
+  g.addColorStop(1, 'rgba(128,95,60,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(cx, cy, 120, 0, Math.PI * 2);
   ctx.fill();
 
-  // Sharp cel-ink radial crater fracture lines
-  ctx.strokeStyle = 'rgba(12,9,7,0.9)';
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.14;
-    const len = 62 + (i % 4) * 14;
-    ctx.lineWidth = i % 2 === 0 ? 4 : 2.5;
+  // Subtle hairline sandstone fractures
+  ctx.strokeStyle = 'rgba(66,46,28,0.42)';
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + (i % 3) * 0.22;
+    const len = 46 + (i % 3) * 14;
+    ctx.lineWidth = i % 2 === 0 ? 1.8 : 1.2;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14);
+    ctx.moveTo(cx + Math.cos(a) * 12, cy + Math.sin(a) * 12);
     const midR = len * 0.55;
     ctx.lineTo(
-      cx + Math.cos(a + 0.12) * midR,
-      cy + Math.sin(a + 0.12) * midR,
+      cx + Math.cos(a + 0.14) * midR,
+      cy + Math.sin(a + 0.14) * midR,
     );
     ctx.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len);
     ctx.stroke();
   }
 
-  // Sunlit stone rim edge chips around the crater lip
-  ctx.strokeStyle = 'rgba(225,204,174,0.52)';
-  ctx.lineWidth = 3;
+  // Soft warm rim dust highlight
+  ctx.strokeStyle = 'rgba(242,226,198,0.36)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 38, -0.4, 2.2);
+  ctx.arc(cx, cy, 32, -0.4, 2.2);
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(c);
