@@ -63,7 +63,7 @@ export function resolveMiniSpriteAsset(
 ): MiniSpriteAssetSpec {
   const id = (charId || 'goku').toLowerCase().trim();
   const isTall = TALL_CHARACTER_IDS.has(id);
-  const worldHeight = isTall ? 3.46 : 3.12;
+  const worldHeight = isTall ? 3.68 : 3.35;
 
   // Goku: Base & Kaioken use the black-hair Base Goku sprite; SSJ+ uses the SSJ sprite
   if (id === 'goku') {
@@ -73,7 +73,7 @@ export function resolveMiniSpriteAsset(
         url: GENERATED_CHIBI_URLS.goku_base,
         needsWhiteKeying: true,
         isPortraitCoin: false,
-        worldHeight: 3.18,
+        worldHeight: 3.38,
       };
     }
     return {
@@ -81,7 +81,7 @@ export function resolveMiniSpriteAsset(
       url: '/assets/chibi/heroes/goku.png',
       needsWhiteKeying: false,
       isPortraitCoin: false,
-      worldHeight: 3.36,
+      worldHeight: 3.55,
     };
   }
 
@@ -136,6 +136,8 @@ function buildPlaceholderCanvasTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 4;
   c.height = 4;
+  const ctx = c.getContext('2d');
+  if (ctx) ctx.clearRect(0, 0, 4, 4);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -449,8 +451,8 @@ export interface AnimeMiniSpriteAnimParams {
   roundPose?: 'none' | 'normal' | 'victory' | 'defeat';
 }
 
-const EXTRUSION_LAYER_COUNT = 4;
-const EXTRUSION_STEP = 0.042;
+const EXTRUSION_LAYER_COUNT = 6;
+const EXTRUSION_STEP = 0.056;
 const SHARD_COUNT = 6;
 
 export function buildAnimeMiniSpriteRig25D(opts: {
@@ -493,9 +495,9 @@ export function buildAnimeMiniSpriteRig25D(opts: {
   root.add(castShadowPivot);
 
   const castShadowMat = new THREE.MeshBasicMaterial({
-    color: 0x1b1526,
+    color: 0x161224,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.44,
     alphaTest: 0.14,
     side: THREE.DoubleSide,
     depthWrite: false,
@@ -503,6 +505,7 @@ export function buildAnimeMiniSpriteRig25D(opts: {
   const castShadowMesh = new THREE.Mesh(spriteGeo, castShadowMat);
   // Lay silhouette flat onto ground pointing away from sun
   castShadowMesh.rotation.x = -Math.PI / 2;
+  castShadowMesh.visible = false;
   castShadowPivot.add(castShadowMesh);
   disposables.push(castShadowMat);
 
@@ -613,6 +616,7 @@ export function buildAnimeMiniSpriteRig25D(opts: {
     });
     const dMesh = new THREE.Mesh(spriteGeo, dMat);
     dMesh.position.set(0, 0.02, -i * EXTRUSION_STEP);
+    dMesh.visible = false;
     spritePivot.add(dMesh);
     depthMeshes.push(dMesh);
     depthMats.push(dMat);
@@ -629,6 +633,7 @@ export function buildAnimeMiniSpriteRig25D(opts: {
   });
   const spriteMesh = new THREE.Mesh(spriteGeo, spriteMat);
   spriteMesh.position.set(0, 0.02, 0.01);
+  spriteMesh.visible = false;
   spritePivot.add(spriteMesh);
   disposables.push(spriteMat);
 
@@ -679,13 +684,16 @@ export function buildAnimeMiniSpriteRig25D(opts: {
   const applyTexture = (entry: CachedSpriteTexture) => {
     spriteMat.map = entry.texture;
     spriteMat.needsUpdate = true;
+    spriteMesh.visible = true;
     ghostMat.map = entry.texture;
     ghostMat.needsUpdate = true;
     castShadowMat.map = entry.texture;
     castShadowMat.needsUpdate = true;
-    for (const dm of depthMats) {
-      dm.map = entry.texture;
-      dm.needsUpdate = true;
+    castShadowMesh.visible = true;
+    for (let i = 0; i < depthMats.length; i += 1) {
+      depthMats[i].map = entry.texture;
+      depthMats[i].needsUpdate = true;
+      depthMeshes[i].visible = true;
     }
     const clampedAspect = Math.max(0.46, Math.min(1.38, entry.aspect));
     rig.baseWidth = spec.worldHeight * clampedAspect;
