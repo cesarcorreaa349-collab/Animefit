@@ -6,6 +6,7 @@ import os from 'os';
 import path from 'path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { CHARACTERS } from './src/data/characters.ts';
+import { CHARACTER_IMAGES } from './src/data/characterImages.ts';
 import {
   computeTrainingPvpBonus,
   getCharacterPhaseMoveset,
@@ -847,6 +848,40 @@ async function startServer() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  app.get('/api/char-img/:charId', async (req, res) => {
+    const rawId = String(req.params.charId || '').toLowerCase().trim();
+    if (!Object.prototype.hasOwnProperty.call(CHARACTER_IMAGES, rawId)) {
+      res.status(404).end();
+      return;
+    }
+    const targetUrl = CHARACTER_IMAGES[rawId];
+    if (!targetUrl || !targetUrl.startsWith('https://s4.anilist.co/')) {
+      res.status(404).end();
+      return;
+    }
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const upstream = await fetch(targetUrl, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (!upstream.ok) {
+        res.status(502).end();
+        return;
+      }
+      const ct = upstream.headers.get('content-type') || 'image/png';
+      if (!ct.startsWith('image/')) {
+        res.status(502).end();
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader('Content-Type', ct);
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.send(buf);
+    } catch {
+      res.status(504).end();
+    }
   });
 
   app.get('/api/auth/me', (req, res) => {

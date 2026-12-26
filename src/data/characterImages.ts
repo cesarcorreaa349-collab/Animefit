@@ -109,7 +109,7 @@ export const CHARACTER_IMAGES: Record<string, string> = {
   jotaro: 'https://s4.anilist.co/file/anilistcdn/character/large/b4003-gWDSEGbeOAll.png', // Joutarou Kuujou
 };
 
-import { CHARACTERS } from './characters';
+import { CHARACTERS } from './characters.ts';
 
 export interface PhaseVisualProfile {
   stageIndex: number;

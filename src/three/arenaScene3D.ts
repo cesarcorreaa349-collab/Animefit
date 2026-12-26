@@ -50,10 +50,10 @@ import {
   type AnimeStandeeRig25D,
 } from './animeStandee25D';
 import {
-  animateHeroAnimeFighter3D,
-  buildHeroAnimeFighter3D,
-  type HeroAnimeRig3D,
-} from './animeFighterHero3D';
+  animateAnimeMiniSprite25D,
+  buildAnimeMiniSpriteRig25D,
+  type AnimeMiniSpriteRig25D,
+} from './animeMiniSprite25D';
 
 export type FighterRoleKind = SemiChibiRoleKind;
 
@@ -1036,8 +1036,11 @@ export class ArenaScene3DController {
   private isPvpDuel = false;
   private playerStandee: AnimeStandeeRig25D | null = null;
   private oppStandees = new Map<number, AnimeStandeeRig25D>();
-  private heroPlayerRig: HeroAnimeRig3D | null = null;
-  private heroOppRigs = new Map<number, HeroAnimeRig3D>();
+  private miniPlayerRig: AnimeMiniSpriteRig25D | null = null;
+  private miniOppRigs = new Map<
+    number,
+    { rig: AnimeMiniSpriteRig25D; charId: string; stageIndex: number }
+  >();
   private craterPool: THREE.Mesh[] = [];
   private craterCursor = 0;
   private stampedImpactKeys = new Set<string>();
@@ -5057,21 +5060,20 @@ export class ArenaScene3DController {
       this.playerStandee.dispose();
       this.playerStandee = null;
     }
-    if (this.heroPlayerRig) {
-      this.entitiesGroup.remove(this.heroPlayerRig.root);
-      this.heroPlayerRig.dispose();
-      this.heroPlayerRig = null;
+    if (this.miniPlayerRig) {
+      this.entitiesGroup.remove(this.miniPlayerRig.root);
+      this.miniPlayerRig.dispose();
+      this.miniPlayerRig = null;
     }
     if (this.isPvpDuel) {
-      this.heroPlayerRig = buildHeroAnimeFighter3D({
+      this.miniPlayerRig = buildAnimeMiniSpriteRig25D({
         charId: playerMeta.charId,
         stageIndex: playerMeta.stageIndex,
         profile: playerMeta.profile,
         isOpponent: false,
       });
-      this.heroPlayerRig.root.scale.setScalar(this.heroPlayerRig.baseScale);
-      this.heroPlayerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
-      this.entitiesGroup.add(this.heroPlayerRig.root);
+      this.miniPlayerRig.root.position.set(this.lastPlayerWX, 0, this.lastPlayerWZ);
+      this.entitiesGroup.add(this.miniPlayerRig.root);
       if (this.playerRig) {
         this.playerRig.root.visible = false;
       }
@@ -5135,11 +5137,11 @@ export class ArenaScene3DController {
           oldStandee.dispose();
           this.oppStandees.delete(id);
         }
-        const oldHero = this.heroOppRigs.get(id);
-        if (oldHero) {
-          this.entitiesGroup.remove(oldHero.root);
-          oldHero.dispose();
-          this.heroOppRigs.delete(id);
+        const oldMini = this.miniOppRigs.get(id);
+        if (oldMini) {
+          this.entitiesGroup.remove(oldMini.rig.root);
+          oldMini.rig.dispose();
+          this.miniOppRigs.delete(id);
         }
       }
     }
@@ -5354,21 +5356,29 @@ export class ArenaScene3DController {
         this.oppStandees.delete(e.id);
       }
       if (this.isPvpDuel && !e.isEnemyPet) {
-        const prevHero = this.heroOppRigs.get(e.id);
-        if (!prevHero || prevHero.charId !== e.charId) {
-          if (prevHero) {
-            this.entitiesGroup.remove(prevHero.root);
-            prevHero.dispose();
+        const prevMini = this.miniOppRigs.get(e.id);
+        const needSwap =
+          !prevMini ||
+          prevMini.charId !== e.charId ||
+          (e.charId === 'goku' &&
+            (prevMini.stageIndex <= 1) !== (e.stageIndex <= 1));
+        if (needSwap) {
+          if (prevMini) {
+            this.entitiesGroup.remove(prevMini.rig.root);
+            prevMini.rig.dispose();
           }
-          const hRig = buildHeroAnimeFighter3D({
+          const mRig = buildAnimeMiniSpriteRig25D({
             charId: e.charId,
             stageIndex: e.stageIndex,
             profile: e.profile,
             isOpponent: true,
           });
-          hRig.root.scale.setScalar(hRig.baseScale);
-          this.entitiesGroup.add(hRig.root);
-          this.heroOppRigs.set(e.id, hRig);
+          this.entitiesGroup.add(mRig.root);
+          this.miniOppRigs.set(e.id, {
+            rig: mRig,
+            charId: e.charId,
+            stageIndex: e.stageIndex,
+          });
         }
         const oldRig = this.enemyRigs.get(e.id);
         if (oldRig) oldRig.root.visible = false;
@@ -5940,12 +5950,13 @@ export class ArenaScene3DController {
           Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
         ).toFixed(1)}%`;
       }
-    } else if (this.heroPlayerRig && this.isPvpDuel) {
+    } else if (this.miniPlayerRig && this.isPvpDuel) {
       if (this.playerRig) this.playerRig.root.visible = false;
-      this.heroPlayerRig.root.position.set(pWX, playerClimbY, pWZ);
-      animateHeroAnimeFighter3D(this.heroPlayerRig, {
+      this.miniPlayerRig.root.position.set(pWX, playerClimbY, pWZ);
+      animateAnimeMiniSprite25D(this.miniPlayerRig, {
         dt,
-        time: payload.animTime,
+        elapsed: payload.animTime,
+        camera: this.camera,
         vx: payload.player.vx,
         vy: payload.player.vy,
         facingAngle: payload.player.facingAngle,
@@ -5955,16 +5966,19 @@ export class ArenaScene3DController {
         attackAnimTimer: payload.player.attackAnimTimer,
         hitFlashTimer: payload.player.hitFlashTimer,
         staggerTimer: payload.player.staggerTimer ?? 0,
-        techPoseId: payload.player.techPoseId,
-        techCastPhase: payload.player.techCastPhase,
-        techCastProgress: payload.player.techCastProgress,
+        techCastPhase: payload.player.techCastPhase ?? 'none',
+        techCastProgress: payload.player.techCastProgress ?? 0,
         techAccentColor: payload.player.techAccentColor,
         roundPose: payload.player.roundPose,
       });
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const scr = this.projectToScreen(pWX, 3.05 + playerClimbY, pWZ);
+        const scr = this.projectToScreen(
+          pWX,
+          this.miniPlayerRig.baseHeight + 0.56 + playerClimbY,
+          pWZ
+        );
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
@@ -6327,14 +6341,15 @@ export class ArenaScene3DController {
         }
       } else {
         const rig = this.enemyRigs.get(e.id);
-        const heroOpp = this.isPvpDuel ? this.heroOppRigs.get(e.id) : undefined;
+        const miniOpp = this.isPvpDuel ? this.miniOppRigs.get(e.id) : undefined;
         const standee = this.isPvpDuel ? this.oppStandees.get(e.id) : undefined;
-        if (heroOpp) {
+        if (miniOpp) {
           if (rig) rig.root.visible = false;
-          heroOpp.root.position.set(eWX, 0, eWZ);
-          animateHeroAnimeFighter3D(heroOpp, {
+          miniOpp.rig.root.position.set(eWX, 0, eWZ);
+          animateAnimeMiniSprite25D(miniOpp.rig, {
             dt,
-            time: payload.animTime,
+            elapsed: payload.animTime,
+            camera: this.camera,
             vx: e.vx,
             vy: e.vy,
             facingAngle: e.facingAngle,
@@ -6344,9 +6359,8 @@ export class ArenaScene3DController {
             attackAnimTimer: e.attackAnimTimer,
             hitFlashTimer: e.hitFlashTimer,
             staggerTimer: e.staggerTimer ?? 0,
-            techPoseId: e.techPoseId,
-            techCastPhase: e.techCastPhase,
-            techCastProgress: e.techCastProgress,
+            techCastPhase: e.techCastPhase ?? 'none',
+            techCastProgress: e.techCastProgress ?? 0,
             techAccentColor: e.techAccentColor,
             roundPose: e.roundPose,
           });
@@ -6442,7 +6456,7 @@ export class ArenaScene3DController {
       if (barInfo) {
         const headY =
           this.isPvpDuel && !e.isEnemyPet
-            ? 2.95
+            ? (this.miniOppRigs.get(e.id)?.rig.baseHeight ?? 2.35) + 0.56
             : e.isBoss
               ? 3.38
               : e.isEnemyPet
@@ -7376,14 +7390,14 @@ export class ArenaScene3DController {
       this.playerStandee.dispose();
       this.playerStandee = null;
     }
-    if (this.heroPlayerRig) {
-      this.heroPlayerRig.dispose();
-      this.heroPlayerRig = null;
+    if (this.miniPlayerRig) {
+      this.miniPlayerRig.dispose();
+      this.miniPlayerRig = null;
     }
-    for (const h of this.heroOppRigs.values()) {
-      h.dispose();
+    for (const m of this.miniOppRigs.values()) {
+      m.rig.dispose();
     }
-    this.heroOppRigs.clear();
+    this.miniOppRigs.clear();
     for (const s of this.oppStandees.values()) {
       s.dispose();
     }
