@@ -797,6 +797,24 @@ export class ArenaScene3DController {
     phase: number;
     drift: number;
   }> = [];
+  private pvpSakuraPetals: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    baseZ: number;
+    speed: number;
+    phase: number;
+    sway: number;
+    yStart: number;
+  }> = [];
+  private pvpBanners: Array<{
+    cloth: THREE.Mesh;
+    phase: number;
+  }> = [];
+  private pvpCrystalTops: Array<{
+    mesh: THREE.Mesh;
+    baseY: number;
+    phase: number;
+  }> = [];
 
   // Camera framing & key-moment kinetic focus timers
   private camDist = 34;
@@ -2537,11 +2555,11 @@ export class ArenaScene3DController {
 
     const aspect = w / h;
     const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 39 : 48, this.isPvpDuel ? 35 : 43, landscapeMix);
-    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 34.5 : 51.5, this.isPvpDuel ? 29.5 : 44.0, landscapeMix);
+    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 38 : 48, this.isPvpDuel ? 34 : 43, landscapeMix);
+    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 36.0 : 51.5, this.isPvpDuel ? 31.0 : 44.0, landscapeMix);
     this.camPortraitBiasZ =
       aspect < 0.95
-        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.35 : 1.15)
+        ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.55 : 1.15)
         : 0;
 
     this.camera.aspect = aspect;
@@ -2549,24 +2567,24 @@ export class ArenaScene3DController {
     this.renderer.setSize(w, h, false);
 
     // Orientation-aware framing:
-    // - Fullscreen 2.5D Miniature Diorama PvP Duel: tilt-shift telephoto angle framing courtyard, torii, trees & mountains
+    // - Fullscreen 2.5D Miniature Diorama PvP Duel: pulled-back tilt-shift view framing full courtyard, pillars, Torii, sakura grove & ponds
     // - Salas/Torre Portrait & Landscape: preserve established overhead framing
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
     const neededHalfW = this.isPvpDuel
-      ? Math.max(8.8, this.arenaW * 0.5 * WORLD_SCALE + 0.6)
+      ? Math.max(10.8, this.arenaW * 0.5 * WORLD_SCALE + 1.85)
       : 9.05;
     const neededHalfH = this.isPvpDuel
-      ? THREE.MathUtils.lerp(10.6, 7.6, landscapeMix)
+      ? THREE.MathUtils.lerp(12.2, 8.8, landscapeMix)
       : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = this.isPvpDuel
-      ? THREE.MathUtils.clamp(Math.max(distW * 0.88, distH), 21.5, 34.5)
+      ? THREE.MathUtils.clamp(Math.max(distW, distH), 28.0, 44.0)
       : Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.near = this.isPvpDuel ? 52 : this.camDist + 22;
-      this.scene.fog.far = this.isPvpDuel ? 150 : this.camDist + 92;
+      this.scene.fog.near = this.isPvpDuel ? 58 : this.camDist + 22;
+      this.scene.fog.far = this.isPvpDuel ? 165 : this.camDist + 92;
     }
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
@@ -2726,6 +2744,8 @@ export class ArenaScene3DController {
       this.arenaGroup.add(cm);
     }
     this.ambientMotes = [];
+    this.pvpSakuraPetals = [];
+    this.pvpBanners = [];
     this.towerStairSteps = [];
     this.towerCloudBanks = [];
     this.portalVortexMesh = null;
@@ -3065,7 +3085,7 @@ export class ArenaScene3DController {
     this.arenaGroup.add(pavingSlab);
 
     if (!this.isPvpDuel) {
-      // Center Clan Emblem 3D Carved Medallion (skip in 2.5D PvP so painted Tenkaichi ring reads crisply)
+      // Center Clan Emblem 3D Carved Medallion
       const emblemMesh = buildSculptedEmblemMesh(
         theme.emblemType,
         theme.accentColor,
@@ -3074,6 +3094,50 @@ export class ArenaScene3DController {
       emblemMesh.scale.setScalar(1.35);
       emblemMesh.position.set(midX, 0.008, midZ);
       this.arenaGroup.add(emblemMesh);
+    } else {
+      // Crisp sculpted Tenkaichi / Dojo centerpiece rings & compass inlays (low-contrast for fighter & telegraph clarity)
+      const dojoOuterMat = new THREE.MeshBasicMaterial({
+        color: '#B91C1C',
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+      });
+      const dojoGoldMat = new THREE.MeshBasicMaterial({
+        color: '#B45309',
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      });
+      const dojoSlateMat = new THREE.MeshBasicMaterial({
+        color: '#334155',
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      });
+      const outerRing = new THREE.Mesh(this.createAnnulusXYGeo(4.85, 5.18, 48), dojoOuterMat);
+      outerRing.rotation.x = -Math.PI / 2;
+      outerRing.position.set(midX, 0.009, midZ);
+      const midRing = new THREE.Mesh(this.createAnnulusXYGeo(3.22, 3.42, 48), dojoGoldMat);
+      midRing.rotation.x = -Math.PI / 2;
+      midRing.position.set(midX, 0.01, midZ);
+      const centerDisc = new THREE.Mesh(this.createAnnulusXYGeo(0.95, 1.15, 32), dojoOuterMat);
+      centerDisc.rotation.x = -Math.PI / 2;
+      centerDisc.position.set(midX, 0.01, midZ);
+      const hAxis = new THREE.Mesh(this.createFlatQuadXYGeo(innerW - 2.2, 0.14), dojoSlateMat);
+      hAxis.rotation.x = -Math.PI / 2;
+      hAxis.position.set(midX, 0.008, midZ);
+      const vAxis = new THREE.Mesh(this.createFlatQuadXYGeo(0.14, 9.8), dojoSlateMat);
+      vAxis.rotation.x = -Math.PI / 2;
+      vAxis.position.set(midX, 0.008, midZ);
+      this.arenaGroup.add(outerRing, midRing, centerDisc, hAxis, vAxis);
+      for (let d = 0; d < 4; d += 1) {
+        const ang = (d * Math.PI) / 2 + Math.PI / 4;
+        const cornerMark = new THREE.Mesh(this.createFlatQuadXYGeo(0.56, 0.56), dojoGoldMat);
+        cornerMark.rotation.x = -Math.PI / 2;
+        cornerMark.rotation.z = Math.PI / 4;
+        cornerMark.position.set(midX + Math.cos(ang) * 4.18, 0.009, midZ + Math.sin(ang) * 4.18);
+        this.arenaGroup.add(cornerMark);
+      }
     }
 
     const floorRimMat = new THREE.MeshBasicMaterial({
@@ -3615,10 +3679,14 @@ export class ArenaScene3DController {
     );
 
     if (pStyle === 'konoha_trees') {
-      const trunkMat = new THREE.MeshStandardMaterial({ color: '#6B2E12', roughness: 0.82, envMapIntensity: 0.14 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.68, envMapIntensity: 0.16 });
-      const leafTopMat = new THREE.MeshStandardMaterial({ color: '#4ADE80', roughness: 0.64, envMapIntensity: 0.16 });
-      const bambooMat = new THREE.MeshStandardMaterial({ color: '#22C55E', roughness: 0.5, envMapIntensity: 0.18 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#5C3221', roughness: 0.86, envMapIntensity: 0.1 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: '#15803D', roughness: 0.72, envMapIntensity: 0.12 });
+      const leafTopMat = new THREE.MeshStandardMaterial({ color: '#4ADE80', roughness: 0.68, envMapIntensity: 0.12 });
+      const bambooMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.56, envMapIntensity: 0.14 });
+      const sakuraDarkMat = new THREE.MeshStandardMaterial({ color: '#EC4899', roughness: 0.76, envMapIntensity: 0.12 });
+      const sakuraMidMat = new THREE.MeshStandardMaterial({ color: '#F9A8D4', roughness: 0.72, envMapIntensity: 0.14 });
+      const sakuraLightMat = new THREE.MeshStandardMaterial({ color: '#FCE7F3', roughness: 0.7, envMapIntensity: 0.16 });
+
       for (let i = -6; i <= 6; i += 1) {
         const tx = i * 4.3;
         const tz = minZ - 7 - (Math.abs(i) % 3) * 4.2;
@@ -3629,17 +3697,36 @@ export class ArenaScene3DController {
         trunk.position.set(tx, -0.8, tz);
         this.arenaGroup.add(trunk);
 
-        // Multi-tiered stylized anime pine/forest canopy
+        // Multi-tiered stylized Japanese Sakura blossoms & emerald pines in PvP Sanctuary
         if (this.isPvpDuel) {
-          for (let tier = 0; tier < 3; tier += 1) {
-            const r = (2.35 - tier * 0.52) * (0.94 + (Math.abs(i) % 2) * 0.14);
-            const crown = new THREE.Mesh(
-              new THREE.ConeGeometry(r, 2.35 - tier * 0.28, 7),
-              tier === 2 ? leafTopMat : leafMat
-            );
-            crown.position.set(tx, 3.6 + tier * 1.45, tz);
-            crown.rotation.y = i * 0.55 + tier * 0.4;
-            this.arenaGroup.add(crown);
+          const isSakura = Math.abs(i) % 2 === 1 || Math.abs(i) === 2;
+          if (isSakura) {
+            const puffs: Array<[number, number, number, number, THREE.MeshStandardMaterial]> = [
+              [0, 4.9, 0, 2.35, sakuraMidMat],
+              [-1.45, 4.2, 0.65, 1.65, sakuraDarkMat],
+              [1.55, 4.35, -0.4, 1.72, sakuraMidMat],
+              [0.3, 5.85, 0.35, 1.55, sakuraLightMat],
+              [-0.85, 5.4, -0.55, 1.38, sakuraLightMat],
+            ];
+            for (const [px, py, pz, pr, pmat] of puffs) {
+              const puff = new THREE.Mesh(
+                createOrganicBoulderGeo(pr, pr * 0.74, pr * 0.94, i * 3 + py, 2),
+                pmat
+              );
+              puff.position.set(tx + px, py, tz + pz);
+              this.arenaGroup.add(puff);
+            }
+          } else {
+            for (let tier = 0; tier < 3; tier += 1) {
+              const r = (2.35 - tier * 0.52) * (0.94 + (Math.abs(i) % 2) * 0.14);
+              const crown = new THREE.Mesh(
+                new THREE.ConeGeometry(r, 2.35 - tier * 0.28, 7),
+                tier === 2 ? leafTopMat : leafMat
+              );
+              crown.position.set(tx, 3.6 + tier * 1.45, tz);
+              crown.rotation.y = i * 0.55 + tier * 0.4;
+              this.arenaGroup.add(crown);
+            }
           }
         } else {
           for (let k = 0; k < 3; k += 1) {
@@ -3656,6 +3743,7 @@ export class ArenaScene3DController {
           }
         }
       }
+
       // Curved multi-node bamboo stalks flanking courtyard
       for (const side of [-1, 1]) {
         const bxBase = side < 0 ? minX - 2.3 : maxX + 2.3;
@@ -3666,6 +3754,170 @@ export class ArenaScene3DController {
           );
           stalk.position.set(bxBase + (j % 2) * 0.45 * side, -0.6, midZ + j * 4.2);
           this.arenaGroup.add(stalk);
+        }
+      }
+
+      // Rich framing props exclusively for PvP 2.5D Sanctuary Diorama (outside playable bounds)
+      if (this.isPvpDuel) {
+        const stoneMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.78, envMapIntensity: 0.12 });
+        const mossMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.82, envMapIntensity: 0.1 });
+        const amberCoreMat = new THREE.MeshStandardMaterial({
+          color: '#FDE68A',
+          emissive: '#F59E0B',
+          emissiveIntensity: 0.95,
+          roughness: 0.22,
+        });
+        const poleMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.75 });
+        const bannerCrimsonMat = new THREE.MeshStandardMaterial({
+          color: '#DC2626',
+          emissive: '#7F1D1D',
+          emissiveIntensity: 0.16,
+          roughness: 0.65,
+          side: THREE.DoubleSide,
+        });
+        const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.35, metalness: 0.5 });
+
+        // 2 Flanking Turquoise Koi Ponds with stone rims & lotus pads
+        const pondWaterMat = new THREE.MeshStandardMaterial({
+          color: '#06B6D4',
+          emissive: '#0891B2',
+          emissiveIntensity: 0.2,
+          roughness: 0.18,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.88,
+        });
+        for (const side of [-1, 1] as const) {
+          const px = side < 0 ? minX - 5.1 : maxX + 5.1;
+          const pz = midZ + (side < 0 ? -0.6 : 0.8);
+          const waterDisc = new THREE.Mesh(
+            this.createDiscXYGeo(3.2, 24),
+            pondWaterMat
+          );
+          waterDisc.rotation.x = -Math.PI / 2;
+          waterDisc.scale.set(0.85, 1.85, 1);
+          waterDisc.position.set(px, -0.05, pz);
+          this.arenaGroup.add(waterDisc);
+          for (let r = 0; r < 10; r += 1) {
+            const ang = (r / 10) * Math.PI * 2;
+            const boulder = new THREE.Mesh(
+              createOrganicBoulderGeo(0.75 + (r % 2) * 0.28, 0.45 + (r % 3) * 0.14, 0.72, r * 2.1 + side, 1),
+              r % 3 === 0 ? mossMat : stoneMat
+            );
+            boulder.position.set(px + Math.cos(ang) * 2.65, 0.08, pz + Math.sin(ang) * 5.65);
+            this.arenaGroup.add(boulder);
+          }
+          for (let lp = -1; lp <= 1; lp += 1) {
+            const pad = new THREE.Mesh(
+              createSculptedDiscPlateGeo(0.46 + (lp === 0 ? 0.12 : 0), 0.42, 0.04, 14),
+              mossMat
+            );
+            pad.position.set(px + lp * 0.55, 0.02, pz + lp * 1.85);
+            this.arenaGroup.add(pad);
+            if (lp === 0) {
+              const blossom = new THREE.Mesh(createSculptedOrbGeo(0.14, 0.1, 0.14, 8, 6), sakuraLightMat);
+              blossom.position.set(px, 0.09, pz);
+              this.arenaGroup.add(blossom);
+            }
+          }
+        }
+
+        // 4 Outer Traditional Stone Tōrō Lanterns with warm glowing amber fireboxes
+        const lanternSpots: Array<[number, number]> = [
+          [minX - 2.2, minZ - 2.2],
+          [maxX + 2.2, minZ - 2.2],
+          [minX - 2.2, minZ + 12.2],
+          [maxX + 2.2, minZ + 12.2],
+        ];
+        for (const [lx, lz] of lanternSpots) {
+          const base = new THREE.Mesh(createBeveledSlabGeo(1.05, 0.28, 1.05, 0.14, 0.04), stoneMat);
+          base.position.set(lx, 0.14, lz);
+          const stem = new THREE.Mesh(createTurnedPillarGeo(0.24, 1.45), stoneMat);
+          stem.position.set(lx, 0.24, lz);
+          const firebox = new THREE.Mesh(createSculptedSlabGeo(0.54, 0.54, 0.54, 0.06, 0.05), amberCoreMat);
+          firebox.position.set(lx, 1.92, lz);
+          const roof = new THREE.Mesh(createCurvedPagodaRoofGeo(1.08, 0.56, 8), stoneMat);
+          roof.position.set(lx, 2.24, lz);
+          const finial = new THREE.Mesh(createSculptedOrbGeo(0.14, 0.2, 0.14, 8, 6), goldTrimMat);
+          finial.position.set(lx, 2.86, lz);
+          this.arenaGroup.add(base, stem, firebox, roof, finial);
+        }
+
+        // 4 Tall Crimson & Gold Tournament Banners (animated gentle breeze sway!)
+        const bannerSpots: Array<[number, number, number]> = [
+          [midX - 5.2, minZ - 1.5, 0.15],
+          [midX + 5.2, minZ - 1.5, -0.15],
+          [minX - 2.5, midZ - 1.8, 1.3],
+          [maxX + 2.5, midZ - 1.8, -1.3],
+        ];
+        for (let b = 0; b < bannerSpots.length; b += 1) {
+          const [bx, bz, yaw] = bannerSpots[b];
+          const bGroup = new THREE.Group();
+          bGroup.position.set(bx, 0, bz);
+          bGroup.rotation.y = yaw;
+          const pole = new THREE.Mesh(createTurnedPillarGeo(0.085, 5.2), poleMat);
+          pole.position.y = 0;
+          const crossbar = new THREE.Mesh(createBeveledSlabGeo(1.38, 0.09, 0.09, 0.02, 0.02), goldTrimMat);
+          crossbar.position.set(0.55, 4.95, 0);
+          const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 2.55, 2, 4), bannerCrimsonMat);
+          cloth.position.set(0.55, 3.65, 0);
+          const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.35), goldTrimMat);
+          stripe.position.set(0, 0, 0.015);
+          cloth.add(stripe);
+          bGroup.add(pole, crossbar, cloth);
+          this.arenaGroup.add(bGroup);
+          this.pvpBanners.push({ cloth, phase: b * 1.4 });
+        }
+
+        // Distant 3-Tier Japanese Pagoda nestled in the sakura hillside behind the arena
+        const pagodaGroup = new THREE.Group();
+        pagodaGroup.position.set(midX + 13.5, 0, minZ - 13.5);
+        const pagodaWallMat = new THREE.MeshStandardMaterial({ color: '#FEF2F2', roughness: 0.72 });
+        const pagodaRoofMat = new THREE.MeshStandardMaterial({ color: '#991B1B', roughness: 0.58 });
+        for (let tier = 0; tier < 3; tier += 1) {
+          const s = 1 - tier * 0.22;
+          const body = new THREE.Mesh(createBeveledSlabGeo(4.2 * s, 2.3 * s, 4.2 * s, 0.14, 0.05), pagodaWallMat);
+          body.position.y = 1.2 + tier * 3.1;
+          const roof = new THREE.Mesh(createCurvedPagodaRoofGeo(3.9 * s, 1.35 * s, 8), pagodaRoofMat);
+          roof.position.y = 2.35 + tier * 3.1;
+          pagodaGroup.add(body, roof);
+        }
+        const spire = new THREE.Mesh(createSculptedSpireGeo(0.22, 0.22, 2.8, 8, 0), goldTrimMat);
+        spire.position.y = 9.4;
+        pagodaGroup.add(spire);
+        this.arenaGroup.add(pagodaGroup);
+
+        // Drifting Pink Sakura Blossom Petals across the sunlit courtyard
+        const petalGeo = new THREE.PlaneGeometry(0.26, 0.18);
+        const petalMatA = new THREE.MeshBasicMaterial({
+          color: '#FBCFE8',
+          transparent: true,
+          opacity: 0.9,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const petalMatB = new THREE.MeshBasicMaterial({
+          color: '#F472B6',
+          transparent: true,
+          opacity: 0.85,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        for (let p = 0; p < 28; p += 1) {
+          const pm = new THREE.Mesh(petalGeo, p % 2 === 0 ? petalMatA : petalMatB);
+          const bx = minX - 2 + ((p * 3.17) % (maxX - minX + 4));
+          const bz = minZ - 2 + ((p * 4.31) % 20);
+          pm.position.set(bx, 1.5 + (p % 6) * 0.9, bz);
+          this.arenaGroup.add(pm);
+          this.pvpSakuraPetals.push({
+            mesh: pm,
+            baseX: bx,
+            baseZ: bz,
+            speed: 0.45 + (p % 4) * 0.16,
+            phase: p * 0.72,
+            sway: 1.2 + (p % 3) * 0.45,
+            yStart: 6.2 + (p % 4) * 0.9,
+          });
         }
       }
     } else if (pStyle === 'desert_spires') {
@@ -4035,6 +4287,7 @@ export class ArenaScene3DController {
     this.quicksandNodes = [];
     this.windRibbonMeshes = [];
     this.iceNodes = [];
+    this.pvpCrystalTops = [];
     this.shockPadNodes.clear();
     this.obstacleNodeMap.clear();
     this.obstacleRoots.clear();
@@ -4393,10 +4646,27 @@ export class ArenaScene3DController {
         g.add(capital);
 
         const crownGem = new THREE.Mesh(
-          createSculptedOrbGeo(colRadius * 0.34, colRadius * 0.46, colRadius * 0.34, 6, 4),
+          this.isPvpDuel
+            ? new THREE.OctahedronGeometry(colRadius * 0.42, 0)
+            : createSculptedOrbGeo(colRadius * 0.34, colRadius * 0.46, colRadius * 0.34, 6, 4),
           sealGlowMat
         );
-        crownGem.position.y = 1.68;
+        crownGem.position.y = this.isPvpDuel ? 1.88 : 1.68;
+        if (this.isPvpDuel) {
+          const holderMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.4, metalness: 0.65 });
+          for (let pr = 0; pr < 4; pr += 1) {
+            const ang = (pr * Math.PI) / 2 + Math.PI / 4;
+            const prong = new THREE.Mesh(createSculptedSpireGeo(0.08, 0.08, 0.42, 5, 0), holderMat);
+            prong.position.set(Math.cos(ang) * colRadius * 0.42, 1.52, Math.sin(ang) * colRadius * 0.42);
+            prong.rotation.z = -Math.cos(ang) * 0.28;
+            prong.rotation.x = Math.sin(ang) * 0.28;
+            g.add(prong);
+          }
+          const halo = new THREE.Mesh(createSculptedRingGeo(colRadius * 0.56, 0.032, 18, 1), sealGlowMat);
+          halo.position.y = 1.88;
+          g.add(halo);
+          this.pvpCrystalTops.push({ mesh: crownGem, baseY: 1.88, phase: cx * 0.7 + cz * 0.4 });
+        }
         g.add(crownGem);
 
         this.obstacleNodeMap.set(obs.id, {
@@ -5102,7 +5372,7 @@ export class ArenaScene3DController {
       equippedAccessories: playerMeta.equippedAccessories,
     });
     if (this.isPvpDuel) {
-      this.playerRig.baseScale = 1.46;
+      this.playerRig.baseScale = 1.28;
       this.playerRig.root.scale.setScalar(this.playerRig.baseScale);
       const allyRing = new THREE.Mesh(
         this.createAnnulusXYGeo(0.58, 0.72, 28),
@@ -5378,7 +5648,7 @@ export class ArenaScene3DController {
           roleKind: e.enemyRole || (e.isBoss ? 'boss' : wantElite ? 'elite' : 'normal'),
         });
         if (this.isPvpDuel) {
-          rig.baseScale = 1.46;
+          rig.baseScale = 1.28;
           rig.root.scale.setScalar(rig.baseScale);
           const rivalRing = new THREE.Mesh(
             this.createAnnulusXYGeo(0.58, 0.74, 28),
@@ -5612,6 +5882,29 @@ export class ArenaScene3DController {
       m.mesh.rotation.y = t;
     }
 
+    // Animate drifting pink sakura petals, tournament banners & floating rune crystals in PvP Sanctuary
+    for (let i = 0; i < this.pvpSakuraPetals.length; i += 1) {
+      const pt = this.pvpSakuraPetals[i];
+      const t = payload.animTime * pt.speed + pt.phase;
+      const fall = ((t * 0.85) % 1 + 1) % 1;
+      pt.mesh.position.set(
+        pt.baseX + Math.sin(t * 1.4) * pt.sway + fall * 1.8,
+        pt.yStart - fall * (pt.yStart - 0.12),
+        pt.baseZ + Math.cos(t * 1.1) * (pt.sway * 0.65)
+      );
+      pt.mesh.rotation.set(t * 1.8, t * 2.2, Math.sin(t * 1.6) * 0.8);
+    }
+    for (let i = 0; i < this.pvpBanners.length; i += 1) {
+      const bn = this.pvpBanners[i];
+      bn.cloth.rotation.y = Math.sin(payload.animTime * 2.1 + bn.phase) * 0.16;
+      bn.cloth.rotation.x = Math.cos(payload.animTime * 1.6 + bn.phase) * 0.05;
+    }
+    for (let i = 0; i < this.pvpCrystalTops.length; i += 1) {
+      const cr = this.pvpCrystalTops[i];
+      cr.mesh.rotation.y = payload.animTime * 1.55 + cr.phase;
+      cr.mesh.position.y = cr.baseY + Math.sin(payload.animTime * 2.8 + cr.phase) * 0.09;
+    }
+
     // Smooth camera tracking + key-moment zoom/focus + screen shake
     const focusZShift =
       isTransforming
@@ -5662,28 +5955,28 @@ export class ArenaScene3DController {
     this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.12;
     this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
 
-    // Frame miniature diorama cleanly while keeping stepped trees, torii & courtyard visible
-    const spreadFactor = Math.max(0, fightDistX - 5.8) * 0.065 + Math.max(0, fightDistZ - 7.4) * 0.035;
+    // Frame miniature diorama cleanly from further back so full courtyard, both pillars, sakura grove & ponds shine
+    const spreadFactor = Math.max(0, fightDistX - 7.5) * 0.045 + Math.max(0, fightDistZ - 8.5) * 0.025;
     const duelDynamicZoom = hasOpp
-      ? THREE.MathUtils.clamp(0.92 + spreadFactor, 0.88, 1.18)
-      : 0.94;
+      ? THREE.MathUtils.clamp(1.04 + spreadFactor, 1.02, 1.22)
+      : 1.05;
     const pvpZoomBoost =
       this.isPvpDuel &&
       (payload.player.isChargingKi ||
         (payload.player.techCastPhase && payload.player.techCastPhase !== 'none'))
-        ? Math.max(0.84, duelDynamicZoom - 0.06)
+        ? Math.max(1.0, duelDynamicZoom - 0.03)
         : this.isPvpDuel
           ? duelDynamicZoom
           : 1.0;
     const desiredZoom =
       isTransforming
-        ? 0.88 + Math.abs(0.5 - transformProg) * 0.06
+        ? 0.9 + Math.abs(0.5 - transformProg) * 0.06
         : this.finisherFlashTimer > 0
-        ? 0.82
+        ? 0.88
         : this.bossIntroTimer > 0
-        ? 0.93
+        ? 0.95
         : this.portalFocusTimer > 0
-        ? 0.94
+        ? 0.95
         : this.roomEnterTimer > 0
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
         : pvpZoomBoost;
@@ -5698,7 +5991,7 @@ export class ArenaScene3DController {
 
     // Gentle 2.5D diorama parallax swing reveals volumetric 3D fighter depth & stepped scenery
     const orbitParallaxX = this.isPvpDuel
-      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.16, -2.0, 2.0)
+      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.12, -1.2, 1.2)
       : 0;
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
@@ -6050,7 +6343,7 @@ export class ArenaScene3DController {
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
         const tallOffset = Math.max(0, (this.playerRig.baseScale - 0.96) * 0.42);
-        const headY = this.isPvpDuel ? 3.05 : 2.48 + tallOffset;
+        const headY = this.isPvpDuel ? 2.68 : 2.48 + tallOffset;
         const scr = this.projectToScreen(pWX, headY + playerClimbY, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
@@ -6455,7 +6748,7 @@ export class ArenaScene3DController {
       if (barInfo) {
         const headY =
           this.isPvpDuel && !e.isEnemyPet
-            ? 3.05
+            ? 2.68
             : e.isBoss
               ? 3.38
               : e.isEnemyPet
