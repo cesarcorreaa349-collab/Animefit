@@ -2766,14 +2766,14 @@ export class ArenaScene3DController {
 
     // Shift scene lighting temperature to match current saga/tier/altitude biome
     if (this.isPvpDuel) {
-      this.ambientLight.intensity = 0.22;
+      this.ambientLight.intensity = 0.16;
       this.hemiLight.color.set('#D6EDFF');
       this.hemiLight.groundColor.set('#6E5233');
-      this.hemiLight.intensity = 0.56;
+      this.hemiLight.intensity = 0.44;
       this.keyLight.color.set('#FFF2D6');
-      this.keyLight.intensity = 1.58;
+      this.keyLight.intensity = 1.24;
       this.rimLight.color.set('#FDE68A');
-      this.rimLight.intensity = 1.18;
+      this.rimLight.intensity = 0.68;
     } else {
       this.hemiLight.color.set(
         isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'

@@ -1040,25 +1040,25 @@ function buildStylizedHairGroup(
     const tentacleCurve = new THREE.CatmullRomCurve3(
       isLeanBuu
         ? [
-            new THREE.Vector3(0, 0.19, -0.02),
-            new THREE.Vector3(0, 0.42, -0.14),
-            new THREE.Vector3(0, 0.44, -0.38),
-            new THREE.Vector3(0, 0.26, -0.58),
-            new THREE.Vector3(0, 0.06, -0.64),
+            new THREE.Vector3(0, 0.2, -0.01),
+            new THREE.Vector3(0, 0.46, -0.14),
+            new THREE.Vector3(0, 0.49, -0.4),
+            new THREE.Vector3(0, 0.28, -0.62),
+            new THREE.Vector3(0, 0.04, -0.69),
           ]
         : [
-            new THREE.Vector3(0, 0.2, -0.02),
-            new THREE.Vector3(0, 0.36, -0.11),
-            new THREE.Vector3(0, 0.39, -0.29),
-            new THREE.Vector3(0, 0.25, -0.44),
-            new THREE.Vector3(0, 0.13, -0.46),
+            new THREE.Vector3(0, 0.2, 0.0),
+            new THREE.Vector3(0, 0.42, -0.1),
+            new THREE.Vector3(0, 0.45, -0.32),
+            new THREE.Vector3(0, 0.29, -0.5),
+            new THREE.Vector3(0, 0.14, -0.54),
           ]
     );
     const tentaclePivot = new THREE.Group();
     tentaclePivot.position.set(0, 0.02, 0);
-    const segs = 18;
-    const radSegs = 10;
-    const tentacleGeo = new THREE.TubeGeometry(tentacleCurve, segs, 0.068, radSegs, false);
+    const segs = 20;
+    const radSegs = 12;
+    const tentacleGeo = new THREE.TubeGeometry(tentacleCurve, segs, isLeanBuu ? 0.072 : 0.086, radSegs, false);
     const posAttr = tentacleGeo.attributes.position as THREE.BufferAttribute;
     const ringSize = radSegs + 1;
     const center = new THREE.Vector3();
@@ -1483,102 +1483,136 @@ function buildStylizedHairGroup(
     const isSSJ = style === 'spiky_ssj' || style === 'ssj2_spiky' || (stageIndex > 0 && style !== 'spiky_naruto');
     const extraTall = style === 'gohan_beast_hair' ? 1.38 : style === 'ssj2_spiky' ? 1.2 : style === 'broly_wild' ? 1.25 : 1;
 
-    // Smooth inner hair crown base cap so ZERO bare skin peeks between spikes from overhead 9:16 camera!
+    // Full crown + occipital nape cap so ZERO bare skin peeks from behind, side, or overhead!
     const innerCrown = new THREE.Mesh(
       createSculptedLoftGeo(
         [
-          { y: -0.02, rx: 0.278, rz: 0.258, zOff: -0.022 },
-          { y: 0.08, rx: 0.286, rz: 0.264, zOff: -0.022 },
-          { y: 0.18, rx: 0.262, rz: 0.244, zOff: -0.024 },
-          { y: 0.265, rx: 0.182, rz: 0.172, zOff: -0.022 },
-          { y: 0.302, rx: 0.03, rz: 0.03, zOff: -0.02 },
+          { y: -0.04, rx: 0.286, rz: 0.266, zOff: -0.026 },
+          { y: 0.06, rx: 0.295, rz: 0.276, zOff: -0.024 },
+          { y: 0.16, rx: 0.278, rz: 0.262, zOff: -0.026 },
+          { y: 0.25, rx: 0.205, rz: 0.195, zOff: -0.026 },
+          { y: 0.3, rx: 0.045, rz: 0.045, zOff: -0.024 },
         ],
-        20
+        22
       ),
-      shadeMat
+      mainMat
     );
     innerCrown.castShadow = true;
     addCelOutline(innerCrown, 1.04);
     hairPivot.add(innerCrown);
 
-    // Classic glossy anime "angel-ring" specular highlight crescent on hair crown
-    const haloColor = new THREE.Color(hairColor).offsetHSL(0, -0.05, 0.28);
-    const hairSheenArc = new THREE.Mesh(
-      createSculptedRingGeo(0.228, 0.017, 20, 0.32),
-      new THREE.MeshBasicMaterial({
-        color: haloColor,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-      })
+    // Solid rear/side occipital hair cushion covering the entire back of the skull down to the neck
+    const napeCap = new THREE.Mesh(
+      createSculptedOrbGeo(0.268, 0.205, 0.165, 16, 12),
+      shadeMat
     );
-    hairSheenArc.position.set(0, 0.215, 0.012);
-    hairSheenArc.rotation.x = 0.24;
-    hairPivot.add(hairSheenArc);
+    napeCap.position.set(0, -0.055, -0.145);
+    addCelOutline(napeCap, 1.04);
+    hairPivot.add(napeCap);
 
-    if (style === 'spiky_saiyan' && (charId === 'goku' || charId === 'gohan')) {
-      // Iconic asymmetric Goku base silhouette: 4 bold spikes fanning right, 3 left, upright crest + brow bangs
-      addSpike(-0.04, 0.26, -0.02, -0.14, 0, 0.18, 0.098, 0.36, 0.08, true);
-      // Viewer's right (classic 3-4 horizontal Saiyan wing spikes)
-      addSpike(0.18, 0.21, -0.02, -0.25, 0, -0.82, 0.1, 0.42, 0.08, true);
-      addSpike(0.24, 0.1, -0.05, -0.22, 0, -1.32, 0.105, 0.46, 0.07, true);
-      addSpike(0.22, -0.01, -0.09, -0.45, 0, -1.62, 0.084, 0.34, 0.05, true);
-      // Viewer's left (classic 2-3 wing spikes)
-      addSpike(-0.18, 0.18, -0.03, -0.26, 0, 0.92, 0.098, 0.42, 0.08, true);
-      addSpike(-0.23, 0.05, -0.07, -0.32, 0, 1.44, 0.095, 0.38, 0.06, true);
-      // Rear nape fan spikes
-      for (const nx of [-0.17, 0, 0.17]) {
-        addSpike(nx, -0.02, -0.19, -1.08, 0, -nx * 2.5, 0.075, 0.26, 0.04, true);
+    if (charId === 'goku' && style !== 'gohan_beast_hair') {
+      // Iconic unmistakable Goku silhouette (both Base & SSJ/SSJ2/God/Blue/UI keep his signature asymmetric thick wing spikes!)
+      const ssjLift = isSSJ ? 0.16 : 0;
+      const ssjLen = isSSJ ? 1.12 : 1.0;
+      // Top sweeping crest
+      addSpike(-0.02, 0.27, -0.03, -0.18 + ssjLift * 0.4, 0, 0.14, 0.125, 0.42 * ssjLen, 0.08, true, isSSJ);
+      addSpike(-0.1, 0.25, -0.08, -0.35 + ssjLift * 0.4, 0, 0.45, 0.115, 0.38 * ssjLen, 0.07, true);
+      addSpike(0.09, 0.25, -0.08, -0.35 + ssjLift * 0.4, 0, -0.38, 0.115, 0.38 * ssjLen, 0.07, true);
+      // Iconic 4 bold wing spikes fanning viewer's RIGHT
+      addSpike(0.17, 0.21, -0.02, -0.22 + ssjLift, 0, -0.78 + ssjLift, 0.122, 0.46 * ssjLen, 0.08, true, isSSJ);
+      addSpike(0.24, 0.12, -0.04, -0.24 + ssjLift * 0.8, 0, -1.18 + ssjLift, 0.128, 0.5 * ssjLen, 0.07, true);
+      addSpike(0.25, 0.01, -0.08, -0.38, 0, -1.48 + ssjLift * 0.7, 0.112, 0.42 * ssjLen, 0.06, true, isSSJ);
+      addSpike(0.2, -0.09, -0.13, -0.68, 0, -1.72 + ssjLift * 0.6, 0.095, 0.32, 0.05, true);
+      // Iconic 3 bold wing spikes fanning viewer's LEFT
+      addSpike(-0.17, 0.2, -0.03, -0.24 + ssjLift, 0, 0.84 - ssjLift, 0.122, 0.46 * ssjLen, 0.08, true, isSSJ);
+      addSpike(-0.24, 0.08, -0.06, -0.28 + ssjLift * 0.7, 0, 1.28 - ssjLift, 0.12, 0.44 * ssjLen, 0.07, true);
+      addSpike(-0.21, -0.06, -0.12, -0.58, 0, 1.62 - ssjLift * 0.5, 0.098, 0.34, 0.05, true);
+      // Full layered back mane spikes (so Goku looks awesome running away from camera!)
+      for (const nx of [-0.19, -0.07, 0.07, 0.19]) {
+        addSpike(nx, -0.02, -0.2, -1.06 + ssjLift * 0.6, 0, -nx * 2.2, 0.098, 0.3, 0.05, true);
       }
-      // Signature curtain bangs
-      addSpike(-0.13, 0.15, 0.195, 2.34, 0, 0.26, 0.052, 0.22, 0.04, true);
-      addSpike(-0.02, 0.17, 0.215, 2.42, 0, 0.05, 0.054, 0.24, 0.04, true);
-      addSpike(0.09, 0.16, 0.205, 2.38, 0, -0.22, 0.05, 0.22, 0.04, true);
+      addSpike(0, 0.12, -0.22, -0.82 + ssjLift * 0.8, 0, 0, 0.115, 0.34 * ssjLen, 0.06, true, isSSJ);
+      // Signature curtain bangs framing Goku's fierce eyes
+      if (style === 'ssj2_spiky') {
+        addSpike(0.01, 0.19, 0.218, 2.38, 0, -0.04, 0.068, 0.27, 0.04, true, true);
+        addSpike(-0.13, 0.17, 0.2, 2.34, 0, 0.26, 0.058, 0.22, 0.03, true);
+        addSpike(0.14, 0.17, 0.2, 2.34, 0, -0.26, 0.058, 0.22, 0.03, true);
+      } else {
+        addSpike(-0.15, 0.17, 0.195, 2.32, 0, 0.32, 0.064, 0.24, 0.04, true);
+        addSpike(-0.04, 0.19, 0.215, 2.4, 0, 0.1, 0.068, 0.26, 0.04, true, isSSJ);
+        addSpike(0.07, 0.19, 0.212, 2.4, 0, -0.14, 0.066, 0.24, 0.04, true);
+        addSpike(0.17, 0.16, 0.192, 2.32, 0, -0.34, 0.062, 0.22, 0.04, true);
+      }
+    } else if (style === 'spiky_saiyan' && charId === 'gohan') {
+      // Iconic Gohan silhouette
+      addSpike(-0.04, 0.26, -0.02, -0.14, 0, 0.18, 0.108, 0.38, 0.08, true);
+      addSpike(0.18, 0.21, -0.02, -0.25, 0, -0.82, 0.11, 0.44, 0.08, true);
+      addSpike(0.24, 0.1, -0.05, -0.22, 0, -1.32, 0.112, 0.46, 0.07, true);
+      addSpike(-0.18, 0.18, -0.03, -0.26, 0, 0.92, 0.108, 0.42, 0.08, true);
+      addSpike(-0.23, 0.05, -0.07, -0.32, 0, 1.44, 0.102, 0.38, 0.06, true);
+      for (const nx of [-0.17, 0, 0.17]) {
+        addSpike(nx, -0.02, -0.19, -1.08, 0, -nx * 2.5, 0.088, 0.28, 0.04, true);
+      }
+      addSpike(-0.13, 0.15, 0.195, 2.34, 0, 0.26, 0.056, 0.22, 0.04, true);
+      addSpike(-0.02, 0.17, 0.215, 2.42, 0, 0.05, 0.058, 0.24, 0.04, true);
+      addSpike(0.09, 0.16, 0.205, 2.38, 0, -0.22, 0.055, 0.22, 0.04, true);
     } else if (style === 'spiky_naruto') {
-      // Naruto's shorter radial spiky sun-crown around the Konoha headband
-      for (let i = 0; i < 9; i += 1) {
-        const ang = (i / 9) * Math.PI * 2 + 0.15;
+      // Dense golden Uzumaki sunburst crown framing the black Konoha headband (zero bald gaps!)
+      for (let i = 0; i < 14; i += 1) {
+        const ang = (i / 14) * Math.PI * 2 + 0.12;
         addSpike(
-          Math.sin(ang) * 0.175,
-          0.19,
-          Math.cos(ang) * -0.11 - 0.04,
-          -0.42 + Math.cos(ang) * 0.22,
+          Math.sin(ang) * 0.185,
+          0.185 + (i % 2) * 0.025,
+          Math.cos(ang) * -0.14 - 0.025,
+          -0.46 + Math.cos(ang) * 0.28,
           0,
-          -Math.sin(ang) * 0.85,
-          0.078,
-          0.25 + (i % 2) * 0.05,
-          0.03,
+          -Math.sin(ang) * 0.92,
+          0.096,
+          0.27 + (i % 2) * 0.055,
+          0.035,
           true,
-          i % 2 === 1
+          i % 3 === 0
         );
       }
-      for (const bx of [-0.11, 0, 0.11]) {
-        addSpike(bx, 0.16, 0.2, 2.4, 0, -bx * 1.4, 0.048, 0.16, 0.02, true);
+      // Top layered golden tufts
+      for (let i = -2; i <= 2; i += 1) {
+        addSpike(i * 0.085, 0.255, -0.04 - Math.abs(i) * 0.02, -0.24, 0, -i * 0.32, 0.095, 0.24, 0.03, true);
       }
+      // Rear nape spikes covering back of neck below headband
+      for (const nx of [-0.16, -0.05, 0.05, 0.16]) {
+        addSpike(nx, 0.0, -0.205, -1.12, 0, -nx * 1.9, 0.085, 0.23, 0.03, true);
+      }
+      // Signature Naruto cheek-framing side locks + short forehead tufts right beneath headband
+      for (const s of [-1, 1] as const) {
+        addSpike(s * 0.245, 0.08, 0.1, 2.55, 0, -s * 0.12, 0.068, 0.26, 0.03, true);
+        addSpike(s * 0.165, 0.135, 0.205, 2.42, 0, -s * 0.22, 0.058, 0.19, 0.025, true);
+      }
+      addSpike(-0.06, 0.145, 0.218, 2.44, 0, 0.12, 0.056, 0.16, 0.02, true);
+      addSpike(0.06, 0.145, 0.218, 2.44, 0, -0.12, 0.056, 0.16, 0.02, true);
     } else if (style === 'ichigo_spiky') {
       // Sharp forward-layered jagged orange blades
       for (let i = -3; i <= 3; i += 1) {
         addSpike(
-          i * 0.068,
+          i * 0.072,
           0.19,
           0.02 - Math.abs(i) * 0.04,
           -0.08 + Math.abs(i) * 0.06,
           0,
           -i * 0.36 - 0.08,
-          0.072,
-          0.32 + (3 - Math.abs(i)) * 0.03,
+          0.086,
+          0.34 + (3 - Math.abs(i)) * 0.03,
           0.05,
           true,
           i % 2 === 0
         );
       }
-      addSpike(-0.08, 0.15, 0.21, 2.38, 0, 0.15, 0.05, 0.21, 0.03, true);
-      addSpike(0.08, 0.15, 0.21, 2.38, 0, -0.15, 0.05, 0.21, 0.03, true);
+      addSpike(-0.09, 0.16, 0.212, 2.38, 0, 0.15, 0.056, 0.22, 0.03, true);
+      addSpike(0.09, 0.16, 0.212, 2.38, 0, -0.15, 0.056, 0.22, 0.03, true);
     } else {
       // SSJ1 / SSJ2 / Gohan Beast / Broly Wild
       const fanAngles = style === 'broly_wild' ? [-1.25, -0.82, -0.4, 0, 0.4, 0.82, 1.25] : [-1.08, -0.68, -0.26, 0.24, 0.7, 1.12];
       fanAngles.forEach((ang, idx) => {
-        const len = (0.34 + (idx % 2) * 0.08) * extraTall;
+        const len = (0.36 + (idx % 2) * 0.08) * extraTall;
         addSpike(
           Math.sin(ang) * 0.17,
           0.18 + (1 - Math.abs(ang) * 0.45) * 0.08,
@@ -1586,28 +1620,28 @@ function buildStylizedHairGroup(
           (style === 'ssj2_spiky' || style === 'gohan_beast_hair' ? -0.28 : -0.52) - (idx % 2) * 0.16,
           0,
           -ang * (style === 'broly_wild' ? 0.92 : 0.65),
-          style === 'broly_wild' ? 0.105 : 0.092,
+          style === 'broly_wild' ? 0.115 : 0.104,
           len,
           0.07,
           true,
           isSSJ && idx % 2 === 0
         );
       });
-      addSpike(-0.24, 0.07, -0.08, -0.35, 0, 1.18, 0.08, 0.29 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
-      addSpike(0.24, 0.07, -0.08, -0.35, 0, -1.18, 0.08, 0.29 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
-      addSpike(-0.18, -0.04, -0.18, -1.05, 0, 0.65, 0.07, 0.25, 0.04, true);
-      addSpike(0.18, -0.04, -0.18, -1.05, 0, -0.65, 0.07, 0.25, 0.04, true);
-      addSpike(0, 0.24, -0.03, -0.12, 0, 0.06, 0.092, 0.36 * extraTall, 0.05, true, true);
+      addSpike(-0.24, 0.07, -0.08, -0.35, 0, 1.18, 0.092, 0.3 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
+      addSpike(0.24, 0.07, -0.08, -0.35, 0, -1.18, 0.092, 0.3 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
+      addSpike(-0.18, -0.04, -0.18, -1.05, 0, 0.65, 0.082, 0.26, 0.04, true);
+      addSpike(0.18, -0.04, -0.18, -1.05, 0, -0.65, 0.082, 0.26, 0.04, true);
+      addSpike(0, 0.24, -0.03, -0.12, 0, 0.06, 0.104, 0.38 * extraTall, 0.05, true, true);
       // Iconic single thick bang lock for SSJ2 / Gohan Beast
       if (style === 'ssj2_spiky' || style === 'gohan_beast_hair') {
-        addSpike(0.015, 0.19, 0.215, 2.38, 0, -0.06, 0.062, 0.26, 0.04, true, true);
-        addSpike(-0.13, 0.16, 0.195, 2.32, 0, 0.24, 0.048, 0.2, 0.03, true);
-        addSpike(0.14, 0.16, 0.195, 2.32, 0, -0.24, 0.048, 0.2, 0.03, true);
+        addSpike(0.015, 0.19, 0.215, 2.38, 0, -0.06, 0.068, 0.27, 0.04, true, true);
+        addSpike(-0.13, 0.16, 0.195, 2.32, 0, 0.24, 0.054, 0.21, 0.03, true);
+        addSpike(0.14, 0.16, 0.195, 2.32, 0, -0.24, 0.054, 0.21, 0.03, true);
       } else {
-        addSpike(-0.14, 0.15, 0.19, 2.35, 0, 0.28, 0.052, 0.22, 0.04, true);
-        addSpike(-0.04, 0.17, 0.21, 2.42, 0, 0.08, 0.054, 0.24, 0.04, true, true);
-        addSpike(0.06, 0.17, 0.21, 2.42, 0, -0.12, 0.054, 0.23, 0.04, true);
-        addSpike(0.15, 0.15, 0.19, 2.35, 0, -0.3, 0.05, 0.21, 0.04, true);
+        addSpike(-0.14, 0.15, 0.19, 2.35, 0, 0.28, 0.058, 0.23, 0.04, true);
+        addSpike(-0.04, 0.17, 0.21, 2.42, 0, 0.08, 0.06, 0.25, 0.04, true, true);
+        addSpike(0.06, 0.17, 0.21, 2.42, 0, -0.12, 0.06, 0.24, 0.04, true);
+        addSpike(0.15, 0.15, 0.19, 2.35, 0, -0.3, 0.056, 0.22, 0.04, true);
       }
     }
   } else if (style === 'vegeta_flame' || style === 'gojo_tall' || style === 'rengoku_flame' || style === 'tall_gon') {
@@ -2659,18 +2693,40 @@ function addHeadgear3D(
   const metalMat = makeToonMat('#CBD5E1', { steps: 4, trackFlash });
 
   if (headgear === 'headband') {
+    // Classic shinobi dark blue/black cloth headband (NEVER orange like primaryColor!)
+    const clothBandMat = makeToonMat(secondaryColor || '#141B29', { steps: 3, finish: 'cloth', trackFlash });
     const band = new THREE.Mesh(
-      createSculptedRingGeo(0.258, 0.026, 20, 1.3),
-      makeToonMat(primaryColor, { steps: 3, trackFlash })
+      createSculptedRingGeo(0.272, 0.034, 24, 1.35),
+      clothBandMat
     );
     band.position.y = 0.095;
+    addCelOutline(band, 1.04);
     headGroup.add(band);
+    // Shiny curved forehead metal plate with subtle engraved leaf emblem
     const plate = new THREE.Mesh(
-      createSculptedSlabGeo(0.19, 0.068, 0.028, 0.008, 0.012),
+      createSculptedSlabGeo(0.2, 0.072, 0.026, 0.008, 0.01),
       metalMat
     );
-    plate.position.set(0, 0.095, 0.252);
+    plate.position.set(0, 0.095, 0.264);
+    addCelOutline(plate, 1.05);
     headGroup.add(plate);
+    const leafRing = new THREE.Mesh(
+      createSculptedRingGeo(0.019, 0.005, 14, 0.8),
+      makeToonMat('#1E293B', { steps: 3 })
+    );
+    leafRing.rotation.x = Math.PI * 0.5;
+    leafRing.position.set(0, 0.095, 0.278);
+    headGroup.add(leafRing);
+    // Rear knot & twin flowing dark headband tails (unmistakable from back view!)
+    const hKnot = new THREE.Mesh(createSculptedOrbGeo(0.048, 0.04, 0.042, 10, 8), clothBandMat);
+    hKnot.position.set(0, 0.088, -0.272);
+    headGroup.add(hKnot);
+    for (const s of [-1, 1] as const) {
+      const hTail = new THREE.Mesh(createSculptedSlabGeo(0.042, 0.2, 0.016, 0.004, 0.006), clothBandMat);
+      hTail.position.set(s * 0.045, -0.01, -0.285);
+      hTail.rotation.set(0.28, 0, s * 0.34);
+      headGroup.add(hTail);
+    }
   } else if (headgear === 'bandana') {
     if (charId === 'piccolo') {
       // Iconic thick wrapped white Namekian turban + front crest + drooping cloth tail
@@ -3349,13 +3405,13 @@ export function buildSemiChibiRig3D(params: {
     createSculptedLoftGeo(
       isFatBuu
         ? [
-            { y: 0.045, rx: 0.228 * buildFactor, rz: 0.198 },
-            { y: 0.115, rx: 0.278 * buildFactor, rz: 0.236 },
-            { y: 0.195, rx: 0.298 * buildFactor, rz: 0.248 },
-            { y: 0.275, rx: 0.288 * buildFactor, rz: 0.226 },
-            { y: 0.345, rx: 0.264 * buildFactor, rz: 0.196 },
-            { y: 0.402, rx: 0.218 * buildFactor, rz: 0.162 },
-            { y: 0.44, rx: 0.168 * buildFactor, rz: 0.128 },
+            { y: 0.03, rx: 0.275 * buildFactor, rz: 0.238 },
+            { y: 0.115, rx: 0.34 * buildFactor, rz: 0.296 },
+            { y: 0.205, rx: 0.355 * buildFactor, rz: 0.304 },
+            { y: 0.29, rx: 0.322 * buildFactor, rz: 0.268 },
+            { y: 0.358, rx: 0.276 * buildFactor, rz: 0.218 },
+            { y: 0.41, rx: 0.222 * buildFactor, rz: 0.172 },
+            { y: 0.445, rx: 0.172 * buildFactor, rz: 0.132 },
           ]
         : [
             { y: 0.045, rx: 0.14 * buildFactor, rz: 0.116 },
@@ -3390,14 +3446,75 @@ export function buildSemiChibiRig3D(params: {
     for (const s of [-1, 1] as const) {
       const pec = new THREE.Mesh(
         createSculptedOrbGeo(0.104 * buildFactor, 0.074, 0.056, 14, 10),
-        profile.outfitStyle === 'saiyan_armor' ? trimMat : primaryMat
+        profile.outfitStyle === 'saiyan_armor'
+          ? trimMat
+          : charId === 'naruto'
+          ? secondaryMat
+          : primaryMat
       );
       pec.position.set(s * 0.092 * buildFactor, 0.268, 0.13);
       pec.rotation.y = s * -0.16;
       torsoGroup.add(pec);
     }
-    // Iconic martial-arts Gi front & back crest discs (gives gorgeous back detail in overhead PvP!)
-    if (profile.outfitStyle !== 'saiyan_armor' && charId !== 'freezer' && charId !== 'cell') {
+    // Iconic Naruto Shippuden black-and-orange high-collar jacket + Uzumaki red back spiral
+    if (charId === 'naruto') {
+      const jacketBlackMat = makeToonMat('#161A26', { steps: 4, finish: 'cloth', trackFlash });
+      const uzumakiRedMat = makeToonMat('#DC2626', { steps: 3, finish: 'cloth', trackFlash });
+      const zipMat = makeToonMat('#CBD5E1', { steps: 3, finish: 'metal', trackFlash });
+      const upperJacket = new THREE.Mesh(
+        createSculptedLoftGeo(
+          [
+            { y: 0.23, rx: 0.256 * buildFactor, rz: 0.172 },
+            { y: 0.34, rx: 0.278 * buildFactor, rz: 0.174 },
+            { y: 0.405, rx: 0.236 * buildFactor, rz: 0.152 },
+            { y: 0.445, rx: 0.172 * buildFactor, rz: 0.122 },
+          ],
+          20
+        ),
+        jacketBlackMat
+      );
+      addCelOutline(upperJacket, 1.035);
+      torsoGroup.add(upperJacket);
+      // High zip collar
+      const highCollar = new THREE.Mesh(
+        createSculptedLoftGeo(
+          [
+            { y: 0.405, rx: 0.148 * buildFactor, rz: 0.136 },
+            { y: 0.495, rx: 0.152 * buildFactor, rz: 0.14 },
+          ],
+          18
+        ),
+        jacketBlackMat
+      );
+      torsoGroup.add(highCollar);
+      // Center silver zipper line
+      const zipper = new THREE.Mesh(
+        createSculptedSlabGeo(0.022, 0.36, 0.018, 0.004, 0.004),
+        zipMat
+      );
+      zipper.position.set(0, 0.22, 0.175);
+      torsoGroup.add(zipper);
+      // Iconic red Uzumaki swirl crest on back of jacket
+      const swirlBack = new THREE.Mesh(
+        createSculptedDiscPlateGeo(0.092 * buildFactor, 0.092 * buildFactor, 0.014, 20),
+        uzumakiRedMat
+      );
+      swirlBack.rotation.x = Math.PI * 0.5;
+      swirlBack.position.set(0, 0.295, -0.178);
+      torsoGroup.add(swirlBack);
+      const swirlInner = new THREE.Mesh(
+        createSculptedRingGeo(0.052 * buildFactor, 0.01, 16, 0.7),
+        makeToonMat('#F8FAFC', { steps: 3, finish: 'cloth' })
+      );
+      swirlInner.rotation.x = Math.PI * 0.5;
+      swirlInner.position.set(0, 0.295, -0.186);
+      torsoGroup.add(swirlInner);
+    } else if (
+      (profile.outfitStyle === 'gi_orange' || profile.outfitStyle === 'gi_purple') &&
+      charId !== 'freezer' &&
+      charId !== 'cell'
+    ) {
+      // ONLY martial-arts Gi wearers (Goku/Gohan/Krillin/etc.) get Gi lapels, V-undershirt & crest!
       const crestRimMat = makeToonMat('#F8FAFC', { steps: 4, finish: 'cloth' });
       const crestMarkMat = makeToonMat('#111827', { steps: 3, finish: 'cloth' });
       const backCrest = new THREE.Mesh(
@@ -3422,7 +3539,7 @@ export function buildSemiChibiRig3D(params: {
       chestSeal.position.set(-0.088 * buildFactor, 0.29, 0.175);
       torsoGroup.add(chestSeal);
 
-      // 3D layered Gi V-neck lapel folds + dark inner undershirt chest triangle
+      // 3D layered Gi V-neck lapel folds + dark blue inner undershirt triangle
       for (const s of [-1, 1] as const) {
         const lapel = new THREE.Mesh(
           createSculptedSlabGeo(0.048 * buildFactor, 0.23, 0.028, 0.008, 0.01),
@@ -3434,11 +3551,11 @@ export function buildSemiChibiRig3D(params: {
         torsoGroup.add(lapel);
       }
       const underV = new THREE.Mesh(
-        createSculptedSpireGeo(0.065 * buildFactor, 0.024, 0.19, 10, 0),
+        createSculptedSpireGeo(0.072 * buildFactor, 0.026, 0.2, 10, 0),
         secondaryMat
       );
       underV.rotation.x = Math.PI;
-      underV.position.set(0, 0.425, 0.158);
+      underV.position.set(0, 0.425, 0.16);
       torsoGroup.add(underV);
     }
   }
@@ -3586,6 +3703,10 @@ export function buildSemiChibiRig3D(params: {
       createSculptedOrbGeo(0.108 * buildFactor, 0.098, 0.1, 16, 12),
       isBuu || charId === 'freezer'
         ? skinMat
+        : charId === 'naruto'
+        ? makeToonMat('#161A26', { steps: 4, finish: 'cloth', trackFlash })
+        : charId === 'goku'
+        ? secondaryMat
         : profile.outfitStyle === 'saiyan_armor'
         ? trimMat
         : primaryMat
@@ -3597,7 +3718,7 @@ export function buildSemiChibiRig3D(params: {
     // Sculpted deltoid/bicep sleeve cuff for crisp shonen silhouette
     const deltoidAccent = new THREE.Mesh(
       createSculptedRingGeo(0.075 * buildFactor, 0.018, 16, 0.72),
-      isBuu ? skinMat : secondaryMat
+      isBuu ? skinMat : charId === 'naruto' ? trimMat : secondaryMat
     );
     deltoidAccent.position.set(0, -0.052, 0);
     deltoidAccent.visible = !isBuu;
@@ -3618,6 +3739,8 @@ export function buildSemiChibiRig3D(params: {
         charId === 'freezer' ||
         (profile.outfitStyle === 'gi_orange' && charId === 'goku')
         ? skinMat
+        : charId === 'naruto'
+        ? makeToonMat('#161A26', { steps: 4, finish: 'cloth', trackFlash })
         : primaryMat
     );
     upperArm.castShadow = true;
@@ -3630,7 +3753,9 @@ export function buildSemiChibiRig3D(params: {
 
     const elbowJoint = new THREE.Mesh(
       createSculptedOrbGeo(0.056 * buildFactor, 0.056, 0.056, 14, 10),
-      skinMat
+      charId === 'naruto'
+        ? makeToonMat('#161A26', { steps: 4, finish: 'cloth', trackFlash })
+        : skinMat
     );
     forearmPivot.add(elbowJoint);
 
@@ -3644,7 +3769,9 @@ export function buildSemiChibiRig3D(params: {
         ],
         16
       ),
-      skinMat
+      charId === 'naruto'
+        ? makeToonMat('#161A26', { steps: 4, finish: 'cloth', trackFlash })
+        : skinMat
     );
     forearm.castShadow = true;
     addCelOutline(forearm, 1.048);
@@ -3663,13 +3790,21 @@ export function buildSemiChibiRig3D(params: {
         ? makeToonMat('#FACC15', { steps: 4, finish: 'boot', trackFlash })
         : isBuu
         ? makeToonMat('#111827', { steps: 3, finish: 'boot', trackFlash })
+        : charId === 'naruto'
+        ? primaryMat
         : secondaryMat
     );
     forearmPivot.add(wristband);
 
     const wristRim = new THREE.Mesh(
       createSculptedRingGeo(0.065 * buildFactor, 0.012, 16, 0.72),
-      isBuu ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash }) : trimMat
+      isBuu
+        ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash })
+        : charId === 'naruto'
+        ? makeToonMat('#161A26', { steps: 4, finish: 'cloth', trackFlash })
+        : charId === 'goku'
+        ? makeToonMat('#DC2626', { steps: 3, finish: 'cloth', trackFlash })
+        : trimMat
     );
     wristRim.position.y = -0.104;
     forearmPivot.add(wristRim);
@@ -3730,6 +3865,22 @@ export function buildSemiChibiRig3D(params: {
     addCelOutline(thigh, 1.046);
     hipPivot.add(thigh);
 
+    // Naruto's iconic white right-thigh bandage wrap & black shinobi kunai holster
+    if (charId === 'naruto' && side === 1) {
+      const wrapBand = new THREE.Mesh(
+        createSculptedRingGeo(0.118 * buildFactor, 0.026, 18, 1.35),
+        makeToonMat('#F8FAFC', { steps: 3, finish: 'cloth', trackFlash })
+      );
+      wrapBand.position.y = -0.145;
+      hipPivot.add(wrapBand);
+      const pouch = new THREE.Mesh(
+        createSculptedSlabGeo(0.048, 0.095, 0.056, 0.008, 0.01),
+        makeToonMat('#161A26', { steps: 3, finish: 'boot', trackFlash })
+      );
+      pouch.position.set(0.125 * buildFactor, -0.145, 0.015);
+      hipPivot.add(pouch);
+    }
+
     const shinPivot = new THREE.Group();
     shinPivot.position.set(0, -0.28, 0);
     hipPivot.add(shinPivot);
@@ -3764,7 +3915,11 @@ export function buildSemiChibiRig3D(params: {
     // Boot trim band (iconic golden boot cuff on Majin Buu!)
     const bootCuff = new THREE.Mesh(
       createSculptedRingGeo(0.082 * buildFactor, 0.019, 18, 0.88),
-      isBuu ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash }) : trimMat
+      isBuu
+        ? makeToonMat('#FACC15', { steps: 4, finish: 'metal', trackFlash })
+        : charId === 'goku'
+        ? makeToonMat('#DC2626', { steps: 3, finish: 'cloth', trackFlash })
+        : trimMat
     );
     bootCuff.position.y = -0.105;
     shinPivot.add(bootCuff);
@@ -3773,6 +3928,8 @@ export function buildSemiChibiRig3D(params: {
       ? makeToonMat('#78350F', { steps: 3, finish: 'boot', trackFlash })
       : charId === 'freezer'
       ? skinMat
+      : charId === 'goku'
+      ? secondaryMat
       : bootMat;
 
     // Smooth curved rounded anime boot (plush toe dome + arched instep — zero blocky slab!)
