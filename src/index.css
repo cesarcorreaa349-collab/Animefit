@@ -2364,3 +2364,62 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   }
 }
 
+/* Global visual polish utilities — cohesive dark-anime glass cards & smooth transitions */
+.af-glass-card {
+  background: linear-gradient(160deg, rgba(16, 22, 36, 0.86) 0%, rgba(9, 12, 21, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@keyframes afTabFadeLift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.af-tab-enter {
+  animation: afTabFadeLift 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.af-rank-frame {
+  box-shadow:
+    0 0 0 1px rgba(250, 204, 21, 0.38),
+    0 0 16px rgba(245, 158, 11, 0.22);
+}
+
+@keyframes afUltCutIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28%, 0, 0) skewX(-12deg) scaleY(0.75);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0%, 0, 0) skewX(-12deg) scaleY(1.02);
+  }
+  78% {
+    opacity: 1;
+    transform: translate3d(2%, 0, 0) skewX(-12deg) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(24%, 0, 0) skewX(-12deg) scaleY(0.88);
+  }
+}
+
+.af-ult-cutin {
+  animation: afUltCutIn 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-tab-enter,
+  .af-ult-cutin {
+    animation: none !important;
+  }
+}

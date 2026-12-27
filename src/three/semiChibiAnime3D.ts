@@ -955,7 +955,7 @@ let _sharedCelOutlineMat: THREE.MeshBasicMaterial | null = null;
 function getSharedCelOutlineMat(): THREE.MeshBasicMaterial {
   if (!_sharedCelOutlineMat) {
     _sharedCelOutlineMat = new THREE.MeshBasicMaterial({
-      color: '#090C16',
+      color: '#0D0916',
       side: THREE.BackSide,
       depthWrite: true,
     });
@@ -1002,8 +1002,8 @@ function buildNormalOutlineGeo(srcGeo: THREE.BufferGeometry, offset: number): TH
 }
 
 function addCelOutline(mesh: THREE.Mesh, thickness = 1.05): void {
-  // Convert legacy scale ratio (1.05..1.07) into crisp uniform world-unit ink contour (0.011..0.016)
-  const offset = THREE.MathUtils.clamp((thickness - 1) * 0.24, 0.0085, 0.0165);
+  // Crisp anime-arcade figure ink contour (consistent world-unit thickness)
+  const offset = THREE.MathUtils.clamp((thickness - 1) * 0.29, 0.0115, 0.0195);
   const outlineGeo = buildNormalOutlineGeo(mesh.geometry, offset);
   const outline = new THREE.Mesh(outlineGeo, getSharedCelOutlineMat());
   outline.castShadow = false;

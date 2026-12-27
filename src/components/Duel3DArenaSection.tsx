@@ -71,6 +71,7 @@ import {
 } from '../data/roomTowerTechniques';
 import type { ProjectileVisualStyle } from '../data/roomVisualCatalog';
 import type {
+  DojoThemeId,
   SyncBerryInput,
   SyncEnemyInput,
   SyncFloatInput,
@@ -217,6 +218,18 @@ const ARENA_OPTIONS: Array<{
     accent: '#C084FC',
     weather: 'clear',
   },
+];
+
+const DOJO_THEME_OPTIONS: Array<{
+  id: DojoThemeId;
+  icon: string;
+  label: string;
+  accent: string;
+}> = [
+  { id: 'sunset', icon: '🌅', label: 'Atardecer', accent: '#F59E0B' },
+  { id: 'moon', icon: '🌕', label: 'Luna Llena', accent: '#818CF8' },
+  { id: 'tournament', icon: '🏆', label: 'Torneo', accent: '#FACC15' },
+  { id: 'volcanic', icon: '🌋', label: 'Volcánica', accent: '#F97316' },
 ];
 
 const BOOST_VISUAL_META: Record<
@@ -445,6 +458,7 @@ export function Duel3DArenaSection({
   onEquipPet,
 }: Duel3DArenaSectionProps) {
   const [selectedArena, setSelectedArena] = useState<Duel3DArenaId>('konoha');
+  const [dojoTheme, setDojoTheme] = useState<DojoThemeId>('sunset');
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [fairMode, setFairMode] = useState(false);
@@ -1755,8 +1769,8 @@ export function Duel3DArenaSection({
       if (duel3dState.status === 'round_end') {
         const wonRound = duel3dState.roundWinner === currentUser.username;
         setRoundOutcomeFlash(wonRound ? 'win' : 'lose');
-        sim.hitstopTimer = 0.055;
-        sim.shakeTimer = Math.max(sim.shakeTimer, 0.28);
+        sim.hitstopTimer = 0.068;
+        sim.shakeTimer = Math.max(sim.shakeTimer, 0.32);
         setSpeedLinesKey((k) => k + 1);
         setImpactFrameKey((k) => k + 1);
         if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
@@ -2004,7 +2018,7 @@ export function Duel3DArenaSection({
         if (cutInTimerRef.current) window.clearTimeout(cutInTimerRef.current);
         cutInTimerRef.current = window.setTimeout(() => {
           setCutIn(null);
-        }, isUlt ? 680 : 480);
+        }, isUlt ? 880 : 480);
       }
       if (soundEnabled && (ev.action === 'special' || ev.action === 'ultimate')) {
         setSpeedLinesKey((k) => k + 1);
@@ -2084,11 +2098,11 @@ export function Duel3DArenaSection({
         sim.oppStaggerTimer = isHeavyHit ? 0.28 : ev.action === 'special' ? 0.22 : 0.14;
         sim.oppHitFromAngle = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
         if (ev.action === 'special') {
-          sim.shakeTimer = Math.max(sim.shakeTimer, 0.14);
-          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.022);
+          sim.shakeTimer = Math.max(sim.shakeTimer, 0.16);
+          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.032);
         } else if (isHeavyHit) {
-          sim.shakeTimer = 0.28;
-          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.042);
+          sim.shakeTimer = 0.32;
+          sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.048);
           setFinisherFlashKey((k) => k + 1);
           setImpactFrameKey((k) => k + 1);
           if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
@@ -2467,8 +2481,8 @@ export function Duel3DArenaSection({
       if (sim.oppStaggerTimer > 0) sim.oppStaggerTimer = Math.max(0, sim.oppStaggerTimer - rawDt);
       if (sim.meJustDodgeTimer > 0) sim.meJustDodgeTimer = Math.max(0, sim.meJustDodgeTimer - rawDt);
 
-      // Gentle micro-hitstop for heavy strikes without freezing player control
-      const dt = sim.hitstopTimer > 0 ? rawDt * 0.65 : rawDt;
+      // Crisp anime micro-hitstop (2-3 frames) for weighty heavy strikes & KOs
+      const dt = sim.hitstopTimer > 0 ? rawDt * 0.14 : rawDt;
       if (sim.hitstopTimer > 0) sim.hitstopTimer = Math.max(0, sim.hitstopTimer - rawDt);
 
       if (sim.meAtkTimer > 0) sim.meAtkTimer = Math.max(0, sim.meAtkTimer - rawDt);
@@ -3543,6 +3557,7 @@ export function Duel3DArenaSection({
             equippedPet={equippedPet}
             weather={duel3dState.suddenDeath ? 'storm' : activeArenaOpt.weather}
             isPvpDuel
+            dojoTheme={dojoTheme}
             domRegistryRef={domRegistryRef}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -3766,36 +3781,82 @@ export function Duel3DArenaSection({
             />
           )}
 
-          {/* Compact Corner Anime Technique Callout (zero blocking of fighters!) */}
-          {cutIn && (
-            <div
-              key={`cutin_${cutIn.key}`}
-              aria-hidden="true"
-              className="pointer-events-none absolute right-2.5 z-30 flex items-center gap-1.5 rounded-lg border-2 border-[#070A12] bg-[#0B1220]/90 pl-2.5 pr-1 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.58)]"
-              style={{
-                top: 'max(66px, calc(env(safe-area-inset-top) + 58px))',
-                borderLeftColor: cutIn.accentColor,
-                borderLeftWidth: 4,
-                maxWidth: '188px',
-              }}
-            >
-              <div className="min-w-0">
-                <div className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none">
-                  {cutIn.isUlt ? 'DEFINITIVA' : 'ESPECIAL'}
-                </div>
-                <div className="truncate text-[11px] font-black italic uppercase text-white leading-tight mt-0.5">
-                  {cutIn.techName}
+          {/* Anime Cut-in: Dramatic diagonal slash banner for ULTIMATE, compact corner callout for ESPECIAL */}
+          {cutIn &&
+            (cutIn.isUlt ? (
+              <div
+                key={`cutin_ult_${cutIn.key}`}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 z-30 flex items-center justify-center overflow-hidden"
+                style={{ top: '24%' }}
+              >
+                <div
+                  className="af-ult-cutin relative flex w-[108%] max-w-2xl items-center justify-between gap-3 border-y-[3px] border-[#05070D] px-6 py-2.5 shadow-[0_12px_28px_rgba(0,0,0,0.72)]"
+                  style={{
+                    background: `linear-gradient(105deg, rgba(6,8,15,0.96) 0%, ${cutIn.accentColor}DC 46%, rgba(8,11,20,0.96) 100%)`,
+                  }}
+                >
+                  <div
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+                    style={{ background: 'linear-gradient(90deg, transparent, #FFFFFF, transparent)' }}
+                  />
+                  <div className="relative z-10 min-w-0">
+                    <div
+                      className="text-[10px] font-black uppercase tracking-[0.28em] text-[#FEF08A] leading-none"
+                      style={{ textShadow: '0 2px 4px rgba(0,0,0,0.9)' }}
+                    >
+                      ⚡ DEFINITIVA
+                    </div>
+                    <div
+                      className="truncate text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white leading-tight mt-0.5"
+                      style={{ textShadow: '0 2px 6px rgba(0,0,0,0.95)' }}
+                    >
+                      {cutIn.techName}
+                    </div>
+                  </div>
+                  {CHARACTER_IMAGES[cutIn.charId] && (
+                    <div
+                      className="relative z-10 h-12 w-12 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-lg border-2 border-white bg-[#070A12]"
+                      style={{ boxShadow: `0 0 18px ${cutIn.accentColor}` }}
+                    >
+                      <img
+                        src={CHARACTER_IMAGES[cutIn.charId]}
+                        alt=""
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
-              {CHARACTER_IMAGES[cutIn.charId] && (
-                <img
-                  src={CHARACTER_IMAGES[cutIn.charId]}
-                  alt=""
-                  className="h-7 w-7 shrink-0 rounded border border-white/25 object-cover object-top"
-                />
-              )}
-            </div>
-          )}
+            ) : (
+              <div
+                key={`cutin_${cutIn.key}`}
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 z-30 flex items-center gap-1.5 rounded-lg border-2 border-[#070A12] bg-[#0B1220]/90 pl-2.5 pr-1 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.58)]"
+                style={{
+                  top: 'max(66px, calc(env(safe-area-inset-top) + 58px))',
+                  borderLeftColor: cutIn.accentColor,
+                  borderLeftWidth: 4,
+                  maxWidth: '188px',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-[8px] font-black uppercase tracking-wider text-amber-300 leading-none">
+                    ESPECIAL
+                  </div>
+                  <div className="truncate text-[11px] font-black italic uppercase text-white leading-tight mt-0.5">
+                    {cutIn.techName}
+                  </div>
+                </div>
+                {CHARACTER_IMAGES[cutIn.charId] && (
+                  <img
+                    src={CHARACTER_IMAGES[cutIn.charId]}
+                    alt=""
+                    className="h-7 w-7 shrink-0 rounded border border-white/25 object-cover object-top"
+                  />
+                )}
+              </div>
+            ))}
 
           {/* Compact Combo Counter Pill (left edge, never covers center) */}
           {duel3dState.status === 'fighting' && comboHud.count >= 2 && (
@@ -3865,11 +3926,30 @@ export function Duel3DArenaSection({
                 bottom: 'max(18px, env(safe-area-inset-bottom))',
                 left: 'max(16px, env(safe-area-inset-left))',
               }}
-              className="pointer-events-none absolute z-20 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full border-2 border-white/35 bg-[#05080F]/50 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-white/80"
+              className="pointer-events-none absolute z-20 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full border border-sky-300/35 bg-[#060913]/68 backdrop-blur-sm text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-200/90 shadow-[inset_0_0_20px_rgba(56,189,248,0.14),0_6px_18px_rgba(0,0,0,0.45)]"
             >
               Mover
             </div>
           )}
+
+          {/* Anime Radial Speed Lines on Special / Ultimate / Incoming Threat */}
+          {duel3dState.status === 'fighting' &&
+            (cds.casting === 'ultimate' || cds.casting === 'special' || rivalThreat.active) && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 af-speed-lines-burst opacity-60"
+                style={
+                  {
+                    '--af-burst-color':
+                      cds.casting === 'ultimate'
+                        ? '#FACC15'
+                        : rivalThreat.active
+                          ? rivalThreat.color || '#FB7185'
+                          : '#38BDF8',
+                  } as React.CSSProperties
+                }
+              />
+            )}
 
           {/* Subtle off-angle threat indicator when rival launches Special/Ultimate */}
           {duel3dState.status === 'fighting' && rivalThreat.active && (
@@ -4071,12 +4151,12 @@ export function Duel3DArenaSection({
                     onPointerLeave={(e) => handleKiChargeEnd(e.pointerId)}
                     onLostPointerCapture={(e) => handleKiChargeEnd(e.pointerId)}
                     title="Mantén para cargar Ki (Especial 35% · Definitiva 100%)"
-                    className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full border-2 flex flex-col items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full border-2 backdrop-blur-md flex flex-col items-center justify-center transition-transform select-none touch-none ${
                       isChargingKi
-                        ? 'bg-[radial-gradient(circle_at_50%_40%,#38BDF8,#0369A1_78%)] border-[#BAE6FD] text-white shadow-[0_0_24px_rgba(56,189,248,0.9)] scale-95'
+                        ? 'bg-[radial-gradient(circle_at_50%_35%,rgba(56,189,248,0.45),rgba(7,12,24,0.92)_78%)] border-sky-300 text-white shadow-[0_0_24px_rgba(56,189,248,0.85),inset_0_1px_0_rgba(255,255,255,0.3)] scale-95'
                         : myKi >= 100
-                          ? 'bg-[radial-gradient(circle_at_50%_40%,#0284C7,#0B2742_82%)] border-amber-300/80 text-white shadow-[0_0_16px_rgba(250,204,21,0.45)]'
-                          : 'bg-[radial-gradient(circle_at_50%_40%,#0EA5E9,#0B2742_82%)] border-[#7DD3FC] text-white shadow-[0_0_16px_rgba(14,165,233,0.55)] active:scale-95'
+                          ? 'bg-[radial-gradient(circle_at_50%_35%,rgba(250,204,21,0.22),rgba(7,12,24,0.86)_82%)] border-amber-300/85 text-white shadow-[0_0_16px_rgba(250,204,21,0.4),inset_0_1px_0_rgba(255,255,255,0.18)]'
+                          : 'bg-[radial-gradient(circle_at_50%_35%,rgba(56,189,248,0.24),rgba(7,12,24,0.84)_82%)] border-sky-300/65 text-sky-100 shadow-[0_0_14px_rgba(14,165,233,0.32),inset_0_1px_0_rgba(255,255,255,0.18)] active:scale-95'
                     }`}
                   >
                     <span className="text-[8.5px] sm:text-[9.5px] font-black uppercase leading-tight tracking-tight text-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
@@ -4119,10 +4199,10 @@ export function Duel3DArenaSection({
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
                     title="Esquiva con invulnerabilidad"
-                    className={`relative w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full border-2 backdrop-blur-md flex items-center justify-center transition-transform select-none touch-none ${
                       !dashBusy
-                        ? 'bg-gradient-to-br from-teal-400 to-emerald-700 border-teal-200 text-white shadow-[0_0_16px_rgba(45,212,191,0.68)] active:scale-90'
-                        : 'bg-[#081214]/92 border-slate-700 text-slate-400'
+                        ? 'bg-[radial-gradient(circle_at_50%_30%,rgba(45,212,191,0.28),rgba(6,13,20,0.86)_80%)] border-teal-300/80 text-teal-100 shadow-[0_0_16px_rgba(45,212,191,0.42),inset_0_1px_0_rgba(255,255,255,0.2)] active:scale-90'
+                        : 'bg-[#070B14]/86 border-slate-700/80 text-slate-400'
                     } ${pressedAction === 'dash' ? 'scale-90' : ''}`}
                   >
                     <svg
@@ -4183,9 +4263,9 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full border-2 border-slate-200/90 bg-[radial-gradient(circle_at_35%_30%,#38BDF8,#1E3A8A_65%,#091326_100%)] text-white shadow-[0_0_16px_rgba(56,189,248,0.45)] flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full border-2 backdrop-blur-md border-sky-300/75 bg-[radial-gradient(circle_at_40%_30%,rgba(56,189,248,0.34),rgba(9,16,32,0.88)_74%)] text-white shadow-[0_0_16px_rgba(56,189,248,0.38),inset_0_1px_0_rgba(255,255,255,0.22)] flex items-center justify-center transition-transform select-none touch-none ${
                       pressedAction === 'shot' || cds.casting === 'shot' ? 'scale-90' : ''
-                    } ${shotBusy ? 'opacity-80' : 'active:scale-90'}`}
+                    } ${shotBusy ? 'opacity-75' : 'active:scale-90'}`}
                   >
                     <svg
                       viewBox="0 0 48 48"
@@ -4240,10 +4320,10 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] rounded-full border-2 backdrop-blur-md flex items-center justify-center transition-transform select-none touch-none ${
                       specReady
-                        ? 'bg-[radial-gradient(circle_at_45%_40%,#67E8F9,#0284C7_62%,#0C4A6E_100%)] border-amber-300 text-white shadow-[0_0_22px_rgba(56,189,248,0.82)] ring-2 ring-cyan-300/40 active:scale-90'
-                        : 'bg-[#08131E]/92 border-sky-900/80 text-slate-400'
+                        ? 'bg-[radial-gradient(circle_at_45%_32%,rgba(103,232,249,0.42),rgba(8,20,38,0.9)_76%)] border-amber-300/90 text-white shadow-[0_0_22px_rgba(56,189,248,0.62),inset_0_1px_0_rgba(255,255,255,0.26)] ring-2 ring-cyan-300/35 active:scale-90'
+                        : 'bg-[#070D19]/86 border-sky-900/75 text-slate-400'
                     } ${pressedAction === 'special' || cds.casting === 'special' ? 'scale-90' : ''}`}
                   >
                     <svg
@@ -4301,10 +4381,10 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] rounded-full border-2 backdrop-blur-md flex items-center justify-center transition-transform select-none touch-none ${
                       ultReady
-                        ? 'bg-[radial-gradient(circle_at_50%_45%,#E0F2FE,#38BDF8_52%,#0284C7_100%)] border-amber-300 text-white shadow-[0_0_24px_rgba(250,204,21,0.85)] active:scale-90'
-                        : 'bg-[#12101A]/92 border-amber-900/65 text-slate-400'
+                        ? 'bg-[radial-gradient(circle_at_50%_36%,rgba(250,204,21,0.42),rgba(56,189,248,0.24)_45%,rgba(10,12,24,0.92)_82%)] border-amber-300 text-amber-50 shadow-[0_0_26px_rgba(250,204,21,0.72),inset_0_1px_0_rgba(255,255,255,0.34)] active:scale-90'
+                        : 'bg-[#0B0914]/88 border-amber-900/65 text-slate-400'
                     } ${pressedAction === 'ultimate' || cds.casting === 'ultimate' ? 'scale-90' : ''}`}
                   >
                     {ultReady && (
@@ -4431,6 +4511,33 @@ export function Duel3DArenaSection({
                 >
                   <div className="text-xs font-black text-white">{opt.label}</div>
                   <div className="text-[10px] text-slate-400">{opt.subtitle}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Dojo Atmosphere / Saga Theme Selector */}
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+            Clima e Iluminación del Dojo
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {DOJO_THEME_OPTIONS.map((opt) => {
+              const active = dojoTheme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setDojoTheme(opt.id)}
+                  className="rounded-xl border px-2 py-2 text-center transition"
+                  style={{
+                    borderColor: active ? opt.accent : 'rgba(255,255,255,0.1)',
+                    backgroundColor: active ? `${opt.accent}1F` : '#070A12',
+                  }}
+                >
+                  <div className="text-sm leading-none">{opt.icon}</div>
+                  <div className="mt-1 text-[10px] font-black text-white truncate">{opt.label}</div>
                 </button>
               );
             })}

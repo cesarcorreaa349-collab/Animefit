@@ -341,9 +341,9 @@ export function CharacterTab({
   }, [ownedSet, selectedSlotModal, user]);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 af-tab-enter">
       {/* Cabecera compacta del Guerrero + botón Ajustes */}
-      <section className="relative rounded-2xl border border-[#E62129]/40 p-4 sm:p-5 bg-[radial-gradient(circle_at_50%_12%,rgba(230,33,41,0.14),#090B10_72%)] shadow-[0_12px_28px_rgba(0,0,0,0.42)]">
+      <section className="relative af-glass-card rounded-2xl border border-[#E62129]/40 p-4 sm:p-5 bg-[radial-gradient(circle_at_50%_12%,rgba(230,33,41,0.14),#090B10_72%)]">
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="text-[10px] font-black uppercase tracking-[0.2em] text-[#F87171]">
             Guerrero
@@ -382,7 +382,7 @@ export function CharacterTab({
 
         <div className="flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
           <div
-            className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
+            className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-3xl flex items-center justify-center border-[3px] bg-[#030406] aura-pulse af-rank-frame"
             style={{
               border: heroFrameVisual ? heroFrameVisual.borderStyle : undefined,
               borderColor: heroFrameVisual ? undefined : ringAccent,
@@ -959,7 +959,7 @@ export function CharacterTab({
             </div>
           </section>
           <WeeklyVolumeChart history={user.history || []} />
-          <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
+          <section className="af-glass-card rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-extrabold text-[#F1F5F9]">

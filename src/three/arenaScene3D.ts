@@ -38,6 +38,7 @@ import {
   getSoftShadowDataTexture,
   getStoneAlbedoDataTexture,
   getStoneBumpDataTexture,
+  getToonRampTexture,
   type SemiChibiPetRig3D,
   type SemiChibiRig3D,
   type SemiChibiRoleKind,
@@ -352,6 +353,117 @@ export interface ArenaFrameSyncPayload {
   };
 }
 
+export type DojoThemeId = 'sunset' | 'moon' | 'tournament' | 'volcanic';
+
+interface DojoThemePreset {
+  horizon: string;
+  fog: string;
+  fogNear: number;
+  fogFar: number;
+  ambientInt: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiInt: number;
+  keyColor: string;
+  keyInt: number;
+  rimColor: string;
+  rimInt: number;
+  floorTint: string;
+  outerRing: string;
+  midRing: string;
+  axisColor: string;
+  moteColor: string;
+  petalColor: string;
+  dustColor: string;
+}
+
+const DOJO_THEME_PRESETS: Record<DojoThemeId, DojoThemePreset> = {
+  sunset: {
+    horizon: '#263B59',
+    fog: '#64546E',
+    fogNear: 42,
+    fogFar: 132,
+    ambientInt: 0.2,
+    hemiSky: '#CFE4FF',
+    hemiGround: '#4A3628',
+    hemiInt: 0.48,
+    keyColor: '#FFE6BD',
+    keyInt: 1.38,
+    rimColor: '#7DD3FC',
+    rimInt: 1.08,
+    floorTint: '#FFFFFF',
+    outerRing: '#EF4444',
+    midRing: '#F59E0B',
+    axisColor: '#1E293B',
+    moteColor: '#FDE68A',
+    petalColor: '#FBCFE8',
+    dustColor: '#E5D5C5',
+  },
+  moon: {
+    horizon: '#0B132B',
+    fog: '#1C2541',
+    fogNear: 38,
+    fogFar: 122,
+    ambientInt: 0.16,
+    hemiSky: '#BFDBFE',
+    hemiGround: '#1E293B',
+    hemiInt: 0.44,
+    keyColor: '#DBEAFE',
+    keyInt: 1.28,
+    rimColor: '#818CF8',
+    rimInt: 1.24,
+    floorTint: '#BAC8E2',
+    outerRing: '#38BDF8',
+    midRing: '#E2E8F0',
+    axisColor: '#0F172A',
+    moteColor: '#BAE6FD',
+    petalColor: '#C7D2FE',
+    dustColor: '#94A3B8',
+  },
+  tournament: {
+    horizon: '#25467A',
+    fog: '#4B6C9A',
+    fogNear: 46,
+    fogFar: 142,
+    ambientInt: 0.24,
+    hemiSky: '#E0F2FE',
+    hemiGround: '#5C5044',
+    hemiInt: 0.52,
+    keyColor: '#FFFBEB',
+    keyInt: 1.5,
+    rimColor: '#60A5FA',
+    rimInt: 1.06,
+    floorTint: '#FFF8EB',
+    outerRing: '#FACC15',
+    midRing: '#F8FAFC',
+    axisColor: '#1E3A8A',
+    moteColor: '#FEF08A',
+    petalColor: '#FDE68A',
+    dustColor: '#EAE1D3',
+  },
+  volcanic: {
+    horizon: '#1F0B0D',
+    fog: '#4A1D1F',
+    fogNear: 34,
+    fogFar: 112,
+    ambientInt: 0.18,
+    hemiSky: '#FECACA',
+    hemiGround: '#3B110E',
+    hemiInt: 0.42,
+    keyColor: '#FDBA74',
+    keyInt: 1.44,
+    rimColor: '#FB7185',
+    rimInt: 1.26,
+    floorTint: '#C2988D',
+    outerRing: '#F97316',
+    midRing: '#DC2626',
+    axisColor: '#111827',
+    moteColor: '#FB923C',
+    petalColor: '#FDE047',
+    dustColor: '#B89D93',
+  },
+};
+
 export interface ArenaSceneInitConfig {
   mountEl: HTMLDivElement;
   arenaW: number;
@@ -363,6 +475,7 @@ export interface ArenaSceneInitConfig {
   portalOpen: boolean;
   mode?: 'salas' | 'torre';
   roomNumber?: number;
+  dojoTheme?: DojoThemeId;
   playerMeta: {
     charId: string;
     stageIndex: number;
@@ -1009,6 +1122,27 @@ export class ArenaScene3DController {
   private kiFlashMax = 0.22;
   private kiFlashColor = new THREE.Color('#FACC15');
   private kiFlashPos = new THREE.Vector3();
+  private dustPuffCursor = 0;
+  private dustPuffPool: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshToonMaterial;
+    vx: number;
+    vy: number;
+    vz: number;
+    life: number;
+    maxLife: number;
+    baseScale: number;
+  }> = [];
+  private impactZoomTimer = 0;
+  private impactZoomMax = 0.26;
+  private impactZoomStrength = 0;
+  private dojoTheme: DojoThemeId = 'sunset';
+  private prevPlayerRoundPose: 'none' | 'victory' | 'defeat' = 'none';
+  private prevOppRoundPose = new Map<number, 'none' | 'victory' | 'defeat'>();
+  private playerRoundPoseTimer = 0;
+  private playerRoundDustStep = 0;
+  private oppRoundPoseTimers = new Map<number, number>();
+  private oppRoundDustSteps = new Map<number, number>();
   private terrainContactCursor = 0;
   private terrainContactPool: Array<{
     group: THREE.Group;
@@ -1118,6 +1252,7 @@ export class ArenaScene3DController {
     this.wallPad = config.wallPad;
     this.wallTop = config.wallTop;
     this.isPvpDuel = Boolean(config.isPvpDuel);
+    this.dojoTheme = config.dojoTheme || 'sunset';
     this.camCenterZ =
       ((config.wallTop + config.arenaH - config.wallPad) * 0.5 -
         config.arenaH * 0.5) *
@@ -1610,6 +1745,32 @@ export class ArenaScene3DController {
         flashMat,
         life: 0,
         maxLife: 0.34,
+        baseScale: 1,
+      });
+    }
+
+    // Pooled cel-shaded anime dust puffs for KO floor impacts, stunt landings & heavy dodges
+    const dustPuffGeo = createSculptedOrbGeo(0.28, 0.22, 0.28, 8, 6);
+    const dustRamp = getToonRampTexture(3);
+    for (let i = 0; i < 24; i += 1) {
+      const mat = new THREE.MeshToonMaterial({
+        color: '#E5D5C5',
+        gradientMap: dustRamp,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(dustPuffGeo, mat);
+      mesh.visible = false;
+      this.vfxGroup.add(mesh);
+      this.dustPuffPool.push({
+        mesh,
+        mat,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 0,
+        maxLife: 0.45,
         baseScale: 1,
       });
     }
@@ -2827,6 +2988,54 @@ export class ArenaScene3DController {
     this.kiFlashTimer = this.kiFlashMax;
     this.kiFlashColor.set(colorHex || '#FACC15');
     this.kiFlashPos.set(wx, 2.2, wz);
+
+    if (scale >= 1.08) {
+      this.triggerImpactZoom(Math.min(0.085, 0.045 + (scale - 1.0) * 0.032), 0.24);
+      const preset = DOJO_THEME_PRESETS[this.dojoTheme];
+      this.triggerDustBurst(wx, wz, preset.dustColor, 5, 2.4, 0.9);
+    }
+  }
+
+  public setDojoTheme(dojoTheme: DojoThemeId): void {
+    if (this.dojoTheme === dojoTheme) return;
+    this.dojoTheme = dojoTheme;
+    if (this.currentTheme) {
+      this.rebuildBiomeEnvironment(this.currentTheme, false, this.activeMode, 1);
+    }
+  }
+
+  private triggerImpactZoom(strength = 0.065, duration = 0.22): void {
+    this.impactZoomStrength = Math.max(this.impactZoomStrength, Math.min(0.11, strength));
+    this.impactZoomMax = Math.max(0.14, duration);
+    this.impactZoomTimer = Math.max(this.impactZoomTimer, this.impactZoomMax);
+  }
+
+  private triggerDustBurst(
+    wx: number,
+    wz: number,
+    colorHex = '#E5D5C5',
+    count = 6,
+    spread = 2.2,
+    scale = 1.0
+  ): void {
+    if (this.dustPuffPool.length === 0) return;
+    for (let i = 0; i < count; i += 1) {
+      const p = this.dustPuffPool[this.dustPuffCursor];
+      this.dustPuffCursor = (this.dustPuffCursor + 1) % this.dustPuffPool.length;
+      const ang = (i / Math.max(1, count)) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const spd = spread * (0.65 + Math.random() * 0.55);
+      p.vx = Math.cos(ang) * spd;
+      p.vz = Math.sin(ang) * spd;
+      p.vy = 0.8 + Math.random() * 1.15;
+      p.maxLife = 0.38 + Math.random() * 0.22;
+      p.life = p.maxLife;
+      p.baseScale = scale * (0.72 + Math.random() * 0.52);
+      p.mat.color.set(colorHex);
+      p.mat.opacity = 0.82;
+      p.mesh.position.set(wx + Math.cos(ang) * 0.22, 0.16, wz + Math.sin(ang) * 0.22);
+      p.mesh.scale.setScalar(p.baseScale * 0.45);
+      p.mesh.visible = true;
+    }
   }
 
   public clearTransientVfx(): void {
@@ -2852,6 +3061,12 @@ export class ArenaScene3DController {
     }
     this.spawnedKiShockKeys.clear();
     this.kiFlashTimer = 0;
+    this.impactZoomTimer = 0;
+    this.impactZoomStrength = 0;
+    for (let i = 0; i < this.dustPuffPool.length; i += 1) {
+      this.dustPuffPool[i].life = 0;
+      this.dustPuffPool[i].mesh.visible = false;
+    }
     for (let i = 0; i < this.dashTrailPool.length; i += 1) {
       this.dashTrailPool[i].life = 0;
       this.dashTrailPool[i].group.visible = false;
@@ -2967,7 +3182,7 @@ export class ArenaScene3DController {
   ): void {
     const isTorreMode = mode === 'torre';
     const floorBand = isTorreMode ? Math.floor(Math.max(0, roomNumber - 1) / 5) : 0;
-    const themeKey = `${mode}_${floorBand}_${theme.id}_${theme.backdropKey}_${theme.propStyle || ''}_${theme.waveBand ?? 0}_${theme.accentColor}_${theme.floorBase}`;
+    const themeKey = `${mode}_${floorBand}_${this.isPvpDuel ? this.dojoTheme : 's'}_${theme.id}_${theme.backdropKey}_${theme.propStyle || ''}_${theme.waveBand ?? 0}_${theme.accentColor}_${theme.floorBase}`;
     this.activeMode = mode;
     this.currentTheme = theme;
     if (this.lastThemeKey === themeKey) {
@@ -3015,28 +3230,29 @@ export class ArenaScene3DController {
       '#1A2E44',
       '#3A2818',
     ];
+    const dojoPreset = DOJO_THEME_PRESETS[this.dojoTheme];
     const horizonHex = this.isPvpDuel
-      ? '#4A89C4'
+      ? dojoPreset.horizon
       : isTorreMode
         ? torreSkyPalette[floorBand % torreSkyPalette.length]
         : theme.horizonColor || horizonMap[theme.backdropType] || '#141A24';
     this.scene.background = new THREE.Color(horizonHex);
     this.scene.fog = new THREE.Fog(
-      this.isPvpDuel ? '#9FD4F7' : horizonHex,
-      isTorreMode ? this.camDist + 20 : this.isPvpDuel ? 48 : this.camDist + 22,
-      isTorreMode ? this.camDist + 84 : this.isPvpDuel ? 148 : this.camDist + 92
+      this.isPvpDuel ? dojoPreset.fog : horizonHex,
+      isTorreMode ? this.camDist + 20 : this.isPvpDuel ? dojoPreset.fogNear : this.camDist + 22,
+      isTorreMode ? this.camDist + 84 : this.isPvpDuel ? dojoPreset.fogFar : this.camDist + 92
     );
 
     // Shift scene lighting temperature to match current saga/tier/altitude biome
     if (this.isPvpDuel) {
-      this.ambientLight.intensity = 0.15;
-      this.hemiLight.color.set('#D6EDFF');
-      this.hemiLight.groundColor.set('#6E5233');
-      this.hemiLight.intensity = 0.44;
-      this.keyLight.color.set('#FFF2D6');
-      this.keyLight.intensity = 1.26;
-      this.rimLight.color.set('#E0F2FE');
-      this.rimLight.intensity = 0.78;
+      this.ambientLight.intensity = dojoPreset.ambientInt;
+      this.hemiLight.color.set(dojoPreset.hemiSky);
+      this.hemiLight.groundColor.set(dojoPreset.hemiGround);
+      this.hemiLight.intensity = dojoPreset.hemiInt;
+      this.keyLight.color.set(dojoPreset.keyColor);
+      this.keyLight.intensity = dojoPreset.keyInt;
+      this.rimLight.color.set(dojoPreset.rimColor);
+      this.rimLight.intensity = dojoPreset.rimInt;
     } else {
       this.hemiLight.color.set(
         isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'
@@ -3299,9 +3515,10 @@ export class ArenaScene3DController {
       this.arenaGroup.add(coreUnderRing);
     }
 
+    const dojoPresetFloor = DOJO_THEME_PRESETS[this.dojoTheme];
     const floorMat = this.isPvpDuel
       ? new THREE.MeshStandardMaterial({
-          color: '#FFFFFF',
+          color: dojoPresetFloor.floorTint,
           map: getSunlitAnimeFloorTexture(maxAniso),
           bumpMap: bumpTex,
           bumpScale: 0.12,
@@ -3338,23 +3555,23 @@ export class ArenaScene3DController {
       emblemMesh.position.set(midX, 0.008, midZ);
       this.arenaGroup.add(emblemMesh);
     } else {
-      // Crisp sculpted Tenkaichi / Dojo centerpiece rings & compass inlays (low-contrast for fighter & telegraph clarity)
+      // Crisp sculpted Tenkaichi / Dojo centerpiece rings & compass inlays
       const dojoOuterMat = new THREE.MeshBasicMaterial({
-        color: '#B91C1C',
+        color: dojoPresetFloor.outerRing,
         transparent: true,
-        opacity: 0.3,
+        opacity: 0.46,
         depthWrite: false,
       });
       const dojoGoldMat = new THREE.MeshBasicMaterial({
-        color: '#B45309',
+        color: dojoPresetFloor.midRing,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.52,
         depthWrite: false,
       });
       const dojoSlateMat = new THREE.MeshBasicMaterial({
-        color: '#334155',
+        color: dojoPresetFloor.axisColor,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.4,
         depthWrite: false,
       });
       const outerRing = new THREE.Mesh(this.createAnnulusXYGeo(4.85, 5.18, 48), dojoOuterMat);
@@ -3869,24 +4086,40 @@ export class ArenaScene3DController {
     minZ: number,
     maxZ: number
   ): void {
-    const moteColor = theme.moteColor || theme.accentColor;
+    const dojoMotePreset = DOJO_THEME_PRESETS[this.dojoTheme];
+    const moteColor = this.isPvpDuel ? dojoMotePreset.moteColor : theme.moteColor || theme.accentColor;
+    const petalColor = dojoMotePreset.petalColor;
     const moteMat = new THREE.MeshBasicMaterial({
       color: moteColor,
       transparent: true,
-      opacity: 0.72,
+      opacity: this.isPvpDuel ? 0.62 : 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const moteGeo = createSculptedOrbGeo(0.11, 0.15, 0.11, 6, 4);
-    for (let i = 0; i < 20; i += 1) {
+    const petalMat = this.isPvpDuel
+      ? new THREE.MeshBasicMaterial({
+          color: petalColor,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      : moteMat;
+    const moteGeo = createSculptedOrbGeo(0.1, 0.14, 0.1, 6, 4);
+    const petalGeo = this.isPvpDuel ? this.createFlatQuadXYGeo(0.24, 0.12) : moteGeo;
+    const count = this.isPvpDuel ? 28 : 20;
+    for (let i = 0; i < count; i += 1) {
       const side = i % 2 === 0 ? -1 : 1;
-      const baseX =
-        side < 0
+      const insideSoft = this.isPvpDuel && i >= 20;
+      const baseX = insideSoft
+        ? (minX + maxX) * 0.5 + (((i * 37) % 100) / 100 - 0.5) * (maxX - minX) * 0.9
+        : side < 0
           ? minX - 1.2 - (i % 4) * 1.4
           : maxX + 1.2 + (i % 4) * 1.4;
       const baseZ = minZ + ((i * 1.9) % Math.max(4, maxZ - minZ + 3));
       const baseY = 1.2 + (i % 5) * 0.75;
-      const mesh = new THREE.Mesh(moteGeo, moteMat);
+      const usePetal = this.isPvpDuel && i % 3 !== 0;
+      const mesh = new THREE.Mesh(usePetal ? petalGeo : moteGeo, usePetal ? petalMat : moteMat);
       mesh.position.set(baseX, baseY, baseZ);
       this.arenaGroup.add(mesh);
       this.ambientMotes.push({
@@ -6237,8 +6470,17 @@ export class ArenaScene3DController {
         : this.isPvpDuel
           ? duelDynamicZoom
           : 1.0;
+    if (this.impactZoomTimer > 0) {
+      this.impactZoomTimer = Math.max(0, this.impactZoomTimer - dt);
+      if (this.impactZoomTimer <= 0) this.impactZoomStrength = 0;
+    }
+    const impactZoomEnv =
+      this.impactZoomTimer > 0
+        ? Math.sin((this.impactZoomTimer / Math.max(0.08, this.impactZoomMax)) * Math.PI) *
+          this.impactZoomStrength
+        : 0;
     const desiredZoom =
-      isTransforming
+      (isTransforming
         ? 0.9 + Math.abs(0.5 - transformProg) * 0.06
         : this.finisherFlashTimer > 0
         ? 0.88
@@ -6248,8 +6490,8 @@ export class ArenaScene3DController {
         ? 0.95
         : this.roomEnterTimer > 0
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
-        : pvpZoomBoost;
-    this.smoothCamZoom += (desiredZoom - this.smoothCamZoom) * 0.1;
+        : pvpZoomBoost) - impactZoomEnv;
+    this.smoothCamZoom += (Math.max(0.84, desiredZoom) - this.smoothCamZoom) * 0.14;
 
     const shakeAmt =
       payload.shakeTimer > 0 ? Math.min(1, payload.shakeTimer / 0.28) * 0.17 : 0;
@@ -6556,6 +6798,31 @@ export class ArenaScene3DController {
         roundPose: payload.player.roundPose,
         isDashing: payload.player.dashTimer > 0,
       });
+      // Cel-shaded dust puffs on KO floor impact or victory stunt landing
+      const pRoundPose = payload.player.roundPose || 'none';
+      if (pRoundPose !== this.prevPlayerRoundPose) {
+        this.prevPlayerRoundPose = pRoundPose;
+        this.playerRoundPoseTimer = 0;
+        this.playerRoundDustStep = 0;
+        if (pRoundPose === 'defeat') {
+          this.triggerImpactZoom(0.085, 0.34);
+        }
+      } else if (pRoundPose === 'defeat') {
+        this.playerRoundPoseTimer += dt;
+        if (this.playerRoundDustStep === 0 && this.playerRoundPoseTimer >= 0.34) {
+          this.playerRoundDustStep = 1;
+          this.triggerDustBurst(pWX, pWZ, DOJO_THEME_PRESETS[this.dojoTheme].dustColor, 8, 2.7, 1.15);
+        }
+      } else if (pRoundPose === 'victory') {
+        this.playerRoundPoseTimer += dt;
+        if (this.playerRoundDustStep === 0 && this.playerRoundPoseTimer >= 0.58) {
+          this.playerRoundDustStep = 1;
+          this.triggerDustBurst(pWX, pWZ, DOJO_THEME_PRESETS[this.dojoTheme].dustColor, 5, 2.0, 0.82);
+        } else if (this.playerRoundDustStep === 1 && this.playerRoundPoseTimer >= 1.18) {
+          this.playerRoundDustStep = 2;
+          this.triggerDustBurst(pWX, pWZ, DOJO_THEME_PRESETS[this.dojoTheme].moteColor, 6, 2.3, 0.88);
+        }
+      }
 
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
@@ -6612,16 +6879,19 @@ export class ArenaScene3DController {
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
         const tallOffset = Math.max(0, (this.playerRig.baseScale - 0.96) * 0.42);
-        const headY = this.isPvpDuel ? 2.68 : 2.48 + tallOffset;
+        const headY = this.isPvpDuel ? 3.12 : 2.72 + tallOffset;
         const scr = this.projectToScreen(pWX, headY + playerClimbY, pWZ);
         bar.style.display = scr.visible ? 'flex' : 'none';
         bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
       }
       if (fill) {
-        fill.style.width = `${Math.max(
+        const wPct = `${Math.max(
           0,
           Math.min(100, (payload.player.hp / Math.max(1, payload.player.maxHp)) * 100)
         ).toFixed(1)}%`;
+        fill.style.width = wPct;
+        const ghost = fill.previousElementSibling as HTMLElement | null;
+        if (ghost) ghost.style.width = wPct;
       }
 
       const flankNodes = payload.hudOverlay.flankIndicators;
@@ -6946,6 +7216,35 @@ export class ArenaScene3DController {
             roundPose: e.roundPose,
             isDashing: Boolean(e.isDashing),
           });
+          // Cel-shaded dust puffs on opponent KO floor impact or victory stunt landing
+          const eRoundPose = e.roundPose || 'none';
+          const prevOppPose = this.prevOppRoundPose.get(e.id) || 'none';
+          if (eRoundPose !== prevOppPose) {
+            this.prevOppRoundPose.set(e.id, eRoundPose);
+            this.oppRoundPoseTimers.set(e.id, 0);
+            this.oppRoundDustSteps.set(e.id, 0);
+            if (eRoundPose === 'defeat') {
+              this.triggerImpactZoom(0.085, 0.34);
+            }
+          } else if (eRoundPose === 'defeat') {
+            const nextT = (this.oppRoundPoseTimers.get(e.id) || 0) + dt;
+            this.oppRoundPoseTimers.set(e.id, nextT);
+            if ((this.oppRoundDustSteps.get(e.id) || 0) === 0 && nextT >= 0.34) {
+              this.oppRoundDustSteps.set(e.id, 1);
+              this.triggerDustBurst(eWX, eWZ, DOJO_THEME_PRESETS[this.dojoTheme].dustColor, 8, 2.7, 1.15);
+            }
+          } else if (eRoundPose === 'victory') {
+            const nextT = (this.oppRoundPoseTimers.get(e.id) || 0) + dt;
+            this.oppRoundPoseTimers.set(e.id, nextT);
+            const step = this.oppRoundDustSteps.get(e.id) || 0;
+            if (step === 0 && nextT >= 0.58) {
+              this.oppRoundDustSteps.set(e.id, 1);
+              this.triggerDustBurst(eWX, eWZ, DOJO_THEME_PRESETS[this.dojoTheme].dustColor, 5, 2.0, 0.82);
+            } else if (step === 1 && nextT >= 1.18) {
+              this.oppRoundDustSteps.set(e.id, 2);
+              this.triggerDustBurst(eWX, eWZ, DOJO_THEME_PRESETS[this.dojoTheme].moteColor, 6, 2.3, 0.88);
+            }
+          }
           if (e.isDashing) {
             this.rivalDashTrailTimer -= dt;
             if (this.rivalDashTrailTimer <= 0 && this.dashTrailPool.length > 0) {
@@ -7017,24 +7316,27 @@ export class ArenaScene3DController {
       if (barInfo) {
         const headY =
           this.isPvpDuel && !e.isEnemyPet
-            ? 2.68
+            ? 3.12
             : e.isBoss
-              ? 3.38
+              ? 3.56
               : e.isEnemyPet
-                ? 2.15
+                ? 2.24
                 : e.isElite
-                  ? 2.78
-                  : 2.58;
+                  ? 2.94
+                  : 2.76;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
           barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
           barInfo.wrap.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
         }
         if (barInfo.hpFill) {
-          barInfo.hpFill.style.width = `${Math.max(
+          const wPct = `${Math.max(
             0,
             Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100)
           ).toFixed(1)}%`;
+          barInfo.hpFill.style.width = wPct;
+          const ghost = barInfo.hpFill.previousElementSibling as HTMLElement | null;
+          if (ghost) ghost.style.width = wPct;
         }
         if (barInfo.phase2Badge) {
           barInfo.phase2Badge.style.display = e.bossPhase2 ? 'inline' : 'none';
@@ -7852,6 +8154,30 @@ export class ArenaScene3DController {
         }
       } else {
         sw.group.visible = false;
+      }
+    }
+
+    // 7a-dust. Pooled cel-shaded anime dust puffs
+    for (let i = 0; i < this.dustPuffPool.length; i += 1) {
+      const p = this.dustPuffPool[i];
+      if (p.life > 0) {
+        p.life = Math.max(0, p.life - dt);
+        if (p.life <= 0.008) {
+          p.mesh.visible = false;
+        } else {
+          const prog = 1 - p.life / Math.max(0.1, p.maxLife);
+          const drag = Math.exp(-3.4 * dt);
+          p.vx *= drag;
+          p.vz *= drag;
+          p.vy = Math.max(0.12, p.vy * Math.exp(-2.2 * dt));
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          const s = p.baseScale * (0.48 + Math.sin(prog * Math.PI * 0.72) * 0.88);
+          p.mesh.scale.set(s * 1.18, s * 0.82, s * 1.18);
+          p.mat.opacity = Math.max(0, (1 - prog * prog) * 0.8);
+          p.mesh.visible = true;
+        }
       }
     }
 

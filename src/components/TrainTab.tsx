@@ -750,7 +750,7 @@ export function TrainTab({
   const allExercises = useMemo(() => getAllExercisesForUser(user), [user]);
   const sleepReadiness = useMemo(() => evaluateSleepRirReadiness(user), [user]);
 
-  const filteredExercises = useMemo(() => {
+  const baseTypeAndSearchExercises = useMemo(() => {
     const q = exSearch.toLowerCase().trim();
     return allExercises.filter((ex) => {
       const mSearch =
@@ -764,11 +764,27 @@ export function TrainTab({
           ? ex.subTag.toLowerCase().includes('smith') ||
             ex.name.toLowerCase().includes('smith')
           : ex.type === exFilterType);
-      const mMuscle =
-        exFilterMuscle === 'Todos' || ex.muscle === exFilterMuscle;
-      return mSearch && mType && mMuscle;
+      return mSearch && mType;
     });
-  }, [allExercises, exSearch, exFilterType, exFilterMuscle]);
+  }, [allExercises, exSearch, exFilterType]);
+
+  const muscleFilterCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      Todos: baseTypeAndSearchExercises.length,
+    };
+    for (const m of MUSCLE_FILTERS) {
+      if (m !== 'Todos') counts[m] = 0;
+    }
+    for (const ex of baseTypeAndSearchExercises) {
+      counts[ex.muscle] = (counts[ex.muscle] || 0) + 1;
+    }
+    return counts;
+  }, [baseTypeAndSearchExercises]);
+
+  const filteredExercises = useMemo(() => {
+    if (exFilterMuscle === 'Todos') return baseTypeAndSearchExercises;
+    return baseTypeAndSearchExercises.filter((ex) => ex.muscle === exFilterMuscle);
+  }, [baseTypeAndSearchExercises, exFilterMuscle]);
 
   const openSelector = (
     mode: 'active' | 'builder' | 'replace' | 'catalog',
@@ -4936,35 +4952,80 @@ export function TrainTab({
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            {/* Quick-filter bar for muscle groups with live counts */}
+            <div className="af-glass-card rounded-xl p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-[10px] font-black uppercase tracking-wider text-[#FACC15]">
+                  Filtro rápido · Grupo muscular
+                </span>
+                {(exFilterMuscle !== 'Todos' ||
+                  exFilterType !== 'Todos' ||
+                  exSearch.trim() !== '') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExSearch('');
+                      setExFilterType('Todos');
+                      setExFilterMuscle('Todos');
+                    }}
+                    className="text-[10px] font-bold text-[#FCA5A5] hover:text-white transition-colors"
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+              <div
+                role="group"
+                aria-label="Filtro rápido por grupo muscular"
+                className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+              >
+                {MUSCLE_FILTERS.map((m) => {
+                  const active = exFilterMuscle === m;
+                  const count = muscleFilterCounts[m] ?? 0;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setExFilterMuscle(m)}
+                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap shrink-0 border transition-colors inline-flex items-center gap-1.5 ${
+                        active
+                          ? 'bg-[#FACC15]/20 text-[#FEF08A] border-[#FACC15]'
+                          : count === 0
+                            ? 'bg-[#0B0D14] text-[#64748B] border-[#1B1E26] opacity-60 hover:opacity-90'
+                            : 'bg-[#0D1019] text-[#CBD5E1] border-[#1E2636] hover:border-[#FACC15]/45 hover:text-white'
+                      }`}
+                    >
+                      <span>{m}</span>
+                      <span
+                        className={`px-1 py-0.5 rounded text-[9.5px] leading-none tabular-nums ${
+                          active
+                            ? 'bg-[#FACC15]/25 text-[#FEF08A]'
+                            : 'bg-[#161B28] text-[#94A3B8]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {LOCATION_FILTERS.map((t) => (
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={exFilterType === t}
                   onClick={() => setExFilterType(t)}
-                  className={`min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors ${
+                  className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 border transition-colors ${
                     exFilterType === t
-                      ? 'bg-[#E62129]/18 text-[#FCA5A5] border-[#E62129]'
-                      : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26]'
+                      ? 'bg-[#E62129]/20 text-[#FCA5A5] border-[#E62129]'
+                      : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26] hover:text-white'
                   }`}
                 >
                   {t}
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {MUSCLE_FILTERS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setExFilterMuscle(m)}
-                  className={`min-h-[36px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-colors ${
-                    exFilterMuscle === m
-                      ? 'bg-[#FACC15]/18 text-[#FACC15] border-[#FACC15]'
-                      : 'bg-[#101218] text-[#8A92A2] border-[#1B1E26]'
-                  }`}
-                >
-                  {m}
                 </button>
               ))}
             </div>
@@ -4972,9 +5033,22 @@ export function TrainTab({
 
           <div className="flex flex-col gap-2 max-h-[48vh] overflow-y-auto pr-1">
             {filteredExercises.length === 0 ? (
-              <p className="text-sm text-[#8A92A2] text-center py-6">
-                No se encontraron ejercicios. Usa "+ Crear" para añadir uno personalizado.
-              </p>
+              <div className="text-center py-6 space-y-2.5">
+                <p className="text-sm text-[#8A92A2]">
+                  No se encontraron ejercicios con los filtros actuales. Usa &quot;+ Crear&quot; para añadir uno personalizado.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExSearch('');
+                    setExFilterType('Todos');
+                    setExFilterMuscle('Todos');
+                  }}
+                  className="min-h-[34px] px-3.5 rounded-lg border border-[#FACC15]/50 bg-[#FACC15]/12 text-[11px] font-bold text-[#FEF08A] hover:bg-[#FACC15]/20 transition-colors"
+                >
+                  Mostrar todos ({allExercises.length})
+                </button>
+              </div>
             ) : (
               filteredExercises.map((ex) => {
                 const modeShort =
@@ -5541,10 +5615,10 @@ export function TrainTab({
       : null;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 af-tab-enter">
       {/* Recordatorio suave de rutina a medias */}
       {activeWorkout && activeWorkout.pausedForLater && pausedSessionSummary && (
-        <section className="rounded-2xl border border-[#F59E0B]/55 bg-gradient-to-br from-[#141007] to-[#0A0B0F] p-4 flex flex-col gap-2.5 shadow-lg">
+        <section className="af-glass-card rounded-2xl border border-[#F59E0B]/55 bg-gradient-to-br from-[#141007] to-[#0A0B0F] p-4 flex flex-col gap-2.5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-black uppercase tracking-wider text-[#FBBF24] flex items-center gap-1.5">

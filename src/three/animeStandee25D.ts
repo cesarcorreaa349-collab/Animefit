@@ -756,45 +756,45 @@ export function getSunlitAnimeFloorTexture(
   c.height = size;
   const ctx = c.getContext('2d')!;
 
-  // Warm sunlit Tenkaichi tournament sandstone/ivory base
-  const baseGrad = ctx.createRadialGradient(size * 0.5, size * 0.48, 40, size * 0.5, size * 0.5, size * 0.62);
-  baseGrad.addColorStop(0, '#E8DCC6');
-  baseGrad.addColorStop(0.55, '#CBB596');
-  baseGrad.addColorStop(1, '#8D7659');
+  // Rich weathered dojo stone/slate base so golden Ki, SSJ hair, and shockwaves pop vividly
+  const baseGrad = ctx.createRadialGradient(size * 0.5, size * 0.48, 40, size * 0.5, size * 0.5, size * 0.64);
+  baseGrad.addColorStop(0, '#7B6855');
+  baseGrad.addColorStop(0.55, '#594A3D');
+  baseGrad.addColorStop(1, '#312924');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle hand-painted sandstone grain patches
-  for (let i = 0; i < 90; i++) {
+  // Subtle hand-painted weathered stone grain & atmospheric patches
+  for (let i = 0; i < 110; i++) {
     const px = ((i * 197) % 1000) * (size / 1000);
     const py = ((i * 353) % 1000) * (size / 1000);
-    const r = 24 + (i % 5) * 18;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,232,0.12)' : 'rgba(92,70,46,0.11)';
+    const r = 22 + (i % 6) * 18;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,235,205,0.065)' : 'rgba(18,14,12,0.16)';
     ctx.beginPath();
     ctx.arc(px, py, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Flagstone grid tiles with subtle variation
+  // Flagstone grid tiles with crisp mortar lines & soft top bevel
   const cols = 8;
   const rows = 10;
   const tw = size / cols;
   const th = size / rows;
-  ctx.strokeStyle = 'rgba(58,42,27,0.48)';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(20,14,11,0.58)';
+  ctx.lineWidth = 4.5;
   for (let gy = 0; gy < rows; gy++) {
     for (let gx = 0; gx < cols; gx++) {
-      const shade = ((gx * 7 + gy * 13) % 5 - 2) * 0.028;
-      ctx.fillStyle = shade >= 0 ? `rgba(255,248,230,${shade})` : `rgba(48,34,20,${-shade})`;
+      const shade = ((gx * 7 + gy * 13) % 5 - 2) * 0.025;
+      ctx.fillStyle = shade >= 0 ? `rgba(255,232,198,${shade})` : `rgba(12,9,8,${-shade * 1.6})`;
       ctx.fillRect(gx * tw + 2, gy * th + 2, tw - 4, th - 4);
       ctx.strokeRect(gx * tw, gy * th, tw, th);
-      // Warm sunlit top bevel per tile
-      ctx.fillStyle = 'rgba(255,252,240,0.22)';
-      ctx.fillRect(gx * tw + 4, gy * th + 4, tw - 8, 5);
+      // Crisp top rim highlight per stone tile
+      ctx.fillStyle = 'rgba(255,236,204,0.13)';
+      ctx.fillRect(gx * tw + 4, gy * th + 4, tw - 8, 4);
     }
   }
 
-  // Painted anime tournament rings (crisp ivory + burnt amber/gold bands)
+  // Painted anime tournament rings (warm gold + deep crimson + ivory trim)
   const cx = size * 0.5;
   const cy = size * 0.5;
   const drawRing = (r: number, color: string, width: number) => {
@@ -806,13 +806,13 @@ export function getSunlitAnimeFloorTexture(
     ctx.stroke();
     ctx.restore();
   };
-  drawRing(size * 0.41, 'rgba(65,45,25,0.55)', 18);
-  drawRing(size * 0.41, '#D97706', 8);
-  drawRing(size * 0.28, 'rgba(255,250,235,0.68)', 6);
-  drawRing(size * 0.14, 'rgba(180,83,9,0.55)', 8);
+  drawRing(size * 0.41, 'rgba(18,12,10,0.68)', 20);
+  drawRing(size * 0.41, '#F59E0B', 7.5);
+  drawRing(size * 0.28, 'rgba(254,243,199,0.44)', 5);
+  drawRing(size * 0.14, 'rgba(220,38,38,0.56)', 7);
 
   // Center martial-arts compass lines
-  ctx.strokeStyle = 'rgba(65,45,25,0.34)';
+  ctx.strokeStyle = 'rgba(24,18,14,0.42)';
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.moveTo(size * 0.08, cy);

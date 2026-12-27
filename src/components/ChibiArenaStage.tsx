@@ -15,6 +15,7 @@ import type {
 import {
   ArenaScene3DController,
   type ArenaFrameSyncPayload,
+  type DojoThemeId,
   type FighterRoleKind,
 } from '../three/arenaScene3D';
 import type { AnimeAccessoryDef } from '../types/animefit';
@@ -103,6 +104,7 @@ export interface ChibiArenaStageProps {
   equippedPet: MiniPetDef | null;
   weather?: RoomWeatherKind;
   isPvpDuel?: boolean;
+  dojoTheme?: DojoThemeId;
   domRegistryRef: MutableRefObject<ArenaDomRegistry>;
   onPointerDown: PointerEventHandler<HTMLDivElement>;
   onPointerMove: PointerEventHandler<HTMLDivElement>;
@@ -130,6 +132,7 @@ export function ChibiArenaStage({
   equippedPet,
   weather = 'clear',
   isPvpDuel = false,
+  dojoTheme = 'sunset',
   domRegistryRef,
   onPointerDown,
   onPointerMove,
@@ -168,6 +171,7 @@ export function ChibiArenaStage({
         },
         equippedPet,
         isPvpDuel,
+        dojoTheme,
         onWebGlFallback: () => setWebglError(true),
       });
       controllerRef.current = ctrl;
@@ -229,6 +233,12 @@ export function ChibiArenaStage({
   useEffect(() => {
     controllerRef.current?.rebuildBiomeEnvironment(theme, portalOpen, mode, roomNumber);
   }, [theme, portalOpen, mode, roomNumber]);
+
+  useEffect(() => {
+    if (isPvpDuel && dojoTheme) {
+      controllerRef.current?.setDojoTheme(dojoTheme);
+    }
+  }, [isPvpDuel, dojoTheme]);
 
   // Smooth camera & lighting emphasis on new room / boss entrance / chest milestone
   useEffect(() => {

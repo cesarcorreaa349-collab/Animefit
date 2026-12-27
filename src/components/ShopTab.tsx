@@ -45,6 +45,7 @@ import {
 } from '../utils/animefit';
 import { AccessoryShopPanel } from './AccessoryShopPanel';
 import { CharacterAvatar } from './CharacterAvatar';
+import { FighterPodium3D } from './FighterPodium3D';
 import { Modal } from './Modal';
 import { PetPackOpenerSection, type PetPackOpenResult } from './PetPackOpenerSection';
 
@@ -433,8 +434,28 @@ export function ShopTab({
 
       {/* 2. PERSONAJES */}
       {subTab === 'personajes' && (
-        <div className="space-y-4">
-          <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 space-y-3">
+        <div className="space-y-4 af-tab-enter">
+          {/* Podio 3D interactivo del guerrero activo */}
+          {(() => {
+            const activeStage = getActiveCharacterStage(user, user.charId);
+            const activeChar = activeStage.char;
+            return (
+              <div className="af-glass-card rounded-2xl p-3 sm:p-4 space-y-2.5">
+                <FighterPodium3D
+                  charId={activeChar.id}
+                  stageIndex={activeStage.stageIndex}
+                  stageName={activeStage.stageName}
+                  level={activeStage.effectiveLevel}
+                  auraColor={activeChar.auraColor}
+                  label={`${activeChar.icon} ${activeChar.name}`}
+                  subtitle={`${activeChar.anime} · ${activeStage.stageName} (Nv.${activeStage.effectiveLevel})`}
+                  height={232}
+                />
+              </div>
+            );
+          })()}
+
+          <div className="af-glass-card rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-black text-[#F1F5F9]">
@@ -1256,9 +1277,14 @@ export function ShopTab({
           <div className="flex flex-col items-center text-center gap-3 py-2">
             {previewTarget.kind === 'character' ? (
               <>
-                <CharacterAvatar
+                <FighterPodium3D
                   charId={previewTarget.charId}
-                  size="lg"
+                  stageName={CHARACTERS.find((c) => c.id === previewTarget.charId)?.stages[0]?.phase}
+                  auraColor={CHARACTERS.find((c) => c.id === previewTarget.charId)?.auraColor}
+                  label={previewTarget.title}
+                  subtitle={previewTarget.subtitle}
+                  height={250}
+                  compact
                 />
                 <div className="text-xs text-slate-300 font-bold">
                   {previewTarget.subtitle}

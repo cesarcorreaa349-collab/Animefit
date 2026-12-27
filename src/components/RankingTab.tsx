@@ -207,9 +207,9 @@ export function RankingTab({
     leaderboard.findIndex((u) => u.username === currentUser.username) + 1;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 af-tab-enter">
       {!embeddedInPvp && (
-        <section className="rounded-2xl border border-[#E62129]/45 bg-[linear-gradient(135deg,rgba(230,33,41,0.12),#080B12_65%)] p-4 flex items-center justify-between gap-3">
+        <section className="af-glass-card rounded-2xl border border-[#E62129]/45 bg-[linear-gradient(135deg,rgba(230,33,41,0.12),#080B12_65%)] p-4 flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-black uppercase tracking-wider text-[#E62129]">
               Clasificación Competitiva
@@ -229,7 +229,7 @@ export function RankingTab({
       {/* Boss Semanal Cooperativo */}
       {coopBoss && (
         <section
-          className="rounded-2xl border bg-[#090C14] p-3.5 sm:p-4 space-y-2.5"
+          className="af-glass-card rounded-2xl border p-3.5 sm:p-4 space-y-2.5"
           style={{ borderColor: `${coopBoss.bossColor}66` }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -311,7 +311,7 @@ export function RankingTab({
 
       {/* Rivalidades Directas */}
       {rivals.length > 0 && (
-        <section className="rounded-2xl border border-amber-400/35 bg-[#0A0D16] p-3.5 space-y-2.5">
+        <section className="af-glass-card rounded-2xl border border-amber-400/35 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
               <Crosshair className="w-3.5 h-3.5" />
@@ -581,6 +581,7 @@ export function RankingTab({
                       level={st.effectiveLevel}
                       frameId={u.equippedCosmetics?.frameId}
                       size="sm"
+                      className={idx < 3 || isMe ? 'af-rank-frame' : ''}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs sm:text-sm font-black text-[#F1F5F9] truncate">
@@ -686,6 +687,7 @@ export function RankingTab({
                       level={st.effectiveLevel}
                       frameId={u.equippedCosmetics?.frameId}
                       size="sm"
+                      className={idx < 3 || isMe ? 'af-rank-frame' : ''}
                     />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs sm:text-sm font-bold text-[#F1F5F9] truncate">
