@@ -940,8 +940,16 @@ export class ArenaScene3DController {
     sheathMat: THREE.MeshBasicMaterial;
   }> = [];
   private particlePool: Array<{
-    mesh: THREE.Mesh;
-    mat: THREE.MeshBasicMaterial;
+    group: THREE.Group;
+    coreMesh: THREE.Mesh;
+    coreMat: THREE.MeshBasicMaterial;
+    streakMesh: THREE.Mesh;
+    streakMat: THREE.MeshBasicMaterial;
+    flareSprite: THREE.Sprite;
+    flareMat: THREE.SpriteMaterial;
+    prevWX: number;
+    prevWZ: number;
+    hasPrev: boolean;
   }> = [];
   private dashTrailTimer = 0;
   private rivalDashTrailTimer = 0;
@@ -973,10 +981,34 @@ export class ArenaScene3DController {
   private koBurstPool: Array<{
     group: THREE.Group;
     ringMat: THREE.MeshBasicMaterial;
+    outerRingMat: THREE.MeshBasicMaterial;
     pillarMat: THREE.MeshBasicMaterial;
+    flashMat: THREE.SpriteMaterial;
+    innerRing: THREE.Mesh;
+    outerRing: THREE.Mesh;
+    pillar: THREE.Mesh;
+    flashSprite: THREE.Sprite;
     life: number;
     maxLife: number;
   }> = [];
+  private kiShockCursor = 0;
+  private kiShockPool: Array<{
+    group: THREE.Group;
+    innerRing: THREE.Mesh;
+    outerRing: THREE.Mesh;
+    flashSprite: THREE.Sprite;
+    innerMat: THREE.MeshBasicMaterial;
+    outerMat: THREE.MeshBasicMaterial;
+    flashMat: THREE.SpriteMaterial;
+    life: number;
+    maxLife: number;
+    baseScale: number;
+  }> = [];
+  private spawnedKiShockKeys = new Set<string>();
+  private kiFlashTimer = 0;
+  private kiFlashMax = 0.22;
+  private kiFlashColor = new THREE.Color('#FACC15');
+  private kiFlashPos = new THREE.Vector3();
   private terrainContactCursor = 0;
   private terrainContactPool: Array<{
     group: THREE.Group;
@@ -1035,14 +1067,18 @@ export class ArenaScene3DController {
   private techImpactPool: Array<{
     group: THREE.Group;
     ringMesh: THREE.Mesh;
+    outerRingMesh: THREE.Mesh;
     domeMesh: THREE.Mesh;
     crossA: THREE.Mesh;
     crossB: THREE.Mesh;
     pillarMesh: THREE.Mesh;
+    flashSprite: THREE.Sprite;
     poofOrbs: THREE.Mesh[];
     ringMat: THREE.MeshBasicMaterial;
+    outerRingMat: THREE.MeshBasicMaterial;
     coreMat: THREE.MeshBasicMaterial;
     accentMat: THREE.MeshBasicMaterial;
+    flashMat: THREE.SpriteMaterial;
   }> = [];
 
   private lastPlayerWX = 0;
@@ -1465,18 +1501,117 @@ export class ArenaScene3DController {
       this.sweepBeamPool.push({ group, coreMat, glowMat, sheathMat });
     }
 
+    // Pooled multi-layered 3D Ki Sparks (core orb + directional energy streak + dynamic star flare sprite)
+    const kiSparkStreakGeo = createSculptedLoftGeo(
+      [
+        { y: -1.15, rx: 0.08, rz: 0.08 },
+        { y: 0.0, rx: 0.42, rz: 0.42 },
+        { y: 0.85, rx: 0.14, rz: 0.14 },
+      ],
+      6
+    );
+    kiSparkStreakGeo.rotateX(Math.PI / 2);
+    const kiStarTex = getRadialGlowDataTexture('star');
+    const kiRingTex = getRadialGlowDataTexture('ring');
     for (let i = 0; i < 84; i += 1) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: '#FACC15',
+      const group = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
         transparent: true,
         opacity: 0.9,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const mesh = new THREE.Mesh(orbGeo, mat);
-      mesh.visible = false;
-      this.vfxGroup.add(mesh);
-      this.particlePool.push({ mesh, mat });
+      const streakMat = new THREE.MeshBasicMaterial({
+        color: '#FACC15',
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flareMat = new THREE.SpriteMaterial({
+        color: '#FACC15',
+        map: kiStarTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const coreMesh = new THREE.Mesh(orbGeo, coreMat);
+      const streakMesh = new THREE.Mesh(kiSparkStreakGeo, streakMat);
+      streakMesh.visible = false;
+      const flareSprite = new THREE.Sprite(flareMat);
+      flareSprite.scale.setScalar(2.6);
+      group.add(streakMesh, coreMesh, flareSprite);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.particlePool.push({
+        group,
+        coreMesh,
+        coreMat,
+        streakMesh,
+        streakMat,
+        flareSprite,
+        flareMat,
+        prevWX: 0,
+        prevWZ: 0,
+        hasPrev: false,
+      });
+    }
+
+    // Pooled dynamic Ki Shockwave + Star Flash Bursts (triggered on fresh impacts & KO)
+    const kiShockPlaneGeo = new THREE.PlaneGeometry(2.2, 2.2);
+    for (let i = 0; i < 10; i += 1) {
+      const group = new THREE.Group();
+      const innerMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        map: kiRingTex,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const outerMat = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        map: kiRingTex,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flashMat = new THREE.SpriteMaterial({
+        color: '#FFFFFF',
+        map: kiStarTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const innerRing = new THREE.Mesh(kiShockPlaneGeo, innerMat);
+      innerRing.rotation.x = -Math.PI / 2;
+      innerRing.position.y = 0.06;
+      const outerRing = new THREE.Mesh(kiShockPlaneGeo, outerMat);
+      outerRing.rotation.x = -Math.PI / 2;
+      outerRing.position.y = 0.08;
+      const flashSprite = new THREE.Sprite(flashMat);
+      flashSprite.position.y = 0.65;
+      group.add(innerRing, outerRing, flashSprite);
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.kiShockPool.push({
+        group,
+        innerRing,
+        outerRing,
+        flashSprite,
+        innerMat,
+        outerMat,
+        flashMat,
+        life: 0,
+        maxLife: 0.34,
+        baseScale: 1,
+      });
     }
 
     // Pooled 3D Dash Afterimage & Motion Streak Trail (zero GC, sculpted anime silhouette)
@@ -1666,6 +1801,15 @@ export class ArenaScene3DController {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
+      const outerRingMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        map: kiRingTex,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const pillarMat = new THREE.MeshBasicMaterial({
         color: '#FB923C',
         transparent: true,
@@ -1674,15 +1818,40 @@ export class ArenaScene3DController {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
+      const flashMat = new THREE.SpriteMaterial({
+        color: '#FDE047',
+        map: kiStarTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const koRing = new THREE.Mesh(koRingGeo, ringMat);
       koRing.rotation.x = -Math.PI / 2;
       koRing.position.y = 0.08;
+      const koOuterRing = new THREE.Mesh(kiShockPlaneGeo, outerRingMat);
+      koOuterRing.rotation.x = -Math.PI / 2;
+      koOuterRing.position.y = 0.095;
       const koPillar = new THREE.Mesh(koPillarGeo, pillarMat);
       koPillar.position.y = 1.1;
-      group.add(koRing, koPillar);
+      const koFlash = new THREE.Sprite(flashMat);
+      koFlash.position.y = 0.72;
+      group.add(koRing, koPillar, koOuterRing, koFlash);
       group.visible = false;
       this.vfxGroup.add(group);
-      this.koBurstPool.push({ group, ringMat, pillarMat, life: 0, maxLife: 0.38 });
+      this.koBurstPool.push({
+        group,
+        ringMat,
+        outerRingMat,
+        pillarMat,
+        flashMat,
+        innerRing: koRing,
+        outerRing: koOuterRing,
+        pillar: koPillar,
+        flashSprite: koFlash,
+        life: 0,
+        maxLife: 0.38,
+      });
     }
 
     // Pooled 3D Player Technique Beams (Kamehameha sky-blue/white ray + helical plasma ribbons + wave rings + tip flare + Final Flash twin rails)
@@ -1939,6 +2108,15 @@ export class ArenaScene3DController {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
+      const outerRingMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        map: kiRingTex,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const coreMat = new THREE.MeshBasicMaterial({
         color: '#FFFFFF',
         transparent: true,
@@ -1954,9 +2132,20 @@ export class ArenaScene3DController {
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
+      const flashMat = new THREE.SpriteMaterial({
+        color: '#FFFFFF',
+        map: kiStarTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
       const ringMesh = new THREE.Mesh(impRingGeo, ringMat);
       ringMesh.rotation.x = -Math.PI / 2;
       ringMesh.position.y = 0.08;
+      const outerRingMesh = new THREE.Mesh(kiShockPlaneGeo, outerRingMat);
+      outerRingMesh.rotation.x = -Math.PI / 2;
+      outerRingMesh.position.y = 0.09;
       const domeMesh = new THREE.Mesh(impDomeGeo, coreMat);
       domeMesh.position.y = 0.65;
       const crossA = new THREE.Mesh(impSlashGeo, accentMat);
@@ -1967,6 +2156,8 @@ export class ArenaScene3DController {
       crossB.rotation.z = -0.72;
       const pillarMesh = new THREE.Mesh(impPillarGeo, ringMat);
       pillarMesh.position.y = 1.2;
+      const flashSprite = new THREE.Sprite(flashMat);
+      flashSprite.position.y = 0.68;
       const poofOrbs: THREE.Mesh[] = [];
       for (let k = 0; k < 5; k += 1) {
         const poof = new THREE.Mesh(impPoofGeo, coreMat);
@@ -1975,20 +2166,24 @@ export class ArenaScene3DController {
         poofOrbs.push(poof);
         group.add(poof);
       }
-      group.add(ringMesh, domeMesh, crossA, crossB, pillarMesh);
+      group.add(ringMesh, outerRingMesh, domeMesh, crossA, crossB, pillarMesh, flashSprite);
       group.visible = false;
       this.vfxGroup.add(group);
       this.techImpactPool.push({
         group,
         ringMesh,
+        outerRingMesh,
         domeMesh,
         crossA,
         crossB,
         pillarMesh,
+        flashSprite,
         poofOrbs,
         ringMat,
+        outerRingMat,
         coreMat,
         accentMat,
+        flashMat,
       });
     }
 
@@ -2602,6 +2797,38 @@ export class ArenaScene3DController {
     this.renderer.render(this.scene, this.camera);
   }
 
+  private triggerKiShock(
+    wx: number,
+    wz: number,
+    colorHex: string,
+    scale = 1,
+    duration = 0.3
+  ): void {
+    if (this.kiShockPool.length === 0) return;
+    const sw = this.kiShockPool[this.kiShockCursor];
+    this.kiShockCursor = (this.kiShockCursor + 1) % this.kiShockPool.length;
+    sw.maxLife = Math.max(0.18, duration);
+    sw.life = sw.maxLife;
+    sw.baseScale = Math.max(0.55, Math.min(2.2, scale));
+    sw.group.position.set(wx, 0, wz);
+    sw.group.visible = true;
+    sw.innerMat.color.set('#FFFFFF');
+    sw.outerMat.color.set(colorHex || '#38BDF8');
+    sw.flashMat.color.set(colorHex || '#FACC15');
+    sw.innerMat.opacity = this.isPvpDuel ? 0.64 : 0.84;
+    sw.outerMat.opacity = this.isPvpDuel ? 0.5 : 0.72;
+    sw.flashMat.opacity = this.isPvpDuel ? 0.6 : 0.86;
+    sw.innerRing.scale.setScalar(sw.baseScale * 0.35);
+    sw.outerRing.scale.setScalar(sw.baseScale * 0.28);
+    sw.flashSprite.scale.setScalar(sw.baseScale * 1.25);
+    sw.flashSprite.visible = true;
+
+    this.kiFlashMax = Math.min(0.28, duration * 0.75);
+    this.kiFlashTimer = this.kiFlashMax;
+    this.kiFlashColor.set(colorHex || '#FACC15');
+    this.kiFlashPos.set(wx, 2.2, wz);
+  }
+
   public clearTransientVfx(): void {
     for (let i = 0; i < this.projectilePool.length; i += 1) {
       this.projectilePool[i].group.visible = false;
@@ -2616,8 +2843,15 @@ export class ArenaScene3DController {
       this.sweepBeamPool[i].group.visible = false;
     }
     for (let i = 0; i < this.particlePool.length; i += 1) {
-      this.particlePool[i].mesh.visible = false;
+      this.particlePool[i].group.visible = false;
+      this.particlePool[i].hasPrev = false;
     }
+    for (let i = 0; i < this.kiShockPool.length; i += 1) {
+      this.kiShockPool[i].life = 0;
+      this.kiShockPool[i].group.visible = false;
+    }
+    this.spawnedKiShockKeys.clear();
+    this.kiFlashTimer = 0;
     for (let i = 0; i < this.dashTrailPool.length; i += 1) {
       this.dashTrailPool[i].life = 0;
       this.dashTrailPool[i].group.visible = false;
@@ -4229,7 +4463,16 @@ export class ArenaScene3DController {
     for (const sb of this.sweepBeamPool) sb.group.visible = false;
     for (const p of this.projectilePool) p.group.visible = false;
     for (const m of this.meteorPool) m.group.visible = false;
-    for (const pt of this.particlePool) pt.mesh.visible = false;
+    for (const pt of this.particlePool) {
+      pt.group.visible = false;
+      pt.hasPrev = false;
+    }
+    for (const sw of this.kiShockPool) {
+      sw.life = 0;
+      sw.group.visible = false;
+    }
+    this.spawnedKiShockKeys.clear();
+    this.kiFlashTimer = 0;
     for (const b of this.koBurstPool) {
       b.life = 0;
       b.group.visible = false;
@@ -5459,7 +5702,16 @@ export class ArenaScene3DController {
           burst.group.position.set(rig.root.position.x, 0, rig.root.position.z);
           burst.group.scale.setScalar(rig.isBoss ? 1.55 : rig.isElite ? 1.05 : 0.85);
           burst.ringMat.color.set(rig.isBoss || rig.isElite ? '#FACC15' : '#FB923C');
+          burst.outerRingMat.color.set(rig.isBoss ? '#EF4444' : '#38BDF8');
           burst.pillarMat.color.set(rig.isBoss ? '#EF4444' : '#38BDF8');
+          burst.flashMat.color.set(rig.isBoss || rig.isElite ? '#FEF08A' : '#E0F2FE');
+          this.triggerKiShock(
+            rig.root.position.x,
+            rig.root.position.z,
+            rig.isBoss ? '#FACC15' : '#38BDF8',
+            rig.isBoss ? 1.8 : 1.15,
+            rig.isBoss ? 0.44 : 0.3
+          );
         }
         const koLife = rig.isBoss ? 0.52 : 0.36;
         this.dyingEnemyRigs.set(id, { rig, life: koLife, maxLife: koLife });
@@ -5484,7 +5736,9 @@ export class ArenaScene3DController {
           burst.group.position.set(entry.rig.root.position.x, 0, entry.rig.root.position.z);
           burst.group.scale.setScalar(0.7);
           burst.ringMat.color.set('#FB923C');
+          burst.outerRingMat.color.set('#38BDF8');
           burst.pillarMat.color.set('#38BDF8');
+          burst.flashMat.color.set('#E0F2FE');
         }
         this.dyingPetRigs.set(id, {
           rig: entry.rig,
@@ -5735,6 +5989,7 @@ export class ArenaScene3DController {
     if (this.bossIntroTimer > 0) this.bossIntroTimer = Math.max(0, this.bossIntroTimer - dt);
     if (this.portalFocusTimer > 0) this.portalFocusTimer = Math.max(0, this.portalFocusTimer - dt);
     if (this.finisherFlashTimer > 0) this.finisherFlashTimer = Math.max(0, this.finisherFlashTimer - dt);
+    if (this.kiFlashTimer > 0) this.kiFlashTimer = Math.max(0, this.kiFlashTimer - dt);
     if (isTransforming) {
       this.momentFlashLight.color.set(transformColor);
       this.momentFlashLight.position.set(pWX, 3.6, pWZ);
@@ -5742,6 +5997,11 @@ export class ArenaScene3DController {
     } else if (this.celebrationFlashTimer > 0) {
       this.celebrationFlashTimer = Math.max(0, this.celebrationFlashTimer - dt);
       this.momentFlashLight.intensity = (this.celebrationFlashTimer / 0.95) * 4.2;
+    } else if (this.kiFlashTimer > 0) {
+      const kRatio = this.kiFlashTimer / Math.max(0.05, this.kiFlashMax);
+      this.momentFlashLight.color.copy(this.kiFlashColor);
+      this.momentFlashLight.position.copy(this.kiFlashPos);
+      this.momentFlashLight.intensity = kRatio * kRatio * (this.isPvpDuel ? 2.1 : 3.2);
     } else {
       this.momentFlashLight.intensity = 0;
     }
@@ -7393,14 +7653,44 @@ export class ArenaScene3DController {
       slot.group.rotation.y = -imp.angle;
 
       slot.ringMat.color.set(imp.color || '#38BDF8');
-      slot.ringMat.opacity = rem * (this.isPvpDuel ? 0.78 : 0.88);
+      slot.ringMat.opacity = rem * (this.isPvpDuel ? 0.82 : 0.9);
+      const outerEase = 1 - Math.pow(1 - prog, 2.4);
+      const outerScale = radW * (0.48 + outerEase * 1.92);
+      slot.outerRingMesh.scale.set(outerScale, outerScale, 1);
+      slot.outerRingMat.color.set(imp.color || '#38BDF8');
+      slot.outerRingMat.opacity = rem * rem * (this.isPvpDuel ? 0.56 : 0.72);
       slot.coreMat.color.set(this.isPvpDuel ? (imp.color || '#38BDF8') : (imp.coreColor || '#FFFFFF'));
-      slot.coreMat.opacity = rem * (this.isPvpDuel ? 0.28 : 0.92);
+      slot.coreMat.opacity = rem * (this.isPvpDuel ? 0.24 : 0.88);
       slot.accentMat.color.set(imp.color || '#FACC15');
-      slot.accentMat.opacity = rem * (this.isPvpDuel ? 0.76 : 0.85);
+      slot.accentMat.opacity = rem * (this.isPvpDuel ? 0.78 : 0.88);
+
+      // Sharp star flare flash during the opening burst frames of each technique impact
+      const flashRatio = prog < 0.42 ? 1 - prog / 0.42 : 0;
+      slot.flashSprite.visible = flashRatio > 0.01;
+      if (slot.flashSprite.visible) {
+        const fs = Math.min(this.isPvpDuel ? 2.4 : 3.6, radW * (0.95 + (1 - flashRatio) * 1.35));
+        slot.flashSprite.scale.setScalar(fs);
+        slot.flashMat.color.set(imp.coreColor || '#FFFFFF');
+        slot.flashMat.opacity = flashRatio * flashRatio * (this.isPvpDuel ? 0.62 : 0.88);
+      }
 
       const expand = 0.55 + prog * 1.35;
       slot.ringMesh.scale.set(radW * expand, radW * expand, 1);
+
+      if (prog < 0.28) {
+        const sKey = `${Math.round(imp.x * 0.5)}_${Math.round(imp.y * 0.5)}_${imp.kind}_${imp.maxLife.toFixed(2)}`;
+        if (!this.spawnedKiShockKeys.has(sKey)) {
+          this.spawnedKiShockKeys.add(sKey);
+          if (this.spawnedKiShockKeys.size > 48) this.spawnedKiShockKeys.clear();
+          this.triggerKiShock(
+            this.toWorldX(imp.x),
+            this.toWorldZ(imp.y),
+            imp.color || '#38BDF8',
+            Math.min(1.9, Math.max(0.75, radW * 0.92)),
+            imp.radius >= 34 ? 0.36 : 0.26
+          );
+        }
+      }
 
       const showCross = imp.kind === 'slash_cross' || imp.kind === 'lightning_arc';
       slot.crossA.visible = showCross;
@@ -7478,22 +7768,91 @@ export class ArenaScene3DController {
       this.techImpactPool[i].group.visible = false;
     }
 
-    // 7. Pooled 3D Particles
+    // 7. Pooled multi-layered 3D Ki Particles (core + directional spark streaks + dynamic star flares)
     const ptCount = Math.min(payload.particles.length, this.particlePool.length);
     for (let i = 0; i < ptCount; i += 1) {
       const pt = payload.particles[i];
       const slot = this.particlePool[i];
-      slot.mesh.visible = true;
-      slot.mesh.position.set(this.toWorldX(pt.x), this.isPvpDuel ? 0.35 : 0.55, this.toWorldZ(pt.y));
-      const rawS = Math.max(0.08, pt.radius * WORLD_SCALE * 1.25);
-      const s = this.isPvpDuel ? Math.min(0.36, rawS * 0.42) : rawS;
-      slot.mesh.scale.setScalar(s);
-      slot.mat.color.set(pt.color);
-      const baseOp = Math.max(0, pt.life / pt.maxLife);
-      slot.mat.opacity = this.isPvpDuel ? baseOp * 0.38 : baseOp;
+      const wx = this.toWorldX(pt.x);
+      const wz = this.toWorldZ(pt.y);
+      const lifeRatio = Math.max(0, Math.min(1, pt.life / Math.max(0.05, pt.maxLife)));
+      const age = 1 - lifeRatio;
+
+      slot.group.visible = true;
+      const baseY = this.isPvpDuel ? 0.38 : 0.56;
+      const arcLift = Math.sin(age * Math.PI) * (this.isPvpDuel ? 0.34 : 0.48) + ((i % 3) * 0.11);
+      const shimmer = 0.82 + Math.sin(payload.animTime * 36 + i * 2.17) * 0.18;
+      slot.group.position.set(wx, baseY + arcLift, wz);
+
+      // Compute directional spark trail from previous frame position (zero GC)
+      let vx = 0;
+      let vz = 0;
+      if (slot.hasPrev) {
+        vx = wx - slot.prevWX;
+        vz = wz - slot.prevWZ;
+      }
+      const speedSq = vx * vx + vz * vz;
+      const hasMotion = slot.hasPrev && speedSq > 0.00018 && speedSq < 2.5;
+      slot.prevWX = wx;
+      slot.prevWZ = wz;
+      slot.hasPrev = true;
+
+      const rawS = Math.max(0.08, pt.radius * WORLD_SCALE * 1.22);
+      const s = (this.isPvpDuel ? Math.min(0.32, rawS * 0.48) : Math.min(0.55, rawS)) * (0.55 + lifeRatio * 0.65);
+
+      slot.coreMesh.scale.setScalar(s * shimmer);
+      slot.coreMat.color.set(lifeRatio > 0.62 ? '#FFFFFF' : pt.color);
+      slot.coreMat.opacity = lifeRatio * (this.isPvpDuel ? 0.62 : 0.92);
+
+      slot.streakMesh.visible = hasMotion;
+      if (hasMotion) {
+        const speed = Math.sqrt(speedSq);
+        slot.group.rotation.y = Math.atan2(vx, vz);
+        const stretch = Math.min(4.2, 1.3 + speed * 9.5);
+        slot.streakMesh.scale.set(s * 0.85, s * 0.85, s * stretch);
+        slot.streakMat.color.set(pt.color);
+        slot.streakMat.opacity = lifeRatio * (this.isPvpDuel ? 0.52 : 0.82);
+      }
+
+      // Dynamic star flash flare on fresh/high-energy Ki sparks (non-whiteout capped in PvP)
+      const flareEnv = lifeRatio > 0.45 ? (lifeRatio - 0.45) / 0.55 : lifeRatio * 0.28;
+      slot.flareSprite.visible = flareEnv > 0.06;
+      if (slot.flareSprite.visible) {
+        const fScale = s * (this.isPvpDuel ? 3.2 : 3.9) * (0.7 + shimmer * 0.45);
+        slot.flareSprite.scale.setScalar(fScale);
+        slot.flareMat.color.set(pt.color);
+        slot.flareMat.opacity = Math.min(this.isPvpDuel ? 0.48 : 0.78, flareEnv * (0.65 + (i % 2) * 0.25));
+      }
     }
     for (let i = ptCount; i < this.particlePool.length; i += 1) {
-      this.particlePool[i].mesh.visible = false;
+      this.particlePool[i].group.visible = false;
+      this.particlePool[i].hasPrev = false;
+    }
+
+    // 7a-ki. Pooled Dynamic Ki Shockwave & Star Flash Bursts
+    for (let i = 0; i < this.kiShockPool.length; i += 1) {
+      const sw = this.kiShockPool[i];
+      if (sw.life > 0) {
+        sw.life = Math.max(0, sw.life - dt);
+        const prog = 1 - sw.life / Math.max(0.08, sw.maxLife);
+        const rem = 1 - prog;
+        sw.group.visible = sw.life > 0.008;
+        const innerEase = 1 - Math.pow(1 - prog, 2.2);
+        const outerEase = 1 - Math.pow(1 - prog, 3.0);
+        const bs = sw.baseScale;
+        sw.innerRing.scale.setScalar(bs * (0.35 + innerEase * 1.45));
+        sw.outerRing.scale.setScalar(bs * (0.28 + outerEase * 2.15));
+        sw.innerMat.opacity = rem * (this.isPvpDuel ? 0.62 : 0.84);
+        sw.outerMat.opacity = rem * rem * (this.isPvpDuel ? 0.48 : 0.72);
+        const flashPop = prog < 0.36 ? 1 - prog / 0.36 : 0;
+        sw.flashSprite.visible = flashPop > 0.01;
+        if (sw.flashSprite.visible) {
+          sw.flashSprite.scale.setScalar(bs * (1.25 + (1 - flashPop) * 1.45));
+          sw.flashMat.opacity = flashPop * flashPop * (this.isPvpDuel ? 0.58 : 0.86);
+        }
+      } else {
+        sw.group.visible = false;
+      }
     }
 
     // 7a-bis. Pooled 3D Boss & Elite Berries (bounce, bob, glow pulse & magnetic pull)
@@ -7525,18 +7884,28 @@ export class ArenaScene3DController {
       this.berryPool[i].group.visible = false;
     }
 
-    // 7b. Pooled 3D Enemy KO Shockwave Bursts
+    // 7b. Pooled 3D Enemy KO Shockwave Bursts (double ring + pillar + star flare flash)
     for (let i = 0; i < this.koBurstPool.length; i += 1) {
       const b = this.koBurstPool[i];
       if (b.life > 0) {
         b.life = Math.max(0, b.life - dt);
         const prog = 1 - b.life / Math.max(0.1, b.maxLife);
+        const rem = 1 - prog;
         b.group.visible = b.life > 0.01;
         const ringExpand = 0.7 + prog * 2.2;
-        b.group.children[0].scale.set(ringExpand, ringExpand, 1);
-        b.group.children[1].scale.set(1 - prog * 0.4, 0.7 + prog * 1.1, 1 - prog * 0.4);
-        b.ringMat.opacity = Math.max(0, (1 - prog) * 0.85);
-        b.pillarMat.opacity = Math.max(0, (1 - prog) * 0.6);
+        const outerExpand = 0.55 + (1 - Math.pow(1 - prog, 2.6)) * 2.85;
+        b.innerRing.scale.set(ringExpand, ringExpand, 1);
+        b.outerRing.scale.set(outerExpand, outerExpand, 1);
+        b.pillar.scale.set(1 - prog * 0.4, 0.7 + prog * 1.1, 1 - prog * 0.4);
+        b.ringMat.opacity = Math.max(0, rem * 0.85);
+        b.outerRingMat.opacity = Math.max(0, rem * rem * (this.isPvpDuel ? 0.58 : 0.78));
+        b.pillarMat.opacity = Math.max(0, rem * (this.isPvpDuel ? 0.38 : 0.58));
+        const fp = prog < 0.42 ? 1 - prog / 0.42 : 0;
+        b.flashSprite.visible = fp > 0.01;
+        if (b.flashSprite.visible) {
+          b.flashSprite.scale.setScalar(1.4 + (1 - fp) * 1.9);
+          b.flashMat.opacity = fp * fp * (this.isPvpDuel ? 0.64 : 0.9);
+        }
       } else {
         b.group.visible = false;
       }

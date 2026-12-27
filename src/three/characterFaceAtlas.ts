@@ -154,7 +154,8 @@ export type CharacterFaceFixedMark =
   | 'naruto_bridge_shadow'
   | 'hisoka_paint'
   | 'kenpachi_scar'
-  | 'renji_tattoos';
+  | 'renji_tattoos'
+  | 'quincy_glasses';
 
 export interface CharacterFaceProfile {
   id: string;
@@ -721,7 +722,7 @@ export const characterFaceProfiles: Record<string, CharacterFaceProfile> = {
     id: 'nami',
     eyeStyle: 'kawaii_big',
     browStyle: 'soft_curved',
-    mouthStyle: 'gentle_smile',
+    mouthStyle: 'cat_w',
     irisStyle: 'jewel_gradient',
     irisColorOverride: '#EA580C',
     browColorOverride: '#F97316',
@@ -993,13 +994,13 @@ export const characterFaceProfiles: Record<string, CharacterFaceProfile> = {
   },
   shinobu: {
     id: 'shinobu',
-    eyeStyle: 'kawaii_big',
-    browStyle: 'soft_curved',
+    eyeStyle: 'nezuko_cute',
+    browStyle: 'slim_katana',
     mouthStyle: 'gentle_smile',
     irisStyle: 'jewel_gradient',
     irisColorOverride: '#7C3AED',
-    lashWeight: 1.28,
-    eyeSizeScale: [1.06, 1.08],
+    lashWeight: 1.3,
+    eyeSizeScale: [1.06, 1.06],
     eyeSpreadScale: 0.99,
     eyeYOffset: 2,
     noseStyle: 'dot',
@@ -1361,8 +1362,8 @@ export const characterFaceProfiles: Record<string, CharacterFaceProfile> = {
   },
   armin: {
     id: 'armin',
-    eyeStyle: 'kawaii_big',
-    browStyle: 'soft_curved',
+    eyeStyle: 'zenitsu_soft',
+    browStyle: 'goku_base_arch',
     mouthStyle: 'gentle_smile',
     irisStyle: 'naruto_sapphire',
     irisColorOverride: '#0EA5E9',
@@ -1522,16 +1523,17 @@ export const characterFaceProfiles: Record<string, CharacterFaceProfile> = {
   },
   uryu: {
     id: 'uryu',
-    eyeStyle: 'trunks_cool',
+    eyeStyle: 'mature_cool',
     browStyle: 'slim_katana',
     mouthStyle: 'stoic_flat',
-    irisStyle: 'dbz_solid',
+    irisStyle: 'shonen_rich',
     irisColorOverride: '#0284C7',
     lashWeight: 1.16,
-    eyeSizeScale: [1.02, 0.92],
+    eyeSizeScale: [1.02, 0.9],
     eyeSpreadScale: 0.98,
     eyeYOffset: 2,
     noseStyle: 'anime_v',
+    fixedMarks: ['quincy_glasses'],
   },
   aizen: {
     id: 'aizen',
@@ -2639,52 +2641,51 @@ function drawSingleEye(
     return;
   }
 
-  // ---- KO: agotamiento con párpados caídos / pesados ----
+  // ---- KO: ojos en cruz clásicos de anime (X X) sin alterar la identidad facial ----
   if (expression === 'ko') {
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
-    ctx.beginPath();
-    ctx.ellipse(0, 18, halfW * 0.84, halfH * 0.54, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const xW = halfW * 0.68;
+    const xH = halfH * 0.58;
+    const cy = 6;
 
+    // Halo de sombra sutil alrededor de la cruz para lectura nítida sobre cualquier piel
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+    ctx.lineWidth = 22;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-halfW * 0.84, 4);
-    ctx.quadraticCurveTo(0, 16, halfW * 0.84, 8);
-    ctx.quadraticCurveTo(halfW * 0.68, halfH * 0.68, 0, halfH * 0.68);
-    ctx.quadraticCurveTo(-halfW * 0.68, halfH * 0.68, -halfW * 0.84, 4);
-    ctx.closePath();
-    ctx.fillStyle = '#E2E8F0';
-    ctx.fill();
-
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = '#334155';
-    ctx.beginPath();
-    ctx.ellipse(0, 24, 19, 17, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(0, 24, 11, 0, Math.PI * 1.6);
+    ctx.moveTo(-xW, cy - xH);
+    ctx.lineTo(xW, cy + xH);
+    ctx.moveTo(xW, cy - xH);
+    ctx.lineTo(-xW, cy + xH);
     ctx.stroke();
-    ctx.restore();
 
+    // Cruz blanca de contraste interior (estilo anime clásico)
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.92)';
+    ctx.lineWidth = 17;
+    ctx.beginPath();
+    ctx.moveTo(-xW, cy - xH);
+    ctx.lineTo(xW, cy + xH);
+    ctx.moveTo(xW, cy - xH);
+    ctx.lineTo(-xW, cy + xH);
+    ctx.stroke();
+
+    // Trazos negros firmes en X
     ctx.strokeStyle = ink;
-    ctx.lineWidth = 12.5;
+    ctx.lineWidth = 11.5;
     ctx.beginPath();
-    ctx.moveTo(-halfW * 0.9, -2);
-    ctx.quadraticCurveTo(0, 22, halfW * 0.9, 12);
+    ctx.moveTo(-xW, cy - xH);
+    ctx.lineTo(xW, cy + xH);
+    ctx.moveTo(xW, cy - xH);
+    ctx.lineTo(-xW, cy + xH);
     ctx.stroke();
 
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.58)';
+    // Ojera / línea de impacto bajo la X
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.52)';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.moveTo(-halfW * 0.68, -14);
-    ctx.quadraticCurveTo(0, 2, halfW * 0.64, -6);
+    ctx.moveTo(-halfW * 0.58, cy + xH + 14);
+    ctx.quadraticCurveTo(0, cy + xH + 24, halfW * 0.58, cy + xH + 12);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-halfW * 0.62, halfH * 0.74);
-    ctx.quadraticCurveTo(0, halfH * 0.88, halfW * 0.62, halfH * 0.72);
-    ctx.stroke();
+
     ctx.restore();
     return;
   }
@@ -3312,12 +3313,19 @@ function drawMouthLayer(
   ctx.lineJoin = 'round';
 
   if (expression === 'ko') {
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 11;
+    // Boca entreabierta mareada/KO clásica de anime
+    ctx.fillStyle = '#4C0519';
     ctx.beginPath();
-    ctx.moveTo(-66, 8);
-    ctx.bezierCurveTo(-36, -24, -10, 34, 14, 0);
-    ctx.bezierCurveTo(36, -26, 56, 26, 70, 4);
+    ctx.ellipse(0, 12, 34, 18, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FDA4AF';
+    ctx.beginPath();
+    ctx.ellipse(4, 21, 18, 9, 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 9.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 34, 18, 0.08, 0, Math.PI * 2);
     ctx.stroke();
   } else if (expression === 'hurt') {
     ctx.beginPath();
@@ -4025,6 +4033,60 @@ function drawFixedMarksLayer(
       ctx.moveTo(leftEyeX - 18, eyeY + 84);
       ctx.quadraticCurveTo(leftEyeX, eyeY + 102, leftEyeX + 18, eyeY + 96);
       ctx.stroke();
+    } else if (m === 'zoro_eye_scar') {
+      // Continuación de la cicatriz vertical de Zoro (ceja izquierda hasta mejilla, visible incluso en hurt/ko)
+      ctx.strokeStyle = '#9A3412';
+      ctx.lineWidth = 8.5;
+      ctx.beginPath();
+      ctx.moveTo(rightEyeX + 6, eyeY - 96);
+      ctx.lineTo(rightEyeX - 2, eyeY + 88);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 228, 214, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(rightEyeX + 10, eyeY - 92);
+      ctx.lineTo(rightEyeX + 2, eyeY + 84);
+      ctx.stroke();
+    } else if (m === 'sanji_swirl') {
+      // Barba sutil en la barbilla de Sanji para distinguir su silueta inferior junto a la ceja rizada
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(234, mouthY + 46);
+      ctx.lineTo(240, mouthY + 62);
+      ctx.moveTo(256, mouthY + 48);
+      ctx.lineTo(256, mouthY + 66);
+      ctx.moveTo(278, mouthY + 46);
+      ctx.lineTo(272, mouthY + 62);
+      ctx.stroke();
+    } else if (m === 'muichiro_mist') {
+      // Halo suave de niebla turquesa bajo los ojos de Muichiro
+      for (const ex of [leftEyeX, rightEyeX]) {
+        const mg = ctx.createRadialGradient(ex, eyeY + 26, 8, ex, eyeY + 26, 72);
+        mg.addColorStop(0, 'rgba(45, 212, 191, 0.28)');
+        mg.addColorStop(1, 'rgba(45, 212, 191, 0)');
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY + 26, 72, 34, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (m === 'bakugo_glare') {
+      // Pliegues agresivos de ceño/ojera de Bakugo (expresión explosiva permanente)
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.56)';
+      ctx.lineWidth = 4.5;
+      for (const s of [-1, 1] as const) {
+        const ex = s === -1 ? leftEyeX : rightEyeX;
+        ctx.beginPath();
+        ctx.moveTo(ex - s * 56, eyeY + 54);
+        ctx.quadraticCurveTo(ex, eyeY + 62, ex + s * 48, eyeY + 44);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(244, eyeY - 46);
+      ctx.lineTo(248, eyeY - 12);
+      ctx.moveTo(268, eyeY - 46);
+      ctx.lineTo(264, eyeY - 12);
+      ctx.stroke();
     }
   }
 
@@ -4040,7 +4102,7 @@ export function getFaceAtlasTexture512(
   facialMark: ChibiFacialMark,
   stageIndex: number
 ): THREE.Texture {
-  const key = `atlas512_v4_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
+  const key = `atlas512_v6_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
   const cached = getCachedAtlas(key);
   if (cached) return cached;
 
@@ -4065,7 +4127,7 @@ export function getFaceAtlasTexture512(
   const mouthY = 406;
 
   // ---- CAPA 1 CACHEADA: Identidad fija (rubor tierno, sombra vincha, cicatrices, bigotes, máscara, nariz) ----
-  const baseKey = `base512_v4_${profile.id}_s${stageIndex}_${facialMark}_${skinColor}`;
+  const baseKey = `base512_v5_${profile.id}_s${stageIndex}_${facialMark}_${skinColor}`;
   const baseCanvas = getOrCreateBaseLayerCanvas(baseKey, (bctx) => {
     if (profile.blush) {
       for (const bx of [leftEyeX - 42, rightEyeX + 42]) {
@@ -4236,6 +4298,36 @@ export function getFaceAtlasTexture512(
   drawSingleEye(ctx, profile, 1, expression, rightIris, facialMark);
   drawEyebrow(ctx, profile, 1, expression, browHex);
   ctx.restore();
+
+  // Gafas rectangulares Quincy de Uryu dibujadas sobre los ojos para lectura nítida
+  if (profile.fixedMarks?.includes('quincy_glasses')) {
+    ctx.save();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 7;
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.18)';
+    for (const ex of [leftEyeX, rightEyeX]) {
+      drawRoundedRectPath(ctx, ex - 86, eyeY - 52, 172, 108, 16);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(leftEyeX + 86, eyeY - 12);
+    ctx.lineTo(rightEyeX - 86, eyeY - 12);
+    ctx.moveTo(leftEyeX - 86, eyeY - 22);
+    ctx.lineTo(leftEyeX - 116, eyeY - 28);
+    ctx.moveTo(rightEyeX + 86, eyeY - 22);
+    ctx.lineTo(rightEyeX + 116, eyeY - 28);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = 3.5;
+    for (const ex of [leftEyeX, rightEyeX]) {
+      ctx.beginPath();
+      ctx.moveTo(ex - 62, eyeY - 34);
+      ctx.lineTo(ex - 36, eyeY - 8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   ctx.save();
   ctx.translate(256, mouthY);

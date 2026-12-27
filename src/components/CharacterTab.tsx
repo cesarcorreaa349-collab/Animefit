@@ -91,6 +91,7 @@ import { PetPackOpenerSection } from './PetPackOpenerSection';
 import { PhaseMovesetPreview } from './PhaseMovesetPreview';
 import type { ShopSubTab } from './ShopTab';
 import { VisualPreferencesPanel } from './VisualPreferencesPanel';
+import { WeeklyVolumeChart } from './WeeklyVolumeChart';
 
 interface CharacterTabProps {
   user: UserProfile;
@@ -957,6 +958,7 @@ export function CharacterTab({
               )}
             </div>
           </section>
+          <WeeklyVolumeChart history={user.history || []} />
           <section className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

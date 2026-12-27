@@ -24,6 +24,48 @@ import {
   resolveCharacterFaceProfile,
   retainFaceAtlasTextures,
 } from './characterFaceAtlas';
+import {
+  evaluateVictoryStunt3D,
+  type VictoryStuntPoseOutput,
+} from './victoryStunts3D';
+
+const _victoryPoseOut: VictoryStuntPoseOutput = {
+  bodyX: 0,
+  bodyY: 0.72,
+  bodyZ: 0,
+  bodyRotX: 0,
+  bodyRotY: 0,
+  bodyRotZ: 0,
+  scaleX: 1,
+  scaleY: 1,
+  scaleZ: 1,
+  torsoX: 0,
+  torsoY: 0,
+  torsoZ: 0,
+  headX: 0,
+  headY: 0,
+  headZ: 0,
+  lArmX: 0,
+  lArmY: 0,
+  lArmZ: 0,
+  lForeX: 0,
+  lForeY: 0,
+  lForeZ: 0,
+  rArmX: 0,
+  rArmY: 0,
+  rArmZ: 0,
+  rForeX: 0,
+  rForeY: 0,
+  rForeZ: 0,
+  lLegX: 0,
+  lLegY: 0,
+  lLegZ: 0,
+  lShinX: 0,
+  rLegX: 0,
+  rLegY: 0,
+  rLegZ: 0,
+  rShinX: 0,
+};
 
 export type SemiChibiRoleKind =
   | 'player'
@@ -264,7 +306,7 @@ export function getSoftShadowDataTexture(): THREE.DataTexture {
   return tex;
 }
 
-export function getRadialGlowDataTexture(mode: 'ring' | 'orb' = 'ring'): THREE.DataTexture {
+export function getRadialGlowDataTexture(mode: 'ring' | 'orb' | 'star' = 'ring'): THREE.DataTexture {
   const key = `glow_${mode}`;
   const cached = GLOW_TEX_CACHE.get(key);
   if (cached) return cached;
@@ -281,6 +323,17 @@ export function getRadialGlowDataTexture(mode: 'ring' | 'orb' = 'ring'): THREE.D
         const ringBand = Math.exp(-Math.pow((d - 0.76) / 0.14, 2));
         const innerSoft = Math.max(0, 1 - d) * 0.28;
         a = d > 1 ? 0 : Math.min(1, ringBand * 0.92 + innerSoft);
+      } else if (mode === 'star') {
+        const ax = Math.abs(nx);
+        const ay = Math.abs(ny);
+        const core = Math.exp(-d * d * 18.0);
+        const spikeH = Math.exp(-ay * ay * 90.0) * Math.pow(Math.max(0, 1 - ax), 1.65);
+        const spikeV = Math.exp(-ax * ax * 90.0) * Math.pow(Math.max(0, 1 - ay), 1.65);
+        const rx = (nx + ny) * 0.7071;
+        const ry = (nx - ny) * 0.7071;
+        const diagA = Math.exp(-ry * ry * 120.0) * Math.pow(Math.max(0, 1 - Math.abs(rx)), 2.6) * 0.55;
+        const diagB = Math.exp(-rx * rx * 120.0) * Math.pow(Math.max(0, 1 - Math.abs(ry)), 2.6) * 0.55;
+        a = d > 1 ? 0 : Math.min(1, core * 0.98 + spikeH * 0.92 + spikeV * 0.92 + diagA + diagB);
       } else {
         a = d > 1 ? 0 : Math.pow(Math.max(0, 1 - d), 1.5);
       }
@@ -2268,7 +2321,15 @@ function buildExpressiveFace(
 export function resetSemiChibiExpression3D(rig: SemiChibiRig3D): void {
   applySemiChibiExpression3D(rig, 'idle');
   rig.headGroup.rotation.set(0, 0, 0);
+  rig.bodyGroup.rotation.set(0, 0, 0);
+  rig.bodyGroup.rotation.order = 'XYZ';
   rig.kiChargeAura.position.set(0, 0, 0);
+  const st = rig.root.userData.__animSmooth as _RigSmoothState | undefined;
+  if (st) {
+    st.victoryTime = 0;
+    st.defeatTime = 0;
+    st.lastRoundPose = 'none';
+  }
 }
 
 export function applySemiChibiExpression3D(
@@ -3780,12 +3841,57 @@ export function buildSemiChibiRig3D(params: {
     kiStreaksGroup.add(st);
   }
   kiChargeAura.add(kiStreaksGroup);
+
+  const kiGroundShockMat = new THREE.MeshBasicMaterial({
+    color: auraColor,
+    map: getRadialGlowDataTexture('ring'),
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const kiGroundShockRing = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.9 * buildFactor, 1.9 * buildFactor),
+    kiGroundShockMat
+  );
+  kiGroundShockRing.rotation.x = -Math.PI / 2;
+  kiGroundShockRing.position.y = 0.045;
+  kiChargeAura.add(kiGroundShockRing);
+
+  const kiSparksGroup = new THREE.Group();
+  const kiSparkTex = getRadialGlowDataTexture('star');
+  const kiSparkMats: THREE.SpriteMaterial[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const spMat = new THREE.SpriteMaterial({
+      color: i % 2 === 0 ? '#FFFFFF' : auraColor,
+      map: kiSparkTex,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sp = new THREE.Sprite(spMat);
+    sp.scale.setScalar(0.32 * buildFactor);
+    sp.userData.phase = i * 0.25;
+    sp.userData.ang = (i / 4) * Math.PI * 2 + 0.55;
+    sp.userData.rad = (0.76 + (i % 2) * 0.18) * buildFactor;
+    kiSparksGroup.add(sp);
+    kiSparkMats.push(spMat);
+  }
+  kiChargeAura.add(kiSparksGroup);
+
   kiChargeAura.userData = {
     groundDisc: kiGroundDisc,
     coreMesh: kiCoreMesh,
     petalsGroup: kiPetalsGroup,
     waveRings: kiWaveRings,
     streaksGroup: kiStreaksGroup,
+    streakMat: kiStreakMat,
+    groundShockRing: kiGroundShockRing,
+    groundShockMat: kiGroundShockMat,
+    sparksGroup: kiSparksGroup,
+    sparkMats: kiSparkMats,
     auraColor,
     buildFactor,
     petalMatOuter: kiPetalMatOuter,
@@ -3901,6 +4007,9 @@ interface _RigSmoothState {
   rLeg: [number, number, number];
   rShin: [number, number, number];
   lastFacing: number;
+  victoryTime: number;
+  defeatTime: number;
+  lastRoundPose: 'none' | 'victory' | 'defeat';
 }
 
 function _getRigSmoothState(rig: SemiChibiRig3D): _RigSmoothState {
@@ -3926,6 +4035,9 @@ function _getRigSmoothState(rig: SemiChibiRig3D): _RigSmoothState {
       rLeg: [0, 0, 0],
       rShin: [0, 0, 0],
       lastFacing: 0,
+      victoryTime: 0,
+      defeatTime: 0,
+      lastRoundPose: 'none',
     };
     rig.root.userData.__animSmooth = st;
   }
@@ -3966,7 +4078,28 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
 
   // Camera-relative smooth directional orientation (+Z is model front)
   const isCastingTech = Boolean(p.techCastPhase && p.techCastPhase !== 'none');
-  if (p.isArenaLocomotion) {
+  const roundPose = p.roundPose ?? 'none';
+
+  if (roundPose !== animState.lastRoundPose) {
+    if (roundPose === 'victory') animState.victoryTime = 0;
+    if (roundPose === 'defeat') animState.defeatTime = 0;
+    animState.lastRoundPose = roundPose;
+  }
+  if (roundPose === 'victory') {
+    animState.victoryTime += effDt;
+  } else if (roundPose === 'defeat') {
+    animState.defeatTime += effDt;
+  }
+
+  if (roundPose === 'victory') {
+    // Orient cleanly toward the 2.5D camera so every unique anime pirueta reads straight-on
+    _scTargetQuat.setFromAxisAngle(_scYAxis, 0);
+    rig.proceduralGroup.quaternion.slerp(_scTargetQuat, 1 - Math.exp(-12 * effDt));
+  } else if (roundPose === 'defeat') {
+    // Slightly angle defeated fighter toward camera so face-up cross eyes (X X) read crisp & unmistakable
+    _scTargetQuat.setFromAxisAngle(_scYAxis, 0.22);
+    rig.proceduralGroup.quaternion.slerp(_scTargetQuat, 1 - Math.exp(-8 * effDt));
+  } else if (p.isArenaLocomotion) {
     const targetYaw =
       speed > 14 && p.techCastPhase !== 'release'
         ? Math.atan2(safeVx, safeVy)
@@ -3986,13 +4119,12 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
 
   // 3D Dynamic 7-State Anime Face Expression Controller
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
-  const roundPose = p.roundPose ?? 'none';
   if (roundPose === 'defeat') {
     applySemiChibiExpression3D(rig, 'ko');
-  } else if (p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
-    applySemiChibiExpression3D(rig, 'hurt');
   } else if (roundPose === 'victory') {
     applySemiChibiExpression3D(rig, 'victory');
+  } else if (p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
+    applySemiChibiExpression3D(rig, 'hurt');
   } else if (
     (p.ultimateBlastTimer ?? 0) > 0.02 ||
     p.techCastPhase === 'release' ||
@@ -4043,7 +4175,130 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
   const chargeOrbMat = rig.chargeOrb.material as THREE.MeshBasicMaterial;
   const baseOrbColor = String(rig.chargeOrb.userData.baseColor || '#FACC15');
 
-  if (overheadActive) {
+  let overrideScaleX: number | null = null;
+  let overrideScaleY: number | null = null;
+  let overrideScaleZ: number | null = null;
+  let dynamicShadowScale = 1.0 + hoverOffset * 0;
+  let dynamicShadowScaleZ = 1.0;
+
+  if (roundPose === 'victory') {
+    // 100% unique anime victory pirueta & signature hold pose per character
+    rig.kiChargeAura.visible = false;
+    rig.chargeOrb.visible = false;
+    rig.auraShell.visible = false;
+    const stuntDef = evaluateVictoryStunt3D(
+      rig.charId,
+      animState.victoryTime,
+      0.74 - sinkY,
+      _victoryPoseOut
+    );
+    rig.bodyGroup.rotation.order = 'YXZ';
+    rig.bodyGroup.rotation.set(
+      _victoryPoseOut.bodyRotX,
+      _victoryPoseOut.bodyRotY,
+      _victoryPoseOut.bodyRotZ
+    );
+    rig.bodyGroup.position.set(
+      _victoryPoseOut.bodyX,
+      _victoryPoseOut.bodyY,
+      _victoryPoseOut.bodyZ
+    );
+    rig.torsoGroup.rotation.set(_victoryPoseOut.torsoX, _victoryPoseOut.torsoY, _victoryPoseOut.torsoZ);
+    rig.headGroup.rotation.set(_victoryPoseOut.headX, _victoryPoseOut.headY, _victoryPoseOut.headZ);
+    rig.leftLegPivot.rotation.set(_victoryPoseOut.lLegX, _victoryPoseOut.lLegY, _victoryPoseOut.lLegZ);
+    rig.leftShinPivot.rotation.set(_victoryPoseOut.lShinX, 0, 0);
+    rig.rightLegPivot.rotation.set(_victoryPoseOut.rLegX, _victoryPoseOut.rLegY, _victoryPoseOut.rLegZ);
+    rig.rightShinPivot.rotation.set(_victoryPoseOut.rShinX, 0, 0);
+    rig.leftArmPivot.rotation.set(_victoryPoseOut.lArmX, _victoryPoseOut.lArmY, _victoryPoseOut.lArmZ);
+    rig.leftForearmPivot.rotation.set(_victoryPoseOut.lForeX, _victoryPoseOut.lForeY, _victoryPoseOut.lForeZ);
+    rig.rightArmPivot.rotation.set(_victoryPoseOut.rArmX, _victoryPoseOut.rArmY, _victoryPoseOut.rArmZ);
+    rig.rightForearmPivot.rotation.set(_victoryPoseOut.rForeX, _victoryPoseOut.rForeY, _victoryPoseOut.rForeZ);
+    overrideScaleX = _victoryPoseOut.scaleX;
+    overrideScaleY = _victoryPoseOut.scaleY;
+    overrideScaleZ = _victoryPoseOut.scaleZ;
+    const airH = Math.max(0, _victoryPoseOut.bodyY - (0.74 - sinkY));
+    dynamicShadowScale = Math.max(0.45, 1 - airH * 0.24);
+    dynamicShadowScaleZ = dynamicShadowScale;
+    // Slight celebratory aura glint during mid-air pirueta
+    if (animState.victoryTime < stuntDef.duration) {
+      rig.auraShell.visible = true;
+      (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = 0.2;
+      rig.auraShell.scale.setScalar(1.06);
+    }
+  } else if (roundPose === 'defeat') {
+    // Full dramatic anime collapse onto the floor face-up so X X cross eyes look right at the camera!
+    rig.kiChargeAura.visible = false;
+    rig.chargeOrb.visible = false;
+    rig.auraShell.visible = false;
+    const dtKO = animState.defeatTime;
+    rig.bodyGroup.rotation.order = 'XYZ';
+
+    let fallX = 0;
+    let fallZ = 0;
+    let fallY = 0.72 - sinkY;
+    let offZ = 0;
+    let splay = 0;
+
+    if (dtKO < 0.22) {
+      // Phase 1: Shock stagger backward & slight hop off feet
+      const u = dtKO / 0.22;
+      const e = u * (2 - u);
+      fallX = -0.38 * e;
+      fallY = 0.72 - sinkY + Math.sin(u * Math.PI) * 0.16;
+      offZ = -0.14 * e;
+      splay = 0.35 * e;
+    } else if (dtKO < 0.54) {
+      // Phase 2: Gravity crash flat backward onto the arena floor
+      const u = (dtKO - 0.22) / 0.32;
+      const e = u * u;
+      fallX = -0.38 - (Math.PI * 0.44 - 0.38) * e;
+      fallY = 0.72 - sinkY - 0.48 * e;
+      offZ = -0.14 - 0.38 * e;
+      fallZ = 0.06 * e;
+      splay = 0.35 + 0.65 * e;
+    } else if (dtKO < 0.78) {
+      // Phase 3: Crisp comical anime bounce settling flat on the floor
+      const u = (dtKO - 0.54) / 0.24;
+      const bounce = Math.sin(u * Math.PI) * 0.1;
+      fallX = -Math.PI * 0.44 + bounce * 0.6;
+      fallY = 0.24 - sinkY + bounce;
+      offZ = -0.52;
+      fallZ = 0.06;
+      splay = 1;
+      overrideScaleX = 1 + bounce * 0.65;
+      overrideScaleY = 1 - bounce * 0.45;
+      overrideScaleZ = 1 + bounce * 0.45;
+    } else {
+      // Lying flat KO'd on the floor with tiny faint dizzy twitch
+      const settle = Math.sin((dtKO - 0.78) * 1.6) * 0.008;
+      fallX = -Math.PI * 0.44;
+      fallY = 0.24 - sinkY;
+      offZ = -0.52;
+      fallZ = 0.06 + settle;
+      splay = 1;
+    }
+
+    rig.bodyGroup.rotation.set(fallX, 0, fallZ);
+    rig.bodyGroup.position.set(0, fallY, offZ);
+    rig.torsoGroup.rotation.set(-0.08 * splay, 0, 0.05 * splay);
+    // Keep head angled slightly forward (+X local) so X X cross eyes face clearly toward camera
+    rig.headGroup.rotation.set(0.18 * splay, -0.06 * splay, 0.14 * splay);
+    // Limp splayed arms outward on the floor
+    rig.leftArmPivot.rotation.set(-0.22 * splay, 0.15, -1.28 * splay - 0.2);
+    rig.leftForearmPivot.rotation.set(-0.34, 0, -0.18 * splay);
+    rig.rightArmPivot.rotation.set(-0.18 * splay, -0.15, 1.38 * splay + 0.2);
+    rig.rightForearmPivot.rotation.set(-0.28, 0, 0.16 * splay);
+    // Crooked limp legs sprawled flat
+    rig.leftLegPivot.rotation.set(-0.08 * splay, -0.12, -0.28 * splay);
+    rig.leftShinPivot.rotation.set(0.24 * splay, 0, 0);
+    rig.rightLegPivot.rotation.set(-0.16 * splay, 0.18, 0.34 * splay);
+    rig.rightShinPivot.rotation.set(0.42 * splay, 0, 0);
+
+    dynamicShadowScale = 1.0 + splay * 0.32;
+    dynamicShadowScaleZ = 1.0 + splay * 0.72;
+  } else if (overheadActive) {
+    rig.bodyGroup.rotation.set(0, 0, 0);
+    rig.bodyGroup.rotation.order = 'XYZ';
     // Raised-Arms Overhead Energy Gather (Genkidama sky-blue & luminous white sphere overhead)
     const gatherProg = Math.min(1, Math.max(0, 1 - (p.overheadOrbTimer ?? 0) / 0.55));
     const tremor = Math.sin(p.time * 34) * 0.014;
@@ -4107,10 +4362,17 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
         petalsGroup: THREE.Group;
         waveRings: THREE.Mesh[];
         streaksGroup: THREE.Group;
+        streakMat?: THREE.MeshBasicMaterial;
+        groundShockRing?: THREE.Mesh;
+        groundShockMat?: THREE.MeshBasicMaterial;
+        sparksGroup?: THREE.Group;
+        sparkMats?: THREE.SpriteMaterial[];
+        buildFactor: number;
         petalMatOuter: THREE.MeshBasicMaterial;
       };
       kd.petalMatOuter.color.set(colHex);
       (kd.groundDisc.material as THREE.MeshBasicMaterial).color.set(colHex);
+      if (kd.streakMat) kd.streakMat.color.set(colHex);
       const aStrength = isWindup ? 0.55 + prog * 0.45 : Math.max(0.25, 1 - prog * 1.1);
       kd.groundDisc.scale.setScalar((0.88 + aStrength * 0.42) + Math.sin(p.time * 24) * 0.08);
       kd.groundDisc.rotation.y = p.time * 4.5;
@@ -4121,17 +4383,42 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
         const ring = kd.waveRings[i];
         const cycle = ((p.time * 3.0 + i * 0.5) % 1);
         ring.position.y = 0.08 + cycle * 1.9;
-        ring.scale.setScalar(0.72 + cycle * 0.82);
-        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.72 * aStrength;
+        ring.scale.setScalar(0.72 + cycle * 0.92);
+        const rMat = ring.material as THREE.MeshBasicMaterial;
+        if (i > 0) rMat.color.set(colHex);
+        rMat.opacity = (1 - cycle) * 0.68 * aStrength;
+      }
+      if (kd.groundShockRing && kd.groundShockMat) {
+        const sc = (p.time * 2.6) % 1;
+        const ease = 1 - Math.pow(1 - sc, 2.2);
+        kd.groundShockRing.scale.setScalar(0.65 + ease * 1.65);
+        kd.groundShockMat.color.set(colHex);
+        kd.groundShockMat.opacity = (1 - sc) * 0.62 * aStrength;
       }
       for (let i = 0; i < kd.streaksGroup.children.length; i += 1) {
         const st = kd.streaksGroup.children[i];
         const ph = Number(st.userData.phase || 0);
         const rad = Number(st.userData.rad || 0.65);
-        const ang = Number(st.userData.ang || 0) + p.time * 2.2;
-        const cycle = ((p.time * 3.6 + ph) % 1);
+        const ang = Number(st.userData.ang || 0) + p.time * 2.6;
+        const cycle = ((p.time * 3.8 + ph) % 1);
+        const flick = 0.72 + Math.sin(p.time * 52 + i * 2.1) * 0.28;
         st.position.set(Math.cos(ang) * rad, cycle * 2.1, Math.sin(ang) * rad);
-        st.scale.set(1, 0.65 + Math.sin(cycle * Math.PI) * 0.85, 1);
+        st.scale.set(flick, 0.68 + Math.sin(cycle * Math.PI) * 0.95, flick);
+      }
+      if (kd.sparksGroup && kd.sparkMats) {
+        for (let i = 0; i < kd.sparksGroup.children.length; i += 1) {
+          const sp = kd.sparksGroup.children[i];
+          const sm = kd.sparkMats[i];
+          const ph = Number(sp.userData.phase || 0);
+          const ang = Number(sp.userData.ang || 0) + p.time * 4.4;
+          const rad = Number(sp.userData.rad || 0.78);
+          const cyc = (p.time * 4.2 + ph) % 1;
+          const pop = cyc < 0.28 ? cyc / 0.28 : Math.max(0, (1 - cyc) / 0.72);
+          sp.position.set(Math.cos(ang) * (rad + cyc * 0.22), 0.25 + cyc * 1.65, Math.sin(ang) * (rad + cyc * 0.22));
+          sp.scale.setScalar((0.2 + pop * 0.28) * kd.buildFactor);
+          sm.color.set(i % 2 === 0 ? '#FFFFFF' : colHex);
+          sm.opacity = pop * 0.72 * aStrength;
+        }
       }
     }
 
@@ -4526,6 +4813,11 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       petalsGroup: THREE.Group;
       waveRings: THREE.Mesh[];
       streaksGroup: THREE.Group;
+      streakMat?: THREE.MeshBasicMaterial;
+      groundShockRing?: THREE.Mesh;
+      groundShockMat?: THREE.MeshBasicMaterial;
+      sparksGroup?: THREE.Group;
+      sparkMats?: THREE.SpriteMaterial[];
       auraColor: string;
       buildFactor: number;
       petalMatOuter: THREE.MeshBasicMaterial;
@@ -4535,6 +4827,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     kd.petalMatOuter.color.set(targetAuraHex);
       (kd.groundDisc.material as THREE.MeshBasicMaterial).color.set(targetAuraHex);
       (kd.coreMesh.material as THREE.MeshBasicMaterial).color.set(targetAuraHex);
+      if (kd.streakMat) kd.streakMat.color.set(targetAuraHex);
       const pulse = 1 + Math.sin(p.time * 24) * 0.08;
       kd.groundDisc.scale.setScalar(1.04 + Math.sin(p.time * 20) * 0.12);
       kd.groundDisc.rotation.y = p.time * 3.8;
@@ -4553,19 +4846,44 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       }
       for (let i = 0; i < kd.waveRings.length; i += 1) {
         const ring = kd.waveRings[i];
-        const cycle = ((p.time * 2.0 + i * 0.5) % 1);
+        const cycle = ((p.time * 2.2 + i * 0.5) % 1);
         ring.position.y = 0.08 + cycle * 1.95;
-        ring.scale.setScalar(0.82 + cycle * 0.72);
-        (ring.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.5;
+        ring.scale.setScalar(0.82 + cycle * 0.82);
+        const rMat = ring.material as THREE.MeshBasicMaterial;
+        if (i > 0) rMat.color.set(targetAuraHex);
+        rMat.opacity = (1 - cycle) * 0.52;
+      }
+      if (kd.groundShockRing && kd.groundShockMat) {
+        const sc = (p.time * 1.85) % 1;
+        const ease = 1 - Math.pow(1 - sc, 2.2);
+        kd.groundShockRing.scale.setScalar(0.7 + ease * 1.75);
+        kd.groundShockMat.color.set(targetAuraHex);
+        kd.groundShockMat.opacity = (1 - sc) * 0.56;
       }
       for (let i = 0; i < kd.streaksGroup.children.length; i += 1) {
         const st = kd.streaksGroup.children[i];
         const ph = Number(st.userData.phase || 0);
         const rad = Number(st.userData.rad || 0.65);
-        const ang = Number(st.userData.ang || 0) + p.time * 1.8;
-        const cycle = ((p.time * 2.8 + ph) % 1);
+        const ang = Number(st.userData.ang || 0) + p.time * 2.1;
+        const cycle = ((p.time * 3.1 + ph) % 1);
+        const flick = 0.72 + Math.sin(p.time * 48 + i * 1.9) * 0.28;
         st.position.set(Math.cos(ang) * rad, cycle * 2.05, Math.sin(ang) * rad);
-        st.scale.set(1, 0.65 + Math.sin(cycle * Math.PI) * 0.75, 1);
+        st.scale.set(flick, 0.68 + Math.sin(cycle * Math.PI) * 0.85, flick);
+      }
+      if (kd.sparksGroup && kd.sparkMats) {
+        for (let i = 0; i < kd.sparksGroup.children.length; i += 1) {
+          const sp = kd.sparksGroup.children[i];
+          const sm = kd.sparkMats[i];
+          const ph = Number(sp.userData.phase || 0);
+          const ang = Number(sp.userData.ang || 0) + p.time * 3.4;
+          const rad = Number(sp.userData.rad || 0.78);
+          const cyc = (p.time * 3.3 + ph) % 1;
+          const pop = cyc < 0.26 ? cyc / 0.26 : Math.max(0, (1 - cyc) / 0.74);
+          sp.position.set(Math.cos(ang) * (rad + cyc * 0.24), 0.2 + cyc * 1.75, Math.sin(ang) * (rad + cyc * 0.24));
+          sp.scale.setScalar((0.18 + pop * 0.26) * kd.buildFactor);
+          sm.color.set(i % 2 === 0 ? '#FFFFFF' : targetAuraHex);
+          sm.opacity = pop * 0.68;
+        }
       }
     } else {
       rig.kiChargeAura.visible = false;
@@ -4580,37 +4898,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
         (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = Math.min(0.26, f * 0.36);
       }
 
-    if (roundPose === 'victory') {
-      // Confident victory pose: chest proud, right fist raised skyward, relaxed stance
-      const cheer = Math.sin(p.time * 4.2) * 0.06;
-      bodyY = 0.74 - sinkY + Math.abs(cheer) * 0.35;
-      rig.bodyGroup.position.set(0, bodyY, 0);
-      rig.torsoGroup.rotation.set(-0.08, -0.18, 0);
-      rig.headGroup.rotation.set(-0.14 + cheer * 0.5, 0.18, 0.05);
-      rig.leftLegPivot.rotation.set(-0.18, 0, -0.16);
-      rig.leftShinPivot.rotation.set(0.24, 0, 0);
-      rig.rightLegPivot.rotation.set(0.14, 0, 0.16);
-      rig.rightShinPivot.rotation.set(0.18, 0, 0);
-      rig.leftArmPivot.rotation.set(-0.42, 0.2, -0.42);
-      rig.leftForearmPivot.rotation.set(-0.92, 0.28, 0);
-      rig.rightArmPivot.rotation.set(-2.58 + cheer, -0.18, 0.26);
-      rig.rightForearmPivot.rotation.set(-0.34, 0, 0);
-    } else if (roundPose === 'defeat') {
-      // Downed/KO kneeling pose: hunched forward, head bowed, one knee dropped
-      const breathe = Math.sin(p.time * 3.1) * 0.025;
-      bodyY = 0.52 - sinkY + breathe * 0.4;
-      rig.bodyGroup.position.set(0, bodyY, 0);
-      rig.torsoGroup.rotation.set(0.46 + breathe, 0.08, 0.06);
-      rig.headGroup.rotation.set(0.42, -0.12, 0.08);
-      rig.leftLegPivot.rotation.set(-0.92, 0, -0.16);
-      rig.leftShinPivot.rotation.set(1.24, 0, 0);
-      rig.rightLegPivot.rotation.set(-0.16, 0, 0.18);
-      rig.rightShinPivot.rotation.set(1.12, 0, 0);
-      rig.leftArmPivot.rotation.set(-0.48, 0, -0.34);
-      rig.leftForearmPivot.rotation.set(-0.62, 0, 0);
-      rig.rightArmPivot.rotation.set(-0.56, 0, 0.26);
-      rig.rightForearmPivot.rotation.set(-0.74, 0, 0);
-    } else if ((p.staggerTimer ?? 0) > 0) {
+    if ((p.staggerTimer ?? 0) > 0) {
       // Directional hit recoil (torso/arms/head jolt away from impact side without locking movement)
       const wobble = Math.sin(p.time * 30) * 0.045;
       const stagFade = Math.min(1, (p.staggerTimer ?? 0) / 0.18);
@@ -4777,6 +5065,12 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     targetScaleZ = 1.08;
   }
 
+  // Ensure upright orientation during regular combat states
+  if (roundPose === 'none' && (rig.bodyGroup.rotation.x !== 0 || rig.bodyGroup.rotation.y !== 0 || rig.bodyGroup.rotation.z !== 0)) {
+    rig.bodyGroup.rotation.set(0, 0, 0);
+    rig.bodyGroup.rotation.order = 'XYZ';
+  }
+
   // Frame-rate independent exponential damping for silky yet snappy anime pose pops
   const isTechCast = Boolean(p.techCastPhase && p.techCastPhase !== 'none');
   const isSnappyState =
@@ -4785,13 +5079,21 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     (p.staggerTimer ?? 0) > 0.02 ||
     p.attackAnimTimer > 0.02 ||
     isTechCast;
-  const poseLambda = isTechCast ? 32 : isSnappyState ? 25 : 15;
+  const poseLambda =
+    roundPose === 'victory' ? 40 : roundPose === 'defeat' ? 28 : isTechCast ? 32 : isSnappyState ? 25 : 15;
   const blend = animState.init ? 1 - Math.exp(-poseLambda * effDt) : 1;
 
-  animState.bodyX += (rig.bodyGroup.position.x - animState.bodyX) * blend;
-  animState.bodyY += (rig.bodyGroup.position.y - animState.bodyY) * blend;
-  animState.bodyZ += (rig.bodyGroup.position.z - animState.bodyZ) * blend;
-  rig.bodyGroup.position.set(animState.bodyX, animState.bodyY, animState.bodyZ);
+  if (roundPose === 'victory' || roundPose === 'defeat') {
+    // Keep crisp direct trajectory on pirueta flips and gravity floor collapse
+    animState.bodyX = rig.bodyGroup.position.x;
+    animState.bodyY = rig.bodyGroup.position.y;
+    animState.bodyZ = rig.bodyGroup.position.z;
+  } else {
+    animState.bodyX += (rig.bodyGroup.position.x - animState.bodyX) * blend;
+    animState.bodyY += (rig.bodyGroup.position.y - animState.bodyY) * blend;
+    animState.bodyZ += (rig.bodyGroup.position.z - animState.bodyZ) * blend;
+    rig.bodyGroup.position.set(animState.bodyX, animState.bodyY, animState.bodyZ);
+  }
 
   _dampTriple(animState.torso, rig.torsoGroup.rotation, blend);
   _dampTriple(animState.head, rig.headGroup.rotation, blend);
@@ -4803,6 +5105,10 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
   _dampTriple(animState.lShin, rig.leftShinPivot.rotation, blend);
   _dampTriple(animState.rLeg, rig.rightLegPivot.rotation, blend);
   _dampTriple(animState.rShin, rig.rightShinPivot.rotation, blend);
+
+  if (overrideScaleX !== null) targetScaleX = overrideScaleX;
+  if (overrideScaleY !== null) targetScaleY = overrideScaleY;
+  if (overrideScaleZ !== null) targetScaleZ = overrideScaleZ;
 
   const scaleBlend = animState.init ? 1 - Math.exp(-18 * effDt) : 1;
   animState.scaleX += (targetScaleX - animState.scaleX) * scaleBlend;
@@ -4861,9 +5167,8 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       ? 0.62
       : 0.28;
 
-  // Ground shadow stays full-size since fighters walk grounded on the arena
-  const shadowScale = 1.0 + hoverOffset * 0;
-  rig.shadowMesh.scale.setScalar(shadowScale);
+  // Ground shadow reacts smoothly to victory jumps and KO floor collapse
+  rig.shadowMesh.scale.set(dynamicShadowScale, 1, dynamicShadowScaleZ);
 }
 
 // ============================================================================
