@@ -27,7 +27,7 @@ export type SemiChibiRoleKind =
   | 'elite'
   | 'boss';
 
-export type SemiChibiExpression = 'default' | 'attack' | 'hit' | 'fierce' | 'charge';
+export type SemiChibiExpression = 'default' | 'attack' | 'hit' | 'fierce' | 'charge' | 'dash';
 
 export type SemiChibiFlashMat =
   | THREE.MeshToonMaterial
@@ -73,12 +73,18 @@ export interface SemiChibiRig3D {
   baseEmissiveIntensities: number[];
   expressionNodes: {
     eyeGroup: THREE.Group;
+    leftEyeMat: THREE.MeshBasicMaterial;
+    rightEyeMat: THREE.MeshBasicMaterial;
+    mouthMat: THREE.MeshBasicMaterial;
+    mouthMesh: THREE.Mesh;
     leftBrow: THREE.Mesh;
     rightBrow: THREE.Mesh;
-    mouthDefault: THREE.Mesh;
-    mouthShout: THREE.Mesh;
-    mouthGrimace: THREE.Mesh;
-    mouthSmirk: THREE.Mesh;
+    browBaseY: number;
+    browBaseRotZ: number;
+    hideBrows: boolean;
+    sweatDrop: THREE.Mesh;
+    eyeTextures: Record<SemiChibiExpression, [THREE.Texture, THREE.Texture]>;
+    mouthTextures: Record<SemiChibiExpression, THREE.Texture>;
     current: SemiChibiExpression;
   };
 }
@@ -2023,255 +2029,694 @@ function buildStylizedHairGroup(
 // SCULPTED 3D ANIME EXPRESSIVE FACE & HEADGEAR
 // ============================================================================
 
-const ANIME_EYE_TEX_CACHE = new Map<string, THREE.DataTexture>();
+const ANIME_EYE_TEX_CACHE = new Map<string, THREE.Texture>();
+const ANIME_MOUTH_TEX_CACHE = new Map<string, THREE.Texture>();
 
-function getAnimeEyeDataTexture(
+type AnimeFaceArchetype =
+  | 'goku_base'
+  | 'goku_ssj'
+  | 'goku_ssj3'
+  | 'vegeta'
+  | 'gohan'
+  | 'naruto'
+  | 'uchiha'
+  | 'luffy'
+  | 'zoro'
+  | 'buu_fat'
+  | 'buu_evil'
+  | 'piccolo'
+  | 'freezer'
+  | 'saitama'
+  | 'gojo'
+  | 'ichigo'
+  | 'tanjiro'
+  | 'levi'
+  | 'shonen';
+
+function resolveAnimeFaceArchetype(
+  charId: string,
+  stageIndex: number,
+  facialMark: ChibiFacialMark,
+  eyeShape?: ChibiEyeShape
+): AnimeFaceArchetype {
+  const id = (charId || '').toLowerCase();
+  if (id === 'goku') {
+    if (facialMark === 'no_brow_ssj3') return 'goku_ssj3';
+    return stageIndex > 0 ? 'goku_ssj' : 'goku_base';
+  }
+  if (id === 'vegeta') return 'vegeta';
+  if (id === 'gohan' || id === 'trunks' || id === 'broly' || id === 'gogeta' || id === 'vegito') {
+    return facialMark === 'no_brow_ssj3' ? 'goku_ssj3' : 'gohan';
+  }
+  if (id === 'naruto' || id === 'minato' || id === 'boruto') return 'naruto';
+  if (
+    id === 'sasuke' ||
+    id === 'itachi' ||
+    id === 'madara' ||
+    id === 'obito' ||
+    facialMark === 'sharingan' ||
+    facialMark === 'sharingan_tears' ||
+    facialMark === 'sasuke_rinnegan'
+  ) {
+    return 'uchiha';
+  }
+  if (id === 'luffy') return 'luffy';
+  if (id === 'zoro') return 'zoro';
+  if (id === 'buu') return stageIndex === 0 ? 'buu_fat' : 'buu_evil';
+  if (id === 'piccolo') return 'piccolo';
+  if (id === 'freezer' || id === 'frieza' || id === 'cell') return 'freezer';
+  if (id === 'saitama' || facialMark === 'saitama_deadpan') return 'saitama';
+  if (id === 'gojo' || facialMark === 'six_eyes') return 'gojo';
+  if (id === 'ichigo') return 'ichigo';
+  if (id === 'tanjiro') return 'tanjiro';
+  if (id === 'levi') return 'levi';
+  if (facialMark === 'no_brow_ssj3') return 'goku_ssj3';
+  if (facialMark === 'majin_eyes') return eyeShape === 'demon' || eyeShape === 'fierce' ? 'buu_evil' : 'buu_fat';
+  return 'shonen';
+}
+
+function getAnimeEyeCanvasTexture(
+  archetype: AnimeFaceArchetype,
   eyeColor: string,
   eyeShape: ChibiEyeShape | undefined,
   side: -1 | 1,
-  facialMark?: ChibiFacialMark
-): THREE.DataTexture {
-  const effectiveMark = facialMark || 'none';
-  const key = `eye_${eyeColor}_${eyeShape || 'default'}_${side}_${effectiveMark}`;
+  facialMark: ChibiFacialMark,
+  expression: SemiChibiExpression
+): THREE.Texture {
+  const key = `c2d_eye_${archetype}_${eyeColor}_${eyeShape || 'def'}_${side}_${facialMark}_${expression}`;
   const cached = ANIME_EYE_TEX_CACHE.get(key);
   if (cached) return cached;
 
   const w = 256;
   const h = 192;
-  const data = new Uint8Array(w * h * 4);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const empty = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+    empty.needsUpdate = true;
+    return empty;
+  }
 
-  const isSharingan = effectiveMark === 'sharingan' || effectiveMark === 'sharingan_tears';
-  const isRinnegan = effectiveMark === 'rinnegan';
-  const isByakugan = effectiveMark === 'byakugan';
-  const isSixEyes = effectiveMark === 'six_eyes';
-  const isSage = effectiveMark === 'sage_eyes';
-  const isDeadpan = effectiveMark === 'saitama_deadpan';
-  const isAllMight = effectiveMark === 'allmight_eyes';
-  const isMajin = effectiveMark === 'majin_eyes';
-  const isCyborg = effectiveMark === 'cyborg_eyes';
-  const isPower = effectiveMark === 'power_eyes';
-  const isHetero = effectiveMark === 'heterochromia';
-  const isDemon = eyeShape === 'demon';
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  // Normalize coordinates so left eye (side === -1) faces right (+X = nose/inner corner), mirrored for right eye
+  if (side === 1) {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-  const resolvedColorHex = isSharingan
-    ? '#DC2626'
-    : isRinnegan
-    ? '#A78BFA'
-    : isByakugan
-    ? '#E2E8F0'
-    : isSixEyes
-    ? '#38BDF8'
-    : isSage
-    ? '#FACC15'
-    : isPower
-    ? '#F59E0B'
-    : isHetero
-    ? side === -1
-      ? '#38BDF8'
-      : '#64748B'
-    : eyeColor || '#1E293B';
+  const ink = '#0B0F1A';
+  const isSharingan = facialMark === 'sharingan' || facialMark === 'sharingan_tears' || facialMark === 'sasuke_rinnegan';
+  const isRinnegan = facialMark === 'rinnegan' || (facialMark === 'sasuke_rinnegan' && side === 1);
+  const isSage = facialMark === 'sage_eyes';
+  const isKurama = facialMark === 'kurama_whiskers';
+  const isByakugan = facialMark === 'byakugan';
+  const isSixEyes = facialMark === 'six_eyes' || archetype === 'gojo';
+  const isPower = facialMark === 'power_eyes';
 
-  const cIris = new THREE.Color(resolvedColorHex);
-  const cIrisDark = cIris.clone().multiplyScalar(0.32);
-  const cIrisBright = cIris.clone().lerp(new THREE.Color('#E0F2FE'), isSixEyes ? 0.62 : 0.45);
-  const isNarrow = eyeShape === 'cool' || eyeShape === 'deadpan';
-  const isFierce = eyeShape === 'fierce' || isDemon;
-  const isWide = eyeShape === 'wide';
+  // ---- HIT / IMPACT WINCE: iconic anime "> <" squeezed shut pain eyes! ----
+  if (expression === 'hit') {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.moveTo(46, 44);
+    ctx.quadraticCurveTo(132, 92, 206, 98);
+    ctx.quadraticCurveTo(132, 108, 48, 152);
+    ctx.stroke();
 
-  for (let py = 0; py < h; py += 1) {
-    // GL DataTexture v=0 is bottom -> map ny in [-1, 1] bottom-to-top
-    const ny = (py / (h - 1)) * 2 - 1;
-    for (let px = 0; px < w; px += 1) {
-      const rawNx = (px / (w - 1)) * 2 - 1;
-      const nx = side === -1 ? rawNx : -rawNx; // nx = +1 is inner (nose) side, -1 is outer corner
-      const idx = (py * w + px) * 4;
+    // Crisp subtle white strain highlight along lower crease
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(64, 156);
+    ctx.quadraticCurveTo(130, 126, 186, 118);
+    ctx.stroke();
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    ANIME_EYE_TEX_CACHE.set(key, tex);
+    return tex;
+  }
 
-      // Iconic Majin Fat Buu happy/evil curved closed slit eyes
-      if (isMajin && !isDemon && !isFierce) {
-        const curveY = Math.cos(nx * 1.45) * 0.24 - 0.14;
-        const dist = Math.abs(ny - curveY);
-        if (Math.abs(nx) < 0.78 && dist < 0.11) {
-          data[idx] = 20;
-          data[idx + 1] = 10;
-          data[idx + 2] = 28;
-          data[idx + 3] = 255;
-        } else {
-          data[idx + 3] = 0;
-        }
-        continue;
-      }
+  // ---- ZORO CLOSED VERTICAL-SCARRED LEFT EYE (character's left = viewer's right = side 1) ----
+  if (archetype === 'zoro' && side === 1) {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.moveTo(34, 100);
+    ctx.quadraticCurveTo(128, 112, 218, 92);
+    ctx.stroke();
+    // Vertical scar across eyelid
+    ctx.strokeStyle = '#9A3412';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(118, 14);
+    ctx.lineTo(136, 178);
+    ctx.stroke();
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    ANIME_EYE_TEX_CACHE.set(key, tex);
+    return tex;
+  }
 
-      // Iconic Saitama deadpan minimal oval eyes
-      if (isDeadpan) {
-        const ovalDist = Math.hypot(nx / 0.68, ny / 0.46);
-        if (ovalDist <= 1.0) {
-          if (ovalDist > 0.84) {
-            data[idx] = 14;
-            data[idx + 1] = 18;
-            data[idx + 2] = 30;
-          } else {
-            const pDist = Math.hypot(nx / 0.15, ny / 0.2);
-            if (pDist < 1.0) {
-              data[idx] = 10;
-              data[idx + 1] = 12;
-              data[idx + 2] = 20;
-            } else {
-              data[idx] = 248;
-              data[idx + 1] = 250;
-              data[idx + 2] = 252;
-            }
-          }
-          data[idx + 3] = 255;
-        } else {
-          data[idx + 3] = 0;
-        }
-        continue;
-      }
+  // ---- FAT MAJIN BUU: iconic happy/sleepy curved closed slit eyes ----
+  if (archetype === 'buu_fat' && expression !== 'attack' && expression !== 'charge' && expression !== 'fierce') {
+    ctx.strokeStyle = '#1C0D26';
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(38, 112);
+    ctx.quadraticCurveTo(128, 70, 216, 116);
+    ctx.stroke();
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    ANIME_EYE_TEX_CACHE.set(key, tex);
+    return tex;
+  }
 
-      // Crisp expressive Nendoroid anime almond eye contour with bold curved upper lash
-      const tilt = isFierce ? -0.16 : isNarrow ? -0.05 : -0.07;
-      const ySlanted = ny - nx * tilt;
-      const halfSpan = 0.88;
-      const t = Math.max(0, 1 - Math.pow(Math.abs(nx) / halfSpan, 1.95));
-      const topLid = (isWide ? 0.78 : isNarrow ? 0.48 : isFierce ? 0.62 : 0.7) * Math.pow(t, 0.56);
-      const botLid = -(isWide ? 0.66 : isNarrow ? 0.42 : isFierce ? 0.52 : 0.58) * Math.pow(t, 0.66);
-      const lashThick = (isFierce ? 0.22 : 0.19) * (0.68 + 0.5 * (1 - Math.max(0, nx)));
+  // ---- SAITAMA DEADPAN: iconic minimalist oval blank eyes on default/dash ----
+  if (archetype === 'saitama' && (expression === 'default' || expression === 'dash')) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.ellipse(128, 98, 78, 42, 0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.arc(132, 98, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    ANIME_EYE_TEX_CACHE.set(key, tex);
+    return tex;
+  }
 
-      const inOuterWing =
-        nx < -0.58 &&
-        nx > -0.99 &&
-        ySlanted >= topLid - lashThick * 0.68 &&
-        ySlanted <= topLid + 0.14 - (-nx - 0.58) * 0.36;
+  // Resolve iconic per-character iris hex
+  let irisHex = eyeColor || '#1E293B';
+  if (isRinnegan) irisHex = '#A78BFA';
+  else if (isSharingan) irisHex = '#DC2626';
+  else if (isByakugan) irisHex = '#E2E8F0';
+  else if (isSixEyes) irisHex = '#38BDF8';
+  else if (isSage) irisHex = '#FACC15';
+  else if (isKurama && (expression === 'charge' || expression === 'attack' || expression === 'fierce')) irisHex = '#EF4444';
+  else if (archetype === 'naruto') irisHex = '#2563EB';
+  else if (archetype === 'goku_ssj' || archetype === 'goku_ssj3') {
+    const low = (eyeColor || '').toLowerCase();
+    irisHex = low.includes('ef44') || low.includes('dc26') ? eyeColor : low.includes('38bd') || low.includes('06b6') ? eyeColor : low.includes('cbd') || low.includes('e2e8') ? eyeColor : '#0D9488';
+  } else if (archetype === 'goku_base') irisHex = '#111827';
+  else if (archetype === 'luffy') irisHex = '#0F172A';
+  else if (archetype === 'buu_evil') irisHex = '#DC2626';
+  else if (archetype === 'freezer') irisHex = '#B91C1C';
+  else if (archetype === 'ichigo') irisHex = '#B45309';
+  else if (archetype === 'tanjiro') irisHex = '#991B1B';
+  else if (archetype === 'levi') irisHex = '#64748B';
+  else if (isPower) irisHex = '#F59E0B';
 
-      if (Math.abs(nx) <= halfSpan && ySlanted <= topLid && ySlanted >= botLid) {
-        const isUpperLash = ySlanted >= topLid - lashThick;
-        const isLowerLash = ySlanted <= botLid + 0.068 && Math.abs(nx) < 0.76;
-        if (isUpperLash || isLowerLash) {
-          data[idx] = 10;
-          data[idx + 1] = 12;
-          data[idx + 2] = 22;
-          data[idx + 3] = 255;
-        } else if (isAllMight) {
-          // Deep shadowed eye sockets with bright cyan spark pupil
-          const spark = Math.hypot((nx - 0.06) / 0.2, (ySlanted + 0.02) / 0.26);
-          if (spark < 1.0) {
-            data[idx] = 56;
-            data[idx + 1] = 189;
-            data[idx + 2] = 248;
-          } else {
-            data[idx] = 8;
-            data[idx + 1] = 10;
-            data[idx + 2] = 18;
-          }
-          data[idx + 3] = 255;
-        } else {
-          // Black sclera for Kid/Super Buu & cyborgs
-          const darkSclera = (isMajin && (isDemon || isFierce)) || isCyborg;
-          const lidShadow = Math.min(1, Math.max(0, (topLid - lashThick - ySlanted) / 0.22));
-          let r = darkSclera ? 14 : 226 + lidShadow * 28;
-          let g = darkSclera ? 10 : 233 + lidShadow * 22;
-          let b = darkSclera ? 22 : 246 + lidShadow * 9;
+  const isEvilSclera = archetype === 'buu_evil' || facialMark === 'cyborg_eyes';
+  const isDbz =
+    archetype === 'goku_ssj' ||
+    archetype === 'goku_ssj3' ||
+    archetype === 'vegeta' ||
+    archetype === 'gohan' ||
+    archetype === 'piccolo' ||
+    archetype === 'freezer';
+  const isIntense = expression === 'charge' || expression === 'attack' || expression === 'fierce';
 
-          // Larger vibrant centered anime iris (reads unmistakably even from diorama distance!)
-          const ix = (nx - 0.04) / (isWide ? 0.44 : isFierce ? 0.39 : 0.42);
-          const iy = (ySlanted + 0.02) / (isWide ? 0.56 : 0.54);
-          const iDist = Math.hypot(ix, iy);
-          if (iDist <= 1.0) {
-            if (isRinnegan) {
-              const ripple = Math.sin(iDist * 22);
-              r = ripple > 0.35 ? 25 : 167;
-              g = ripple > 0.35 ? 18 : 139;
-              b = ripple > 0.35 ? 48 : 250;
-            } else if (iDist > 0.85) {
-              r = 12;
-              g = 16;
-              b = 28;
-            } else {
-              const vGrad = Math.max(0, Math.min(1, (iy + 0.88) / 1.76));
-              const blend =
-                vGrad < 0.36
-                  ? cIrisBright.clone().lerp(cIris, vGrad / 0.36)
-                  : vGrad > 0.66
-                  ? cIris.clone().lerp(cIrisDark, (vGrad - 0.66) / 0.34)
-                  : cIris;
-              r = Math.round(blend.r * 255);
-              g = Math.round(blend.g * 255);
-              b = Math.round(blend.b * 255);
+  // ---- Build Authentic Per-Anime Eye Contour Path ----
+  ctx.beginPath();
+  if (archetype === 'luffy') {
+    // Wide cheerful round One Piece eye (slightly flattened top when fierce/attacking)
+    const topY = isIntense ? 48 : 26;
+    const botY = isIntense ? 156 : 166;
+    ctx.moveTo(32, 98);
+    ctx.bezierCurveTo(34, topY - 12, 224, topY - 12, 226, 98);
+    ctx.bezierCurveTo(224, botY + 12, 34, botY + 12, 32, 98);
+  } else if (isDbz || archetype === 'saitama') {
+    // Classic sharp angular Toriyama trapezoidal DBZ eye!
+    const topOuterY = archetype === 'vegeta' || archetype === 'freezer' ? 42 : archetype === 'goku_ssj3' ? 46 : 48;
+    const topInnerY = archetype === 'goku_ssj3' || archetype === 'vegeta' || isIntense ? 82 : 68;
+    const botOuterY = archetype === 'vegeta' || archetype === 'piccolo' ? 142 : 148;
+    const botInnerY = isIntense ? 144 : 152;
+    ctx.moveTo(28, topOuterY + 18);
+    ctx.lineTo(54, topOuterY);
+    ctx.lineTo(228, topInnerY);
+    ctx.lineTo(212, botInnerY);
+    ctx.lineTo(48, botOuterY);
+  } else if (archetype === 'goku_base') {
+    // Classic Base Goku rounded-top flat-bottom heroic open eye
+    ctx.moveTo(28, 86);
+    ctx.quadraticCurveTo(106, 20, 224, isIntense ? 72 : 58);
+    ctx.lineTo(214, 152);
+    ctx.lineTo(44, 146);
+  } else if (archetype === 'naruto') {
+    // Bold energetic Shōnen Naruto eye
+    const topDip = isIntense ? 54 : 38;
+    ctx.moveTo(22, 86);
+    ctx.bezierCurveTo(56, topDip - 10, 174, topDip - 4, 228, isIntense ? 86 : 74);
+    ctx.quadraticCurveTo(216, 152, 134, 156);
+    ctx.quadraticCurveTo(52, 156, 32, 118);
+  } else if (archetype === 'uchiha' || archetype === 'ichigo' || archetype === 'levi' || archetype === 'buu_evil' || archetype === 'zoro') {
+    // Razor-narrow cool/fierce slanted eye
+    const topLift = archetype === 'levi' ? 66 : archetype === 'buu_evil' ? 60 : 54;
+    const topDrop = archetype === 'buu_evil' ? 98 : 88;
+    ctx.moveTo(16, topLift + 16);
+    ctx.lineTo(48, topLift);
+    ctx.lineTo(234, topDrop);
+    ctx.lineTo(206, archetype === 'levi' ? 140 : 144);
+    ctx.lineTo(50, 138);
+  } else if (archetype === 'tanjiro') {
+    // Warm iconic Demon Slayer rounded-square eyes
+    ctx.moveTo(32, 72);
+    ctx.quadraticCurveTo(128, 22, 224, isIntense ? 76 : 64);
+    ctx.lineTo(214, 152);
+    ctx.quadraticCurveTo(128, 166, 42, 148);
+  } else {
+    // Crisp sharp shōnen eye (not generic round doll!)
+    ctx.moveTo(24, 78);
+    ctx.quadraticCurveTo(118, isIntense ? 36 : 26, 228, isIntense ? 82 : 68);
+    ctx.lineTo(212, 148);
+    ctx.quadraticCurveTo(128, 160, 44, 142);
+  }
+  ctx.closePath();
 
-              if (isSage) {
-                if (Math.abs(iy) < 0.17 && Math.abs(ix) < 0.72) {
-                  r = 12;
-                  g = 12;
-                  b = 18;
-                }
-              } else if (isPower) {
-                if ((Math.abs(iy) < 0.16 && Math.abs(ix) < 0.65) || (Math.abs(ix) < 0.16 && Math.abs(iy) < 0.65)) {
-                  r = 12;
-                  g = 12;
-                  b = 18;
-                }
-              } else if (!isByakugan) {
-                const pDist = Math.hypot(ix / 0.42, (iy - 0.03) / 0.46);
-                if (pDist < 1.0) {
-                  r = 8;
-                  g = 10;
-                  b = 18;
-                }
-              }
-              if (isSharingan) {
-                if (iDist > 0.56 && iDist < 0.65) {
-                  r = 16;
-                  g = 8;
-                  b = 8;
-                }
-                for (let k = 0; k < 3; k += 1) {
-                  const ta = (k / 3) * Math.PI * 2 + 0.5;
-                  if (Math.hypot(ix - Math.cos(ta) * 0.6, iy - Math.sin(ta) * 0.6) < 0.16) {
-                    r = 16;
-                    g = 8;
-                    b = 8;
-                  }
-                }
-              }
-            }
-            if (!isAllMight && !isRinnegan && !isByakugan) {
-              // Crisp dual anime specular highlights (large top-left glint + lower-right sparkle)
-              const h1 = Math.hypot((ix + 0.34) / 0.24, (iy - 0.42) / 0.2);
-              const h2 = Math.hypot((ix - 0.32) / 0.13, (iy + 0.34) / 0.12);
-              if (h1 < 1.0 || h2 < 1.0) {
-                r = 255;
-                g = 255;
-                b = 255;
-              }
-            }
-          }
+  // Fill sclera
+  ctx.fillStyle = isEvilSclera ? '#110B18' : '#F8FAFC';
+  ctx.fill();
 
-          data[idx] = Math.min(255, Math.max(0, Math.round(r)));
-          data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
-          data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
-          data[idx + 3] = 255;
-        }
-      } else if (inOuterWing) {
-        data[idx] = 10;
-        data[idx + 1] = 12;
-        data[idx + 2] = 22;
-        data[idx + 3] = 255;
-      } else {
-        data[idx] = 0;
-        data[idx + 1] = 0;
-        data[idx + 2] = 0;
-        data[idx + 3] = 0;
-      }
+  // Clip inside eye socket for crisp lid shadow, iris, pupil, Sharingan/Rinnegan/Sage details & specular glint
+  ctx.save();
+  ctx.clip();
+
+  // Overhanging upper lid shadow (gives true anime depth & fierce SSJ3 intimidation!)
+  const shadowGrad = ctx.createLinearGradient(0, 30, 0, archetype === 'goku_ssj3' ? 128 : 96);
+  shadowGrad.addColorStop(0, archetype === 'goku_ssj3' ? 'rgba(15, 23, 42, 0.56)' : 'rgba(30, 41, 59, 0.28)');
+  shadowGrad.addColorStop(1, 'rgba(30, 41, 59, 0)');
+  ctx.fillStyle = shadowGrad;
+  ctx.fillRect(0, 0, w, 140);
+
+  // Draw iris sized & styled to exact anime archetype!
+  const irisX = expression === 'dash' ? 148 : 132;
+  const irisY = archetype === 'goku_ssj3' ? 112 : archetype === 'levi' ? 106 : 102;
+  const irisRx =
+    archetype === 'luffy'
+      ? 48
+      : archetype === 'goku_ssj' || archetype === 'goku_ssj3' || archetype === 'vegeta' || archetype === 'piccolo' || archetype === 'freezer'
+      ? 44
+      : archetype === 'naruto' || archetype === 'tanjiro' || archetype === 'gojo'
+      ? 56
+      : archetype === 'buu_evil'
+      ? 36
+      : 48;
+  const irisRy =
+    archetype === 'luffy'
+      ? 52
+      : archetype === 'goku_ssj' || archetype === 'goku_ssj3' || archetype === 'vegeta' || archetype === 'piccolo' || archetype === 'freezer'
+      ? 48
+      : archetype === 'naruto' || archetype === 'tanjiro' || archetype === 'gojo'
+      ? 62
+      : archetype === 'buu_evil'
+      ? 36
+      : 54;
+
+  const baseCol = new THREE.Color(irisHex);
+  const darkCol = `#${baseCol.clone().multiplyScalar(0.35).getHexString()}`;
+  const lightCol = `#${baseCol.clone().lerp(new THREE.Color('#E0F2FE'), isSixEyes ? 0.65 : 0.45).getHexString()}`;
+
+  const ig = ctx.createLinearGradient(irisX, irisY - irisRy, irisX, irisY + irisRy);
+  ig.addColorStop(0, darkCol);
+  ig.addColorStop(0.55, irisHex);
+  ig.addColorStop(1, lightCol);
+
+  ctx.beginPath();
+  ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
+  ctx.fillStyle = ig;
+  ctx.fill();
+  ctx.lineWidth = isSixEyes ? 6 : 8;
+  ctx.strokeStyle = isSixEyes ? '#E0F2FE' : ink;
+  ctx.stroke();
+
+  if (isRinnegan) {
+    ctx.strokeStyle = '#2E1065';
+    ctx.lineWidth = 4;
+    for (const rr of [0.28, 0.52, 0.76]) {
+      ctx.beginPath();
+      ctx.ellipse(irisX, irisY, irisRx * rr, irisRy * rr, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (isSharingan) {
+    ctx.strokeStyle = '#1A0505';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.ellipse(irisX, irisY, irisRx * 0.58, irisRy * 0.58, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let k = 0; k < 3; k += 1) {
+      const a = (k / 3) * Math.PI * 2 + 0.4;
+      ctx.fillStyle = '#110404';
+      ctx.beginPath();
+      ctx.arc(irisX + Math.cos(a) * irisRx * 0.58, irisY + Math.sin(a) * irisRy * 0.58, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (isSixEyes) {
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(irisX, irisY, irisRx * 0.62, irisRy * 0.62, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Pupil (tiny sharp fierce dot for DBZ/power-up, horizontal bar for Sage, vertical slit for Kurama/Freezer/Buu!)
+  const pScale = isIntense ? 0.78 : 1.0;
+  ctx.fillStyle = '#090C14';
+  if (isSage) {
+    ctx.beginPath();
+    ctx.roundRect(irisX - irisRx * 0.72, irisY - 9, irisRx * 1.44, 18, 6);
+    ctx.fill();
+  } else if (isKurama || archetype === 'freezer' || archetype === 'buu_evil') {
+    ctx.beginPath();
+    ctx.ellipse(irisX, irisY, 8 * pScale, irisRy * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (isPower) {
+    ctx.fillRect(irisX - 7, irisY - irisRy * 0.58, 14, irisRy * 1.16);
+    ctx.fillRect(irisX - irisRx * 0.58, irisY - 7, irisRx * 1.16, 14);
+  } else if (!isByakugan && !isRinnegan) {
+    const pR = (isDbz ? 11 : archetype === 'luffy' ? 22 : 18) * pScale;
+    ctx.beginPath();
+    ctx.ellipse(irisX, irisY + 2, pR, pR * (isDbz ? 1.18 : 1.1), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Authentic glowing lower iris arc highlight + crisp specular glint
+  if (!isRinnegan && !isByakugan) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.68)';
+    ctx.lineWidth = isDbz ? 4.5 : 6;
+    ctx.beginPath();
+    ctx.arc(irisX, irisY + 4, irisRx * 0.66, Math.PI * 0.18, Math.PI * 0.82);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(irisX - irisRx * 0.34, irisY - irisRy * 0.34, isDbz ? 10 : 14, isDbz ? 8 : 12, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    if (!isDbz && archetype !== 'buu_evil' && archetype !== 'levi') {
+      ctx.beginPath();
+      ctx.arc(irisX + irisRx * 0.32, irisY + irisRy * 0.28, 6.5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  ctx.restore(); // end clip
+
+  // ---- Crisp Ink Outer Eyelash Contour ----
+  ctx.strokeStyle = isSixEyes ? '#F8FAFC' : ink;
+  ctx.lineWidth = archetype === 'luffy' ? 11 : isDbz ? 17 : 15;
+  ctx.beginPath();
+  if (archetype === 'luffy') {
+    const topY = isIntense ? 48 : 26;
+    ctx.moveTo(32, 98);
+    ctx.bezierCurveTo(34, topY - 12, 224, topY - 12, 226, 98);
+  } else if (isDbz || archetype === 'saitama') {
+    const topOuterY = archetype === 'vegeta' || archetype === 'freezer' ? 42 : archetype === 'goku_ssj3' ? 46 : 48;
+    const topInnerY = archetype === 'goku_ssj3' || archetype === 'vegeta' || isIntense ? 82 : 68;
+    ctx.moveTo(18, topOuterY + 18);
+    ctx.lineTo(54, topOuterY - 2);
+    ctx.lineTo(234, topInnerY);
+  } else if (archetype === 'goku_base') {
+    ctx.moveTo(22, 86);
+    ctx.quadraticCurveTo(106, 18, 232, isIntense ? 72 : 58);
+  } else if (archetype === 'naruto') {
+    const topDip = isIntense ? 54 : 38;
+    ctx.moveTo(10, 82);
+    ctx.bezierCurveTo(54, topDip - 12, 174, topDip - 4, 234, isIntense ? 86 : 74);
+  } else if (archetype === 'uchiha' || archetype === 'ichigo' || archetype === 'levi' || archetype === 'buu_evil' || archetype === 'zoro') {
+    const topLift = archetype === 'levi' ? 66 : archetype === 'buu_evil' ? 60 : 54;
+    const topDrop = archetype === 'buu_evil' ? 98 : 88;
+    ctx.moveTo(8, topLift + 16);
+    ctx.lineTo(48, topLift - 2);
+    ctx.lineTo(240, topDrop);
+  } else {
+    ctx.moveTo(18, 76);
+    ctx.quadraticCurveTo(118, isIntense ? 34 : 22, 234, isIntense ? 82 : 68);
+  }
+  ctx.stroke();
+
+  // Subtle lower ink contour
+  ctx.strokeStyle = isSixEyes ? '#CBD5E1' : ink;
+  ctx.lineWidth = archetype === 'luffy' ? 8 : 6.5;
+  ctx.beginPath();
+  if (archetype === 'luffy') {
+    ctx.moveTo(46, 134);
+    ctx.quadraticCurveTo(128, 172, 212, 134);
+  } else if (isDbz) {
+    ctx.moveTo(48, 146);
+    ctx.lineTo(212, isIntense ? 144 : 152);
+  } else {
+    ctx.moveTo(44, 142);
+    ctx.quadraticCurveTo(128, 158, 214, 146);
+  }
+  ctx.stroke();
+
+  // Freezer's iconic purple lower cheek liner under eyes
+  if (archetype === 'freezer') {
+    ctx.strokeStyle = '#6B21A8';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(44, 158);
+    ctx.lineTo(212, 162);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
   tex.needsUpdate = true;
   ANIME_EYE_TEX_CACHE.set(key, tex);
+  return tex;
+}
+
+function getAnimeMouthCanvasTexture(
+  archetype: AnimeFaceArchetype,
+  expression: SemiChibiExpression,
+  facialMark: ChibiFacialMark
+): THREE.Texture {
+  const key = `c2d_mouth_${archetype}_${expression}_${facialMark}`;
+  const cached = ANIME_MOUTH_TEX_CACHE.get(key);
+  if (cached) return cached;
+
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const empty = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+    empty.needsUpdate = true;
+    return empty;
+  }
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const ink = '#1A0B0E';
+
+  if (expression === 'hit') {
+    // Authentic clenched gritted teeth grimace!
+    ctx.beginPath();
+    ctx.moveTo(34, 64);
+    ctx.quadraticCurveTo(128, 30, 222, 64);
+    ctx.quadraticCurveTo(128, 98, 34, 64);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+
+    // Horizontal teeth seam + crisp vertical tooth dividers
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(44, 64);
+    ctx.lineTo(212, 64);
+    for (let tx = 76; tx <= 180; tx += 26) {
+      ctx.moveTo(tx, 46);
+      ctx.lineTo(tx, 82);
+    }
+    ctx.stroke();
+  } else if (expression === 'charge' || expression === 'attack') {
+    // Epic wide roaring anime shout / Kamehameha battle-cry mouth!
+    const isAttack = expression === 'attack';
+    ctx.beginPath();
+    if (isAttack) {
+      ctx.moveTo(30, 44);
+      ctx.quadraticCurveTo(128, 28, 226, 40);
+      ctx.bezierCurveTo(216, 114, 42, 118, 30, 44);
+    } else {
+      ctx.moveTo(44, 34);
+      ctx.quadraticCurveTo(128, 22, 212, 34);
+      ctx.bezierCurveTo(222, 108, 34, 108, 44, 34);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#5B0E1D';
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    // Upper teeth bar
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(28, 24, 200, 26);
+    // Lower teeth bar on roaring charge
+    if (!isAttack) {
+      ctx.fillRect(46, 86, 164, 22);
+    }
+    // Pink tongue
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.ellipse(128, 96, 54, 28, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Sharp fangs for Naruto / Luffy / Kid Buu / Ichigo
+    if (archetype === 'buu_evil' || archetype === 'naruto' || archetype === 'ichigo') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.moveTo(64, 44);
+      ctx.lineTo(74, 62);
+      ctx.lineTo(84, 44);
+      ctx.moveTo(172, 44);
+      ctx.lineTo(182, 62);
+      ctx.lineTo(192, 44);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+  } else if (expression === 'fierce' || expression === 'dash') {
+    if (archetype === 'naruto' || archetype === 'luffy' || archetype === 'buu_evil') {
+      // Confident battle grin showing teeth!
+      ctx.beginPath();
+      ctx.moveTo(46, 50);
+      ctx.quadraticCurveTo(128, 42, 210, 44);
+      ctx.quadraticCurveTo(198, 92, 128, 92);
+      ctx.quadraticCurveTo(58, 92, 46, 50);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(62, 68);
+      ctx.lineTo(194, 66);
+      ctx.stroke();
+    } else {
+      // Sharp proud Saiyan / Uchiha diagonal smirk
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(68, 72);
+      ctx.quadraticCurveTo(138, 74, 198, 46);
+      ctx.stroke();
+    }
+  } else {
+    // Signature resting 'default' anime mouth per character!
+    if (archetype === 'luffy' || archetype === 'buu_fat') {
+      // Big joyful wide grin
+      ctx.beginPath();
+      ctx.moveTo(42, 46);
+      ctx.quadraticCurveTo(128, 52, 214, 46);
+      ctx.quadraticCurveTo(198, 102, 128, 102);
+      ctx.quadraticCurveTo(58, 102, 42, 46);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+    } else if (archetype === 'buu_evil') {
+      // Maniacal sharp-toothed curved evil grin
+      ctx.beginPath();
+      ctx.moveTo(32, 52);
+      ctx.quadraticCurveTo(128, 34, 224, 52);
+      ctx.quadraticCurveTo(196, 98, 128, 96);
+      ctx.quadraticCurveTo(60, 98, 32, 52);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = ink;
+      ctx.stroke();
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let tx = 66; tx <= 190; tx += 24) {
+        ctx.moveTo(tx, 46);
+        ctx.lineTo(tx, 90);
+      }
+      ctx.stroke();
+    } else if (archetype === 'naruto') {
+      // Bright energetic upward Naruto grin
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(58, 56);
+      ctx.quadraticCurveTo(128, 92, 198, 52);
+      ctx.stroke();
+    } else if (archetype === 'vegeta' || archetype === 'zoro' || archetype === 'freezer') {
+      // Cocky confident diagonal smirk
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 9.5;
+      ctx.beginPath();
+      ctx.moveTo(74, 70);
+      ctx.quadraticCurveTo(136, 72, 192, 48);
+      ctx.stroke();
+    } else if (archetype === 'goku_ssj3' || archetype === 'goku_ssj' || archetype === 'piccolo' || archetype === 'ichigo') {
+      // Serious stern determined battle line (slight downward crease on SSJ3!)
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      if (archetype === 'goku_ssj3') {
+        ctx.moveTo(78, 72);
+        ctx.quadraticCurveTo(128, 56, 178, 72);
+      } else {
+        ctx.moveTo(74, 64);
+        ctx.quadraticCurveTo(128, 60, 182, 64);
+      }
+      ctx.stroke();
+    } else if (archetype === 'saitama' || archetype === 'levi' || archetype === 'uchiha') {
+      // Calm stoic flat line
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(86, 66);
+      ctx.lineTo(170, 66);
+      ctx.stroke();
+    } else {
+      // Clean heroic slight smile (Goku Base, Gohan, Tanjiro, etc.)
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 9.5;
+      ctx.beginPath();
+      ctx.moveTo(72, 60);
+      ctx.quadraticCurveTo(128, 78, 184, 58);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  ANIME_MOUTH_TEX_CACHE.set(key, tex);
   return tex;
 }
 
@@ -2294,60 +2739,129 @@ function buildExpressiveFace(
   eyeColor: string,
   skinColor: string,
   facialMark: ChibiFacialMark,
-  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] }
+  trackFlash: { mats: SemiChibiFlashMat[]; colors: THREE.Color[]; intensities: number[] },
+  charId: string,
+  stageIndex: number,
+  hairColor: string
 ): SemiChibiRig3D['expressionNodes'] & { faceRoot: THREE.Group } {
   const faceRoot = new THREE.Group();
   const eyeGroup = new THREE.Group();
   faceRoot.add(eyeGroup);
 
-  const browMat = makeToonMat('#111827', { steps: 3 });
-  const mouthMat = makeToonMat('#450A0A', { steps: 3 });
+  const archetype = resolveAnimeFaceArchetype(charId, stageIndex, facialMark, eyeShape);
+  const isCuteChar =
+    charId === 'sakura' ||
+    charId === 'hinata' ||
+    charId === 'nezuko' ||
+    charId === 'mitsuri' ||
+    charId === 'chopper' ||
+    charId === 'anya';
+
+  // Authentic brow color: matches golden hair on SSJ/Naruto (darker gold ink tone for clarity), dark ink on dark hair
+  const lowerHair = (hairColor || '').toLowerCase();
+  const isBlondHair =
+    archetype === 'goku_ssj' ||
+    archetype === 'naruto' ||
+    lowerHair.includes('facc') ||
+    lowerHair.includes('fde0') ||
+    lowerHair.includes('fbbf') ||
+    lowerHair.includes('eab3') ||
+    lowerHair.includes('f59e');
+  const browColor = isBlondHair
+    ? '#B45309'
+    : lowerHair.includes('38bd') || lowerHair.includes('06b6')
+    ? '#0284C7'
+    : lowerHair.includes('dc26') || lowerHair.includes('ef44')
+    ? '#991B1B'
+    : '#111827';
+  const browMat = makeToonMat(browColor, { steps: 3 });
   const teethMat = makeToonMat('#F8FAFC', { steps: 3 });
   const mark = (mesh: THREE.Object3D) => {
     mesh.userData.isAnimeFaceDetail = true;
     faceRoot.add(mesh);
   };
 
-  const eyeW = 0.146;
-  const eyeH = eyeShape === 'wide' ? 0.132 : eyeShape === 'cool' || eyeShape === 'deadpan' ? 0.104 : 0.122;
-  const eyeY = -0.028;
+  // Pre-build cached Canvas2D eye & mouth textures for ALL 6 dynamic combat expressions!
+  const expressions: SemiChibiExpression[] = ['default', 'fierce', 'charge', 'attack', 'hit', 'dash'];
+  const eyeTextures = {} as Record<SemiChibiExpression, [THREE.Texture, THREE.Texture]>;
+  const mouthTextures = {} as Record<SemiChibiExpression, THREE.Texture>;
+  for (const expr of expressions) {
+    eyeTextures[expr] = [
+      getAnimeEyeCanvasTexture(archetype, eyeColor, eyeShape, -1, facialMark, expr),
+      getAnimeEyeCanvasTexture(archetype, eyeColor, eyeShape, 1, facialMark, expr),
+    ];
+    mouthTextures[expr] = getAnimeMouthCanvasTexture(archetype, expr, facialMark);
+  }
+
+  const eyeW = archetype === 'luffy' ? 0.144 : archetype === 'goku_ssj3' || archetype === 'vegeta' ? 0.15 : 0.148;
+  const eyeH = archetype === 'luffy' ? 0.128 : archetype === 'naruto' || archetype === 'tanjiro' ? 0.124 : archetype === 'levi' || archetype === 'uchiha' ? 0.104 : 0.114;
+  const eyeY = archetype === 'goku_ssj3' ? -0.032 : -0.024;
   const eyeZ = 0.224;
-  const eyeSpread = 0.094;
+  const eyeSpread = archetype === 'luffy' ? 0.092 : 0.096;
   const curvedEyeGeo = createCurvedEyePlaneGeo(eyeW, eyeH, 0.019);
 
-  for (const side of [-1, 1] as const) {
-    const eyeTex = getAnimeEyeDataTexture(eyeColor, eyeShape, side, facialMark);
-    const eyeMat = new THREE.MeshBasicMaterial({
-      map: eyeTex,
-      transparent: true,
-      alphaTest: 0.15,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-    const eyePlane = new THREE.Mesh(curvedEyeGeo, eyeMat);
-    eyePlane.position.set(side * eyeSpread, eyeY, eyeZ);
-    eyePlane.rotation.y = side * 0.22;
-    eyePlane.rotation.x = 0.03;
-    eyePlane.userData.isAnimeFaceDetail = true;
-    eyeGroup.add(eyePlane);
+  const leftEyeMat = new THREE.MeshBasicMaterial({
+    map: eyeTextures.default[0],
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const rightEyeMat = new THREE.MeshBasicMaterial({
+    map: eyeTextures.default[1],
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
 
-    // Subtle warm Nendoroid cheek blush tucked outside lower corner (skipped for Majin/whiskers)
-    if (facialMark !== 'majin_eyes' && facialMark !== 'whiskers' && facialMark !== 'kurama_whiskers') {
+  const leftEyePlane = new THREE.Mesh(curvedEyeGeo, leftEyeMat);
+  leftEyePlane.position.set(-eyeSpread, eyeY, eyeZ);
+  leftEyePlane.rotation.set(0.03, -0.22, 0);
+  leftEyePlane.userData.isAnimeFaceDetail = true;
+  eyeGroup.add(leftEyePlane);
+
+  const rightEyePlane = new THREE.Mesh(curvedEyeGeo, rightEyeMat);
+  rightEyePlane.position.set(eyeSpread, eyeY, eyeZ);
+  rightEyePlane.rotation.set(0.03, 0.22, 0);
+  rightEyePlane.userData.isAnimeFaceDetail = true;
+  eyeGroup.add(rightEyePlane);
+
+  // ONLY show rosy cheek blush on genuinely cute characters (NEVER on Goku SSJ3, Vegeta, Naruto, Sasuke, Piccolo!)
+  if (isCuteChar) {
+    for (const side of [-1, 1] as const) {
       const blush = new THREE.Mesh(
         createSculptedOrbGeo(0.034, 0.016, 0.008, 10, 6),
         new THREE.MeshBasicMaterial({
           color: '#FB7185',
           transparent: true,
-          opacity: 0.24,
+          opacity: 0.3,
           depthWrite: false,
         })
       );
-      blush.position.set(side * (eyeSpread + 0.038), eyeY - eyeH * 0.56, eyeZ - 0.008);
+      blush.position.set(side * (eyeSpread + 0.036), eyeY - eyeH * 0.56, eyeZ - 0.008);
       blush.rotation.y = side * 0.34;
       blush.userData.isAnimeFaceDetail = true;
       faceRoot.add(blush);
+    }
+  }
+
+  // Luffy's iconic curved stitched scar beneath his left eye
+  if (archetype === 'luffy') {
+    const scarMat = makeToonMat('#7F1D1D', { steps: 3 });
+    const lScar = new THREE.Mesh(createSculptedSlabGeo(0.072, 0.009, 0.006, 0.001, 0.002), scarMat);
+    lScar.position.set(eyeSpread + 0.01, eyeY - eyeH * 0.58, eyeZ + 0.005);
+    lScar.rotation.set(0, 0.22, 0.16);
+    mark(lScar);
+    for (const sx of [-0.014, 0.014]) {
+      const st = new THREE.Mesh(createSculptedSlabGeo(0.007, 0.022, 0.006, 0.001, 0.002), scarMat);
+      st.position.set(eyeSpread + 0.01 + sx, eyeY - eyeH * 0.58, eyeZ + 0.006);
+      st.rotation.set(0, 0.22, 0.16);
+      mark(st);
     }
   }
 
@@ -2374,101 +2888,108 @@ function buildExpressiveFace(
     );
     cNose.position.set(0, -0.068, 0.236);
     mark(cNose);
-  } else if (facialMark !== 'majin_eyes') {
+  } else if (archetype !== 'buu_fat' && archetype !== 'buu_evil') {
     const nose = new THREE.Mesh(
-      createSculptedSpireGeo(0.013, 0.012, 0.028, 4, 0.008),
-      makeToonMat(shadeColor(skinColor, -0.09), { steps: 3, trackFlash })
+      createSculptedSpireGeo(0.012, 0.011, 0.024, 4, 0.006),
+      makeToonMat(shadeColor(skinColor, -0.14), { steps: 3, trackFlash })
     );
     nose.rotation.x = Math.PI * 0.38;
-    nose.position.set(0, -0.072, 0.232);
+    nose.position.set(0, -0.074, 0.232);
     mark(nose);
   }
 
-  // Eyebrows (bushy for Rock Lee/Guy, bold for Rengoku, hidden for SSJ3 & Majin Buu!)
+  // Eyebrows (hidden on SSJ3 & Buu Fat, matched to anime color/thickness on everyone else!)
+  const hideBrows =
+    archetype === 'goku_ssj3' ||
+    archetype === 'buu_fat' ||
+    facialMark === 'no_brow_ssj3';
   const browH =
     facialMark === 'bushy_brows'
-      ? 0.036
+      ? 0.038
       : facialMark === 'rengoku_brows'
-      ? 0.028
-      : 0.015;
-  const browW = facialMark === 'bushy_brows' ? 0.125 : 0.105;
+      ? 0.03
+      : archetype === 'goku_ssj' || archetype === 'goku_base' || archetype === 'naruto' || archetype === 'vegeta'
+      ? 0.02
+      : 0.016;
+  const browW = facialMark === 'bushy_brows' ? 0.128 : 0.118;
+  const browBaseY = archetype === 'goku_ssj' || archetype === 'vegeta' || archetype === 'piccolo' ? 0.034 : 0.044;
+  const browBaseRotZ =
+    archetype === 'vegeta' || archetype === 'goku_ssj' || archetype === 'uchiha' || archetype === 'piccolo' || archetype === 'freezer' || archetype === 'buu_evil'
+      ? 0.28
+      : archetype === 'luffy'
+      ? 0.08
+      : 0.18;
+
   const leftBrow = new THREE.Mesh(
     createSculptedSlabGeo(browW, browH, 0.014, 0.002, 0.004),
     browMat
   );
-  leftBrow.position.set(-eyeSpread, 0.041, 0.222);
-  leftBrow.rotation.set(0, -0.2, -0.22);
-  leftBrow.visible = facialMark !== 'no_brow_ssj3' && facialMark !== 'majin_eyes';
+  leftBrow.position.set(-eyeSpread, browBaseY, 0.226);
+  leftBrow.rotation.set(0, -0.2, -browBaseRotZ);
+  leftBrow.visible = !hideBrows;
   mark(leftBrow);
 
   const rightBrow = new THREE.Mesh(
     createSculptedSlabGeo(browW, browH, 0.014, 0.002, 0.004),
     browMat
   );
-  rightBrow.position.set(eyeSpread, 0.041, 0.222);
-  rightBrow.rotation.set(0, 0.2, 0.22);
-  rightBrow.visible = facialMark !== 'no_brow_ssj3' && facialMark !== 'majin_eyes';
+  rightBrow.position.set(eyeSpread, browBaseY, 0.226);
+  rightBrow.rotation.set(0, 0.2, browBaseRotZ);
+  rightBrow.visible = !hideBrows;
   mark(rightBrow);
 
-  if (facialMark === 'no_brow_ssj3') {
-    // Pronounced iconic SSJ3 brow ridge
-    const ridge = new THREE.Mesh(
-      createSculptedSlabGeo(0.26, 0.032, 0.035, 0.008, 0.01),
-      makeToonMat(shadeColor(skinColor, -0.06), { steps: 3, trackFlash })
-    );
-    ridge.position.set(0, 0.044, 0.218);
-    mark(ridge);
+  if (archetype === 'goku_ssj3' || facialMark === 'no_brow_ssj3') {
+    // Unmistakable sculpted V-angled heavy overhanging SSJ3 brow ridge + deep under-brow shadow
+    const shadowMat = makeToonMat(shadeColor(skinColor, -0.24), { steps: 3, trackFlash });
+    const ridgeMat = makeToonMat(shadeColor(skinColor, -0.05), { steps: 3, trackFlash });
+    for (const s of [-1, 1] as const) {
+      const rHalf = new THREE.Mesh(createSculptedSlabGeo(0.14, 0.034, 0.038, 0.006, 0.008), ridgeMat);
+      rHalf.position.set(s * 0.072, 0.034, 0.224);
+      rHalf.rotation.set(0.08, s * 0.2, s * 0.26);
+      mark(rHalf);
+      const rShadow = new THREE.Mesh(createSculptedSlabGeo(0.128, 0.014, 0.012, 0.002, 0.002), shadowMat);
+      rShadow.position.set(s * 0.078, 0.018, 0.229);
+      rShadow.rotation.set(0, s * 0.2, s * 0.26);
+      mark(rShadow);
+    }
   }
 
-  // Mouth Variants
-  const mouthDefault = new THREE.Mesh(
-    createSculptedSlabGeo(0.068, 0.01, 0.008, 0.002, 0.003),
-    browMat
-  );
-  mouthDefault.position.set(0, -0.145, 0.214);
-  mark(mouthDefault);
+  // Crisp Curved Canvas2D Mouth Mesh swapped dynamically on every expression!
+  const mouthMat = new THREE.MeshBasicMaterial({
+    map: mouthTextures.default,
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const mouthGeo = createCurvedEyePlaneGeo(0.17, 0.092, 0.015);
+  const mouthMesh = new THREE.Mesh(mouthGeo, mouthMat);
+  mouthMesh.position.set(0, -0.145, 0.218);
+  mouthMesh.userData.isAnimeFaceDetail = true;
+  faceRoot.add(mouthMesh);
 
-  const mouthShout = new THREE.Mesh(
-    createSculptedOrbGeo(0.044, 0.032, 0.01, 10, 6),
-    mouthMat
+  // Expressive anime temple sweat / strain drop (shown when taking hit or charging intense Ki!)
+  const sweatDrop = new THREE.Mesh(
+    createSculptedSpireGeo(0.018, 0.01, 0.056, 8, 0.004),
+    new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.92, depthWrite: false })
   );
-  mouthShout.position.set(0, -0.148, 0.214);
-  const shoutTeeth = new THREE.Mesh(
-    createSculptedSlabGeo(0.052, 0.012, 0.008, 0.001, 0.002),
-    teethMat
-  );
-  shoutTeeth.position.set(0, 0.016, 0.006);
-  shoutTeeth.userData.isAnimeFaceDetail = true;
-  mouthShout.add(shoutTeeth);
-  mouthShout.visible = false;
-  mark(mouthShout);
-
-  const mouthGrimace = new THREE.Mesh(
-    createSculptedSlabGeo(0.082, 0.018, 0.009, 0.002, 0.003),
-    teethMat
-  );
-  mouthGrimace.position.set(0, -0.148, 0.214);
-  mouthGrimace.visible = false;
-  mark(mouthGrimace);
-
-  const mouthSmirk = new THREE.Mesh(
-    createSculptedSlabGeo(0.072, 0.011, 0.008, 0.002, 0.003),
-    browMat
-  );
-  mouthSmirk.position.set(0.012, -0.142, 0.214);
-  mouthSmirk.rotation.z = 0.16;
-  mouthSmirk.visible = false;
-  mark(mouthSmirk);
+  sweatDrop.position.set(0.218, 0.088, 0.145);
+  sweatDrop.rotation.set(0.15, 0.45, -0.22);
+  sweatDrop.visible = false;
+  sweatDrop.userData.isAnimeFaceDetail = true;
+  faceRoot.add(sweatDrop);
 
   // Iconic Anime Facial Marks, Scars, Tattoos & Beards
-  if (facialMark === 'whiskers' || facialMark === 'kurama_whiskers') {
+  if (facialMark === 'whiskers' || facialMark === 'kurama_whiskers' || archetype === 'naruto') {
     const wMat = makeToonMat('#2D1B12', { steps: 3 });
     for (const s of [-1, 1] as const) {
       for (let k = -1; k <= 1; k += 1) {
-        const line = new THREE.Mesh(createSculptedSlabGeo(0.064, 0.012, 0.006, 0.001, 0.002), wMat);
-        line.position.set(s * 0.142, -0.088 + k * 0.026, 0.208);
-        line.rotation.y = s * 0.42;
-        line.rotation.z = s * k * 0.14;
+        const line = new THREE.Mesh(createSculptedSlabGeo(0.072, 0.013, 0.006, 0.001, 0.002), wMat);
+        line.position.set(s * 0.146, -0.09 + k * 0.028, 0.209);
+        line.rotation.y = s * 0.44;
+        line.rotation.z = s * k * 0.16;
         mark(line);
       }
     }
@@ -2678,12 +3199,18 @@ function buildExpressiveFace(
   return {
     faceRoot,
     eyeGroup,
+    leftEyeMat,
+    rightEyeMat,
+    mouthMat,
+    mouthMesh,
     leftBrow,
     rightBrow,
-    mouthDefault,
-    mouthShout,
-    mouthGrimace,
-    mouthSmirk,
+    browBaseY,
+    browBaseRotZ,
+    hideBrows,
+    sweatDrop,
+    eyeTextures,
+    mouthTextures,
     current: 'default',
   };
 }
@@ -2694,38 +3221,65 @@ export function applySemiChibiExpression3D(
 ): void {
   if (rig.expressionNodes.current === expression) return;
   rig.expressionNodes.current = expression;
-  const { leftBrow, rightBrow, mouthDefault, mouthShout, mouthGrimace, mouthSmirk, eyeGroup } =
-    rig.expressionNodes;
+  const en = rig.expressionNodes;
 
-  mouthDefault.visible = expression === 'default';
-  mouthShout.visible = expression === 'attack' || expression === 'charge';
-  mouthGrimace.visible = expression === 'hit';
-  mouthSmirk.visible = expression === 'fierce';
+  // Instant zero-allocation swap to crisp character-specific Canvas2D eye & mouth textures!
+  const eyePair = en.eyeTextures[expression] || en.eyeTextures.default;
+  en.leftEyeMat.map = eyePair[0];
+  en.leftEyeMat.needsUpdate = true;
+  en.rightEyeMat.map = eyePair[1];
+  en.rightEyeMat.needsUpdate = true;
 
-  if (expression === 'attack' || expression === 'charge') {
-    leftBrow.rotation.z = -0.34;
-    rightBrow.rotation.z = 0.34;
-    leftBrow.position.y = 0.034;
-    rightBrow.position.y = 0.034;
-    eyeGroup.scale.set(1, 0.88, 1);
+  en.mouthMat.map = en.mouthTextures[expression] || en.mouthTextures.default;
+  en.mouthMat.needsUpdate = true;
+
+  en.sweatDrop.visible = expression === 'hit' || expression === 'charge';
+
+  if (expression === 'attack') {
+    en.mouthMesh.scale.set(1.16, 1.24, 1);
+    en.eyeGroup.scale.set(1.02, 0.94, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = -(en.browBaseRotZ + 0.22);
+      en.rightBrow.rotation.z = en.browBaseRotZ + 0.22;
+      en.leftBrow.position.y = en.browBaseY - 0.012;
+      en.rightBrow.position.y = en.browBaseY - 0.012;
+    }
+  } else if (expression === 'charge') {
+    en.mouthMesh.scale.set(1.12, 1.28, 1);
+    en.eyeGroup.scale.set(1.02, 0.9, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = -(en.browBaseRotZ + 0.26);
+      en.rightBrow.rotation.z = en.browBaseRotZ + 0.26;
+      en.leftBrow.position.y = en.browBaseY - 0.015;
+      en.rightBrow.position.y = en.browBaseY - 0.015;
+    }
   } else if (expression === 'hit') {
-    leftBrow.rotation.z = 0.28;
-    rightBrow.rotation.z = -0.28;
-    leftBrow.position.y = 0.048;
-    rightBrow.position.y = 0.048;
-    eyeGroup.scale.set(1.06, 0.68, 1);
-  } else if (expression === 'fierce') {
-    leftBrow.rotation.z = -0.28;
-    rightBrow.rotation.z = 0.28;
-    leftBrow.position.y = 0.038;
-    rightBrow.position.y = 0.038;
-    eyeGroup.scale.set(1, 0.92, 1);
+    en.mouthMesh.scale.set(1.18, 1.06, 1);
+    en.eyeGroup.scale.set(1.05, 0.88, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = 0.24;
+      en.rightBrow.rotation.z = -0.24;
+      en.leftBrow.position.y = en.browBaseY + 0.008;
+      en.rightBrow.position.y = en.browBaseY + 0.008;
+    }
+  } else if (expression === 'fierce' || expression === 'dash') {
+    en.mouthMesh.scale.set(1.06, 1.02, 1);
+    en.eyeGroup.scale.set(1.02, 0.92, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = -(en.browBaseRotZ + 0.14);
+      en.rightBrow.rotation.z = en.browBaseRotZ + 0.14;
+      en.leftBrow.position.y = en.browBaseY - 0.007;
+      en.rightBrow.position.y = en.browBaseY - 0.007;
+    }
   } else {
-    leftBrow.rotation.z = -0.16;
-    rightBrow.rotation.z = 0.16;
-    leftBrow.position.y = 0.042;
-    rightBrow.position.y = 0.042;
-    eyeGroup.scale.set(1, 1, 1);
+    en.mouthMesh.scale.set(1, 1, 1);
+    en.eyeGroup.scale.set(1, 1, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = -en.browBaseRotZ;
+      en.rightBrow.rotation.z = en.browBaseRotZ;
+      en.leftBrow.position.y = en.browBaseY;
+      en.rightBrow.position.y = en.browBaseY;
+    }
   }
 }
 
@@ -3710,13 +4264,16 @@ export function buildSemiChibiRig3D(params: {
     }
   }
 
-  // Face + Expressions
+  // Face + Dynamic Character-Accurate Combat Expressions
   const faceData = buildExpressiveFace(
     profile.eyeShape,
     profile.eyeColor || '#0F172A',
     profile.skinColor || '#F2C094',
     profile.facialMark,
-    trackFlash
+    trackFlash,
+    charId,
+    stageIndex,
+    profile.hairColor || '#111827'
   );
   headGroup.add(faceData.faceRoot);
 
@@ -4293,12 +4850,18 @@ export function buildSemiChibiRig3D(params: {
     baseEmissiveIntensities: trackFlash.intensities,
     expressionNodes: {
       eyeGroup: faceData.eyeGroup,
+      leftEyeMat: faceData.leftEyeMat,
+      rightEyeMat: faceData.rightEyeMat,
+      mouthMat: faceData.mouthMat,
+      mouthMesh: faceData.mouthMesh,
       leftBrow: faceData.leftBrow,
       rightBrow: faceData.rightBrow,
-      mouthDefault: faceData.mouthDefault,
-      mouthShout: faceData.mouthShout,
-      mouthGrimace: faceData.mouthGrimace,
-      mouthSmirk: faceData.mouthSmirk,
+      browBaseY: faceData.browBaseY,
+      browBaseRotZ: faceData.browBaseRotZ,
+      hideBrows: faceData.hideBrows,
+      sweatDrop: faceData.sweatDrop,
+      eyeTextures: faceData.eyeTextures,
+      mouthTextures: faceData.mouthTextures,
       current: faceData.current,
     },
   };
@@ -4424,17 +4987,19 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - safeFacing;
   }
 
-  // 3D Face Expression State
+  // 3D Dynamic Anime Face Expression State (reacts to damage, charge, tech cast, attack, dash, victory/defeat!)
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
   const roundPose = p.roundPose ?? 'none';
   if (roundPose === 'defeat' || p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
     applySemiChibiExpression3D(rig, 'hit');
   } else if (roundPose === 'victory') {
     applySemiChibiExpression3D(rig, 'fierce');
-  } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0 || overheadActive) {
+  } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0 || overheadActive || p.techCastPhase === 'windup') {
     applySemiChibiExpression3D(rig, 'charge');
-  } else if (p.attackAnimTimer > 0.02 || (p.ultimateBlastTimer ?? 0) > 0.02) {
+  } else if (p.attackAnimTimer > 0.02 || (p.ultimateBlastTimer ?? 0) > 0.02 || p.techCastPhase === 'release') {
     applySemiChibiExpression3D(rig, 'attack');
+  } else if (p.isDashing) {
+    applySemiChibiExpression3D(rig, 'dash');
   } else if (p.telegraphRatio > 0.15 || p.bossPhase2 || p.isJustDodging) {
     applySemiChibiExpression3D(rig, 'fierce');
   } else {
@@ -5753,6 +6318,7 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
     ...STONE_TEX_CACHE.values(),
     ...MATERIAL_BUMP_CACHE.values(),
     ...ANIME_EYE_TEX_CACHE.values(),
+    ...ANIME_MOUTH_TEX_CACHE.values(),
   ]);
   group.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
