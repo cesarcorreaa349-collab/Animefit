@@ -42,6 +42,7 @@ import {
   type SemiChibiRig3D,
   type SemiChibiRoleKind,
 } from './semiChibiAnime3D';
+import { setFaceAtlasMaxAnisotropy } from './characterFaceAtlas';
 import {
   animateAnimeStandee25D,
   createAnimeStandee25D,
@@ -1103,6 +1104,7 @@ export class ArenaScene3DController {
 
     this.isSoftwareGl = isSoftwareWebGLContext(renderer.getContext());
     this.renderer = renderer;
+    setFaceAtlasMaxAnisotropy(renderer.capabilities.getMaxAnisotropy() || 8);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = this.isPvpDuel ? 1.0 : 0.96;

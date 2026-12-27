@@ -1023,6 +1023,34 @@ function buildStylizedHairGroup(
     return spike;
   };
 
+  // Sculpted flattened anime hair blade (thick cohesive volume like a collector figure, not thin sticks!)
+  const addSculptedBlade = (
+    px: number,
+    py: number,
+    pz: number,
+    rx: number,
+    ry: number,
+    rz: number,
+    widthX: number,
+    depthZ: number,
+    len: number,
+    curve = 0.08,
+    sway = false,
+    customMat?: SemiChibiFlashMat
+  ) => {
+    const blade = new THREE.Mesh(
+      createSculptedSpireGeo(widthX, depthZ, len, 12, curve),
+      customMat || mainMat
+    );
+    blade.position.set(px, py, pz);
+    blade.rotation.set(rx, ry, rz);
+    addCelOutline(blade, 1.052);
+    blade.castShadow = true;
+    hairPivot.add(blade);
+    if (sway) registerSway(blade);
+    return blade;
+  };
+
   // ---- BALD / CALVOS (Saitama, Piccolo, Krilin, Tenshinhan, Roshi) ----
   if (style === 'bald') {
     if (charId === 'saitama') {
@@ -1526,87 +1554,122 @@ function buildStylizedHairGroup(
     hairPivot.add(napeCap);
 
     if (charId === 'goku' && style !== 'gohan_beast_hair') {
-      // Iconic unmistakable Goku silhouette (sharp V-fanned wing spikes with crisp shade contrast!)
-      const ssjLift = isSSJ ? 0.18 : 0;
-      const ssjLen = isSSJ ? 1.14 : 1.02;
-      // Top sweeping crest
-      addSpike(-0.02, 0.27, -0.03, -0.18 + ssjLift * 0.4, 0, 0.14, 0.118, 0.44 * ssjLen, 0.085, true, isSSJ);
-      addSpike(-0.1, 0.25, -0.08, -0.35 + ssjLift * 0.4, 0, 0.48, 0.11, 0.39 * ssjLen, 0.075, true, false, shadeMat);
-      addSpike(0.09, 0.25, -0.08, -0.35 + ssjLift * 0.4, 0, -0.42, 0.11, 0.39 * ssjLen, 0.075, true);
-      // Iconic 4 bold wing spikes fanning viewer's RIGHT
-      addSpike(0.17, 0.21, -0.02, -0.22 + ssjLift, 0, -0.82 + ssjLift, 0.116, 0.47 * ssjLen, 0.08, true, isSSJ);
-      addSpike(0.24, 0.12, -0.04, -0.24 + ssjLift * 0.8, 0, -1.24 + ssjLift, 0.12, 0.51 * ssjLen, 0.07, true);
-      addSpike(0.25, 0.01, -0.08, -0.38, 0, -1.52 + ssjLift * 0.7, 0.106, 0.42 * ssjLen, 0.06, true, false, shadeMat);
-      addSpike(0.2, -0.09, -0.13, -0.68, 0, -1.74 + ssjLift * 0.6, 0.09, 0.32, 0.05, true, false, shadeMat);
-      // Iconic 3 bold wing spikes fanning viewer's LEFT
-      addSpike(-0.17, 0.2, -0.03, -0.24 + ssjLift, 0, 0.88 - ssjLift, 0.116, 0.47 * ssjLen, 0.08, true, isSSJ);
-      addSpike(-0.24, 0.08, -0.06, -0.28 + ssjLift * 0.7, 0, 1.32 - ssjLift, 0.114, 0.45 * ssjLen, 0.07, true);
-      addSpike(-0.21, -0.06, -0.12, -0.58, 0, 1.65 - ssjLift * 0.5, 0.092, 0.34, 0.05, true, false, shadeMat);
-      // Crisp separated back spikes alternating shade/main so Goku reads clearly from behind!
-      addSpike(-0.17, -0.01, -0.19, -1.04 + ssjLift * 0.5, 0, 0.48, 0.09, 0.32, 0.05, true, false, shadeMat);
-      addSpike(-0.06, -0.05, -0.2, -1.16 + ssjLift * 0.4, 0, 0.16, 0.088, 0.29, 0.05, true);
-      addSpike(0.06, -0.05, -0.2, -1.16 + ssjLift * 0.4, 0, -0.16, 0.088, 0.29, 0.05, true, false, shadeMat);
-      addSpike(0.17, -0.01, -0.19, -1.04 + ssjLift * 0.5, 0, -0.48, 0.09, 0.32, 0.05, true);
-      addSpike(-0.08, 0.13, -0.2, -0.78 + ssjLift * 0.7, 0, 0.34, 0.1, 0.34 * ssjLen, 0.06, true, false, shadeMat);
-      addSpike(0.08, 0.13, -0.2, -0.78 + ssjLift * 0.7, 0, -0.34, 0.1, 0.34 * ssjLen, 0.06, true, isSSJ);
-      addSpike(0, 0.18, -0.19, -0.58 + ssjLift * 0.8, 0, 0, 0.095, 0.31 * ssjLen, 0.06, true);
-      // Signature curtain bangs lifted above Goku's eyes for crisp 2.5D readability
-      if (style === 'ssj2_spiky') {
-        addSpike(0.01, 0.215, 0.206, 2.24, 0, -0.04, 0.062, 0.2, 0.04, true, true);
-        addSpike(-0.14, 0.19, 0.194, 2.22, 0, 0.28, 0.052, 0.17, 0.03, true);
-        addSpike(0.145, 0.19, 0.194, 2.22, 0, -0.28, 0.052, 0.17, 0.03, true);
+      // Silueta icónica de Goku: mechones anchos esculpidos (Base: alas asimétricas 4/3; SSJ/Azul: corona de llamas compacta hacia arriba!)
+      if (!isSSJ) {
+        // Goku Base (Toriyama clásico: 4 alas derecha / 3 alas izquierda curvas + cresta superior)
+        addSculptedBlade(-0.02, 0.255, -0.05, -0.22, 0, 0.14, 0.138, 0.088, 0.41, 0.1, true, mainMat);
+        addSculptedBlade(-0.11, 0.24, -0.09, -0.34, 0, 0.44, 0.128, 0.082, 0.36, 0.09, true, shadeMat);
+        addSculptedBlade(0.09, 0.24, -0.08, -0.34, 0, -0.4, 0.126, 0.082, 0.36, 0.09, true, mainMat);
+        // 4 alas icónicas a la derecha del espectador
+        addSculptedBlade(0.165, 0.205, -0.03, -0.22, 0, -0.86, 0.136, 0.086, 0.45, 0.11, true, mainMat);
+        addSculptedBlade(0.23, 0.12, -0.04, -0.2, 0, -1.24, 0.138, 0.086, 0.48, 0.1, true, mainMat);
+        addSculptedBlade(0.235, 0.02, -0.08, -0.32, 0, -1.48, 0.122, 0.078, 0.39, 0.08, true, shadeMat);
+        addSculptedBlade(0.19, -0.07, -0.13, -0.58, 0, -1.68, 0.104, 0.07, 0.29, 0.06, true, shadeMat);
+        // 3 alas icónicas a la izquierda del espectador
+        addSculptedBlade(-0.165, 0.195, -0.04, -0.24, 0, 0.9, 0.136, 0.086, 0.44, 0.11, true, mainMat);
+        addSculptedBlade(-0.225, 0.08, -0.07, -0.26, 0, 1.3, 0.13, 0.084, 0.42, 0.09, true, shadeMat);
+        addSculptedBlade(-0.195, -0.045, -0.12, -0.52, 0, 1.58, 0.106, 0.07, 0.31, 0.07, true, shadeMat);
+        // Capa trasera cohesionada
+        addSculptedBlade(-0.13, 0.06, -0.195, -0.94, 0, 0.4, 0.115, 0.076, 0.31, 0.07, true, shadeMat);
+        addSculptedBlade(0, 0.05, -0.205, -1.04, 0, 0, 0.122, 0.08, 0.32, 0.07, true, mainMat);
+        addSculptedBlade(0.13, 0.06, -0.195, -0.94, 0, -0.4, 0.115, 0.076, 0.31, 0.07, true, shadeMat);
+        // Flequillo partido en "V" limpio + patillas cortas (rostro 100% legible)
+        addSculptedBlade(-0.078, 0.208, 0.202, 2.28, 0, 0.22, 0.068, 0.046, 0.175, 0.05, true, mainMat);
+        addSculptedBlade(0.082, 0.208, 0.202, 2.28, 0, -0.22, 0.068, 0.046, 0.175, 0.05, true, mainMat);
+        addSculptedBlade(-0.18, 0.17, 0.175, 2.22, 0, 0.38, 0.058, 0.042, 0.165, 0.04, true, shadeMat);
+        addSculptedBlade(0.18, 0.17, 0.175, 2.22, 0, -0.38, 0.058, 0.042, 0.165, 0.04, true, shadeMat);
       } else {
-        addSpike(-0.16, 0.192, 0.188, 2.2, 0, 0.34, 0.058, 0.18, 0.04, true);
-        addSpike(-0.045, 0.215, 0.204, 2.26, 0, 0.12, 0.06, 0.19, 0.04, true, isSSJ);
-        addSpike(0.075, 0.212, 0.202, 2.26, 0, -0.15, 0.058, 0.18, 0.04, true);
-        addSpike(0.175, 0.185, 0.186, 2.2, 0, -0.36, 0.056, 0.17, 0.04, true);
+        // Goku SSJ / SSJ2 / Azul / UI: corona de llamas doradas/azules compacta y ascendente (sin agujas laterales caóticas!)
+        const tall = style === 'ssj2_spiky' ? 1.18 : 1.08;
+        // Cresta central dominante hacia arriba-atrás
+        addSculptedBlade(0, 0.26, 0.02, -0.14, 0, 0.04, 0.148, 0.095, 0.48 * tall, 0.09, true, tipMat);
+        // 2 picos frontales-superiores en abanico cerrado
+        addSculptedBlade(-0.12, 0.245, 0.01, -0.18, 0, 0.36, 0.132, 0.086, 0.44 * tall, 0.08, true, mainMat);
+        addSculptedBlade(0.12, 0.245, 0.01, -0.18, 0, -0.36, 0.132, 0.086, 0.44 * tall, 0.08, true, tipMat);
+        // 2 picos laterales ascendentes agrupados (perfil limpio sin parecer estrella de mar!)
+        addSculptedBlade(-0.2, 0.19, -0.04, -0.26, 0, 0.72, 0.126, 0.082, 0.41 * tall, 0.08, true, shadeMat);
+        addSculptedBlade(0.2, 0.19, -0.04, -0.26, 0, -0.72, 0.126, 0.082, 0.41 * tall, 0.08, true, mainMat);
+        // 2 picos medios compactos
+        addSculptedBlade(-0.23, 0.09, -0.07, -0.32, 0, 1.02, 0.106, 0.072, 0.32 * tall, 0.06, true, shadeMat);
+        addSculptedBlade(0.23, 0.09, -0.07, -0.32, 0, -1.02, 0.106, 0.072, 0.32 * tall, 0.06, true, mainMat);
+        // Corona trasera en capas con contraste luz/sombra
+        addSculptedBlade(-0.1, 0.2, -0.15, -0.58, 0, 0.32, 0.128, 0.085, 0.38 * tall, 0.08, true, shadeMat);
+        addSculptedBlade(0.1, 0.2, -0.15, -0.58, 0, -0.32, 0.128, 0.085, 0.38 * tall, 0.08, true, tipMat);
+        addSculptedBlade(0, 0.13, -0.2, -0.92, 0, 0, 0.122, 0.08, 0.34, 0.07, true, mainMat);
+        addSculptedBlade(-0.16, 0.06, -0.19, -1.02, 0, 0.42, 0.105, 0.072, 0.3, 0.06, true, shadeMat);
+        addSculptedBlade(0.16, 0.06, -0.19, -1.02, 0, -0.42, 0.105, 0.072, 0.3, 0.06, true, shadeMat);
+        // Flequillo icónico SSJ/SSJ2 en "V" (enmarca cejas marcadas sin tapar los ojos)
+        if (style === 'ssj2_spiky') {
+          addSculptedBlade(0.012, 0.218, 0.208, 2.26, 0, -0.04, 0.07, 0.048, 0.195, 0.04, true, tipMat);
+          addSculptedBlade(-0.15, 0.192, 0.194, 2.22, 0, 0.32, 0.062, 0.042, 0.17, 0.03, true, mainMat);
+          addSculptedBlade(0.15, 0.192, 0.194, 2.22, 0, -0.32, 0.062, 0.042, 0.17, 0.03, true, mainMat);
+        } else {
+          addSculptedBlade(-0.072, 0.215, 0.206, 2.28, 0, 0.18, 0.07, 0.046, 0.185, 0.04, true, tipMat);
+          addSculptedBlade(0.076, 0.215, 0.206, 2.28, 0, -0.18, 0.07, 0.046, 0.185, 0.04, true, mainMat);
+          addSculptedBlade(-0.182, 0.176, 0.18, 2.22, 0, 0.38, 0.06, 0.042, 0.165, 0.03, true, shadeMat);
+          addSculptedBlade(0.182, 0.176, 0.18, 2.22, 0, -0.38, 0.06, 0.042, 0.165, 0.03, true, shadeMat);
+        }
       }
     } else if (style === 'spiky_saiyan' && charId === 'gohan') {
-      // Iconic Gohan silhouette
-      addSpike(-0.04, 0.26, -0.02, -0.14, 0, 0.18, 0.108, 0.38, 0.08, true);
-      addSpike(0.18, 0.21, -0.02, -0.25, 0, -0.82, 0.11, 0.44, 0.08, true);
-      addSpike(0.24, 0.1, -0.05, -0.22, 0, -1.32, 0.112, 0.46, 0.07, true);
-      addSpike(-0.18, 0.18, -0.03, -0.26, 0, 0.92, 0.108, 0.42, 0.08, true);
-      addSpike(-0.23, 0.05, -0.07, -0.32, 0, 1.44, 0.102, 0.38, 0.06, true);
-      for (const nx of [-0.17, 0, 0.17]) {
-        addSpike(nx, -0.02, -0.19, -1.08, 0, -nx * 2.5, 0.088, 0.28, 0.04, true);
+      // Silueta propia de Gohan: picos hacia atrás-arriba más cortos y mechones limpios
+      addSculptedBlade(0, 0.255, -0.02, -0.22, 0, 0.06, 0.125, 0.08, 0.36, 0.07, true, mainMat);
+      addSculptedBlade(-0.13, 0.23, -0.06, -0.38, 0, 0.48, 0.118, 0.078, 0.38, 0.07, true, shadeMat);
+      addSculptedBlade(0.13, 0.23, -0.06, -0.38, 0, -0.48, 0.118, 0.078, 0.38, 0.07, true, mainMat);
+      addSculptedBlade(-0.22, 0.12, -0.08, -0.44, 0, 1.05, 0.106, 0.07, 0.32, 0.06, true, shadeMat);
+      addSculptedBlade(0.22, 0.12, -0.08, -0.44, 0, -1.05, 0.106, 0.07, 0.32, 0.06, true, mainMat);
+      for (const nx of [-0.15, 0, 0.15]) {
+        addSculptedBlade(nx, 0.01, -0.195, -1.06, 0, -nx * 2.2, 0.095, 0.068, 0.27, 0.05, true, shadeMat);
       }
-      addSpike(-0.14, 0.185, 0.19, 2.22, 0, 0.28, 0.052, 0.17, 0.04, true);
-      addSpike(-0.02, 0.205, 0.205, 2.26, 0, 0.06, 0.054, 0.18, 0.04, true);
-      addSpike(0.095, 0.192, 0.198, 2.24, 0, -0.24, 0.052, 0.17, 0.04, true);
+      addSculptedBlade(-0.135, 0.188, 0.195, 2.24, 0, 0.28, 0.058, 0.04, 0.17, 0.03, true, mainMat);
+      addSculptedBlade(0.02, 0.208, 0.208, 2.28, 0, -0.08, 0.064, 0.042, 0.185, 0.04, true, mainMat);
+      addSculptedBlade(0.135, 0.188, 0.195, 2.24, 0, -0.28, 0.058, 0.04, 0.17, 0.03, true, mainMat);
     } else if (style === 'spiky_naruto') {
-      // Dense golden Uzumaki sunburst crown framing the black Konoha headband (zero bald gaps!)
-      for (let i = 0; i < 14; i += 1) {
-        const ang = (i / 14) * Math.PI * 2 + 0.12;
-        addSpike(
-          Math.sin(ang) * 0.185,
-          0.185 + (i % 2) * 0.025,
-          Math.cos(ang) * -0.14 - 0.025,
-          -0.46 + Math.cos(ang) * 0.28,
+      // Corona Uzumaki compacta y densa abrazando el protector metálico de Konoha (cero calvas!)
+      for (let i = 0; i < 12; i += 1) {
+        const ang = (i / 12) * Math.PI * 2 + 0.15;
+        addSculptedBlade(
+          Math.sin(ang) * 0.182,
+          0.192 + (i % 2) * 0.022,
+          Math.cos(ang) * -0.132 - 0.028,
+          -0.44 + Math.cos(ang) * 0.24,
           0,
-          -Math.sin(ang) * 0.92,
-          0.096,
-          0.27 + (i % 2) * 0.055,
-          0.035,
+          -Math.sin(ang) * 0.86,
+          0.112,
+          0.074,
+          0.26 + (i % 2) * 0.05,
+          0.04,
           true,
-          i % 3 === 0
+          i % 3 === 0 ? tipMat : i % 2 === 0 ? shadeMat : mainMat
         );
       }
-      // Top layered golden tufts
+      // Picos superiores ordenados
       for (let i = -2; i <= 2; i += 1) {
-        addSpike(i * 0.085, 0.255, -0.04 - Math.abs(i) * 0.02, -0.24, 0, -i * 0.32, 0.095, 0.24, 0.03, true);
+        addSculptedBlade(
+          i * 0.082,
+          0.258,
+          -0.03 - Math.abs(i) * 0.02,
+          -0.22,
+          0,
+          -i * 0.3,
+          0.108,
+          0.072,
+          0.25,
+          0.04,
+          true,
+          i === 0 ? tipMat : mainMat
+        );
       }
-      // Rear nape spikes covering back of neck below headband
-      for (const nx of [-0.16, -0.05, 0.05, 0.16]) {
-        addSpike(nx, 0.0, -0.205, -1.12, 0, -nx * 1.9, 0.085, 0.23, 0.03, true);
-      }
-      // Signature Naruto cheek-framing side locks + lifted forehead tufts clearing headband & eyes
+      // Patillas laterales gruesas de Naruto enmarcando las mejillas con bigotes
       for (const s of [-1, 1] as const) {
-        addSpike(s * 0.25, 0.08, 0.095, 2.52, 0, -s * 0.14, 0.064, 0.24, 0.03, true);
-        addSpike(s * 0.172, 0.158, 0.196, 2.26, 0, -s * 0.26, 0.052, 0.145, 0.025, true);
+        addSculptedBlade(s * 0.252, 0.078, 0.095, 2.52, 0, -s * 0.16, 0.072, 0.048, 0.245, 0.04, true, mainMat);
+        addSculptedBlade(s * 0.172, 0.158, 0.198, 2.26, 0, -s * 0.24, 0.06, 0.042, 0.145, 0.03, true, tipMat);
       }
-      addSpike(-0.065, 0.168, 0.206, 2.24, 0, 0.14, 0.05, 0.12, 0.02, true);
-      addSpike(0.065, 0.168, 0.206, 2.24, 0, -0.14, 0.05, 0.12, 0.02, true);
+      addSculptedBlade(-0.068, 0.168, 0.208, 2.25, 0, 0.12, 0.056, 0.038, 0.125, 0.02, true, mainMat);
+      addSculptedBlade(0.068, 0.168, 0.208, 2.25, 0, -0.12, 0.056, 0.038, 0.125, 0.02, true, tipMat);
+      // Nuca cubierta con puntas cortas
+      for (const nx of [-0.15, -0.05, 0.05, 0.15]) {
+        addSculptedBlade(nx, 0.0, -0.206, -1.12, 0, -nx * 1.9, 0.096, 0.068, 0.23, 0.03, true, shadeMat);
+      }
     } else if (style === 'ichigo_spiky') {
       // Sharp forward-layered jagged orange blades
       for (let i = -3; i <= 3; i += 1) {
@@ -1627,86 +1690,86 @@ function buildStylizedHairGroup(
       addSpike(-0.1, 0.195, 0.202, 2.22, 0, 0.18, 0.052, 0.165, 0.03, true);
       addSpike(0.1, 0.195, 0.202, 2.22, 0, -0.18, 0.052, 0.165, 0.03, true);
     } else {
-      // SSJ1 / SSJ2 / Gohan Beast / Broly Wild
-      const fanAngles = style === 'broly_wild' ? [-1.25, -0.82, -0.4, 0, 0.4, 0.82, 1.25] : [-1.08, -0.68, -0.26, 0.24, 0.7, 1.12];
+      // SSJ1 / SSJ2 / Gohan Beast / Broly Wild (picos esculpidos anchos y cohesionados)
+      const fanAngles = style === 'broly_wild' ? [-0.95, -0.6, -0.28, 0, 0.28, 0.6, 0.95] : [-0.88, -0.52, -0.2, 0.2, 0.52, 0.88];
       fanAngles.forEach((ang, idx) => {
-        const len = (0.36 + (idx % 2) * 0.08) * extraTall;
-        addSpike(
-          Math.sin(ang) * 0.17,
-          0.18 + (1 - Math.abs(ang) * 0.45) * 0.08,
-          -0.11 - Math.cos(ang) * 0.07,
-          (style === 'ssj2_spiky' || style === 'gohan_beast_hair' ? -0.28 : -0.52) - (idx % 2) * 0.16,
+        const len = (0.37 + (idx % 2) * 0.08) * extraTall;
+        addSculptedBlade(
+          Math.sin(ang) * 0.165,
+          0.19 + (1 - Math.abs(ang) * 0.42) * 0.075,
+          -0.095 - Math.cos(ang) * 0.06,
+          (style === 'ssj2_spiky' || style === 'gohan_beast_hair' ? -0.24 : -0.44) - (idx % 2) * 0.12,
           0,
-          -ang * (style === 'broly_wild' ? 0.92 : 0.65),
-          style === 'broly_wild' ? 0.115 : 0.104,
+          -ang * (style === 'broly_wild' ? 0.82 : 0.58),
+          style === 'broly_wild' ? 0.132 : 0.12,
+          0.082,
           len,
-          0.07,
+          0.08,
           true,
-          isSSJ && idx % 2 === 0
+          isSSJ && idx % 2 === 0 ? tipMat : idx % 2 === 1 ? shadeMat : mainMat
         );
       });
-      addSpike(-0.24, 0.07, -0.08, -0.35, 0, 1.18, 0.092, 0.3 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
-      addSpike(0.24, 0.07, -0.08, -0.35, 0, -1.18, 0.092, 0.3 * (style === 'broly_wild' ? 1.25 : 1), 0.05, true);
-      addSpike(-0.18, -0.04, -0.18, -1.05, 0, 0.65, 0.082, 0.26, 0.04, true);
-      addSpike(0.18, -0.04, -0.18, -1.05, 0, -0.65, 0.082, 0.26, 0.04, true);
-      addSpike(0, 0.24, -0.03, -0.12, 0, 0.06, 0.104, 0.38 * extraTall, 0.05, true, true);
-      // Iconic single thick bang lock for SSJ2 / Gohan Beast (lifted cleanly above face shield)
+      addSculptedBlade(-0.22, 0.09, -0.07, -0.32, 0, 1.02, 0.106, 0.072, 0.31 * (style === 'broly_wild' ? 1.2 : 1), 0.06, true, shadeMat);
+      addSculptedBlade(0.22, 0.09, -0.07, -0.32, 0, -1.02, 0.106, 0.072, 0.31 * (style === 'broly_wild' ? 1.2 : 1), 0.06, true, mainMat);
+      addSculptedBlade(-0.17, -0.02, -0.18, -1.02, 0, 0.55, 0.096, 0.068, 0.27, 0.05, true, shadeMat);
+      addSculptedBlade(0.17, -0.02, -0.18, -1.02, 0, -0.55, 0.096, 0.068, 0.27, 0.05, true, shadeMat);
+      addSculptedBlade(0, 0.25, -0.02, -0.12, 0, 0.04, 0.124, 0.084, 0.4 * extraTall, 0.07, true, tipMat);
+      // Flequillo en "V" limpio sin cubrir los ojos
       if (style === 'ssj2_spiky' || style === 'gohan_beast_hair') {
-        addSpike(0.015, 0.215, 0.205, 2.24, 0, -0.06, 0.062, 0.2, 0.04, true, true);
-        addSpike(-0.14, 0.188, 0.19, 2.22, 0, 0.26, 0.05, 0.165, 0.03, true);
-        addSpike(0.145, 0.188, 0.19, 2.22, 0, -0.26, 0.05, 0.165, 0.03, true);
+        addSculptedBlade(0.015, 0.218, 0.206, 2.26, 0, -0.05, 0.068, 0.046, 0.2, 0.04, true, tipMat);
+        addSculptedBlade(-0.145, 0.19, 0.192, 2.22, 0, 0.28, 0.058, 0.042, 0.168, 0.03, true, mainMat);
+        addSculptedBlade(0.145, 0.19, 0.192, 2.22, 0, -0.28, 0.058, 0.042, 0.168, 0.03, true, mainMat);
       } else {
-        addSpike(-0.15, 0.186, 0.188, 2.22, 0, 0.3, 0.054, 0.18, 0.04, true);
-        addSpike(-0.04, 0.205, 0.202, 2.26, 0, 0.1, 0.056, 0.19, 0.04, true, true);
-        addSpike(0.065, 0.205, 0.202, 2.26, 0, -0.14, 0.056, 0.185, 0.04, true);
-        addSpike(0.158, 0.184, 0.186, 2.22, 0, -0.32, 0.052, 0.175, 0.04, true);
+        addSculptedBlade(-0.072, 0.214, 0.204, 2.28, 0, 0.18, 0.066, 0.044, 0.185, 0.04, true, tipMat);
+        addSculptedBlade(0.072, 0.214, 0.204, 2.28, 0, -0.18, 0.066, 0.044, 0.185, 0.04, true, mainMat);
+        addSculptedBlade(-0.17, 0.182, 0.184, 2.22, 0, 0.34, 0.058, 0.04, 0.165, 0.03, true, shadeMat);
+        addSculptedBlade(0.17, 0.182, 0.184, 2.22, 0, -0.34, 0.058, 0.04, 0.165, 0.03, true, shadeMat);
       }
     }
   } else if (style === 'vegeta_flame' || style === 'gojo_tall' || style === 'rengoku_flame' || style === 'tall_gon') {
     if (charId === 'allmight') {
       // Unmistakable twin towering golden V-antennas
       for (const s of [-1, 1] as const) {
-        addSpike(s * 0.08, 0.2, 0.13, 0.42, -s * 0.14, -s * 0.28, 0.095, 0.44, 0.09, true);
-        addSpike(s * 0.19, 0.16, -0.05, -0.2, 0, -s * 0.65, 0.082, 0.28, 0.04, true);
+        addSculptedBlade(s * 0.08, 0.2, 0.13, 0.42, -s * 0.14, -s * 0.28, 0.11, 0.078, 0.44, 0.09, true, mainMat);
+        addSculptedBlade(s * 0.19, 0.16, -0.05, -0.2, 0, -s * 0.65, 0.096, 0.068, 0.28, 0.04, true, shadeMat);
       }
     } else if (style === 'rengoku_flame') {
       // Iconic golden lion mane with crimson flame tips
       const crimsonMat = makeToonMat('#DC2626', { steps: 4, trackFlash });
       for (let i = -3; i <= 3; i += 1) {
         const ang = i * 0.28;
-        addSpike(
+        addSculptedBlade(
           Math.sin(ang) * 0.16,
           0.19,
           -0.08 - Math.abs(ang) * 0.04,
           -0.38 - Math.abs(ang) * 0.14,
           0,
           -ang * 0.72,
-          0.084,
+          0.102,
+          0.072,
           0.36,
           0.06,
           true,
-          false,
           mainMat
         );
-        // Crimson tip flare
-        addSpike(
+        addSculptedBlade(
           Math.sin(ang) * 0.22,
           0.26,
           -0.16 - Math.abs(ang) * 0.05,
           -0.55 - Math.abs(ang) * 0.14,
           0,
           -ang * 0.78,
-          0.052,
+          0.066,
+          0.048,
           0.2,
           0.05,
           true,
-          false,
           crimsonMat
         );
       }
       for (const s of [-1, 1] as const) {
-        addSpike(s * 0.21, 0.02, 0.02, 2.75, 0, -s * 0.25, 0.078, 0.34, 0.04, true, false, crimsonMat);
-        addSpike(s * 0.1, 0.16, 0.21, 2.42, 0, -s * 0.2, 0.052, 0.21, 0.03, true, false, mainMat);
+        addSculptedBlade(s * 0.21, 0.02, 0.02, 2.75, 0, -s * 0.25, 0.092, 0.062, 0.34, 0.04, true, crimsonMat);
+        addSculptedBlade(s * 0.1, 0.175, 0.205, 2.38, 0, -s * 0.22, 0.06, 0.042, 0.19, 0.03, true, mainMat);
       }
     } else {
       const heightScale = style === 'tall_gon' ? 1.85 : style === 'vegeta_flame' ? 1.28 : 1.05;
@@ -1726,33 +1789,38 @@ function buildStylizedHairGroup(
         hairPivot.add(col);
       }
       for (let i = 0; i < 7; i += 1) {
-        const ang = (i - 3) * 0.34;
-        addSpike(
+        const ang = (i - 3) * 0.3;
+        addSculptedBlade(
           Math.sin(ang) * 0.13,
-          0.2,
-          -0.05 - Math.abs(ang) * 0.04,
-          -0.16 - Math.abs(ang) * 0.18,
+          0.205,
+          -0.055 - Math.abs(ang) * 0.04,
+          -0.14 - Math.abs(ang) * 0.16,
           0,
-          -ang * 0.48,
-          0.078,
-          (0.32 - Math.abs(ang) * 0.04) * heightScale,
-          0.05,
+          -ang * 0.42,
+          0.098,
+          0.072,
+          (0.34 - Math.abs(ang) * 0.04) * heightScale,
+          0.06,
           true,
-          i % 2 === 1
+          i % 2 === 1 ? tipMat : mainMat
         );
       }
       if (style === 'vegeta_flame') {
-        // Sharp widow's peak hairline dropping cleanly onto forehead
+        // Sharp widow's peak hairline dropping cleanly onto forehead (Vegeta!)
         const peak = new THREE.Mesh(
-          createSculptedSpireGeo(0.068, 0.048, 0.14, 4, 0),
+          createSculptedSpireGeo(0.082, 0.048, 0.145, 4, 0),
           mainMat
         );
-        peak.position.set(0, 0.16, 0.22);
+        peak.position.set(0, 0.165, 0.218);
         peak.rotation.set(2.85, 0, 0);
+        addCelOutline(peak, 1.04);
         hairPivot.add(peak);
+        for (const s of [-1, 1] as const) {
+          addSculptedBlade(s * 0.19, 0.16, 0.06, -0.18, 0, -s * 0.38, 0.095, 0.068, 0.28, 0.05, true, shadeMat);
+        }
       } else {
-        addSpike(-0.08, 0.14, 0.21, 2.45, 0, 0.16, 0.045, 0.18, 0.03);
-        addSpike(0.08, 0.14, 0.21, 2.45, 0, -0.16, 0.045, 0.18, 0.03);
+        addSculptedBlade(-0.085, 0.17, 0.205, 2.34, 0, 0.18, 0.054, 0.038, 0.16, 0.03, true, mainMat);
+        addSculptedBlade(0.085, 0.17, 0.205, 2.34, 0, -0.18, 0.054, 0.038, 0.16, 0.03, true, mainMat);
       }
     }
   } else if (style === 'long_wild' || style === 'madara_mane' || style === 'mitsuri_braids' || style === 'twintails') {
@@ -1776,73 +1844,71 @@ function buildStylizedHairGroup(
       addCelOutline(crown, 1.052);
       hairPivot.add(crown);
 
-      // Iconic dramatic layered spiky SSJ3 / Madara lion mane flaring wide down the back (NO smooth banana!)
-      const upperFans = [-1.02, -0.64, -0.28, 0, 0.28, 0.64, 1.02];
+      // Melena dorada esculpida y compacta SSJ3 / Madara (sin espinas sueltas)
+      const upperFans = [-0.88, -0.52, -0.2, 0.2, 0.52, 0.88];
       upperFans.forEach((ang, idx) => {
-        const outer = Math.abs(ang) > 0.5;
-        addSpike(
-          Math.sin(ang) * 0.19,
-          0.16 + (1 - Math.abs(ang) * 0.42) * 0.06,
-          -0.14 - Math.cos(ang) * 0.06,
-          -0.88 - (idx % 2) * 0.14,
+        const outer = Math.abs(ang) > 0.45;
+        addSculptedBlade(
+          Math.sin(ang) * 0.18,
+          0.165 + (1 - Math.abs(ang) * 0.4) * 0.055,
+          -0.145 - Math.cos(ang) * 0.05,
+          -0.96 - (idx % 2) * 0.1,
           0,
-          -ang * 0.62,
-          outer ? 0.105 : 0.118,
-          outer ? 0.4 : 0.46,
-          0.08,
-          true,
-          idx % 2 === 1,
-          idx % 2 === 0 ? shadeMat : mainMat
-        );
-      });
-      // Mid cascading jagged mane tier reaching shoulders
-      for (let i = -3; i <= 3; i += 1) {
-        const frac = i / 3;
-        addSpike(
-          frac * 0.26,
-          0.05 - Math.abs(frac) * 0.04,
-          -0.2 - (1 - Math.abs(frac)) * 0.04,
-          -1.92 - Math.abs(frac) * 0.16,
-          0,
-          -frac * 0.56,
-          0.108 - Math.abs(frac) * 0.015,
-          0.54 - Math.abs(frac) * 0.08,
+          -ang * 0.5,
+          outer ? 0.122 : 0.136,
+          0.088,
+          outer ? 0.42 : 0.49,
           0.09,
           true,
-          i === 0,
+          idx % 2 === 0 ? shadeMat : tipMat
+        );
+      });
+      // Cascada gruesa de mechones esculpidos cayendo por la espalda
+      for (let i = -3; i <= 3; i += 1) {
+        const frac = i / 3;
+        addSculptedBlade(
+          frac * 0.24,
+          0.045 - Math.abs(frac) * 0.035,
+          -0.21 - (1 - Math.abs(frac)) * 0.035,
+          -1.96 - Math.abs(frac) * 0.14,
+          0,
+          -frac * 0.44,
+          0.126 - Math.abs(frac) * 0.015,
+          0.082,
+          0.56 - Math.abs(frac) * 0.08,
+          0.1,
+          true,
           Math.abs(i) % 2 === 1 ? shadeMat : mainMat
         );
       }
-      // Deep lower spiky tail tips fanning outward sharply with cel outlines
+      // Puntas inferiores de la melena SSJ3 separadas con contraste cel
       for (let i = -2; i <= 2; i += 1) {
         const frac = i / 2;
-        addSpike(
-          frac * 0.22,
+        addSculptedBlade(
+          frac * 0.2,
           -0.18,
-          -0.24 - (1 - Math.abs(frac)) * 0.05,
-          -2.72,
+          -0.25 - (1 - Math.abs(frac)) * 0.045,
+          -2.74,
           0,
-          -frac * 0.42,
-          0.102,
-          0.62 - Math.abs(frac) * 0.1,
-          0.1,
+          -frac * 0.36,
+          0.12,
+          0.078,
+          0.66 - Math.abs(frac) * 0.1,
+          0.11,
           true,
-          i % 2 === 0,
-          i % 2 === 0 ? mainMat : shadeMat
+          i % 2 === 0 ? tipMat : shadeMat
         );
       }
-      // Bold outward sweeping wing spikes framing the head (classic Goku SSJ3 silhouette)
+      // Alas laterales compactas hacia arriba-atrás (cohesionadas con la corona SSJ3)
       for (const s of [-1, 1] as const) {
-        addSpike(s * 0.22, 0.16, -0.04, -0.26, 0, -s * 1.05, 0.112, 0.42, 0.08, true, true);
-        addSpike(s * 0.25, 0.03, -0.08, -0.52, 0, -s * 1.38, 0.1, 0.36, 0.07, true, false, shadeMat);
+        addSculptedBlade(s * 0.215, 0.175, -0.05, -0.34, 0, -s * 0.82, 0.126, 0.082, 0.4, 0.08, true, mainMat);
+        addSculptedBlade(s * 0.235, 0.06, -0.1, -0.58, 0, -s * 1.12, 0.11, 0.074, 0.32, 0.07, true, shadeMat);
       }
-      // Signature sharp crown crest + lifted SSJ3 center forehead bang (keeps V-brow & teal eyes crisp)
-      addSpike(0, 0.26, -0.03, -0.22, 0, 0.08, 0.115, 0.4, 0.07, true, true);
-      addSpike(-0.09, 0.24, -0.06, -0.32, 0, 0.42, 0.1, 0.34, 0.06, true, false, shadeMat);
-      addSpike(0.09, 0.24, -0.06, -0.32, 0, -0.42, 0.1, 0.34, 0.06, true);
-      addSpike(0.015, 0.22, 0.205, 2.26, 0, -0.04, 0.062, 0.21, 0.04, true, true);
-      addSpike(-0.14, 0.185, 0.192, 2.24, 0, 0.28, 0.052, 0.175, 0.03, true);
-      addSpike(0.145, 0.185, 0.192, 2.24, 0, -0.28, 0.052, 0.175, 0.03, true);
+      // Cresta superior limpia + único mechón icónico frontal SSJ3 (deja libre el ceño y los ojos esmeralda)
+      addSculptedBlade(0, 0.255, -0.04, -0.24, 0, 0.04, 0.136, 0.09, 0.4, 0.08, true, tipMat);
+      addSculptedBlade(0.01, 0.218, 0.208, 2.28, 0, -0.03, 0.07, 0.046, 0.195, 0.04, true, tipMat);
+      addSculptedBlade(-0.145, 0.19, 0.194, 2.24, 0, 0.28, 0.06, 0.042, 0.165, 0.03, true, mainMat);
+      addSculptedBlade(0.145, 0.19, 0.194, 2.24, 0, -0.28, 0.06, 0.042, 0.165, 0.03, true, mainMat);
     } else {
       const count = style === 'twintails' ? 2 : isMitsuri ? 3 : 5;
       const greenTipMat = makeToonMat('#84CC16', { steps: 4, finish: 'hair', trackFlash });
@@ -2091,7 +2157,7 @@ function buildExpressiveFace(
   const faceMat = new THREE.MeshBasicMaterial({
     map: atlasTextures.idle,
     transparent: true,
-    alphaTest: 0.04,
+    alphaTest: 0,
     depthWrite: false,
     depthTest: true,
     polygonOffset: true,

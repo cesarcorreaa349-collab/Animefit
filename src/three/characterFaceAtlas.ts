@@ -102,6 +102,8 @@ export type CharacterFaceIrisStyle =
   | 'six_eyes'
   | 'sage_bar'
   | 'kurama_slit'
+  | 'sage_kurama_cross'
+  | 'ring_contract'
   | 'cat_slit'
   | 'ring_flame'
   | 'jewel_gradient'
@@ -1584,7 +1586,253 @@ export const characterFaceProfiles: Record<string, CharacterFaceProfile> = {
     eyeYOffset: 4,
     noseStyle: 'anime_v',
   },
+  // ---- Hunter x Hunter (faltantes en atlas previo) ----
+  killua: {
+    id: 'killua',
+    eyeStyle: 'mature_cool',
+    browStyle: 'slim_katana',
+    mouthStyle: 'cat_w',
+    irisStyle: 'jewel_gradient',
+    irisColorOverride: '#00D4FF',
+    browColorOverride: '#CBD5E1',
+    browOutlineColor: '#334155',
+    lashWeight: 1.24,
+    eyeSizeScale: [1.08, 0.96],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 2,
+    noseStyle: 'dot',
+  },
+  kurapika: {
+    id: 'kurapika',
+    eyeStyle: 'mature_cool',
+    browStyle: 'soft_curved',
+    mouthStyle: 'stoic_flat',
+    irisStyle: 'jewel_gradient',
+    irisColorOverride: '#EF4444',
+    browColorOverride: '#FACC15',
+    browOutlineColor: '#713F12',
+    lashWeight: 1.26,
+    eyeSizeScale: [1.06, 0.98],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 2,
+    noseStyle: 'anime_v',
+  },
+  leorio: {
+    id: 'leorio',
+    eyeStyle: 'shonen_bold',
+    browStyle: 'hero_bold',
+    mouthStyle: 'naruto_grin',
+    irisStyle: 'obsidian_dot',
+    lashWeight: 1.18,
+    eyeSizeScale: [1.04, 0.96],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 2,
+    noseStyle: 'anime_v',
+  },
+  hisoka: {
+    id: 'hisoka',
+    eyeStyle: 'freezer_emperor',
+    browStyle: 'villain_v',
+    mouthStyle: 'vegeta_smirk',
+    irisStyle: 'cat_slit',
+    irisColorOverride: '#FACC15',
+    browColorOverride: '#EC4899',
+    browOutlineColor: '#831843',
+    lashWeight: 1.3,
+    eyeSizeScale: [1.08, 0.88],
+    eyeSpreadScale: 0.97,
+    eyeYOffset: 3,
+    noseStyle: 'shadow_line',
+    fixedMarks: ['hisoka_paint'],
+  },
+  netero: {
+    id: 'netero',
+    eyeStyle: 'itachi_uchiha',
+    browStyle: 'caterpillar',
+    mouthStyle: 'gentle_smile',
+    irisStyle: 'obsidian_dot',
+    browColorOverride: '#F8FAFC',
+    browOutlineColor: '#475569',
+    lashWeight: 1.1,
+    eyeSizeScale: [1.02, 0.84],
+    eyeSpreadScale: 0.99,
+    eyeYOffset: 4,
+    noseStyle: 'shadow_line',
+  },
+  // ---- One Punch Man / Chainsaw Man / Black Clover / FMA / Classic ----
+  genos: {
+    id: 'genos',
+    eyeStyle: 'jinwoo_monarch',
+    browStyle: 'slim_katana',
+    mouthStyle: 'stoic_flat',
+    irisStyle: 'demon_glow',
+    scleraColor: '#090D16',
+    irisColorOverride: '#FACC15',
+    browColorOverride: '#FDE047',
+    browOutlineColor: '#713F12',
+    lashWeight: 1.24,
+    eyeSizeScale: [1.06, 0.88],
+    eyeSpreadScale: 0.97,
+    eyeYOffset: 3,
+    noseStyle: 'shadow_line',
+  },
+  garou: {
+    id: 'garou',
+    eyeStyle: 'bakugo_mha',
+    browStyle: 'vegeta_spike',
+    mouthStyle: 'maniac_teeth',
+    irisStyle: 'cat_slit',
+    irisColorOverride: '#EF4444',
+    browColorOverride: '#CBD5E1',
+    browOutlineColor: '#334155',
+    lashWeight: 1.3,
+    eyeSizeScale: [1.08, 0.88],
+    eyeSpreadScale: 0.96,
+    eyeYOffset: 4,
+    noseStyle: 'dbz_notch',
+    fixedMarks: ['kakashi_scar'],
+  },
+  denji: {
+    id: 'denji',
+    eyeStyle: 'buu_maniac',
+    browStyle: 'hero_bold',
+    mouthStyle: 'shark_smirk',
+    irisStyle: 'ring_contract',
+    irisColorOverride: '#F59E0B',
+    browColorOverride: '#FACC15',
+    browOutlineColor: '#713F12',
+    lashWeight: 1.24,
+    eyeSizeScale: [1.06, 0.92],
+    eyeSpreadScale: 0.97,
+    eyeYOffset: 3,
+    noseStyle: 'dot',
+  },
+  aki: {
+    id: 'aki',
+    eyeStyle: 'levi_aot',
+    browStyle: 'slim_katana',
+    mouthStyle: 'stoic_flat',
+    irisStyle: 'shonen_rich',
+    irisColorOverride: '#38BDF8',
+    lashWeight: 1.2,
+    eyeSizeScale: [1.04, 0.88],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 3,
+    noseStyle: 'anime_v',
+  },
+  power: {
+    id: 'power',
+    eyeStyle: 'buu_maniac',
+    browStyle: 'villain_v',
+    mouthStyle: 'demon_fang',
+    irisStyle: 'power_cross',
+    irisColorOverride: '#FACC15',
+    browColorOverride: '#FCA5A5',
+    browOutlineColor: '#7F1D1D',
+    lashWeight: 1.28,
+    eyeSizeScale: [1.08, 0.94],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 2,
+    noseStyle: 'dot',
+  },
+  asta: {
+    id: 'asta',
+    eyeStyle: 'naruto_fox',
+    browStyle: 'hero_bold',
+    mouthStyle: 'd_grin',
+    irisStyle: 'jewel_gradient',
+    irisColorOverride: '#22C55E',
+    browColorOverride: '#CBD5E1',
+    browOutlineColor: '#334155',
+    lashWeight: 1.26,
+    eyeSizeScale: [1.12, 1.1],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 2,
+    noseStyle: 'dot',
+    headbandShadeHint: true,
+  },
+  yuno: {
+    id: 'yuno',
+    eyeStyle: 'mature_cool',
+    browStyle: 'slim_katana',
+    mouthStyle: 'poker_line',
+    irisStyle: 'jewel_gradient',
+    irisColorOverride: '#F59E0B',
+    lashWeight: 1.22,
+    eyeSizeScale: [1.05, 0.9],
+    eyeSpreadScale: 0.98,
+    eyeYOffset: 3,
+    noseStyle: 'anime_v',
+  },
+  edward: {
+    id: 'edward',
+    eyeStyle: 'shonen_bold',
+    browStyle: 'vegeta_spike',
+    mouthStyle: 'vegeta_smirk',
+    irisStyle: 'jewel_gradient',
+    irisColorOverride: '#F59E0B',
+    browColorOverride: '#FACC15',
+    browOutlineColor: '#713F12',
+    lashWeight: 1.22,
+    eyeSizeScale: [1.06, 0.98],
+    eyeSpreadScale: 0.97,
+    eyeYOffset: 2,
+    noseStyle: 'anime_v',
+  },
+  yusuke: {
+    id: 'yusuke',
+    eyeStyle: 'goku_ssj_toriyama',
+    browStyle: 'hero_bold',
+    mouthStyle: 'vegeta_smirk',
+    irisStyle: 'obsidian_dot',
+    lashWeight: 1.24,
+    eyeSizeScale: [1.06, 0.94],
+    eyeSpreadScale: 0.97,
+    eyeYOffset: 2,
+    noseStyle: 'dbz_notch',
+  },
+  seiya: {
+    id: 'seiya',
+    eyeStyle: 'shonen_bold',
+    browStyle: 'goku_base_arch',
+    mouthStyle: 'naruto_grin',
+    irisStyle: 'shonen_rich',
+    irisColorOverride: '#0284C7',
+    browColorOverride: '#78350F',
+    browOutlineColor: '#451A03',
+    lashWeight: 1.24,
+    eyeSizeScale: [1.08, 1.06],
+    eyeSpreadScale: 0.97,
+    eyeYOffset: 1,
+    noseStyle: 'anime_v',
+  },
+  jotaro: {
+    id: 'jotaro',
+    eyeStyle: 'piccolo_namek',
+    browStyle: 'vegeta_spike',
+    mouthStyle: 'dbz_serious',
+    irisStyle: 'shonen_rich',
+    irisColorOverride: '#14B8A6',
+    browColorOverride: '#090D16',
+    lashWeight: 1.38,
+    eyeSizeScale: [1.08, 0.84],
+    eyeSpreadScale: 0.96,
+    eyeYOffset: 5,
+    noseStyle: 'shadow_line',
+    headbandShadeHint: true,
+  },
 };
+
+function isDarkHex(hex?: string): boolean {
+  if (!hex) return true;
+  const h = hex.replace('#', '').trim();
+  if (h.length < 6) return true;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return true;
+  return r * 0.299 + g * 0.587 + b * 0.114 < 78;
+}
 
 export function resolveCharacterFaceProfile(
   charId: string,
@@ -1594,15 +1842,111 @@ export function resolveCharacterFaceProfile(
   hairColor?: string
 ): CharacterFaceProfile {
   const id = (charId || '').toLowerCase();
+  const lowHair = (hairColor || '').toLowerCase();
+  const hairIsTransformed = !isDarkHex(hairColor);
+  const isBlond =
+    lowHair.includes('facc') ||
+    lowHair.includes('fde0') ||
+    lowHair.includes('fbbf') ||
+    lowHair.includes('eab3') ||
+    lowHair.includes('f59e');
+  const isBlueHair =
+    lowHair.includes('00d4') || lowHair.includes('38bd') || lowHair.includes('2563') || lowHair.includes('0ea5');
+  const isWhiteHair =
+    lowHair.includes('f8fa') || lowHair.includes('e2e8') || lowHair.includes('cbd5') || lowHair.includes('f1f5');
+  const isRedHair =
+    lowHair.includes('ff2e') || lowHair.includes('ef44') || lowHair.includes('dc26');
+  const isGreenHair =
+    lowHair.includes('4ade') || lowHair.includes('22c5') || lowHair.includes('84cc');
+  const isPurpleHair =
+    lowHair.includes('a855') || lowHair.includes('9333') || lowHair.includes('c084');
+
+  const resolveTransformedBrow = (base: CharacterFaceProfile): Pick<CharacterFaceProfile, 'browColorOverride' | 'browOutlineColor'> => {
+    if (isBlond) return { browColorOverride: '#FACC15', browOutlineColor: '#713F12' };
+    if (isBlueHair) return { browColorOverride: hairColor || '#0EA5E9', browOutlineColor: '#0C4A6E' };
+    if (isWhiteHair) return { browColorOverride: '#F1F5F9', browOutlineColor: '#334155' };
+    if (isRedHair) return { browColorOverride: '#EF4444', browOutlineColor: '#7F1D1D' };
+    if (isGreenHair) return { browColorOverride: '#4ADE80', browOutlineColor: '#14532D' };
+    if (isPurpleHair) return { browColorOverride: '#A855F7', browOutlineColor: '#4C1D95' };
+    return { browColorOverride: base.browColorOverride, browOutlineColor: base.browOutlineColor };
+  };
+
   if (id === 'goku') {
     if (facialMark === 'no_brow_ssj3') return characterFaceProfiles.goku_ssj3;
-    return stageIndex > 0 ? characterFaceProfiles.goku_ssj : characterFaceProfiles.goku;
+    // Ultra Instinct Sign mantiene pelo oscuro pero ojos serenos plateados
+    if (eyeShape === 'cool' && !hairIsTransformed) {
+      return {
+        ...characterFaceProfiles.goku_ssj,
+        id: 'goku_ui_sign',
+        mouthStyle: 'stoic_flat',
+        browColorOverride: '#0B0F18',
+        browOutlineColor: undefined,
+        irisColorOverride: undefined,
+        irisStyle: 'demon_glow',
+      };
+    }
+    // Kaioken mantiene pelo y cejas negras con mirada feroz (NO SSJ amarillo!)
+    if (!hairIsTransformed) {
+      if (eyeShape === 'fierce' && stageIndex > 0) {
+        return {
+          ...characterFaceProfiles.goku,
+          id: 'goku_kaioken',
+          eyeStyle: 'goku_ssj_toriyama',
+          mouthStyle: 'dbz_serious',
+        };
+      }
+      return characterFaceProfiles.goku;
+    }
+    const browPatch = resolveTransformedBrow(characterFaceProfiles.goku_ssj);
+    return {
+      ...characterFaceProfiles.goku_ssj,
+      id: isWhiteHair ? 'goku_mui' : isBlueHair ? 'goku_ssb' : isRedHair ? 'goku_ssg' : 'goku_ssj',
+      mouthStyle: isWhiteHair ? 'stoic_flat' : isRedHair ? 'gentle_smile' : 'dbz_serious',
+      irisStyle: isWhiteHair ? 'demon_glow' : 'dbz_solid',
+      irisColorOverride: undefined,
+      ...browPatch,
+    };
   }
   if (id === 'buu') {
     return stageIndex === 0 ? characterFaceProfiles.buu_fat : characterFaceProfiles.buu_evil;
   }
+  if (id === 'vegeta') {
+    const base = characterFaceProfiles.vegeta;
+    if (facialMark === 'no_brow_ssj3') {
+      return {
+        ...base,
+        id: 'vegeta_ego',
+        browStyle: 'none_ssj3',
+        browColorOverride: undefined,
+        browOutlineColor: undefined,
+        irisStyle: 'demon_glow',
+        irisColorOverride: undefined,
+        fixedMarks: ['ssj3_brow_ridge'],
+      };
+    }
+    if (stageIndex > 0 && hairIsTransformed) {
+      return {
+        ...base,
+        id: isBlueHair ? 'vegeta_ssb' : isRedHair ? 'vegeta_ssg' : 'vegeta_ssj',
+        irisStyle: 'dbz_solid',
+        irisColorOverride: undefined,
+        ...resolveTransformedBrow(base),
+      };
+    }
+    return base;
+  }
   if (id === 'gogeta' || id === 'vegito') {
-    return stageIndex > 0 ? characterFaceProfiles.goku_ssj : characterFaceProfiles.vegeta;
+    const base = stageIndex > 0 ? characterFaceProfiles.goku_ssj : characterFaceProfiles.vegeta;
+    if (stageIndex > 0 && hairIsTransformed) {
+      return {
+        ...base,
+        id: `${id}_s${stageIndex}`,
+        irisStyle: 'dbz_solid',
+        irisColorOverride: undefined,
+        ...resolveTransformedBrow(base),
+      };
+    }
+    return base;
   }
   if (id === 'frieza') return characterFaceProfiles.freezer;
   if (characterFaceProfiles[id]) {
@@ -1612,21 +1956,36 @@ export function resolveCharacterFaceProfile(
     if (facialMark === 'majin_m') extraMarks.add('majin_m');
     if (facialMark === 'kurama_whiskers') extraMarks.add('naruto_whiskers');
     if (facialMark === 'no_brow_ssj3') extraMarks.add('ssj3_brow_ridge');
+    if (facialMark === 'sasuke_rinnegan') extraMarks.delete('itachi_tears');
 
     const dynamicBrowStyle = facialMark === 'no_brow_ssj3' ? 'none_ssj3' : base.browStyle;
-    const dynamicIrisStyle =
-      facialMark === 'kurama_whiskers'
-        ? 'kurama_slit'
-        : facialMark === 'sage_eyes'
-        ? 'sage_bar'
-        : facialMark === 'rinnegan'
-        ? 'rinnegan'
-        : facialMark === 'six_eyes'
-        ? 'six_eyes'
-        : base.irisStyle;
+    const isNarutoSixPaths =
+      id === 'naruto' && facialMark === 'kurama_whiskers' && (eyeShape === 'demon' || stageIndex >= 3);
+    const dynamicIrisStyle: CharacterFaceIrisStyle = isNarutoSixPaths
+      ? 'sage_kurama_cross'
+      : facialMark === 'kurama_whiskers'
+      ? 'kurama_slit'
+      : facialMark === 'sage_eyes'
+      ? 'sage_bar'
+      : facialMark === 'rinnegan'
+      ? 'rinnegan'
+      : facialMark === 'six_eyes'
+      ? 'six_eyes'
+      : (id === 'gohan' || id === 'trunks' || id === 'broly') && stageIndex > 0 && hairIsTransformed
+      ? 'dbz_solid'
+      : base.irisStyle;
+
+    const saiyanStagePatch =
+      (id === 'gohan' || id === 'trunks' || id === 'broly') && stageIndex > 0 && hairIsTransformed
+        ? {
+            irisColorOverride: undefined,
+            ...resolveTransformedBrow(base),
+          }
+        : {};
 
     return {
       ...base,
+      ...saiyanStagePatch,
       browStyle: dynamicBrowStyle,
       irisStyle: dynamicIrisStyle,
       fixedMarks: extraMarks.size > 0 ? Array.from(extraMarks) : undefined,
@@ -1634,13 +1993,6 @@ export function resolveCharacterFaceProfile(
   }
 
   // Fallback personalizado (nunca idéntico para todos)
-  const lowHair = (hairColor || '').toLowerCase();
-  const isBlond =
-    lowHair.includes('facc') ||
-    lowHair.includes('fde0') ||
-    lowHair.includes('fbbf') ||
-    lowHair.includes('eab3') ||
-    lowHair.includes('f59e');
   const marks: CharacterFaceFixedMark[] = [];
   if (facialMark === 'whiskers' || facialMark === 'kurama_whiskers') marks.push('naruto_whiskers');
   if (facialMark === 'sage_eyes') marks.push('sage_eyeshadow');
@@ -1652,6 +2004,7 @@ export function resolveCharacterFaceProfile(
   if (facialMark === 'sukuna') marks.push('sukuna_marks');
   if (facialMark === 'todoroki_burn') marks.push('todoroki_burn');
   if (facialMark === 'freckles') marks.push('freckles');
+  if (facialMark === 'jester_paint') marks.push('hisoka_paint');
 
   const isCute = id === 'hinata' || id === 'uraraka' || id === 'anya' || id === 'nobara';
   return {
@@ -1844,9 +2197,23 @@ export function createConformingFaceShieldGeo(
 // HIGH-RES 512x512 LAYERED FACE ATLAS CACHE (LRU + REFCOUNT SAFE DISPOSE)
 // ============================================================================
 
-const MAX_FACE_ATLAS_CACHE = 180;
+const MAX_FACE_ATLAS_CACHE = 220;
+const MAX_BASE_LAYER_CACHE = 64;
 const FACE_ATLAS_CACHE = new Map<string, THREE.Texture>();
 const FACE_ATLAS_REFCOUNTS = new Map<THREE.Texture, number>();
+const FACE_BASE_LAYER_CACHE = new Map<string, HTMLCanvasElement>();
+let FACE_ATLAS_ANISOTROPY = 8;
+
+/** Configura la anisotropía real según capacidades WebGL del renderer activo. */
+export function setFaceAtlasMaxAnisotropy(maxAnisotropy: number): void {
+  const clamped = Math.max(1, Math.min(16, Math.floor(maxAnisotropy || 8)));
+  if (clamped === FACE_ATLAS_ANISOTROPY) return;
+  FACE_ATLAS_ANISOTROPY = clamped;
+  for (const tex of FACE_ATLAS_CACHE.values()) {
+    tex.anisotropy = clamped;
+    tex.needsUpdate = true;
+  }
+}
 
 export function isCachedFaceAtlasTexture(tex: THREE.Texture): boolean {
   return FACE_ATLAS_REFCOUNTS.has(tex) || Array.from(FACE_ATLAS_CACHE.values()).includes(tex);
@@ -1890,6 +2257,33 @@ function setCachedAtlas(key: string, tex: THREE.Texture): THREE.Texture {
     }
   }
   return tex;
+}
+
+function getOrCreateBaseLayerCanvas(
+  baseKey: string,
+  draw: (ctx: CanvasRenderingContext2D, size: number) => void
+): HTMLCanvasElement {
+  const existing = FACE_BASE_LAYER_CACHE.get(baseKey);
+  if (existing) {
+    FACE_BASE_LAYER_CACHE.delete(baseKey);
+    FACE_BASE_LAYER_CACHE.set(baseKey, existing);
+    return existing;
+  }
+  const size = 512;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    draw(ctx, size);
+  }
+  FACE_BASE_LAYER_CACHE.set(baseKey, c);
+  if (FACE_BASE_LAYER_CACHE.size > MAX_BASE_LAYER_CACHE) {
+    const oldestKey = FACE_BASE_LAYER_CACHE.keys().next().value;
+    if (oldestKey) FACE_BASE_LAYER_CACHE.delete(oldestKey);
+  }
+  return c;
 }
 
 function drawRoundedRectPath(
@@ -2337,9 +2731,16 @@ function drawSingleEye(
       (profile.id === 'kakashi' && side === 1));
   const isByakugan = profile.irisStyle === 'byakugan' || facialMark === 'byakugan';
   const isSixEyes = profile.irisStyle === 'six_eyes' || facialMark === 'six_eyes';
-  const isSage = profile.irisStyle === 'sage_bar' || facialMark === 'sage_eyes';
-  const isKurama = profile.irisStyle === 'kurama_slit' || facialMark === 'kurama_whiskers';
+  const isSage =
+    profile.irisStyle === 'sage_bar' ||
+    profile.irisStyle === 'sage_kurama_cross' ||
+    facialMark === 'sage_eyes';
+  const isKurama =
+    profile.irisStyle === 'kurama_slit' ||
+    profile.irisStyle === 'sage_kurama_cross' ||
+    facialMark === 'kurama_whiskers';
   const isPower = profile.irisStyle === 'power_cross' || facialMark === 'power_eyes';
+  const isRingContract = profile.irisStyle === 'ring_contract';
 
   const isToriyama =
     profile.eyeStyle === 'goku_base_toriyama' ||
@@ -2485,18 +2886,66 @@ function drawSingleEye(
         ctx.ellipse(ix, iy, irx * rr, iry * rr, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+      // Auténtico Rinnegan de 6 tomoe en Sasuke cuando side === 1
+      if (profile.id === 'sasuke' && facialMark === 'sasuke_rinnegan') {
+        for (const ringMul of [0.34, 0.62]) {
+          for (let k = 0; k < 3; k += 1) {
+            const a = (k / 3) * Math.PI * 2 + (ringMul > 0.5 ? 0.55 : -0.2);
+            const tx = ix + Math.cos(a) * irx * ringMul;
+            const ty = iy + Math.sin(a) * iry * ringMul;
+            ctx.save();
+            ctx.translate(tx, ty);
+            ctx.rotate(a + Math.PI * 0.52);
+            ctx.fillStyle = '#0B0617';
+            ctx.beginPath();
+            ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(0, -4.4);
+            ctx.quadraticCurveTo(8, -3.5, 7.5, 5);
+            ctx.quadraticCurveTo(3, 1, 0, 4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+    } else if (isRingContract) {
+      ctx.strokeStyle = '#451A03';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, irx * 0.64, iry * 0.64, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, irx * 0.38, iry * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (isSharingan) {
       ctx.strokeStyle = '#1A0505';
-      ctx.lineWidth = 3.8;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.ellipse(ix, iy, irx * 0.58, iry * 0.58, 0, 0, Math.PI * 2);
       ctx.stroke();
+      // Auténtico tomoe curvo en coma del Sharingan (NO puntos simples)
       for (let k = 0; k < 3; k += 1) {
-        const a = (k / 3) * Math.PI * 2 + 0.4;
+        const a = (k / 3) * Math.PI * 2 + 0.35;
+        const tx = ix + Math.cos(a) * irx * 0.58;
+        const ty = iy + Math.sin(a) * iry * 0.58;
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(a + Math.PI * 0.52);
         ctx.fillStyle = '#090202';
         ctx.beginPath();
-        ctx.arc(ix + Math.cos(a) * irx * 0.58, iy + Math.sin(a) * iry * 0.58, 7.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
         ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.quadraticCurveTo(13, -6, 12, 8);
+        ctx.quadraticCurveTo(5, 2, 0, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
       }
     } else if (isSixEyes) {
       ctx.strokeStyle = '#FFFFFF';
@@ -2526,7 +2975,14 @@ function drawSingleEye(
     // Pupila
     const pScale = isSpecial ? 0.66 : isCharging ? 0.8 : isAttack ? 0.86 : expression === 'victory' ? 1.08 : 1.0;
     ctx.fillStyle = '#07090F';
-    if (isSage) {
+    if (isSage && isKurama) {
+      // Cruz icónica Modo Sabio de los Seis Caminos (barra horizontal + hendidura vertical Kurama)
+      drawRoundedRectPath(ctx, ix - irx * 0.72, iy - 6.5, irx * 1.44, 13, 3.5);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(ix, iy, 6.2 * pScale, iry * 0.74, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isSage) {
       drawRoundedRectPath(ctx, ix - irx * 0.72, iy - 7.5, irx * 1.44, 15, 4);
       ctx.fill();
     } else if (isKurama || effectiveIrisStyle === 'cat_slit') {
@@ -2543,21 +2999,40 @@ function drawSingleEye(
       ctx.fill();
     }
 
-    // Brillos nítidos de anime
+    // Brillos nítidos y fibras radiales por estilo de estudio anime
     if (!isRinnegan && !isByakugan) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.78)';
-      ctx.lineWidth = isToriyama ? 3.5 : 5.5;
-      ctx.beginPath();
-      ctx.arc(ix, iy + 4, irx * 0.62, Math.PI * 0.2, Math.PI * 0.8);
-      ctx.stroke();
+      if (effectiveIrisStyle === 'naruto_sapphire' || effectiveIrisStyle === 'jewel_gradient' || effectiveIrisStyle === 'shonen_rich') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 10; k += 1) {
+          const ang = (k / 10) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(ix + Math.cos(ang) * irx * 0.42, iy + Math.sin(ang) * iry * 0.42);
+          ctx.lineTo(ix + Math.cos(ang) * irx * 0.88, iy + Math.sin(ang) * iry * 0.88);
+          ctx.stroke();
+        }
+      }
+      if (effectiveIrisStyle === 'jewel_gradient') {
+        // Destello inferior luminoso estilo Demon Slayer / Ufotable
+        ctx.fillStyle = 'rgba(255,255,255,0.52)';
+        ctx.beginPath();
+        ctx.ellipse(ix, iy + iry * 0.48, irx * 0.52, iry * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(255,255,255,0.82)';
+        ctx.lineWidth = isToriyama ? 4 : 5.5;
+        ctx.beginPath();
+        ctx.arc(ix, iy + 4, irx * 0.62, Math.PI * 0.2, Math.PI * 0.8);
+        ctx.stroke();
+      }
 
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.ellipse(ix - irx * 0.34, iy - iry * 0.34, isToriyama ? 8 : 11.5, isToriyama ? 6.5 : 9.5, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(ix - irx * 0.34, iy - iry * 0.34, isToriyama ? 8.5 : 12, isToriyama ? 7 : 10, -0.32, 0, Math.PI * 2);
       ctx.fill();
       if (!isToriyama && profile.eyeStyle !== 'buu_maniac') {
         ctx.beginPath();
-        ctx.arc(ix + irx * 0.34, iy + iry * 0.28, 5.5, 0, Math.PI * 2);
+        ctx.arc(ix + irx * 0.34, iy + iry * 0.28, 6, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -2568,43 +3043,60 @@ function drawSingleEye(
   // Contorno completo de tinta anime (Toriyama exige borde inferior y lateral firme)
   traceEyeShape(ctx, profile.eyeStyle, halfW, halfH, isIntense, topSq);
   ctx.strokeStyle = isSixEyes ? '#E2E8F0' : ink;
-  ctx.lineWidth = isToriyama ? 7.5 : 5.5;
+  ctx.lineWidth = isToriyama ? 8 : 5.5;
   ctx.stroke();
 
-  // Pestaña superior gruesa con peso de carácter
+  // Pestaña superior gruesa afilada (estilo key-animation japonés)
   ctx.strokeStyle = isSixEyes ? '#F8FAFC' : ink;
-  ctx.lineWidth = 12 * profile.lashWeight;
+  ctx.lineWidth = 12.5 * profile.lashWeight;
   ctx.beginPath();
   if (profile.eyeStyle === 'goku_ssj_toriyama' || profile.eyeStyle === 'goku_ssj3_ridge') {
     const outerY = -halfH * (profile.eyeStyle === 'goku_ssj3_ridge' ? 0.84 : 0.94) + topSq * 0.7;
     const innerY = -halfH * (isIntense ? 0.0 : 0.16) + topSq;
-    ctx.moveTo(-halfW * 1.02, outerY + 6);
+    ctx.moveTo(-halfW * 1.04, outerY + 6);
     ctx.lineTo(-halfW * 0.56, outerY - 8);
-    ctx.lineTo(halfW * 1.0, innerY);
+    ctx.lineTo(halfW * 1.02, innerY);
   } else if (profile.eyeStyle === 'luffy_oda' || profile.eyeStyle === 'rocklee_bold' || profile.eyeStyle === 'chopper_star') {
     const rX = halfW * 0.86;
     const rY = halfH * (isIntense ? 0.92 : 1.08);
     ctx.ellipse(0, 0, rX, rY, 0, Math.PI * 1.08, Math.PI * 1.92);
   } else if (profile.eyeStyle === 'naruto_fox') {
     const topY = -halfH * (isIntense ? 0.88 : 1.06) + topSq;
-    ctx.moveTo(-halfW * 0.94, 4);
-    ctx.bezierCurveTo(-halfW * 0.84, topY, halfW * 0.64, topY - 4, halfW * 0.94, -halfH * (isIntense ? 0.14 : 0.3) + topSq);
+    ctx.moveTo(-halfW * 0.96, 4);
+    ctx.bezierCurveTo(-halfW * 0.84, topY, halfW * 0.64, topY - 4, halfW * 0.96, -halfH * (isIntense ? 0.14 : 0.3) + topSq);
   } else if (profile.eyeStyle === 'sasuke_uchiha' || profile.eyeStyle === 'sukuna_king' || profile.eyeStyle === 'bakugo_mha' || profile.eyeStyle === 'vegeta_prince') {
-    ctx.moveTo(-halfW * 1.06, -halfH * 0.88 + topSq);
+    ctx.moveTo(-halfW * 1.08, -halfH * 0.88 + topSq);
     ctx.lineTo(-halfW * 0.2, -halfH * 0.68 + topSq);
-    ctx.lineTo(halfW * 1.0, (isIntense ? 8 : -2) + topSq);
+    ctx.lineTo(halfW * 1.02, (isIntense ? 8 : -2) + topSq);
   } else if (profile.eyeStyle === 'levi_aot' || profile.eyeStyle === 'kakashi_lazy') {
-    ctx.moveTo(-halfW * 1.0, -halfH * 0.32 + topSq);
+    ctx.moveTo(-halfW * 1.02, -halfH * 0.32 + topSq);
     ctx.lineTo(halfW * 0.98, -halfH * 0.28 + topSq);
   } else if (profile.eyeStyle === 'goku_base_toriyama') {
-    ctx.moveTo(-halfW * 0.9, -halfH * 0.14 + topSq * 0.6);
+    ctx.moveTo(-halfW * 0.92, -halfH * 0.14 + topSq * 0.6);
     ctx.quadraticCurveTo(-halfW * 0.72, -halfH * 1.18 + topSq, halfW * 0.08, -halfH * 1.06 + topSq);
-    ctx.quadraticCurveTo(halfW * 0.78, -halfH * 0.9, halfW * 0.94, -halfH * (isIntense ? 0.25 : 0.42) + topSq);
+    ctx.quadraticCurveTo(halfW * 0.78, -halfH * 0.9, halfW * 0.96, -halfH * (isIntense ? 0.25 : 0.42) + topSq);
   } else {
-    ctx.moveTo(-halfW * 0.94, -halfH * 0.3 + topSq * 0.6);
-    ctx.bezierCurveTo(-halfW * 0.56, -halfH * 1.06 + topSq, halfW * 0.56, -halfH * 1.02 + topSq, halfW * 0.94, -halfH * 0.22 + topSq);
+    ctx.moveTo(-halfW * 0.96, -halfH * 0.3 + topSq * 0.6);
+    ctx.bezierCurveTo(-halfW * 0.56, -halfH * 1.06 + topSq, halfW * 0.56, -halfH * 1.02 + topSq, halfW * 0.96, -halfH * 0.22 + topSq);
   }
   ctx.stroke();
+
+  // Pliegue de doble párpado anime (futae) + pestaña exterior inferior fina
+  if (profile.eyeStyle !== 'buu_sleepy' && profile.eyeStyle !== 'saitama_opm' && profile.eyeStyle !== 'luffy_oda') {
+    ctx.strokeStyle = isSixEyes ? 'rgba(226,232,240,0.8)' : 'rgba(15, 23, 42, 0.48)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-halfW * 0.62, -halfH * 0.92 + topSq);
+    ctx.quadraticCurveTo(0, -halfH * 1.16 + topSq, halfW * 0.58, -halfH * 0.78 + topSq);
+    ctx.stroke();
+    // Piquito fino de esquina exterior
+    ctx.strokeStyle = isSixEyes ? '#F8FAFC' : ink;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-halfW * 0.92, -halfH * 0.1 + topSq * 0.5);
+    ctx.lineTo(-halfW * 1.08, -halfH * 0.28 + topSq * 0.5);
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
@@ -2739,34 +3231,44 @@ function drawEyebrow(
     innerY -= 4;
   }
 
-  const traceBrow = () => {
+  // Trazo caligráfico afilado (grueso en el centro/entrecejo, punta aguda exterior estilo manga)
+  const buildTaperedBrow = () => {
+    const midX = (outerX + innerX) * 0.48;
+    const isArched =
+      profile.browStyle === 'soft_curved' ||
+      profile.browStyle === 'goku_base_arch' ||
+      profile.browStyle === 'naruto_arch' ||
+      profile.browStyle === 'caterpillar';
+    const isFlame = profile.browStyle === 'rengoku_flame';
+    const midY = isArched ? Math.min(outerY, innerY) - 22 : (outerY + innerY) * 0.5;
     ctx.beginPath();
-    ctx.moveTo(outerX, outerY);
-    if (profile.browStyle === 'rengoku_flame') {
-      ctx.lineTo(-28, outerY - 26);
-      ctx.lineTo(12, outerY - 10);
-      ctx.lineTo(innerX, innerY);
-    } else if (profile.browStyle === 'soft_curved' || profile.browStyle === 'goku_base_arch' || profile.browStyle === 'naruto_arch') {
-      ctx.quadraticCurveTo(-4, Math.min(outerY, innerY) - 22, innerX, innerY);
-    } else if (profile.browStyle === 'caterpillar') {
-      ctx.quadraticCurveTo(-6, Math.min(outerY, innerY) - 26, innerX, innerY);
+    if (isFlame) {
+      ctx.moveTo(outerX, outerY);
+      ctx.lineTo(-28, outerY - 28 - thick * 0.4);
+      ctx.lineTo(14, outerY - 12 - thick * 0.35);
+      ctx.lineTo(innerX, innerY - thick * 0.55);
+      ctx.lineTo(innerX + 2, innerY + thick * 0.52);
+      ctx.lineTo(12, outerY - 4 + thick * 0.3);
+      ctx.lineTo(-24, outerY - 12 + thick * 0.28);
     } else {
-      ctx.lineTo(innerX, innerY);
+      ctx.moveTo(outerX, outerY + 2);
+      ctx.quadraticCurveTo(midX, midY - thick * 0.66, innerX, innerY - thick * 0.56);
+      ctx.lineTo(innerX + 3, innerY + thick * 0.52);
+      ctx.quadraticCurveTo(midX, midY + thick * 0.48, outerX, outerY + 2);
     }
+    ctx.closePath();
   };
 
-  // Borde exterior de tinta oscura para que cejas doradas/blancas/rojas resalten al 100% en 2.5D
   if (profile.browOutlineColor) {
+    buildTaperedBrow();
     ctx.strokeStyle = profile.browOutlineColor;
-    ctx.lineWidth = thick + 8;
-    traceBrow();
+    ctx.lineWidth = 7.5;
     ctx.stroke();
   }
 
-  ctx.strokeStyle = browHex;
-  ctx.lineWidth = thick;
-  traceBrow();
-  ctx.stroke();
+  buildTaperedBrow();
+  ctx.fillStyle = browHex;
+  ctx.fill();
 
   // Rizo característico de Sanji en el extremo interior
   if (profile.browStyle === 'sanji_curl') {
@@ -2793,9 +3295,17 @@ function drawEyebrow(
 function drawMouthLayer(
   ctx: CanvasRenderingContext2D,
   profile: CharacterFaceProfile,
-  expression: FaceAtlasExpression
+  expression: FaceAtlasExpression,
+  facialMark?: ChibiFacialMark
 ): void {
-  if (profile.fixedMarks?.includes('kakashi_mask')) return;
+  // Ocultar boca 2D cuando el personaje lleva máscara opaca, bambú 3D o calavera 3D
+  if (
+    profile.fixedMarks?.includes('kakashi_mask') ||
+    facialMark === 'bamboo' ||
+    facialMark === 'skull_face'
+  ) {
+    return;
+  }
   const ink = '#1A0B0E';
   ctx.save();
   ctx.lineCap = 'round';
@@ -3195,12 +3705,38 @@ function drawFixedMarksLayer(
         ctx.stroke();
       }
     } else if (m === 'tanjiro_scar') {
+      // Marca de fuego en la frente izquierda de Tanjiro (derecha del espectador)
       ctx.fillStyle = '#991B1B';
       ctx.beginPath();
-      ctx.moveTo(leftEyeX - 28, eyeY - 92);
-      ctx.quadraticCurveTo(leftEyeX - 4, eyeY - 154, leftEyeX + 32, eyeY - 102);
-      ctx.lineTo(leftEyeX + 12, eyeY - 68);
-      ctx.lineTo(leftEyeX - 22, eyeY - 66);
+      ctx.moveTo(rightEyeX - 30, eyeY - 94);
+      ctx.lineTo(rightEyeX - 10, eyeY - 148);
+      ctx.lineTo(rightEyeX + 12, eyeY - 114);
+      ctx.lineTo(rightEyeX + 34, eyeY - 138);
+      ctx.lineTo(rightEyeX + 38, eyeY - 82);
+      ctx.lineTo(rightEyeX + 12, eyeY - 64);
+      ctx.lineTo(rightEyeX - 18, eyeY - 68);
+      ctx.closePath();
+      ctx.fill();
+    } else if (m === 'hisoka_paint') {
+      // Estrella carmesí en mejilla derecha (izq. espectador) y lágrima turquesa en izquierda (der. espectador)
+      ctx.fillStyle = '#E11D48';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI * 0.5;
+        const r = i % 2 === 0 ? 22 : 9;
+        const px = leftEyeX - 12 + Math.cos(a) * r;
+        const py = eyeY + 86 + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#06B6D4';
+      ctx.beginPath();
+      ctx.moveTo(rightEyeX + 12, eyeY + 64);
+      ctx.bezierCurveTo(rightEyeX + 30, eyeY + 90, rightEyeX + 26, eyeY + 110, rightEyeX + 12, eyeY + 112);
+      ctx.bezierCurveTo(rightEyeX - 2, eyeY + 110, rightEyeX - 6, eyeY + 90, rightEyeX + 12, eyeY + 64);
       ctx.closePath();
       ctx.fill();
     } else if (m === 'ssj3_brow_ridge') {
@@ -3267,10 +3803,11 @@ function drawFixedMarksLayer(
       ctx.closePath();
       ctx.fill();
     } else if (m === 'gaara_kanji') {
+      // Kanji 愛 en la frente izquierda de Gaara (derecha del espectador)
       ctx.fillStyle = '#DC2626';
-      ctx.font = 'bold 62px sans-serif';
+      ctx.font = 'bold 54px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('愛', leftEyeX - 2, eyeY - 84);
+      ctx.fillText('愛', rightEyeX + 4, eyeY - 82);
     } else if (m === 'gaara_rings') {
       ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
       for (const ex of [leftEyeX, rightEyeX]) {
@@ -3353,12 +3890,13 @@ function drawFixedMarksLayer(
       ctx.lineTo(266, eyeY - 34);
       ctx.stroke();
     } else if (m === 'shanks_scar') {
+      // Tres cicatrices verticales sobre el ojo IZQUIERDO de Shanks (derecha del espectador)
       ctx.strokeStyle = '#991B1B';
       ctx.lineWidth = 7.5;
       for (const dx of [-18, 0, 18]) {
         ctx.beginPath();
-        ctx.moveTo(leftEyeX + dx - 4, eyeY - 52);
-        ctx.lineTo(leftEyeX + dx + 4, eyeY + 62);
+        ctx.moveTo(rightEyeX + dx - 4, eyeY - 52);
+        ctx.lineTo(rightEyeX + dx + 4, eyeY + 62);
         ctx.stroke();
       }
     } else if (m === 'sanemi_scars' || m === 'kenpachi_scar') {
@@ -3371,20 +3909,22 @@ function drawFixedMarksLayer(
       ctx.lineTo(352, eyeY + 86);
       ctx.stroke();
     } else if (m === 'kirishima_scar') {
+      // Cicatriz pequeña sobre el ojo DERECHO de Kirishima (izquierda del espectador)
       ctx.strokeStyle = '#991B1B';
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(rightEyeX + 18, eyeY - 62);
-      ctx.lineTo(rightEyeX + 22, eyeY + 20);
+      ctx.moveTo(leftEyeX - 18, eyeY - 62);
+      ctx.lineTo(leftEyeX - 22, eyeY + 20);
       ctx.stroke();
     } else if (m === 'tengen_tattoo') {
+      // Maquillaje llamativo alrededor del ojo IZQUIERDO de Tengen (derecha del espectador)
       ctx.fillStyle = '#DC2626';
       ctx.beginPath();
-      ctx.arc(leftEyeX - 42, eyeY + 2, 24, 0, Math.PI * 2);
+      ctx.arc(rightEyeX + 42, eyeY + 2, 24, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FACC15';
       ctx.beginPath();
-      ctx.arc(leftEyeX - 42, eyeY + 2, 9, 0, Math.PI * 2);
+      ctx.arc(rightEyeX + 42, eyeY + 2, 9, 0, Math.PI * 2);
       ctx.fill();
     } else if (m === 'freckles') {
       ctx.fillStyle = '#451A03';
@@ -3440,10 +3980,16 @@ function drawFixedMarksLayer(
         ctx.fill();
       }
     } else if (m === 'allmight_shadow') {
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
-      for (const ex of [leftEyeX, rightEyeX]) {
+      // Cuencas oscuras cónicas estilo cómic de All Might
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.92)';
+      for (const s of [-1, 1] as const) {
+        const ex = s === -1 ? leftEyeX : rightEyeX;
         ctx.beginPath();
-        ctx.ellipse(ex, eyeY, 72, 46, 0, 0, Math.PI * 2);
+        ctx.moveTo(ex - s * 78, eyeY - 38);
+        ctx.lineTo(ex + s * 64, eyeY - 14);
+        ctx.lineTo(ex + s * 46, eyeY + 44);
+        ctx.lineTo(ex - s * 68, eyeY + 34);
+        ctx.closePath();
         ctx.fill();
       }
     } else if (m === 'endeavor_flame_mask') {
@@ -3494,7 +4040,7 @@ export function getFaceAtlasTexture512(
   facialMark: ChibiFacialMark,
   stageIndex: number
 ): THREE.Texture {
-  const key = `atlas512_v2_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
+  const key = `atlas512_v4_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
   const cached = getCachedAtlas(key);
   if (cached) return cached;
 
@@ -3514,76 +4060,124 @@ export function getFaceAtlasTexture512(
   const eyeSpreadPx = 114 * profile.eyeSpreadScale;
   const leftEyeX = size * 0.5 - eyeSpreadPx;
   const rightEyeX = size * 0.5 + eyeSpreadPx;
-  const eyeY = 232 + profile.eyeYOffset;
-  const mouthY = 398;
+  // Ojos ligeramente más bajos para dejar aire limpio bajo vinchas ninja y flequillos 3D
+  const eyeY = 242 + profile.eyeYOffset;
+  const mouthY = 406;
 
-  // ---- CAPA 1: Base / rubor solo en tiernos + sombra vincha + KO + marcas fijas + nariz ----
-  if (profile.blush) {
-    for (const bx of [leftEyeX - 42, rightEyeX + 42]) {
-      const bg = ctx.createRadialGradient(bx, eyeY + 74, 6, bx, eyeY + 74, 44);
-      bg.addColorStop(0, 'rgba(251, 113, 133, 0.48)');
-      bg.addColorStop(1, 'rgba(251, 113, 133, 0)');
-      ctx.fillStyle = bg;
+  // ---- CAPA 1 CACHEADA: Identidad fija (rubor tierno, sombra vincha, cicatrices, bigotes, máscara, nariz) ----
+  const baseKey = `base512_v4_${profile.id}_s${stageIndex}_${facialMark}_${skinColor}`;
+  const baseCanvas = getOrCreateBaseLayerCanvas(baseKey, (bctx) => {
+    if (profile.blush) {
+      for (const bx of [leftEyeX - 42, rightEyeX + 42]) {
+        const bg = bctx.createRadialGradient(bx, eyeY + 72, 6, bx, eyeY + 72, 42);
+        bg.addColorStop(0, 'rgba(251, 113, 133, 0.46)');
+        bg.addColorStop(1, 'rgba(251, 113, 133, 0)');
+        bctx.fillStyle = bg;
+        bctx.beginPath();
+        bctx.ellipse(bx, eyeY + 72, 42, 22, 0, 0, Math.PI * 2);
+        bctx.fill();
+      }
+    }
+
+    if (profile.headbandShadeHint) {
+      const hg = bctx.createLinearGradient(0, 30, 0, 126);
+      hg.addColorStop(0, 'rgba(15, 23, 42, 0.36)');
+      hg.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      bctx.fillStyle = hg;
+      bctx.fillRect(28, 30, 456, 96);
+    }
+
+    drawFixedMarksLayer(bctx, profile, leftEyeX, rightEyeX, eyeY, mouthY, skinColor);
+
+    const noseShade = `#${new THREE.Color(skinColor || '#F2C094').multiplyScalar(0.62).getHexString()}`;
+    if (profile.noseStyle === 'dbz_notch') {
+      bctx.strokeStyle = '#1E1108';
+      bctx.lineWidth = 6;
+      bctx.lineCap = 'round';
+      bctx.lineJoin = 'round';
+      bctx.beginPath();
+      bctx.moveTo(254, eyeY + 56);
+      bctx.lineTo(244, eyeY + 84);
+      bctx.lineTo(260, eyeY + 84);
+      bctx.stroke();
+    } else if (profile.noseStyle === 'anime_v') {
+      bctx.strokeStyle = noseShade;
+      bctx.lineWidth = 6;
+      bctx.lineCap = 'round';
+      bctx.beginPath();
+      bctx.moveTo(256, eyeY + 60);
+      bctx.lineTo(248, eyeY + 86);
+      bctx.lineTo(262, eyeY + 88);
+      bctx.stroke();
+    } else if (profile.noseStyle === 'dot') {
+      bctx.fillStyle = noseShade;
+      bctx.beginPath();
+      bctx.ellipse(256, eyeY + 80, 6.5, 5, 0, 0, Math.PI * 2);
+      bctx.fill();
+    } else if (profile.noseStyle === 'shadow_line') {
+      bctx.strokeStyle = noseShade;
+      bctx.lineWidth = 5;
+      bctx.beginPath();
+      bctx.moveTo(256, eyeY + 54);
+      bctx.lineTo(252, eyeY + 88);
+      bctx.stroke();
+    }
+  });
+
+  ctx.drawImage(baseCanvas, 0, 0);
+
+  // ---- CAPA 2 DINÁMICA: Sombras y trazos de emoción, ojos, cejas, boca y FX por estado ----
+  if (expression === 'ko') {
+    const kg = ctx.createLinearGradient(0, 30, 0, 246);
+    kg.addColorStop(0, 'rgba(30, 41, 59, 0.44)');
+    kg.addColorStop(1, 'rgba(30, 41, 59, 0)');
+    ctx.fillStyle = kg;
+    ctx.fillRect(28, 30, 456, 216);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.34)';
+    ctx.lineWidth = 4;
+    for (let gx = 92; gx <= 420; gx += 36) {
       ctx.beginPath();
-      ctx.ellipse(bx, eyeY + 74, 44, 24, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(gx, 46);
+      ctx.lineTo(gx, 140 + (gx % 3) * 14);
+      ctx.stroke();
     }
   }
 
-  if (profile.headbandShadeHint) {
-    const hg = ctx.createLinearGradient(0, 36, 0, 118);
-    hg.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
-    hg.addColorStop(1, 'rgba(15, 23, 42, 0)');
-    ctx.fillStyle = hg;
-    ctx.fillRect(28, 36, 456, 82);
-  }
-
-  if (expression === 'ko') {
-    const kg = ctx.createLinearGradient(0, 30, 0, 230);
-    kg.addColorStop(0, 'rgba(30, 41, 59, 0.38)');
-    kg.addColorStop(1, 'rgba(30, 41, 59, 0)');
-    ctx.fillStyle = kg;
-    ctx.fillRect(28, 30, 456, 200);
-  }
-
-  drawFixedMarksLayer(ctx, profile, leftEyeX, rightEyeX, eyeY, mouthY, skinColor);
-
-  // Nariz fiel al estilo anime (DBZ notch / punto / sombra)
-  const noseShade = `#${new THREE.Color(skinColor || '#F2C094').multiplyScalar(0.62).getHexString()}`;
-  if (profile.noseStyle === 'dbz_notch') {
-    ctx.strokeStyle = '#1E1108';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
+  // Saitama "Modo Serio": sombreado dramático vertical en frente durante carga/ataque/definitiva
+  if (
+    profile.eyeStyle === 'saitama_opm' &&
+    (expression === 'charging' || expression === 'attack' || expression === 'special')
+  ) {
+    const sg = ctx.createLinearGradient(0, 48, 0, eyeY + 12);
+    sg.addColorStop(0, 'rgba(15, 23, 42, 0.38)');
+    sg.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(64, 48, 384, eyeY - 36);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.moveTo(254, eyeY + 58);
-    ctx.lineTo(244, eyeY + 86);
-    ctx.lineTo(260, eyeY + 86);
-    ctx.stroke();
-  } else if (profile.noseStyle === 'anime_v') {
-    ctx.strokeStyle = noseShade;
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(256, eyeY + 62);
-    ctx.lineTo(248, eyeY + 88);
-    ctx.lineTo(262, eyeY + 90);
-    ctx.stroke();
-  } else if (profile.noseStyle === 'dot') {
-    ctx.fillStyle = noseShade;
-    ctx.beginPath();
-    ctx.ellipse(256, eyeY + 82, 6.5, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (profile.noseStyle === 'shadow_line') {
-    ctx.strokeStyle = noseShade;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(256, eyeY + 56);
-    ctx.lineTo(252, eyeY + 90);
+    ctx.moveTo(234, eyeY - 32);
+    ctx.lineTo(246, eyeY + 4);
+    ctx.moveTo(278, eyeY - 32);
+    ctx.lineTo(266, eyeY + 4);
     ctx.stroke();
   }
 
-  // ---- CAPA 2: Ojos con soporte de heterocromía, cejas con contorno, boca y FX ----
+  // Líneas de tensión sutiles en pómulos durante carga/ataque/definitiva/daño
+  if (expression === 'charging' || expression === 'attack' || expression === 'special' || expression === 'hurt') {
+    ctx.strokeStyle = 'rgba(120, 53, 15, 0.3)';
+    ctx.lineWidth = 3.5;
+    for (const s of [-1, 1] as const) {
+      const cx = s === -1 ? leftEyeX - 24 : rightEyeX + 24;
+      for (let t = 0; t < 2; t += 1) {
+        ctx.beginPath();
+        ctx.moveTo(cx - s * 12, eyeY + 74 + t * 14);
+        ctx.lineTo(cx + s * 18, eyeY + 64 + t * 14);
+        ctx.stroke();
+      }
+    }
+  }
+
   const lowerHair = (hairColor || '').toLowerCase();
   const isBlond =
     lowerHair.includes('facc') ||
@@ -3593,18 +4187,39 @@ export function getFaceAtlasTexture512(
     lowerHair.includes('f59e');
   const browHex =
     profile.browColorOverride ||
-    (isBlond ? '#FACC15' : lowerHair.includes('38bd') ? '#0EA5E9' : '#0B0F18');
+    (isBlond ? '#FACC15' : lowerHair.includes('38bd') || lowerHair.includes('00d4') ? '#0EA5E9' : '#0B0F18');
 
   let defaultIris = profile.irisColorOverride || eyeColor || '#1E293B';
-  if (profile.irisStyle === 'kurama_slit' && (expression === 'charging' || expression === 'attack' || expression === 'special')) {
+  if (
+    (profile.irisStyle === 'kurama_slit' || profile.irisStyle === 'sage_kurama_cross') &&
+    (expression === 'charging' || expression === 'attack' || expression === 'special')
+  ) {
     defaultIris = '#EF4444';
   }
-  if (profile.id === 'goku_ssj' || profile.id === 'goku_ssj3') {
+  if (
+    profile.id === 'goku_ssj' ||
+    profile.id === 'goku_ssj3' ||
+    profile.id === 'goku_ssb' ||
+    profile.id === 'goku_ssg' ||
+    profile.id === 'goku_mui' ||
+    profile.id === 'goku_ui_sign'
+  ) {
     const low = (eyeColor || '').toLowerCase();
-    defaultIris =
-      low.includes('ef44') || low.includes('dc26') || low.includes('38bd') || low.includes('e2e8')
-        ? eyeColor
-        : '#10B981';
+    if (
+      low.includes('ef44') ||
+      low.includes('dc26') ||
+      low.includes('ff2e') ||
+      low.includes('38bd') ||
+      low.includes('00d4') ||
+      low.includes('60a5') ||
+      low.includes('e2e8') ||
+      low.includes('cbd5') ||
+      low.includes('f8fa')
+    ) {
+      defaultIris = eyeColor;
+    } else {
+      defaultIris = '#14B8A6';
+    }
   }
 
   const leftIris = profile.leftIrisColorOverride || defaultIris;
@@ -3624,17 +4239,18 @@ export function getFaceAtlasTexture512(
 
   ctx.save();
   ctx.translate(256, mouthY);
-  drawMouthLayer(ctx, profile, expression);
+  drawMouthLayer(ctx, profile, expression, facialMark);
   ctx.restore();
 
-  if (expression === 'hurt' || expression === 'charging' || expression === 'ko') {
+  // Gota de sudor anime SOLO en hurt / ko (NO en charging para no restar epicidad)
+  if (expression === 'hurt' || expression === 'ko') {
     ctx.save();
-    ctx.translate(426, 152);
+    ctx.translate(446, 174);
     ctx.rotate(0.18);
     ctx.beginPath();
-    ctx.moveTo(0, -28);
-    ctx.bezierCurveTo(22, 6, 18, 30, 0, 32);
-    ctx.bezierCurveTo(-18, 30, -22, 6, 0, -28);
+    ctx.moveTo(0, -26);
+    ctx.bezierCurveTo(20, 6, 16, 28, 0, 30);
+    ctx.bezierCurveTo(-16, 28, -20, 6, 0, -26);
     ctx.closePath();
     ctx.fillStyle = '#38BDF8';
     ctx.fill();
@@ -3643,35 +4259,54 @@ export function getFaceAtlasTexture512(
     ctx.stroke();
     ctx.fillStyle = '#E0F2FE';
     ctx.beginPath();
-    ctx.ellipse(-5, 8, 4.5, 9, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(-4.5, 7, 4, 8, -0.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  // Destellos de concentración / energía en charging (reemplaza gota cómica)
+  if (expression === 'charging') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+    ctx.lineWidth = 4.5;
+    for (const s of [-1, 1] as const) {
+      const gx = s === -1 ? leftEyeX - 78 : rightEyeX + 78;
+      ctx.beginPath();
+      ctx.moveTo(gx, eyeY - 36);
+      ctx.lineTo(gx + s * 16, eyeY - 54);
+      ctx.moveTo(gx + s * 4, eyeY - 12);
+      ctx.lineTo(gx + s * 22, eyeY - 18);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   if (expression === 'special') {
     ctx.save();
-    ctx.translate(402, 118);
+    ctx.translate(432, 138);
     ctx.strokeStyle = '#DC2626';
     ctx.lineWidth = 5.5;
     ctx.beginPath();
-    ctx.moveTo(-14, -4);
-    ctx.quadraticCurveTo(-4, -4, -4, -14);
-    ctx.moveTo(14, -4);
-    ctx.quadraticCurveTo(4, -4, 4, -14);
-    ctx.moveTo(-14, 4);
-    ctx.quadraticCurveTo(-4, 4, -4, 14);
-    ctx.moveTo(14, 4);
-    ctx.quadraticCurveTo(4, 4, 4, 14);
+    ctx.moveTo(-13, -4);
+    ctx.quadraticCurveTo(-4, -4, -4, -13);
+    ctx.moveTo(13, -4);
+    ctx.quadraticCurveTo(4, -4, 4, -13);
+    ctx.moveTo(-13, 4);
+    ctx.quadraticCurveTo(-4, 4, -4, 13);
+    ctx.moveTo(13, 4);
+    ctx.quadraticCurveTo(4, 4, 4, 13);
     ctx.stroke();
     ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
+  tex.anisotropy = FACE_ATLAS_ANISOTROPY;
   tex.needsUpdate = true;
 
   return setCachedAtlas(key, tex);
