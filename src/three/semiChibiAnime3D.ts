@@ -27,7 +27,14 @@ export type SemiChibiRoleKind =
   | 'elite'
   | 'boss';
 
-export type SemiChibiExpression = 'default' | 'attack' | 'hit' | 'fierce' | 'charge' | 'dash';
+export type SemiChibiExpression =
+  | 'idle'
+  | 'charging'
+  | 'attack'
+  | 'special'
+  | 'hurt'
+  | 'ko'
+  | 'victory';
 
 export type SemiChibiFlashMat =
   | THREE.MeshToonMaterial
@@ -1830,13 +1837,13 @@ function buildStylizedHairGroup(
         addSpike(s * 0.22, 0.16, -0.04, -0.26, 0, -s * 1.05, 0.112, 0.42, 0.08, true, true);
         addSpike(s * 0.25, 0.03, -0.08, -0.52, 0, -s * 1.38, 0.1, 0.36, 0.07, true, false, shadeMat);
       }
-      // Signature sharp crown crest + iconic single SSJ3 center forehead bang
+      // Signature sharp crown crest + lifted SSJ3 center forehead bang (keeps V-brow & teal eyes crisp)
       addSpike(0, 0.26, -0.03, -0.22, 0, 0.08, 0.115, 0.4, 0.07, true, true);
       addSpike(-0.09, 0.24, -0.06, -0.32, 0, 0.42, 0.1, 0.34, 0.06, true, false, shadeMat);
       addSpike(0.09, 0.24, -0.06, -0.32, 0, -0.42, 0.1, 0.34, 0.06, true);
-      addSpike(0.015, 0.2, 0.215, 2.38, 0, -0.04, 0.068, 0.27, 0.04, true, true);
-      addSpike(-0.13, 0.16, 0.2, 2.34, 0, 0.24, 0.056, 0.22, 0.03, true);
-      addSpike(0.14, 0.16, 0.2, 2.34, 0, -0.24, 0.056, 0.22, 0.03, true);
+      addSpike(0.015, 0.22, 0.205, 2.26, 0, -0.04, 0.062, 0.21, 0.04, true, true);
+      addSpike(-0.14, 0.185, 0.192, 2.24, 0, 0.28, 0.052, 0.175, 0.03, true);
+      addSpike(0.145, 0.185, 0.192, 2.24, 0, -0.28, 0.052, 0.175, 0.03, true);
     } else {
       const count = style === 'twintails' ? 2 : isMitsuri ? 3 : 5;
       const greenTipMat = makeToonMat('#84CC16', { steps: 4, finish: 'hair', trackFlash });
@@ -2029,8 +2036,39 @@ function buildStylizedHairGroup(
 // SCULPTED 3D ANIME EXPRESSIVE FACE & HEADGEAR
 // ============================================================================
 
+const MAX_FACE_TEX_CACHE = 180;
 const ANIME_EYE_TEX_CACHE = new Map<string, THREE.Texture>();
 const ANIME_MOUTH_TEX_CACHE = new Map<string, THREE.Texture>();
+const FACE_TEX_REFCOUNTS = new Map<THREE.Texture, number>();
+
+function getCachedFaceTex(cache: Map<string, THREE.Texture>, key: string): THREE.Texture | undefined {
+  const tex = cache.get(key);
+  if (tex) {
+    // LRU touch
+    cache.delete(key);
+    cache.set(key, tex);
+  }
+  return tex;
+}
+
+function setCachedFaceTex(
+  cache: Map<string, THREE.Texture>,
+  key: string,
+  tex: THREE.Texture
+): THREE.Texture {
+  cache.set(key, tex);
+  if (cache.size > MAX_FACE_TEX_CACHE) {
+    for (const [oldKey, oldTex] of cache.entries()) {
+      if (cache.size <= MAX_FACE_TEX_CACHE) break;
+      if ((FACE_TEX_REFCOUNTS.get(oldTex) ?? 0) <= 0) {
+        cache.delete(oldKey);
+        FACE_TEX_REFCOUNTS.delete(oldTex);
+        oldTex.dispose();
+      }
+    }
+  }
+  return tex;
+}
 
 type AnimeFaceArchetype =
   | 'goku_base'
@@ -2104,7 +2142,7 @@ function getAnimeEyeCanvasTexture(
   expression: SemiChibiExpression
 ): THREE.Texture {
   const key = `c2d_eye_${archetype}_${eyeColor}_${eyeShape || 'def'}_${side}_${facialMark}_${expression}`;
-  const cached = ANIME_EYE_TEX_CACHE.get(key);
+  const cached = getCachedFaceTex(ANIME_EYE_TEX_CACHE, key);
   if (cached) return cached;
 
   const w = 256;
@@ -2138,8 +2176,32 @@ function getAnimeEyeCanvasTexture(
   const isSixEyes = facialMark === 'six_eyes' || archetype === 'gojo';
   const isPower = facialMark === 'power_eyes';
 
-  // ---- HIT / IMPACT WINCE: iconic anime "> <" squeezed shut pain eyes! ----
-  if (expression === 'hit') {
+  // ---- KO / DEFEATED: bold anime "X X" eyes! ----
+  if (expression === 'ko') {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 22;
+    ctx.beginPath();
+    ctx.moveTo(54, 50);
+    ctx.lineTo(198, 146);
+    ctx.moveTo(198, 50);
+    ctx.lineTo(54, 146);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(64, 58);
+    ctx.lineTo(188, 138);
+    ctx.stroke();
+    ctx.restore();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return setCachedFaceTex(ANIME_EYE_TEX_CACHE, key, tex);
+  }
+
+  // ---- HURT / IMPACT WINCE: iconic anime "> <" squeezed shut pain eyes! ----
+  if (expression === 'hurt') {
     ctx.strokeStyle = ink;
     ctx.lineWidth = 24;
     ctx.beginPath();
@@ -2159,8 +2221,7 @@ function getAnimeEyeCanvasTexture(
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
-    ANIME_EYE_TEX_CACHE.set(key, tex);
-    return tex;
+    return setCachedFaceTex(ANIME_EYE_TEX_CACHE, key, tex);
   }
 
   // ---- ZORO CLOSED VERTICAL-SCARRED LEFT EYE (character's left = viewer's right = side 1) ----
@@ -2182,12 +2243,11 @@ function getAnimeEyeCanvasTexture(
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
-    ANIME_EYE_TEX_CACHE.set(key, tex);
-    return tex;
+    return setCachedFaceTex(ANIME_EYE_TEX_CACHE, key, tex);
   }
 
   // ---- FAT MAJIN BUU: iconic happy/sleepy curved closed slit eyes ----
-  if (archetype === 'buu_fat' && expression !== 'attack' && expression !== 'charge' && expression !== 'fierce') {
+  if (archetype === 'buu_fat' && expression !== 'attack' && expression !== 'special' && expression !== 'charging') {
     ctx.strokeStyle = '#1C0D26';
     ctx.lineWidth = 22;
     ctx.beginPath();
@@ -2198,12 +2258,11 @@ function getAnimeEyeCanvasTexture(
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
-    ANIME_EYE_TEX_CACHE.set(key, tex);
-    return tex;
+    return setCachedFaceTex(ANIME_EYE_TEX_CACHE, key, tex);
   }
 
-  // ---- SAITAMA DEADPAN: iconic minimalist oval blank eyes on default/dash ----
-  if (archetype === 'saitama' && (expression === 'default' || expression === 'dash')) {
+  // ---- SAITAMA DEADPAN: iconic minimalist oval blank eyes on idle ----
+  if (archetype === 'saitama' && expression === 'idle') {
     ctx.fillStyle = '#FFFFFF';
     ctx.strokeStyle = ink;
     ctx.lineWidth = 11;
@@ -2219,8 +2278,7 @@ function getAnimeEyeCanvasTexture(
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
-    ANIME_EYE_TEX_CACHE.set(key, tex);
-    return tex;
+    return setCachedFaceTex(ANIME_EYE_TEX_CACHE, key, tex);
   }
 
   // Resolve iconic per-character iris hex
@@ -2230,7 +2288,7 @@ function getAnimeEyeCanvasTexture(
   else if (isByakugan) irisHex = '#E2E8F0';
   else if (isSixEyes) irisHex = '#38BDF8';
   else if (isSage) irisHex = '#FACC15';
-  else if (isKurama && (expression === 'charge' || expression === 'attack' || expression === 'fierce')) irisHex = '#EF4444';
+  else if (isKurama && (expression === 'charging' || expression === 'attack' || expression === 'special')) irisHex = '#EF4444';
   else if (archetype === 'naruto') irisHex = '#2563EB';
   else if (archetype === 'goku_ssj' || archetype === 'goku_ssj3') {
     const low = (eyeColor || '').toLowerCase();
@@ -2252,7 +2310,8 @@ function getAnimeEyeCanvasTexture(
     archetype === 'gohan' ||
     archetype === 'piccolo' ||
     archetype === 'freezer';
-  const isIntense = expression === 'charge' || expression === 'attack' || expression === 'fierce';
+  const isSpecial = expression === 'special';
+  const isIntense = expression === 'charging' || expression === 'attack' || isSpecial;
 
   // ---- Build Authentic Per-Anime Eye Contour Path ----
   ctx.beginPath();
@@ -2327,7 +2386,7 @@ function getAnimeEyeCanvasTexture(
   ctx.fillRect(0, 0, w, 140);
 
   // Draw iris sized & styled to exact anime archetype!
-  const irisX = expression === 'dash' ? 148 : 132;
+  const irisX = expression === 'attack' ? 140 : 132;
   const irisY = archetype === 'goku_ssj3' ? 112 : archetype === 'levi' ? 106 : 102;
   const irisRx =
     archetype === 'luffy'
@@ -2363,9 +2422,18 @@ function getAnimeEyeCanvasTexture(
   ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
   ctx.fillStyle = ig;
   ctx.fill();
-  ctx.lineWidth = isSixEyes ? 6 : 8;
-  ctx.strokeStyle = isSixEyes ? '#E0F2FE' : ink;
+  ctx.lineWidth = isSixEyes || isSpecial ? 7 : 8;
+  ctx.strokeStyle = isSixEyes ? '#E0F2FE' : isSpecial ? '#FEF08A' : ink;
   ctx.stroke();
+
+  if (isSpecial) {
+    // Luminous flaring inner aura ring on Special / Ultimate gaze!
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(irisX, irisY, irisRx * 0.78, irisRy * 0.78, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   if (isRinnegan) {
     ctx.strokeStyle = '#2E1065';
@@ -2396,8 +2464,8 @@ function getAnimeEyeCanvasTexture(
     ctx.stroke();
   }
 
-  // Pupil (tiny sharp fierce dot for DBZ/power-up, horizontal bar for Sage, vertical slit for Kurama/Freezer/Buu!)
-  const pScale = isIntense ? 0.78 : 1.0;
+  // Pupil (tiny sharp fierce dot for DBZ/special, horizontal bar for Sage, vertical slit for Kurama/Freezer/Buu!)
+  const pScale = isSpecial ? 0.62 : isIntense ? 0.78 : expression === 'victory' ? 1.06 : 1.0;
   ctx.fillStyle = '#090C14';
   if (isSage) {
     ctx.beginPath();
@@ -2501,8 +2569,7 @@ function getAnimeEyeCanvasTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
-  ANIME_EYE_TEX_CACHE.set(key, tex);
-  return tex;
+  return setCachedFaceTex(ANIME_EYE_TEX_CACHE, key, tex);
 }
 
 function getAnimeMouthCanvasTexture(
@@ -2511,7 +2578,7 @@ function getAnimeMouthCanvasTexture(
   facialMark: ChibiFacialMark
 ): THREE.Texture {
   const key = `c2d_mouth_${archetype}_${expression}_${facialMark}`;
-  const cached = ANIME_MOUTH_TEX_CACHE.get(key);
+  const cached = getCachedFaceTex(ANIME_MOUTH_TEX_CACHE, key);
   if (cached) return cached;
 
   const w = 256;
@@ -2531,7 +2598,16 @@ function getAnimeMouthCanvasTexture(
   ctx.lineJoin = 'round';
   const ink = '#1A0B0E';
 
-  if (expression === 'hit') {
+  if (expression === 'ko') {
+    // Dizzy wavy defeated anime mouth
+    ctx.beginPath();
+    ctx.moveTo(46, 68);
+    ctx.bezierCurveTo(78, 36, 108, 96, 134, 62);
+    ctx.bezierCurveTo(158, 34, 186, 94, 212, 62);
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+  } else if (expression === 'hurt') {
     // Authentic clenched gritted teeth grimace!
     ctx.beginPath();
     ctx.moveTo(34, 64);
@@ -2554,18 +2630,23 @@ function getAnimeMouthCanvasTexture(
       ctx.lineTo(tx, 82);
     }
     ctx.stroke();
-  } else if (expression === 'charge' || expression === 'attack') {
+  } else if (expression === 'charging' || expression === 'attack' || expression === 'special') {
     // Epic wide roaring anime shout / Kamehameha battle-cry mouth!
+    const isSpecial = expression === 'special';
     const isAttack = expression === 'attack';
     ctx.beginPath();
-    if (isAttack) {
+    if (isSpecial) {
+      ctx.moveTo(22, 34);
+      ctx.quadraticCurveTo(128, 12, 234, 34);
+      ctx.bezierCurveTo(226, 122, 30, 122, 22, 34);
+    } else if (isAttack) {
       ctx.moveTo(30, 44);
       ctx.quadraticCurveTo(128, 28, 226, 40);
       ctx.bezierCurveTo(216, 114, 42, 118, 30, 44);
     } else {
-      ctx.moveTo(44, 34);
-      ctx.quadraticCurveTo(128, 22, 212, 34);
-      ctx.bezierCurveTo(222, 108, 34, 108, 44, 34);
+      ctx.moveTo(52, 42);
+      ctx.quadraticCurveTo(128, 30, 204, 42);
+      ctx.bezierCurveTo(210, 96, 46, 96, 52, 42);
     }
     ctx.closePath();
     ctx.fillStyle = '#5B0E1D';
@@ -2575,41 +2656,41 @@ function getAnimeMouthCanvasTexture(
     ctx.clip();
     // Upper teeth bar
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(28, 24, 200, 26);
-    // Lower teeth bar on roaring charge
+    ctx.fillRect(20, 18, 216, isSpecial ? 28 : 24);
+    // Lower teeth bar on roaring charge / special
     if (!isAttack) {
-      ctx.fillRect(46, 86, 164, 22);
+      ctx.fillRect(42, isSpecial ? 92 : 76, 172, 22);
     }
     // Pink tongue
     ctx.fillStyle = '#FB7185';
     ctx.beginPath();
-    ctx.ellipse(128, 96, 54, 28, 0, 0, Math.PI * 2);
+    ctx.ellipse(128, isSpecial ? 98 : 90, isSpecial ? 62 : 50, 26, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Sharp fangs for Naruto / Luffy / Kid Buu / Ichigo
-    if (archetype === 'buu_evil' || archetype === 'naruto' || archetype === 'ichigo') {
+    // Sharp fangs for Naruto / Luffy / Kid Buu / Ichigo or Special roar
+    if (isSpecial || archetype === 'buu_evil' || archetype === 'naruto' || archetype === 'ichigo') {
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.moveTo(64, 44);
-      ctx.lineTo(74, 62);
-      ctx.lineTo(84, 44);
-      ctx.moveTo(172, 44);
-      ctx.lineTo(182, 62);
-      ctx.lineTo(192, 44);
+      ctx.moveTo(58, 40);
+      ctx.lineTo(70, 62);
+      ctx.lineTo(82, 40);
+      ctx.moveTo(174, 40);
+      ctx.lineTo(186, 62);
+      ctx.lineTo(198, 40);
       ctx.fill();
     }
     ctx.restore();
 
-    ctx.lineWidth = 10;
+    ctx.lineWidth = isSpecial ? 11 : 10;
     ctx.strokeStyle = ink;
     ctx.stroke();
-  } else if (expression === 'fierce' || expression === 'dash') {
-    if (archetype === 'naruto' || archetype === 'luffy' || archetype === 'buu_evil') {
-      // Confident battle grin showing teeth!
+  } else if (expression === 'victory') {
+    if (archetype === 'naruto' || archetype === 'luffy' || archetype === 'buu_fat' || archetype === 'buu_evil') {
+      // Triumphant open anime grin showing teeth!
       ctx.beginPath();
-      ctx.moveTo(46, 50);
-      ctx.quadraticCurveTo(128, 42, 210, 44);
-      ctx.quadraticCurveTo(198, 92, 128, 92);
-      ctx.quadraticCurveTo(58, 92, 46, 50);
+      ctx.moveTo(42, 48);
+      ctx.quadraticCurveTo(128, 38, 214, 42);
+      ctx.quadraticCurveTo(200, 96, 128, 96);
+      ctx.quadraticCurveTo(56, 96, 42, 48);
       ctx.closePath();
       ctx.fillStyle = '#FFFFFF';
       ctx.fill();
@@ -2618,20 +2699,20 @@ function getAnimeMouthCanvasTexture(
       ctx.stroke();
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(62, 68);
-      ctx.lineTo(194, 66);
+      ctx.moveTo(60, 68);
+      ctx.lineTo(196, 66);
       ctx.stroke();
     } else {
-      // Sharp proud Saiyan / Uchiha diagonal smirk
+      // Sharp proud Saiyan / Uchiha victorious smirk
       ctx.strokeStyle = ink;
       ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.moveTo(68, 72);
-      ctx.quadraticCurveTo(138, 74, 198, 46);
+      ctx.moveTo(64, 70);
+      ctx.quadraticCurveTo(138, 82, 200, 44);
       ctx.stroke();
     }
   } else {
-    // Signature resting 'default' anime mouth per character!
+    // Signature resting 'idle' anime mouth per character!
     if (archetype === 'luffy' || archetype === 'buu_fat') {
       // Big joyful wide grin
       ctx.beginPath();
@@ -2716,8 +2797,7 @@ function getAnimeMouthCanvasTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
-  ANIME_MOUTH_TEX_CACHE.set(key, tex);
-  return tex;
+  return setCachedFaceTex(ANIME_MOUTH_TEX_CACHE, key, tex);
 }
 
 function createCurvedEyePlaneGeo(width: number, height: number, curveZ = 0.018): THREE.BufferGeometry {
@@ -2781,17 +2861,34 @@ function buildExpressiveFace(
     faceRoot.add(mesh);
   };
 
-  // Pre-build cached Canvas2D eye & mouth textures for ALL 6 dynamic combat expressions!
-  const expressions: SemiChibiExpression[] = ['default', 'fierce', 'charge', 'attack', 'hit', 'dash'];
+  // Pre-build cached Canvas2D eye & mouth textures for ALL 7 dynamic combat expressions!
+  const expressions: SemiChibiExpression[] = [
+    'idle',
+    'charging',
+    'attack',
+    'special',
+    'hurt',
+    'ko',
+    'victory',
+  ];
   const eyeTextures = {} as Record<SemiChibiExpression, [THREE.Texture, THREE.Texture]>;
   const mouthTextures = {} as Record<SemiChibiExpression, THREE.Texture>;
+  const usedFaceTexSet = new Set<THREE.Texture>();
   for (const expr of expressions) {
-    eyeTextures[expr] = [
-      getAnimeEyeCanvasTexture(archetype, eyeColor, eyeShape, -1, facialMark, expr),
-      getAnimeEyeCanvasTexture(archetype, eyeColor, eyeShape, 1, facialMark, expr),
-    ];
-    mouthTextures[expr] = getAnimeMouthCanvasTexture(archetype, expr, facialMark);
+    const lTex = getAnimeEyeCanvasTexture(archetype, eyeColor, eyeShape, -1, facialMark, expr);
+    const rTex = getAnimeEyeCanvasTexture(archetype, eyeColor, eyeShape, 1, facialMark, expr);
+    const mTex = getAnimeMouthCanvasTexture(archetype, expr, facialMark);
+    eyeTextures[expr] = [lTex, rTex];
+    mouthTextures[expr] = mTex;
+    usedFaceTexSet.add(lTex);
+    usedFaceTexSet.add(rTex);
+    usedFaceTexSet.add(mTex);
   }
+  const usedFaceTextures = Array.from(usedFaceTexSet);
+  for (const t of usedFaceTextures) {
+    FACE_TEX_REFCOUNTS.set(t, (FACE_TEX_REFCOUNTS.get(t) ?? 0) + 1);
+  }
+  faceRoot.userData.__faceTextures = usedFaceTextures;
 
   const eyeW = archetype === 'luffy' ? 0.144 : archetype === 'goku_ssj3' || archetype === 'vegeta' ? 0.15 : 0.148;
   const eyeH = archetype === 'luffy' ? 0.128 : archetype === 'naruto' || archetype === 'tanjiro' ? 0.124 : archetype === 'levi' || archetype === 'uchiha' ? 0.104 : 0.114;
@@ -2801,7 +2898,7 @@ function buildExpressiveFace(
   const curvedEyeGeo = createCurvedEyePlaneGeo(eyeW, eyeH, 0.019);
 
   const leftEyeMat = new THREE.MeshBasicMaterial({
-    map: eyeTextures.default[0],
+    map: eyeTextures.idle[0],
     transparent: true,
     alphaTest: 0.08,
     depthWrite: false,
@@ -2810,7 +2907,7 @@ function buildExpressiveFace(
     polygonOffsetUnits: -2,
   });
   const rightEyeMat = new THREE.MeshBasicMaterial({
-    map: eyeTextures.default[1],
+    map: eyeTextures.idle[1],
     transparent: true,
     alphaTest: 0.08,
     depthWrite: false,
@@ -2956,7 +3053,7 @@ function buildExpressiveFace(
 
   // Crisp Curved Canvas2D Mouth Mesh swapped dynamically on every expression!
   const mouthMat = new THREE.MeshBasicMaterial({
-    map: mouthTextures.default,
+    map: mouthTextures.idle,
     transparent: true,
     alphaTest: 0.08,
     depthWrite: false,
@@ -3211,8 +3308,14 @@ function buildExpressiveFace(
     sweatDrop,
     eyeTextures,
     mouthTextures,
-    current: 'default',
+    current: 'idle',
   };
+}
+
+export function resetSemiChibiExpression3D(rig: SemiChibiRig3D): void {
+  applySemiChibiExpression3D(rig, 'idle');
+  rig.headGroup.rotation.set(0, 0, 0);
+  rig.kiChargeAura.position.set(0, 0, 0);
 }
 
 export function applySemiChibiExpression3D(
@@ -3224,18 +3327,27 @@ export function applySemiChibiExpression3D(
   const en = rig.expressionNodes;
 
   // Instant zero-allocation swap to crisp character-specific Canvas2D eye & mouth textures!
-  const eyePair = en.eyeTextures[expression] || en.eyeTextures.default;
+  const eyePair = en.eyeTextures[expression] || en.eyeTextures.idle;
   en.leftEyeMat.map = eyePair[0];
   en.leftEyeMat.needsUpdate = true;
   en.rightEyeMat.map = eyePair[1];
   en.rightEyeMat.needsUpdate = true;
 
-  en.mouthMat.map = en.mouthTextures[expression] || en.mouthTextures.default;
+  en.mouthMat.map = en.mouthTextures[expression] || en.mouthTextures.idle;
   en.mouthMat.needsUpdate = true;
 
-  en.sweatDrop.visible = expression === 'hit' || expression === 'charge';
+  en.sweatDrop.visible = expression === 'hurt' || expression === 'charging' || expression === 'ko';
 
-  if (expression === 'attack') {
+  if (expression === 'special') {
+    en.mouthMesh.scale.set(1.24, 1.36, 1);
+    en.eyeGroup.scale.set(1.06, 0.92, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = -(en.browBaseRotZ + 0.3);
+      en.rightBrow.rotation.z = en.browBaseRotZ + 0.3;
+      en.leftBrow.position.y = en.browBaseY - 0.017;
+      en.rightBrow.position.y = en.browBaseY - 0.017;
+    }
+  } else if (expression === 'attack') {
     en.mouthMesh.scale.set(1.16, 1.24, 1);
     en.eyeGroup.scale.set(1.02, 0.94, 1);
     if (!en.hideBrows) {
@@ -3244,8 +3356,8 @@ export function applySemiChibiExpression3D(
       en.leftBrow.position.y = en.browBaseY - 0.012;
       en.rightBrow.position.y = en.browBaseY - 0.012;
     }
-  } else if (expression === 'charge') {
-    en.mouthMesh.scale.set(1.12, 1.28, 1);
+  } else if (expression === 'charging') {
+    en.mouthMesh.scale.set(1.06, 1.14, 1);
     en.eyeGroup.scale.set(1.02, 0.9, 1);
     if (!en.hideBrows) {
       en.leftBrow.rotation.z = -(en.browBaseRotZ + 0.26);
@@ -3253,7 +3365,7 @@ export function applySemiChibiExpression3D(
       en.leftBrow.position.y = en.browBaseY - 0.015;
       en.rightBrow.position.y = en.browBaseY - 0.015;
     }
-  } else if (expression === 'hit') {
+  } else if (expression === 'hurt') {
     en.mouthMesh.scale.set(1.18, 1.06, 1);
     en.eyeGroup.scale.set(1.05, 0.88, 1);
     if (!en.hideBrows) {
@@ -3262,14 +3374,23 @@ export function applySemiChibiExpression3D(
       en.leftBrow.position.y = en.browBaseY + 0.008;
       en.rightBrow.position.y = en.browBaseY + 0.008;
     }
-  } else if (expression === 'fierce' || expression === 'dash') {
-    en.mouthMesh.scale.set(1.06, 1.02, 1);
-    en.eyeGroup.scale.set(1.02, 0.92, 1);
+  } else if (expression === 'ko') {
+    en.mouthMesh.scale.set(1.12, 1.04, 1);
+    en.eyeGroup.scale.set(1.04, 1.0, 1);
     if (!en.hideBrows) {
-      en.leftBrow.rotation.z = -(en.browBaseRotZ + 0.14);
-      en.rightBrow.rotation.z = en.browBaseRotZ + 0.14;
-      en.leftBrow.position.y = en.browBaseY - 0.007;
-      en.rightBrow.position.y = en.browBaseY - 0.007;
+      en.leftBrow.rotation.z = 0.28;
+      en.rightBrow.rotation.z = -0.28;
+      en.leftBrow.position.y = en.browBaseY + 0.01;
+      en.rightBrow.position.y = en.browBaseY + 0.01;
+    }
+  } else if (expression === 'victory') {
+    en.mouthMesh.scale.set(1.1, 1.08, 1);
+    en.eyeGroup.scale.set(1.02, 1.02, 1);
+    if (!en.hideBrows) {
+      en.leftBrow.rotation.z = -(en.browBaseRotZ * 0.7);
+      en.rightBrow.rotation.z = en.browBaseRotZ * 0.7;
+      en.leftBrow.position.y = en.browBaseY + 0.006;
+      en.rightBrow.position.y = en.browBaseY + 0.006;
     }
   } else {
     en.mouthMesh.scale.set(1, 1, 1);
@@ -3898,23 +4019,23 @@ export function buildSemiChibiRig3D(params: {
       ? 0.94
       : 1.0;
 
-  // Dual-layer grounded contact shadow (soft outer ambient shadow + tight dark boot core shadow!)
+  // Dual-layer grounded contact shadow (deeper crisp boot grounding on bright dojo floor)
   const shadowMesh = new THREE.Mesh(
-    createSculptedDiscPlateGeo(0.62 * buildFactor, 0.62 * buildFactor, 0.008, 22),
+    createSculptedDiscPlateGeo(0.64 * buildFactor, 0.64 * buildFactor, 0.008, 22),
     new THREE.MeshBasicMaterial({
       map: getSoftShadowDataTexture(),
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.86,
       depthWrite: false,
     })
   );
   shadowMesh.position.y = 0.012;
   const shadowCore = new THREE.Mesh(
-    createSculptedDiscPlateGeo(0.36 * buildFactor, 0.32 * buildFactor, 0.006, 18),
+    createSculptedDiscPlateGeo(0.38 * buildFactor, 0.34 * buildFactor, 0.006, 18),
     new THREE.MeshBasicMaterial({
       color: '#03050C',
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.62,
       depthWrite: false,
     })
   );
@@ -4987,23 +5108,34 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - safeFacing;
   }
 
-  // 3D Dynamic Anime Face Expression State (reacts to damage, charge, tech cast, attack, dash, victory/defeat!)
+  // 3D Dynamic 7-State Anime Face Expression Controller
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
   const roundPose = p.roundPose ?? 'none';
-  if (roundPose === 'defeat' || p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
-    applySemiChibiExpression3D(rig, 'hit');
+  if (roundPose === 'defeat') {
+    applySemiChibiExpression3D(rig, 'ko');
+  } else if (p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
+    applySemiChibiExpression3D(rig, 'hurt');
   } else if (roundPose === 'victory') {
-    applySemiChibiExpression3D(rig, 'fierce');
-  } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0 || overheadActive || p.techCastPhase === 'windup') {
-    applySemiChibiExpression3D(rig, 'charge');
-  } else if (p.attackAnimTimer > 0.02 || (p.ultimateBlastTimer ?? 0) > 0.02 || p.techCastPhase === 'release') {
+    applySemiChibiExpression3D(rig, 'victory');
+  } else if (
+    (p.ultimateBlastTimer ?? 0) > 0.02 ||
+    p.techCastPhase === 'release' ||
+    (p.attackAnimTimer > 0.02 && (p.attackTier ?? 0) >= 2)
+  ) {
+    applySemiChibiExpression3D(rig, 'special');
+  } else if (p.attackAnimTimer > 0.02 || p.isDashing || p.isJustDodging) {
     applySemiChibiExpression3D(rig, 'attack');
-  } else if (p.isDashing) {
-    applySemiChibiExpression3D(rig, 'dash');
-  } else if (p.telegraphRatio > 0.15 || p.bossPhase2 || p.isJustDodging) {
-    applySemiChibiExpression3D(rig, 'fierce');
+  } else if (
+    p.isChargingKi ||
+    (p.transformTimer ?? 0) > 0 ||
+    overheadActive ||
+    p.techCastPhase === 'windup' ||
+    p.telegraphRatio > 0.15 ||
+    p.bossPhase2
+  ) {
+    applySemiChibiExpression3D(rig, 'charging');
   } else {
-    applySemiChibiExpression3D(rig, 'default');
+    applySemiChibiExpression3D(rig, 'idle');
   }
 
   // Hit / Ice / Transform Emissive Flash
@@ -5825,11 +5957,24 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     panel.rotation.x = 0.24 + movingFactor * 0.36 + dashLag * 1.4 + wave * (0.08 + energyFlutter * 0.16);
   }
 
-  // Aura ring pulse
-  const auraPulse = 1 + Math.sin(p.time * (p.isChargingKi || overheadActive ? 16 : 4.5)) * 0.08;
+  // Aura ring pulse + subtle high-frequency Ki vibration while charging or unleashing specials
+  const auraHighEnergy =
+    p.isChargingKi ||
+    overheadActive ||
+    p.techCastPhase === 'windup' ||
+    p.techCastPhase === 'release' ||
+    (p.ultimateBlastTimer ?? 0) > 0.02;
+  const auraJitter = auraHighEnergy ? Math.sin(p.time * 48) * 0.032 : 0;
+  const auraPulse = 1 + Math.sin(p.time * (auraHighEnergy ? 18 : 4.5)) * 0.08 + auraJitter;
   rig.auraRing.scale.setScalar(
-    p.isChargingKi || overheadActive ? auraPulse * 1.22 : p.isJustDodging ? auraPulse * 1.16 : auraPulse
+    p.isChargingKi || overheadActive ? auraPulse * 1.24 : p.isJustDodging ? auraPulse * 1.16 : auraPulse
   );
+  if (rig.kiChargeAura.visible) {
+    rig.kiChargeAura.position.x = Math.sin(p.time * 54) * 0.018;
+    rig.kiChargeAura.position.z = Math.cos(p.time * 46) * 0.018;
+  } else if (rig.kiChargeAura.position.x !== 0 || rig.kiChargeAura.position.z !== 0) {
+    rig.kiChargeAura.position.set(0, 0, 0);
+  }
   const auraMat = rig.auraRing.material as THREE.MeshBasicMaterial;
   auraMat.opacity =
     p.isChargingKi || overheadActive || Boolean(p.techCastPhase && p.techCastPhase !== 'none')
@@ -6321,6 +6466,15 @@ export function disposeSemiChibiGroup3D(group: THREE.Object3D): void {
     ...ANIME_MOUTH_TEX_CACHE.values(),
   ]);
   group.traverse((obj) => {
+    const faceTexList = obj.userData?.__faceTextures as THREE.Texture[] | undefined;
+    if (faceTexList) {
+      for (const t of faceTexList) {
+        const next = (FACE_TEX_REFCOUNTS.get(t) ?? 0) - 1;
+        if (next <= 0) FACE_TEX_REFCOUNTS.delete(t);
+        else FACE_TEX_REFCOUNTS.set(t, next);
+      }
+      obj.userData.__faceTextures = undefined;
+    }
     const mesh = obj as THREE.Mesh;
     if (mesh.userData?.isCelOutline) {
       if (mesh.userData?.disposeOutlineGeo && mesh.geometry && typeof mesh.geometry.dispose === 'function') {

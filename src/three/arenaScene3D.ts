@@ -19,6 +19,7 @@ import {
   animateSemiChibiPetRig3D,
   animateSemiChibiRig3D,
   applySemiChibiExpression3D,
+  resetSemiChibiExpression3D,
   buildSculptedEmblemMesh,
   buildSemiChibiPetRig3D,
   buildSemiChibiRig3D,
@@ -2670,6 +2671,12 @@ export class ArenaScene3DController {
     this.portalFocusTimer = 0;
     this.celebrationFlashTimer = 0;
     this.momentFlashLight.intensity = 0;
+    if (this.playerRig) {
+      resetSemiChibiExpression3D(this.playerRig);
+    }
+    for (const enemyRig of this.enemyRigs.values()) {
+      resetSemiChibiExpression3D(enemyRig);
+    }
   }
 
   public triggerRoomEnter(isBossRoom: boolean, accentColor = '#2DD4BF'): void {
@@ -2786,14 +2793,14 @@ export class ArenaScene3DController {
 
     // Shift scene lighting temperature to match current saga/tier/altitude biome
     if (this.isPvpDuel) {
-      this.ambientLight.intensity = 0.16;
+      this.ambientLight.intensity = 0.15;
       this.hemiLight.color.set('#D6EDFF');
       this.hemiLight.groundColor.set('#6E5233');
       this.hemiLight.intensity = 0.44;
       this.keyLight.color.set('#FFF2D6');
-      this.keyLight.intensity = 1.24;
-      this.rimLight.color.set('#FDE68A');
-      this.rimLight.intensity = 0.68;
+      this.keyLight.intensity = 1.26;
+      this.rimLight.color.set('#E0F2FE');
+      this.rimLight.intensity = 0.78;
     } else {
       this.hemiLight.color.set(
         isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'
@@ -6793,7 +6800,7 @@ export class ArenaScene3DController {
       dying.rig.auraShell.visible = false;
       dying.rig.kiChargeAura.visible = false;
       dying.rig.chargeOrb.visible = false;
-      applySemiChibiExpression3D(dying.rig, 'hit');
+      applySemiChibiExpression3D(dying.rig, 'ko');
     }
     for (const [id, dying] of this.dyingPetRigs.entries()) {
       dying.life -= dt;
