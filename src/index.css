@@ -864,17 +864,39 @@ body.af-pvp-fullscreen-active .af-app-shell {
   scrollbar-width: none;
 }
 
-@keyframes pulseAura {
+@keyframes pulseAuraGpu {
   0%, 100% {
-    box-shadow: 0 0 14px rgba(202, 138, 4, 0.22), inset 0 0 12px rgba(230, 33, 41, 0.16);
+    opacity: 0.42;
+    transform: translate3d(0, 0, 0) scale3d(0.985, 0.985, 1);
   }
   50% {
-    box-shadow: 0 0 22px rgba(230, 33, 41, 0.3), inset 0 0 16px rgba(202, 138, 4, 0.24);
+    opacity: 0.88;
+    transform: translate3d(0, 0, 0) scale3d(1.03, 1.03, 1);
   }
 }
 
 .aura-pulse {
-  animation: pulseAura 2.8s ease-in-out infinite;
+  position: relative;
+  box-shadow: 0 0 14px rgba(202, 138, 4, 0.22), inset 0 0 12px rgba(230, 33, 41, 0.16);
+  contain: layout style;
+}
+
+.aura-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle,
+    rgba(250, 204, 21, 0.22) 0%,
+    rgba(230, 33, 41, 0.18) 54%,
+    transparent 76%
+  );
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: pulseAuraGpu 3s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 @keyframes levelupFlash {
@@ -1846,7 +1868,8 @@ html[data-af-doc-hidden="true"] .chibi-ember-rise,
 html[data-af-doc-hidden="true"] .chibi-portal-swirl,
 html[data-af-doc-hidden="true"] .chibi-target-spin,
 html[data-af-doc-hidden="true"] .warrior-halo-spin,
-html[data-af-doc-hidden="true"] .aura-pulse {
+html[data-af-doc-hidden="true"] .aura-pulse,
+html[data-af-doc-hidden="true"] .aura-pulse::after {
   animation-play-state: paused !important;
 }
 
@@ -1957,7 +1980,8 @@ html[data-af-glow="vivid"] .af-dynamic-shell::before {
 html[data-af-disable-auras="true"] .af-avatar-aura-flame,
 html[data-af-disable-auras="true"] .af-avatar-aura-electric,
 html[data-af-disable-auras="true"] .af-avatar-aura-ki,
-html[data-af-disable-auras="true"] .af-avatar-aura-petals {
+html[data-af-disable-auras="true"] .af-avatar-aura-petals,
+html[data-af-disable-auras="true"] .aura-pulse::after {
   display: none !important;
 }
 
@@ -1983,8 +2007,10 @@ html[data-af-reduced-motion="true"] .af-pose-charge,
 html[data-af-reduced-motion="true"] .af-pose-victory,
 html[data-af-reduced-motion="true"] .af-shonen-shimmer::after,
 html[data-af-reduced-motion="true"] .af-cta-sheen::before,
-html[data-af-reduced-motion="true"] .aura-pulse {
+html[data-af-reduced-motion="true"] .aura-pulse,
+html[data-af-reduced-motion="true"] .aura-pulse::after {
   animation: none !important;
+  will-change: auto !important;
 }
 
 /* Lightweight ambient floating particles (GPU transform/opacity only) */
@@ -2197,107 +2223,145 @@ html[data-af-reduced-motion="true"] .aura-pulse {
   animation: afBossHpShimmer 2.1s linear infinite;
 }
 
-/* Evolving CharacterAvatar Aura Rings */
+/* Evolving CharacterAvatar Aura Rings — GPU-composited only (no box-shadow/filter repaints) */
 @keyframes afAuraRingFlame {
   0%, 100% {
-    transform: scale(1);
-    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+    opacity: 0.68;
   }
   50% {
-    transform: scale(1.1);
-    opacity: 1;
+    transform: translate3d(0, 0, 0) scale3d(1.08, 1.08, 1);
+    opacity: 0.96;
   }
 }
 
 @keyframes afAuraRingElectric {
   0%, 100% {
-    transform: rotate(0deg) scale(1.02);
-    opacity: 0.65;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale3d(1.01, 1.01, 1);
+    opacity: 0.62;
   }
   25% {
-    transform: rotate(8deg) scale(1.08);
-    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(6deg) scale3d(1.07, 1.07, 1);
+    opacity: 0.98;
   }
   50% {
-    transform: rotate(-6deg) scale(1.03);
-    opacity: 0.78;
+    transform: translate3d(0, 0, 0) rotate(-4deg) scale3d(1.02, 1.02, 1);
+    opacity: 0.74;
   }
   75% {
-    transform: rotate(5deg) scale(1.09);
-    opacity: 0.96;
+    transform: translate3d(0, 0, 0) rotate(4deg) scale3d(1.08, 1.08, 1);
+    opacity: 0.94;
   }
 }
 
 @keyframes afAuraRingKi {
   0% {
-    transform: rotate(0deg) scale(1.02);
-    opacity: 0.75;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale3d(1.01, 1.01, 1);
+    opacity: 0.72;
   }
   50% {
-    transform: rotate(180deg) scale(1.08);
-    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(180deg) scale3d(1.06, 1.06, 1);
+    opacity: 0.96;
   }
   100% {
-    transform: rotate(360deg) scale(1.02);
-    opacity: 0.75;
+    transform: translate3d(0, 0, 0) rotate(360deg) scale3d(1.01, 1.01, 1);
+    opacity: 0.72;
   }
+}
+
+.af-avatar-aura-flame,
+.af-avatar-aura-electric,
+.af-avatar-aura-ki,
+.af-avatar-aura-petals {
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
 }
 
 .af-avatar-aura-flame {
-  animation: afAuraRingFlame 1.65s ease-in-out infinite;
+  animation: afAuraRingFlame 1.85s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 .af-avatar-aura-electric {
-  animation: afAuraRingElectric 0.95s steps(4, end) infinite;
+  animation: afAuraRingElectric 1.15s steps(4, end) infinite;
 }
 
 .af-avatar-aura-ki {
-  animation: afAuraRingKi 4.2s linear infinite;
+  animation: afAuraRingKi 4.8s linear infinite;
 }
 
 .af-avatar-aura-petals {
-  animation: afAuraRingKi 6.4s linear infinite;
+  animation: afAuraRingKi 7.2s linear infinite;
 }
 
-/* Dynamic Fighter Poses on CharacterAvatar */
+/* Dynamic Fighter Poses on CharacterAvatar — pure GPU transforms */
 @keyframes afPoseIdle {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2.5px); }
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
 }
 
 @keyframes afPoseCharge {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.045); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+  50% { transform: translate3d(0, 0, 0) scale3d(1.04, 1.04, 1); }
 }
 
 @keyframes afPoseVictory {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-4px) scale(1.03); }
+  0%, 100% { transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
+  50% { transform: translate3d(0, -3.5px, 0) scale3d(1.025, 1.025, 1); }
+}
+
+.af-pose-idle,
+.af-pose-charge,
+.af-pose-victory {
+  backface-visibility: hidden;
+  will-change: transform;
 }
 
 .af-pose-idle {
-  animation: afPoseIdle 2.8s ease-in-out infinite;
+  animation: afPoseIdle 3s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 .af-pose-charge {
-  animation: afPoseCharge 0.75s ease-in-out infinite;
+  animation: afPoseCharge 0.85s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 .af-pose-victory {
-  animation: afPoseVictory 1.2s ease-in-out infinite;
+  animation: afPoseVictory 1.35s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
 .af-pose-guard {
-  transform: scale(0.97);
+  transform: translate3d(0, 0, 0) scale3d(0.97, 0.97, 1);
 }
 
 .af-pose-attack {
-  transform: scale(1.06);
+  transform: translate3d(0, 0, 0) scale3d(1.055, 1.055, 1);
 }
 
 .af-pose-hit {
-  transform: scale(0.94);
-  filter: brightness(1.25);
+  transform: translate3d(0, 0, 0) scale3d(0.94, 0.94, 1);
+  opacity: 0.92;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .af-avatar-aura-flame,
+  .af-avatar-aura-electric,
+  .af-avatar-aura-ki,
+  .af-avatar-aura-petals {
+    will-change: transform, opacity;
+  }
+  .af-avatar-aura-flame {
+    animation-duration: 2.2s;
+  }
+  .af-avatar-aura-ki {
+    animation-duration: 6s;
+  }
+  .af-avatar-aura-petals {
+    animation-duration: 8.4s;
+  }
+  .aura-pulse::after {
+    animation-duration: 3.6s;
+  }
 }
 
 /* Golden Shonen Shimmer for PR / Level highlights */
@@ -2359,8 +2423,10 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   .af-pose-idle,
   .af-pose-charge,
   .af-pose-victory,
+  .aura-pulse::after,
   .af-shonen-shimmer::after {
     animation: none !important;
+    will-change: auto !important;
   }
 }
 

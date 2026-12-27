@@ -2878,21 +2878,26 @@ export function Duel3DArenaSection({
           if (Math.hypot(a.x - b.x, a.y - b.y) <= a.radius + b.radius + 4) {
             const mx = (a.x + b.x) * 0.5;
             const my = (a.y + b.y) * 0.5;
+            const isUltClash = a.action === 'ultimate' || b.action === 'ultimate';
             const isBigClash =
               a.action === 'special' ||
               a.action === 'ultimate' ||
               b.action === 'special' ||
               b.action === 'ultimate';
+            const clashColorA = a.color || '#38BDF8';
+            const clashColorB = b.color || '#F97316';
             sim.impacts.push({
               x: mx,
               y: my,
-              radius: isBigClash ? 42 : 24,
-              color: isBigClash ? '#38BDF8' : '#FDE68A',
+              radius: isUltClash ? 50 : isBigClash ? 44 : 24,
+              color: isBigClash ? clashColorA : '#FDE68A',
+              secondaryColor: isBigClash ? clashColorB : undefined,
               coreColor: '#FFFFFF',
               kind: isBigClash ? 'lightning_arc' : 'shock_dome',
-              life: isBigClash ? 0.36 : 0.24,
-              maxLife: isBigClash ? 0.36 : 0.24,
+              life: isUltClash ? 0.44 : isBigClash ? 0.38 : 0.24,
+              maxLife: isUltClash ? 0.44 : isBigClash ? 0.38 : 0.24,
               angle: Math.random() * Math.PI * 2,
+              isClash: isBigClash,
             });
             sim.particles.push({
               x: mx,
@@ -2903,8 +2908,21 @@ export function Duel3DArenaSection({
               maxLife: 0.26,
             });
             if (isBigClash) {
-              sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.032);
-              sim.shakeTimer = Math.max(sim.shakeTimer, 0.2);
+              const burstCount = isUltClash ? 8 : 5;
+              for (let k = 0; k < burstCount; k += 1) {
+                const ang = (k / burstCount) * Math.PI * 2 + Math.random() * 0.4;
+                const dist = (isUltClash ? 22 : 16) + Math.random() * 14;
+                sim.particles.push({
+                  x: mx + Math.cos(ang) * dist,
+                  y: my + Math.sin(ang) * dist,
+                  radius: 10 + Math.random() * 6,
+                  color: k % 3 === 0 ? clashColorA : k % 3 === 1 ? clashColorB : '#FDE047',
+                  life: 0.24 + Math.random() * 0.14,
+                  maxLife: 0.38,
+                });
+              }
+              sim.hitstopTimer = Math.max(sim.hitstopTimer, isUltClash ? 0.044 : 0.032);
+              sim.shakeTimer = Math.max(sim.shakeTimer, isUltClash ? 0.28 : 0.2);
               sim.floats.push({
                 x: mx,
                 y: my - 20,

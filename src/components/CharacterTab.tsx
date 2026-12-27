@@ -394,9 +394,9 @@ export function CharacterTab({
             {st.stageIndex > 0 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-2 rounded-3xl opacity-55 blur-md"
+                className="pointer-events-none absolute -inset-3 rounded-3xl opacity-75"
                 style={{
-                  background: `radial-gradient(circle, ${ringAccent}66 0%, transparent 70%)`,
+                  background: `radial-gradient(circle, ${ringAccent}66 0%, ${ringAccent}26 44%, transparent 72%)`,
                 }}
               />
             )}

@@ -188,6 +188,8 @@ export interface SyncTechImpactInput {
   life: number;
   maxLife: number;
   angle: number;
+  secondaryColor?: string;
+  isClash?: boolean;
 }
 
 export interface SyncHazardInput {
@@ -1118,6 +1120,38 @@ export class ArenaScene3DController {
     baseScale: number;
   }> = [];
   private spawnedKiShockKeys = new Set<string>();
+  private clashBurstCursor = 0;
+  private clashBurstPool: Array<{
+    group: THREE.Group;
+    ringTiltA: THREE.Mesh;
+    ringTiltB: THREE.Mesh;
+    ringGround: THREE.Mesh;
+    ringMatA: THREE.MeshBasicMaterial;
+    ringMatB: THREE.MeshBasicMaterial;
+    ringMatGround: THREE.MeshBasicMaterial;
+    flareSprite: THREE.Sprite;
+    flareMat: THREE.SpriteMaterial;
+    shardMatA: THREE.MeshBasicMaterial;
+    shardMatB: THREE.MeshBasicMaterial;
+    shardMatGold: THREE.MeshBasicMaterial;
+    shards: Array<{
+      mesh: THREE.Mesh;
+      vx: number;
+      vy: number;
+      vz: number;
+      rx: number;
+      ry: number;
+      rz: number;
+      baseScale: number;
+    }>;
+    arcRingMat: THREE.MeshBasicMaterial;
+    arcRing: THREE.Mesh;
+    life: number;
+    maxLife: number;
+    baseScale: number;
+  }> = [];
+  private spawnedClashKeys = new Set<string>();
+  private clashPulseCooldown = 0;
   private kiFlashTimer = 0;
   private kiFlashMax = 0.22;
   private kiFlashColor = new THREE.Color('#FACC15');
@@ -1745,6 +1779,146 @@ export class ArenaScene3DController {
         flashMat,
         life: 0,
         maxLife: 0.34,
+        baseScale: 1,
+      });
+    }
+
+    // Pooled procedural 3D Special-Attack Clash Bursts (zero GC, dual opposing colors, 14 ballistic energy shards)
+    const clashRingGeo = createSculptedRingGeo(0.92, 0.085, 28, 0.85);
+    const clashGroundGeo = this.createAnnulusXYGeo(0.62, 1.05, 32);
+    const clashArcGeo = createSculptedBoltGeo(0.75, 0.1);
+    const clashShardGeo = createSculptedLoftGeo(
+      [
+        { y: -0.34, rx: 0.03, rz: 0.03 },
+        { y: -0.05, rx: 0.11, rz: 0.08 },
+        { y: 0.26, rx: 0.06, rz: 0.045 },
+        { y: 0.44, rx: 0.015, rz: 0.015 },
+      ],
+      6
+    );
+    clashShardGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 6; i += 1) {
+      const group = new THREE.Group();
+      const ringMatA = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMatB = new THREE.MeshBasicMaterial({
+        color: '#F97316',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ringMatGround = new THREE.MeshBasicMaterial({
+        color: '#FDE047',
+        map: kiRingTex,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const arcRingMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flareMat = new THREE.SpriteMaterial({
+        color: '#FFFFFF',
+        map: kiStarTex,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const shardMatA = new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const shardMatB = new THREE.MeshBasicMaterial({
+        color: '#F97316',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const shardMatGold = new THREE.MeshBasicMaterial({
+        color: '#FDE047',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      const ringTiltA = new THREE.Mesh(clashRingGeo, ringMatA);
+      ringTiltA.position.y = 0.85;
+      const ringTiltB = new THREE.Mesh(clashRingGeo, ringMatB);
+      ringTiltB.position.y = 0.85;
+      const ringGround = new THREE.Mesh(clashGroundGeo, ringMatGround);
+      ringGround.rotation.x = -Math.PI / 2;
+      ringGround.position.y = 0.09;
+      const arcRing = new THREE.Mesh(clashArcGeo, arcRingMat);
+      arcRing.position.y = 0.85;
+      const flareSprite = new THREE.Sprite(flareMat);
+      flareSprite.position.y = 0.85;
+      group.add(ringTiltA, ringTiltB, ringGround, arcRing, flareSprite);
+
+      const shards: Array<{
+        mesh: THREE.Mesh;
+        vx: number;
+        vy: number;
+        vz: number;
+        rx: number;
+        ry: number;
+        rz: number;
+        baseScale: number;
+      }> = [];
+      for (let s = 0; s < 14; s += 1) {
+        const sMat = s % 3 === 0 ? shardMatA : s % 3 === 1 ? shardMatB : shardMatGold;
+        const mesh = new THREE.Mesh(clashShardGeo, sMat);
+        mesh.visible = false;
+        group.add(mesh);
+        shards.push({
+          mesh,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          rx: 0,
+          ry: 0,
+          rz: 0,
+          baseScale: 1,
+        });
+      }
+
+      group.visible = false;
+      this.vfxGroup.add(group);
+      this.clashBurstPool.push({
+        group,
+        ringTiltA,
+        ringTiltB,
+        ringGround,
+        ringMatA,
+        ringMatB,
+        ringMatGround,
+        flareSprite,
+        flareMat,
+        shardMatA,
+        shardMatB,
+        shardMatGold,
+        shards,
+        arcRingMat,
+        arcRing,
+        life: 0,
+        maxLife: 0.56,
         baseScale: 1,
       });
     }
@@ -2996,6 +3170,85 @@ export class ArenaScene3DController {
     }
   }
 
+  private triggerClashBurst(
+    wx: number,
+    wz: number,
+    colorA = '#38BDF8',
+    colorB = '#F97316',
+    scale = 1.0,
+    duration = 0.54,
+    emitDust = true
+  ): void {
+    if (this.clashBurstPool.length === 0) return;
+    const cb = this.clashBurstPool[this.clashBurstCursor];
+    this.clashBurstCursor = (this.clashBurstCursor + 1) % this.clashBurstPool.length;
+    cb.maxLife = Math.max(0.32, duration);
+    cb.life = cb.maxLife;
+    cb.baseScale = Math.max(0.65, Math.min(2.0, scale));
+    cb.group.position.set(wx, 0, wz);
+    cb.group.visible = true;
+
+    cb.ringMatA.color.set(colorA || '#38BDF8');
+    cb.ringMatB.color.set(colorB || '#F97316');
+    cb.ringMatGround.color.set(colorA || '#FDE047');
+    cb.arcRingMat.color.set('#FDE047');
+    cb.flareMat.color.set('#FFFFFF');
+    cb.shardMatA.color.set(colorA || '#38BDF8');
+    cb.shardMatB.color.set(colorB || '#F97316');
+    cb.shardMatGold.color.set('#FDE047');
+
+    const baseOp = this.isPvpDuel ? 0.68 : 0.88;
+    cb.ringMatA.opacity = baseOp;
+    cb.ringMatB.opacity = baseOp;
+    cb.ringMatGround.opacity = this.isPvpDuel ? 0.56 : 0.78;
+    cb.arcRingMat.opacity = this.isPvpDuel ? 0.62 : 0.86;
+    cb.flareMat.opacity = this.isPvpDuel ? 0.58 : 0.86;
+    cb.shardMatA.opacity = baseOp;
+    cb.shardMatB.opacity = baseOp;
+    cb.shardMatGold.opacity = baseOp;
+
+    const tiltSeed = ((wx * 1.7 + wz * 2.3) % Math.PI);
+    cb.ringTiltA.rotation.set(0.55 + Math.sin(tiltSeed) * 0.25, tiltSeed, 0.35);
+    cb.ringTiltB.rotation.set(-0.52 + Math.cos(tiltSeed) * 0.25, tiltSeed + 1.15, -0.42);
+    cb.ringTiltA.scale.setScalar(cb.baseScale * 0.32);
+    cb.ringTiltB.scale.setScalar(cb.baseScale * 0.28);
+    cb.ringGround.scale.setScalar(cb.baseScale * 0.45);
+    cb.arcRing.rotation.set(Math.random() * 0.8, Math.random() * Math.PI * 2, Math.random() * 0.8);
+    cb.arcRing.scale.setScalar(cb.baseScale * 0.65);
+    cb.flareSprite.scale.setScalar(cb.baseScale * 1.55);
+    cb.flareSprite.visible = true;
+
+    const shardCount = cb.shards.length;
+    for (let i = 0; i < shardCount; i += 1) {
+      const sh = cb.shards[i];
+      const azimuth = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.38;
+      const elev = (Math.random() - 0.12) * 0.95;
+      const spd = (4.2 + Math.random() * 4.4) * Math.max(0.78, cb.baseScale * 0.92);
+      const horiz = Math.cos(elev) * spd;
+      sh.vx = Math.cos(azimuth) * horiz;
+      sh.vz = Math.sin(azimuth) * horiz;
+      sh.vy = 2.0 + Math.sin(elev) * spd * 0.72 + Math.random() * 1.6;
+      sh.rx = (Math.random() - 0.5) * 14;
+      sh.ry = (Math.random() - 0.5) * 14;
+      sh.rz = (Math.random() - 0.5) * 12;
+      sh.baseScale = (0.72 + Math.random() * 0.78) * Math.min(1.25, 0.7 + cb.baseScale * 0.35);
+      sh.mesh.position.set(
+        Math.cos(azimuth) * 0.18,
+        0.85 + Math.sin(elev) * 0.12,
+        Math.sin(azimuth) * 0.18
+      );
+      sh.mesh.rotation.set(elev, azimuth, 0);
+      sh.mesh.scale.setScalar(sh.baseScale);
+      sh.mesh.visible = true;
+    }
+
+    if (emitDust) {
+      const preset = DOJO_THEME_PRESETS[this.dojoTheme];
+      this.triggerDustBurst(wx, wz, preset.dustColor, 8, 3.1, Math.min(1.25, 0.85 * cb.baseScale));
+      this.triggerImpactZoom(Math.min(0.095, 0.05 + cb.baseScale * 0.025), 0.26);
+    }
+  }
+
   public setDojoTheme(dojoTheme: DojoThemeId): void {
     if (this.dojoTheme === dojoTheme) return;
     this.dojoTheme = dojoTheme;
@@ -3060,6 +3313,12 @@ export class ArenaScene3DController {
       this.kiShockPool[i].group.visible = false;
     }
     this.spawnedKiShockKeys.clear();
+    for (let i = 0; i < this.clashBurstPool.length; i += 1) {
+      this.clashBurstPool[i].life = 0;
+      this.clashBurstPool[i].group.visible = false;
+    }
+    this.spawnedClashKeys.clear();
+    this.clashPulseCooldown = 0;
     this.kiFlashTimer = 0;
     this.impactZoomTimer = 0;
     this.impactZoomStrength = 0;
@@ -4705,6 +4964,12 @@ export class ArenaScene3DController {
       sw.group.visible = false;
     }
     this.spawnedKiShockKeys.clear();
+    for (const cb of this.clashBurstPool) {
+      cb.life = 0;
+      cb.group.visible = false;
+    }
+    this.spawnedClashKeys.clear();
+    this.clashPulseCooldown = 0;
     this.kiFlashTimer = 0;
     for (const b of this.koBurstPool) {
       b.life = 0;
@@ -7669,8 +7934,22 @@ export class ArenaScene3DController {
         this.clashRingA.rotation.set(payload.animTime * 9, payload.animTime * 6, 0);
         this.clashRingB.rotation.set(-payload.animTime * 7, payload.animTime * 11, 0.5);
         this.clashGroundRing.rotation.z = -payload.animTime * 5.5;
+        this.clashPulseCooldown -= dt;
+        if (this.clashPulseCooldown <= 0) {
+          this.clashPulseCooldown = 0.34;
+          this.triggerClashBurst(
+            this.toWorldX(cs.x),
+            this.toWorldZ(cs.y),
+            cs.color || '#38BDF8',
+            '#F97316',
+            0.92,
+            0.44,
+            false
+          );
+        }
       } else {
         this.clashVfxGroup.visible = false;
+        this.clashPulseCooldown = 0;
       }
     }
 
@@ -7992,6 +8271,22 @@ export class ArenaScene3DController {
             imp.radius >= 34 ? 0.36 : 0.26
           );
         }
+        if (imp.isClash) {
+          const cbKey = `cb_${Math.round(imp.x * 0.5)}_${Math.round(imp.y * 0.5)}_${imp.maxLife.toFixed(2)}`;
+          if (!this.spawnedClashKeys.has(cbKey)) {
+            this.spawnedClashKeys.add(cbKey);
+            if (this.spawnedClashKeys.size > 32) this.spawnedClashKeys.clear();
+            this.triggerClashBurst(
+              this.toWorldX(imp.x),
+              this.toWorldZ(imp.y),
+              imp.color || '#38BDF8',
+              imp.secondaryColor || '#F97316',
+              Math.min(1.75, Math.max(0.88, radW * 0.95)),
+              imp.radius >= 46 ? 0.62 : 0.52,
+              true
+            );
+          }
+        }
       }
 
       const showCross = imp.kind === 'slash_cross' || imp.kind === 'lightning_arc';
@@ -8154,6 +8449,74 @@ export class ArenaScene3DController {
         }
       } else {
         sw.group.visible = false;
+      }
+    }
+
+    // 7a-clash. Pooled Procedural 3D Special-Attack Clash Shockwaves & Impact Shards
+    for (let i = 0; i < this.clashBurstPool.length; i += 1) {
+      const cb = this.clashBurstPool[i];
+      if (cb.life > 0) {
+        cb.life = Math.max(0, cb.life - dt);
+        if (cb.life <= 0.008) {
+          cb.group.visible = false;
+        } else {
+          const prog = 1 - cb.life / Math.max(0.1, cb.maxLife);
+          const rem = 1 - prog;
+          const bs = cb.baseScale;
+          const easeFast = 1 - Math.pow(1 - prog, 2.7);
+          const easeWide = 1 - Math.pow(1 - prog, 3.2);
+          const capOp = this.isPvpDuel ? 0.68 : 0.88;
+
+          cb.ringTiltA.scale.setScalar(bs * (0.32 + easeFast * 2.15));
+          cb.ringTiltB.scale.setScalar(bs * (0.28 + easeWide * 2.48));
+          cb.ringTiltA.rotation.z += dt * 4.2;
+          cb.ringTiltB.rotation.z -= dt * 3.8;
+          cb.ringGround.scale.setScalar(bs * (0.45 + easeWide * 3.1));
+          cb.ringMatA.opacity = rem * capOp;
+          cb.ringMatB.opacity = rem * rem * capOp;
+          cb.ringMatGround.opacity = rem * rem * (this.isPvpDuel ? 0.54 : 0.76);
+
+          const arcPop = prog < 0.55 ? 1 - prog / 0.55 : 0;
+          cb.arcRing.visible = arcPop > 0.02;
+          if (cb.arcRing.visible) {
+            cb.arcRing.rotation.y += dt * 15;
+            cb.arcRing.rotation.x += dt * 9;
+            cb.arcRing.scale.setScalar(bs * (0.65 + prog * 2.4));
+            cb.arcRingMat.opacity = arcPop * (this.isPvpDuel ? 0.62 : 0.85);
+          }
+
+          const flarePop = prog < 0.34 ? 1 - prog / 0.34 : 0;
+          cb.flareSprite.visible = flarePop > 0.01;
+          if (cb.flareSprite.visible) {
+            cb.flareSprite.scale.setScalar(bs * (1.4 + (1 - flarePop) * 1.9));
+            cb.flareMat.opacity = flarePop * flarePop * (this.isPvpDuel ? 0.56 : 0.86);
+          }
+
+          const shardFade = Math.max(0, rem * Math.min(1, rem * 1.45));
+          cb.shardMatA.opacity = shardFade * capOp;
+          cb.shardMatB.opacity = shardFade * capOp;
+          cb.shardMatGold.opacity = shardFade * capOp;
+          const drag = Math.exp(-3.1 * dt);
+          for (let s = 0; s < cb.shards.length; s += 1) {
+            const sh = cb.shards[s];
+            sh.vx *= drag;
+            sh.vz *= drag;
+            sh.vy = sh.vy * Math.exp(-1.5 * dt) - 8.2 * dt;
+            sh.mesh.position.x += sh.vx * dt;
+            sh.mesh.position.y = Math.max(0.08, sh.mesh.position.y + sh.vy * dt);
+            sh.mesh.position.z += sh.vz * dt;
+            sh.mesh.rotation.x += sh.rx * dt;
+            sh.mesh.rotation.y += sh.ry * dt;
+            sh.mesh.rotation.z += sh.rz * dt;
+            const streakStretch = 0.65 + rem * 1.15;
+            sh.mesh.scale.set(
+              sh.baseScale * (0.35 + rem * 0.65),
+              sh.baseScale * (0.35 + rem * 0.65),
+              sh.baseScale * streakStretch
+            );
+          }
+          cb.group.visible = true;
+        }
       }
     }
 

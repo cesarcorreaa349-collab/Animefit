@@ -133,7 +133,7 @@ export function CharacterAvatar({
         background: phaseVisual.backdropGradient,
         boxShadow: boxShadowValue,
       }}
-      className={`relative ${cornerRadius} overflow-hidden border-2 shrink-0 select-none flex items-center justify-center transition-transform duration-150 ${poseClass} ${className}`}
+      className={`relative ${cornerRadius} overflow-hidden border-2 shrink-0 select-none flex items-center justify-center transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${poseClass} ${className}`}
       title={`${char.name} · Fase ${phaseVisual.phaseNumber}: ${phaseVisual.stageName} (${char.anime})`}
     >
       {resolvedSrc ? (
@@ -235,17 +235,22 @@ export function CharacterAvatar({
           style={{
             background:
               resolvedAuraKind === 'ki' || resolvedAuraKind === 'petals'
-                ? `conic-gradient(from 0deg, ${ringColor}00, ${ringColor}AA, #FACC15CC, ${ringColor}00)`
-                : `radial-gradient(circle, ${ringColor}66 0%, ${ringColor}22 58%, transparent 78%)`,
-            filter: resolvedAuraKind === 'electric' ? 'contrast(1.4)' : undefined,
+                ? `conic-gradient(from 0deg, ${ringColor}00, ${ringColor}B3, #FACC15D9, ${ringColor}00)`
+                : resolvedAuraKind === 'electric'
+                  ? `radial-gradient(circle, ${ringColor}99 0%, #FEF08A44 42%, ${ringColor}18 64%, transparent 78%)`
+                  : `radial-gradient(circle, ${ringColor}73 0%, ${ringColor}28 56%, transparent 78%)`,
           }}
         />
       )}
       {showContactShadow && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-2.5 rounded-full bg-black/70 blur-[3px]"
-          style={{ width: Math.round(px * 0.78) }}
+          className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 h-2.5 rounded-full"
+          style={{
+            width: Math.round(px * 0.84),
+            background:
+              'radial-gradient(ellipse at center, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.28) 48%, transparent 74%)',
+          }}
         />
       )}
       {avatarBox}
