@@ -3439,6 +3439,13 @@ export function Duel3DArenaSection({
     ]
   );
 
+  const oppStageIndex = useMemo(() => {
+    if (!oppMatchFighter?.stageName) return 0;
+    const target = oppMatchFighter.stageName.toLowerCase();
+    const idx = oppChar.stages.findIndex((s) => s.phase.toLowerCase() === target);
+    return idx >= 0 ? idx : 0;
+  }, [oppChar.stages, oppMatchFighter?.stageName]);
+
   const enemySnapshots: ArenaFighterSnapshot[] = useMemo(() => {
     if (!oppMatchFighter) return [];
     const list: ArenaFighterSnapshot[] = [
@@ -3447,7 +3454,7 @@ export function Duel3DArenaSection({
         charId: oppMatchFighter.charId,
         name: oppMatchFighter.username,
         stageName: oppMatchFighter.stageName,
-        stageIndex: 0,
+        stageIndex: oppStageIndex,
         effectiveLevel: oppMatchFighter.level,
         profile: oppProfile,
         radius: PLAYER_RADIUS + 1,
@@ -3466,7 +3473,7 @@ export function Duel3DArenaSection({
         charId: oppMatchFighter.charId,
         name: oppPetDef.name,
         stageName: 'Mascota',
-        stageIndex: 0,
+        stageIndex: oppStageIndex,
         effectiveLevel: oppMatchFighter.level,
         profile: oppProfile,
         radius: 10,
@@ -3488,6 +3495,7 @@ export function Duel3DArenaSection({
     oppMatchFighter?.charId,
     oppMatchFighter?.stageName,
     oppMatchFighter?.level,
+    oppStageIndex,
     oppProfile,
     oppPetDef,
   ]);

@@ -1712,13 +1712,13 @@ function buildStylizedHairGroup(
           i === 0 ? tipMat : mainMat
         );
       }
-      // Patillas laterales gruesas de Naruto enmarcando las mejillas con bigotes
+      // Patillas laterales de Naruto enmarcando las mejillas SIN tapar los 3 bigotes ni las cejas
       for (const s of [-1, 1] as const) {
-        addSculptedBlade(s * 0.252, 0.078, 0.095, 2.52, 0, -s * 0.16, 0.072, 0.048, 0.245, 0.04, true, mainMat);
-        addSculptedBlade(s * 0.172, 0.158, 0.198, 2.26, 0, -s * 0.24, 0.06, 0.042, 0.145, 0.03, true, tipMat);
+        addSculptedBlade(s * 0.278, 0.082, 0.082, 2.52, 0, -s * 0.16, 0.068, 0.046, 0.23, 0.04, true, mainMat);
+        addSculptedBlade(s * 0.194, 0.176, 0.186, 2.26, 0, -s * 0.26, 0.056, 0.04, 0.125, 0.03, true, tipMat);
       }
-      addSculptedBlade(-0.068, 0.168, 0.208, 2.25, 0, 0.12, 0.056, 0.038, 0.125, 0.02, true, mainMat);
-      addSculptedBlade(0.068, 0.168, 0.208, 2.25, 0, -0.12, 0.056, 0.038, 0.125, 0.02, true, tipMat);
+      addSculptedBlade(-0.072, 0.192, 0.198, 2.25, 0, 0.14, 0.052, 0.036, 0.105, 0.02, true, mainMat);
+      addSculptedBlade(0.072, 0.192, 0.198, 2.25, 0, -0.14, 0.052, 0.036, 0.105, 0.02, true, tipMat);
       // Nuca cubierta con puntas cortas
       for (const nx of [-0.15, -0.05, 0.05, 0.15]) {
         addSculptedBlade(nx, 0.0, -0.206, -1.12, 0, -nx * 1.9, 0.096, 0.068, 0.23, 0.03, true, shadeMat);

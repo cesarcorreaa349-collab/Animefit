@@ -815,6 +815,7 @@ export class ArenaScene3DController {
     { rig: SemiChibiPetRig3D; life: number; maxLife: number; baseScale: number }
   >();
   private enemyRoleMap = new Map<number, FighterRoleKind | undefined>();
+  private enemyIdentityMap = new Map<number, string>();
   private playerPetShockwave: THREE.Mesh | null = null;
   private safeZoneRing: THREE.Mesh | null = null;
   private safeZoneFill: THREE.Mesh | null = null;
@@ -6215,6 +6216,7 @@ export class ArenaScene3DController {
         this.dyingEnemyRigs.set(id, { rig, life: koLife, maxLife: koLife });
         this.enemyRigs.delete(id);
         this.enemyRoleMap.delete(id);
+        this.enemyIdentityMap.delete(id);
         const oldStandee = this.oppStandees.get(id);
         if (oldStandee) {
           this.entitiesGroup.remove(oldStandee.root);
@@ -6267,6 +6269,7 @@ export class ArenaScene3DController {
           disposeSemiChibiGroup3D(oldHum.root);
           this.enemyRigs.delete(e.id);
           this.enemyRoleMap.delete(e.id);
+          this.enemyIdentityMap.delete(e.id);
         }
         const existingPet = this.enemyPetRigs.get(e.id);
         if (existingPet && existingPet.petId !== e.enemyPetDef.id) {
@@ -6387,16 +6390,20 @@ export class ArenaScene3DController {
       const existing = this.enemyRigs.get(e.id);
       const wantElite = Boolean(e.isElite);
       const prevRole = this.enemyRoleMap.get(e.id);
+      const nextIdentity = `${e.charId}|${e.stageIndex}|${e.profile.hairColor || ''}|${e.profile.eyeColor || ''}|${e.profile.facialMark || ''}|${e.profile.headgear || ''}|${e.profile.outfitStyle || ''}`;
+      const prevIdentity = this.enemyIdentityMap.get(e.id);
       if (
         existing &&
         (existing.isBoss !== e.isBoss ||
           existing.isElite !== wantElite ||
-          prevRole !== e.enemyRole)
+          prevRole !== e.enemyRole ||
+          prevIdentity !== nextIdentity)
       ) {
         this.entitiesGroup.remove(existing.root);
         disposeSemiChibiGroup3D(existing.root);
         this.enemyRigs.delete(e.id);
         this.enemyRoleMap.delete(e.id);
+        this.enemyIdentityMap.delete(e.id);
       }
       if (!this.enemyRigs.has(e.id)) {
         const rig = buildSemiChibiRig3D({
@@ -6428,6 +6435,7 @@ export class ArenaScene3DController {
         this.entitiesGroup.add(rig.root);
         this.enemyRigs.set(e.id, rig);
         this.enemyRoleMap.set(e.id, e.enemyRole);
+        this.enemyIdentityMap.set(e.id, nextIdentity);
       }
       const oldStandee = this.oppStandees.get(e.id);
       if (oldStandee) {
@@ -8769,6 +8777,7 @@ export class ArenaScene3DController {
     }
     this.enemyRigs.clear();
     this.enemyRoleMap.clear();
+    this.enemyIdentityMap.clear();
     for (const d of this.dyingEnemyRigs.values()) {
       disposeSemiChibiGroup3D(d.rig.root);
     }
