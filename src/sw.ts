@@ -63,9 +63,10 @@ interface ReminderRecord {
 
 const sw = self as unknown as SWGlobal;
 
-const PRECACHE_NAME = 'animefit-precache-v49';
+const PRECACHE_NAME = 'animefit-precache-v50';
 const RUNTIME_FONTS_CACHE = 'google-fonts-cache';
 const RUNTIME_PORTRAITS_CACHE = 'anime-portraits-cache';
+const RUNTIME_ASSETS_CACHE = 'animefit-runtime-assets-v1';
 const REMINDER_DB_NAME = 'animefit-reminder-db';
 const REMINDER_STORE_NAME = 'state';
 const REMINDER_RECORD_KEY = 'current';
@@ -190,6 +191,59 @@ async function cacheFirst(request: Request, cacheName: string): Promise<Response
   return response;
 }
 
+async function staleWhileRevalidate(
+  request: Request,
+  cacheName: string
+): Promise<Response> {
+  const cache = await caches.open(cacheName);
+  const cached = await cache.match(request);
+  const networkPromise = fetch(request)
+    .then((response) => {
+      if (response && response.status === 200 && response.type !== 'opaque') {
+        void cache.put(request, response.clone());
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    return cached;
+  }
+  const fresh = await networkPromise;
+  return fresh || Response.error();
+}
+
+async function networkFirst(
+  request: Request,
+  cacheName: string,
+  options?: { noStore?: boolean; fallbackUrls?: string[] }
+): Promise<Response> {
+  const cache = await caches.open(cacheName);
+  try {
+    const response = options?.noStore
+      ? await fetch(request, { cache: 'no-store' })
+      : await fetch(request);
+    if (response && response.status === 200 && response.type !== 'opaque') {
+      void cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    if (options?.fallbackUrls) {
+      for (const fallbackUrl of options.fallbackUrls) {
+        const fallback = await cache.match(fallbackUrl);
+        if (fallback) return fallback;
+      }
+    }
+    return Response.error();
+  }
+}
+
+function isStaticImagePath(pathname: string): boolean {
+  return /\.(?:png|jpg|jpeg|webp|gif|svg|ico)$/i.test(pathname);
+}
+
 sw.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
@@ -212,6 +266,7 @@ sw.addEventListener('activate', (event) => {
         PRECACHE_NAME,
         RUNTIME_FONTS_CACHE,
         RUNTIME_PORTRAITS_CACHE,
+        RUNTIME_ASSETS_CACHE,
       ]);
       const keys = await caches.keys();
       await Promise.all(
@@ -230,7 +285,13 @@ sw.addEventListener('fetch', (event) => {
 
   if (
     url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/.well-known/')
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname === '/version.json' ||
+    url.pathname === '/sw.js' ||
+    url.pathname === '/manifest.webmanifest' ||
+    url.pathname.startsWith('/@vite/') ||
+    url.pathname.startsWith('/@fs/') ||
+    url.pathname.startsWith('/node_modules/')
   ) {
     return;
   }
@@ -253,29 +314,23 @@ sw.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      (async () => {
-        try {
-          return await fetch(request);
-        } catch {
-          const cache = await caches.open(PRECACHE_NAME);
-          const fallback =
-            (await cache.match(new URL('/', sw.location.origin).href)) ||
-            (await cache.match(new URL('/index.html', sw.location.origin).href));
-          return fallback || Response.error();
-        }
-      })()
+      networkFirst(request, PRECACHE_NAME, {
+        noStore: true,
+        fallbackUrls: [
+          new URL('/', sw.location.origin).href,
+          new URL('/index.html', sw.location.origin).href,
+        ],
+      })
     );
     return;
   }
 
-  event.respondWith(
-    (async () => {
-      const cache = await caches.open(PRECACHE_NAME);
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      return fetch(request);
-    })()
-  );
+  if (isStaticImagePath(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request, RUNTIME_ASSETS_CACHE));
+    return;
+  }
+
+  event.respondWith(networkFirst(request, PRECACHE_NAME));
 });
 
 sw.addEventListener('periodicsync', (event) => {
@@ -294,7 +349,9 @@ sw.addEventListener('message', (event) => {
   const data = event.data as { type?: string; username?: string } | undefined;
   if (!data?.type) return;
 
-  if (data.type === 'CHECK_INACTIVITY_REMINDER') {
+  if (data.type === 'SKIP_WAITING') {
+    event.waitUntil(sw.skipWaiting());
+  } else if (data.type === 'CHECK_INACTIVITY_REMINDER') {
     event.waitUntil(checkAndNotifyInactivity());
   } else if (data.type === 'SHOW_TEST_REMINDER') {
     event.waitUntil(showWorkoutReminderNotification(data.username));

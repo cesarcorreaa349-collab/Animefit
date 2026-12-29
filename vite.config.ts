@@ -7,9 +7,17 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 const CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url));
+const APP_BUILD_ID =
+  process.env.RENDER_GIT_COMMIT ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  process.env.GITHUB_SHA ||
+  String(Date.now());
 
 export default defineConfig(() => {
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(APP_BUILD_ID),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -86,7 +94,8 @@ export default defineConfig(() => {
         },
         injectManifest: {
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,woff,woff2}'],
+          globIgnores: ['**/version.json', '**/sw.js', '**/assets/chibi/**', '**/assets/aistudio/**'],
         },
         devOptions: {
           enabled: true,
@@ -109,6 +118,25 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      {
+        name: 'emit-build-version-json',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(CONFIG_DIR, 'dist');
+          if (!fs.existsSync(distDir)) return;
+          fs.writeFileSync(
+            path.join(distDir, 'version.json'),
+            JSON.stringify({
+              buildId: APP_BUILD_ID,
+              builtAt: new Date().toISOString(),
+            }),
+            'utf8'
+          );
         },
       },
     ],
