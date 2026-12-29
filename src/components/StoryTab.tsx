@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatedCounter } from './AnimatedCounter';
 import {
   CalendarClock,
   ChevronDown,
@@ -75,7 +76,213 @@ import {
 import { BattlePassPanel } from './BattlePassPanel';
 import { TowerAscentMode } from './TowerAscentMode';
 
-const STORY_SPECIAL_COST = 40;
+type StoryDifficulty = 'normal' | 'hard' | 'nightmare';
+
+interface StoryDifficultyConfig {
+  id: StoryDifficulty;
+  label: string;
+  badge: string;
+  hpMult: number;
+  atkMult: number;
+  defOffset: number;
+  enrageBonus: number;
+  rewardMult: number;
+  capNormal: number;
+  capHeavy: number;
+  capUlt: number;
+  kneeRatio: number;
+  heavyMult: number;
+  guardReduce: number;
+  counterMult: number;
+  honorReduce: number;
+  clashDecayBase: number;
+  clashDecayPerCh: number;
+  clashDecayMax: number;
+  clashWinThreshold: number;
+  clashTapGain: number;
+  clashFailMult: number;
+  specialCost: number;
+  strikeAuraGain: number;
+  bossHealRate: number;
+  bossHealSagaRate: number;
+  desc: string;
+}
+
+const STORY_DIFFICULTY_CONFIG: Record<StoryDifficulty, StoryDifficultyConfig> = {
+  normal: {
+    id: 'normal',
+    label: 'Normal',
+    badge: '⚔️ Normal',
+    hpMult: 0.62,
+    atkMult: 0.62,
+    defOffset: -0.12,
+    enrageBonus: 0,
+    rewardMult: 1,
+    capNormal: 0.25,
+    capHeavy: 0.36,
+    capUlt: 0.46,
+    kneeRatio: 0.58,
+    heavyMult: 1.32,
+    guardReduce: 0.35,
+    counterMult: 0.42,
+    honorReduce: 0.72,
+    clashDecayBase: 1.45,
+    clashDecayPerCh: 0.02,
+    clashDecayMax: 3.4,
+    clashWinThreshold: 62,
+    clashTapGain: 12,
+    clashFailMult: 1.55,
+    specialCost: 40,
+    strikeAuraGain: 28,
+    bossHealRate: 0.045,
+    bossHealSagaRate: 0.06,
+    desc: 'Recompensas base ×1.0',
+  },
+  hard: {
+    id: 'hard',
+    label: 'Difícil',
+    badge: '🔥 Difícil',
+    hpMult: 0.82,
+    atkMult: 0.82,
+    defOffset: -0.06,
+    enrageBonus: 0.12,
+    rewardMult: 1.25,
+    capNormal: 0.3,
+    capHeavy: 0.44,
+    capUlt: 0.56,
+    kneeRatio: 0.63,
+    heavyMult: 1.46,
+    guardReduce: 0.4,
+    counterMult: 0.35,
+    honorReduce: 0.75,
+    clashDecayBase: 1.85,
+    clashDecayPerCh: 0.025,
+    clashDecayMax: 4.2,
+    clashWinThreshold: 66,
+    clashTapGain: 11,
+    clashFailMult: 1.75,
+    specialCost: 45,
+    strikeAuraGain: 25,
+    bossHealRate: 0.06,
+    bossHealSagaRate: 0.08,
+    desc: 'Fase 2 +12% · Recompensas ×1.25',
+  },
+  nightmare: {
+    id: 'nightmare',
+    label: 'Pesadilla',
+    badge: '☠️ Pesadilla',
+    hpMult: 1,
+    atkMult: 1,
+    defOffset: 0,
+    enrageBonus: 0.22,
+    rewardMult: 1.6,
+    capNormal: 0.36,
+    capHeavy: 0.52,
+    capUlt: 0.68,
+    kneeRatio: 0.68,
+    heavyMult: 1.58,
+    guardReduce: 0.46,
+    counterMult: 0.3,
+    honorReduce: 0.78,
+    clashDecayBase: 2.25,
+    clashDecayPerCh: 0.03,
+    clashDecayMax: 5.0,
+    clashWinThreshold: 70,
+    clashTapGain: 10,
+    clashFailMult: 1.95,
+    specialCost: 50,
+    strikeAuraGain: 22,
+    bossHealRate: 0.075,
+    bossHealSagaRate: 0.1,
+    desc: 'Fase 2 +22% · Recompensas ×1.6',
+  },
+};
+
+function loadStoryDifficulty(username: string): StoryDifficulty {
+  try {
+    const raw = window.localStorage.getItem(
+      `animefit_story_difficulty_v1_${(username || 'guest').toLowerCase()}`
+    );
+    if (raw === 'normal' || raw === 'hard' || raw === 'nightmare') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'nightmare';
+}
+
+function saveStoryDifficulty(username: string, diff: StoryDifficulty): void {
+  try {
+    window.localStorage.setItem(
+      `animefit_story_difficulty_v1_${(username || 'guest').toLowerCase()}`,
+      diff
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const STORY_DIFFICULTY_RANK: Record<StoryDifficulty, number> = {
+  normal: 1,
+  hard: 2,
+  nightmare: 3,
+};
+
+function getStoryMedalsStorageKey(username: string): string {
+  return `animefit_story_medals_v1_${(username || 'guest').toLowerCase()}`;
+}
+
+function loadStoryMedals(username: string): Record<string, StoryDifficulty> {
+  try {
+    const raw = window.localStorage.getItem(getStoryMedalsStorageKey(username));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, StoryDifficulty> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (val === 'normal' || val === 'hard' || val === 'nightmare') {
+        clean[key] = val;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveStoryMedal(
+  username: string,
+  chapterId: string,
+  diff: StoryDifficulty
+): Record<string, StoryDifficulty> {
+  const current = loadStoryMedals(username);
+  const existing = current[chapterId];
+  if (existing && STORY_DIFFICULTY_RANK[existing] >= STORY_DIFFICULTY_RANK[diff]) {
+    return current;
+  }
+  const next = { ...current, [chapterId]: diff };
+  try {
+    window.localStorage.setItem(getStoryMedalsStorageKey(username), JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+function scaleChapterForDifficulty(
+  ch: StoryChapter,
+  diff: StoryDifficulty
+): StoryChapter {
+  const cfg = STORY_DIFFICULTY_CONFIG[diff];
+  return {
+    ...ch,
+    bossHp: Math.max(180, Math.round(ch.bossHp * cfg.hpMult)),
+    bossAtk: Math.max(18, Math.round(ch.bossAtk * cfg.atkMult)),
+    bossDefensePct: Math.max(
+      0.06,
+      Math.min(0.62, Number(((ch.bossDefensePct ?? 0) + cfg.defOffset).toFixed(3)))
+    ),
+  };
+}
 
 type CombatAnimClass =
   | ''
@@ -90,7 +297,8 @@ interface StoryTabProps {
   user: UserProfile;
   onUpdateStory: (story: StoryProgress) => void;
   onCompleteChapter: (
-    chapter: StoryChapter
+    chapter: StoryChapter,
+    options?: { rewardMultiplier?: number }
   ) =>
     | {
         rewarded: boolean;
@@ -282,11 +490,27 @@ export function StoryTab({
   const autoReviveUsedRef = useRef(0);
   const evadeNextHitRef = useRef(false);
   const shieldNextHitRef = useRef(false);
+  const bossEnragedRef = useRef(false);
   const userRef = useRef(user);
   userRef.current = user;
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     getCombatSoundEnabled()
   );
+  const [difficulty, setDifficulty] = useState<StoryDifficulty>(() =>
+    loadStoryDifficulty(user.username)
+  );
+  const [storyMedals, setStoryMedals] = useState<Record<string, StoryDifficulty>>(() =>
+    loadStoryMedals(user.username)
+  );
+  useEffect(() => {
+    setDifficulty(loadStoryDifficulty(user.username));
+    setStoryMedals(loadStoryMedals(user.username));
+  }, [user.username]);
+  const handleSelectDifficulty = (next: StoryDifficulty) => {
+    setDifficulty(next);
+    saveStoryDifficulty(user.username, next);
+  };
+  const diffCfg = STORY_DIFFICULTY_CONFIG[difficulty];
 
   useEffect(() => subscribeCombatSound(setSoundEnabled), []);
 
@@ -308,10 +532,10 @@ export function StoryTab({
     setCombatSoundEnabled(!soundEnabled);
   };
 
-  const activeChapter = useMemo(
-    () => STORY_CHAPTERS.find((c) => c.id === activeChapterId) || null,
-    [activeChapterId]
-  );
+  const activeChapter = useMemo(() => {
+    const raw = STORY_CHAPTERS.find((c) => c.id === activeChapterId) || null;
+    return raw ? scaleChapterForDifficulty(raw, difficulty) : null;
+  }, [activeChapterId, difficulty]);
 
   const combatScaling = useMemo(() => computePlayerCombatScaling(user), [user]);
   const playerMaxHp = combatScaling.maxHp;
@@ -434,6 +658,7 @@ export function StoryTab({
     autoReviveUsedRef.current = 0;
     evadeNextHitRef.current = false;
     shieldNextHitRef.current = false;
+    bossEnragedRef.current = false;
     setStoryVictoryQuote(null);
     setStandardChestThisRun(null);
     setSagaChestThisRun(null);
@@ -540,12 +765,14 @@ export function StoryTab({
   const handleFinishVictory = (ch: StoryChapter) => {
     clearBossTurnTimer();
     setPhase('victory');
-    const res = onCompleteChapter(ch);
+    const updatedMedals = saveStoryMedal(user.username, ch.id, difficulty);
+    setStoryMedals(updatedMedals);
+    const res = onCompleteChapter(ch, { rewardMultiplier: diffCfg.rewardMult });
     const rewarded = typeof res === 'boolean' ? res : res.rewarded;
     const coinsEarned = typeof res === 'boolean' ? 0 : Math.max(0, Number(res.coinsEarned || 0));
     const secondaryEarned =
       typeof res === 'boolean' ? 0 : Math.max(0, Number(res.secondaryEarned || 0));
-    setEarnedXpThisRun(rewarded ? ch.xpReward : 0);
+    setEarnedXpThisRun(rewarded ? Math.round(ch.xpReward * diffCfg.rewardMult) : 0);
     setEarnedCoinsThisRun(rewarded ? coinsEarned : 0);
     setEarnedSecondaryThisRun(rewarded ? secondaryEarned : 0);
     setStandardChestThisRun(typeof res === 'boolean' ? null : res.standardChest || null);
@@ -588,15 +815,19 @@ export function StoryTab({
   ): number => {
     const safeMaxHp = Math.max(80, maxHp);
     const pctCap =
-      severity === 'ultimate' ? 0.48 : severity === 'heavy' ? 0.38 : 0.26;
-    const hardCap = Math.max(18, Math.round(safeMaxHp * pctCap));
-    const knee = hardCap * 0.58;
-    if (rawDmg <= knee) return Math.max(4, Math.round(rawDmg));
+      severity === 'ultimate'
+        ? diffCfg.capUlt
+        : severity === 'heavy'
+        ? diffCfg.capHeavy
+        : diffCfg.capNormal;
+    const hardCap = Math.max(20, Math.round(safeMaxHp * pctCap));
+    const knee = hardCap * diffCfg.kneeRatio;
+    if (rawDmg <= knee) return Math.max(5, Math.round(rawDmg));
     const excess = rawDmg - knee;
     const headroom = Math.max(1, hardCap - knee);
     return Math.max(
-      4,
-      Math.round(knee + headroom * (excess / (excess + headroom * 1.25)))
+      5,
+      Math.round(knee + headroom * (excess / (excess + headroom * 1.15)))
     );
   };
 
@@ -639,10 +870,10 @@ export function StoryTab({
 
       if (!wasHeavyTelegraph) {
         const roll = Math.random();
-        const chargeChance = Math.min(0.36, 0.24 + ch.number * 0.0012);
+        const chargeChance = Math.min(0.46, 0.28 + ch.number * 0.002);
         const heavySetupChance =
-          ch.number >= 3 ? Math.min(0.28, 0.14 + ch.number * 0.0016) : 0;
-        const guardChance = Math.min(0.24, 0.14 + ch.number * 0.001);
+          ch.number >= 2 ? Math.min(0.36, 0.2 + ch.number * 0.002) : 0.14;
+        const guardChance = Math.min(0.28, 0.16 + ch.number * 0.0014);
 
         if (roll < chargeChance) {
           setBossCharging(true);
@@ -685,7 +916,9 @@ export function StoryTab({
         }
 
         if (roll < chargeChance + heavySetupChance + guardChance) {
-          const bossHeal = Math.max(8, Math.round(ch.bossHp * 0.045));
+          const healRate =
+            ch.number % 10 === 0 ? diffCfg.bossHealSagaRate : diffCfg.bossHealRate;
+          const bossHeal = Math.max(12, Math.round(ch.bossHp * healRate));
           setBossHp(Math.min(ch.bossHp, currentBossHp + bossHeal));
           setBossGuarding(true);
           setBossHeavyTelegraph(false);
@@ -721,8 +954,22 @@ export function StoryTab({
         return;
       }
 
-      const honorReduce = selectedBuff === 'honor' ? 0.75 : 1;
-      const guardReduce = isGuarding ? 0.34 : 1;
+      const isEnraged =
+        diffCfg.enrageBonus > 0 &&
+        currentBossHp > 0 &&
+        currentBossHp <= ch.bossHp * 0.45;
+      if (isEnraged && !bossEnragedRef.current) {
+        bossEnragedRef.current = true;
+        setBattleLog((prev) => [
+          `🔥 ¡FURIA DE JEFE! ${boss.name} entra en Fase 2 (+${Math.round(
+            diffCfg.enrageBonus * 100
+          )}% ATK).`,
+          ...prev.slice(0, 5),
+        ]);
+      }
+      const enrageMult = isEnraged ? 1 + diffCfg.enrageBonus : 1;
+      const honorReduce = selectedBuff === 'honor' ? diffCfg.honorReduce : 1;
+      const guardReduce = isGuarding ? diffCfg.guardReduce : 1;
       const shieldReduce = shieldNextHitRef.current ? 0.5 : 1;
       if (shieldNextHitRef.current) {
         shieldNextHitRef.current = false;
@@ -731,8 +978,9 @@ export function StoryTab({
       const isBossHeavy = wasHeavyTelegraph;
       const rawBossHit =
         ch.bossAtk *
-        (0.88 + Math.random() * 0.22) *
-        (isBossHeavy ? 1.38 : 1) *
+        enrageMult *
+        (0.9 + Math.random() * 0.22) *
+        (isBossHeavy ? diffCfg.heavyMult : 1) *
         honorReduce *
         guardReduce *
         shieldReduce;
@@ -759,7 +1007,9 @@ export function StoryTab({
         isBlocked: isGuarding,
       });
 
-      const counterDmg = isGuarding ? Math.round(playerBaseAtk * 0.45) : 0;
+      const counterDmg = isGuarding
+        ? Math.round(playerBaseAtk * diffCfg.counterMult)
+        : 0;
       let nextBossAfterCounter = currentBossHp;
       if (counterDmg > 0) {
         nextBossAfterCounter = Math.max(0, currentBossHp - counterDmg);
@@ -810,7 +1060,10 @@ export function StoryTab({
       const left = Math.max(0, duration - elapsed);
       setClashTimeLeft(left);
 
-      const decay = Math.min(3.5, 1.45 + activeChapter.number * 0.02);
+      const decay = Math.min(
+        diffCfg.clashDecayMax,
+        diffCfg.clashDecayBase + activeChapter.number * diffCfg.clashDecayPerCh
+      );
       const nextP = Math.max(5, clashPowerRef.current - decay);
       clashPowerRef.current = nextP;
       setClashPower(nextP);
@@ -818,7 +1071,7 @@ export function StoryTab({
       if (nextP >= 100 || left <= 0) {
         window.clearInterval(timer);
         setClashActive(false);
-        const won = clashPowerRef.current >= 62;
+        const won = clashPowerRef.current >= diffCfg.clashWinThreshold;
         const { boss, bossActor, playerActor, pMoveset } =
           getStoryBattleActors(activeChapter);
         const resistMult = 1 - (activeChapter.bossDefensePct || 0) * 0.5;
@@ -886,7 +1139,8 @@ export function StoryTab({
           } else {
             const rawClashDmg =
               activeChapter.bossAtk *
-              1.62 *
+              diffCfg.clashFailMult *
+              (bossEnragedRef.current ? 1 + diffCfg.enrageBonus : 1) *
               honorReduce *
               guardReduce *
               (shieldNextHitRef.current ? 0.5 : 1);
@@ -948,7 +1202,7 @@ export function StoryTab({
       skillName: activeChapter?.bossSignatureMove,
       attacker: actors?.playerActor,
     });
-    const next = Math.min(100, clashPowerRef.current + 12);
+    const next = Math.min(100, clashPowerRef.current + diffCfg.clashTapGain);
     clashPowerRef.current = next;
     setClashPower(next);
   };
@@ -989,15 +1243,15 @@ export function StoryTab({
     const nextBossHp = Math.max(0, bossHp - dmg);
     setBossHp(nextBossHp);
     setBossGuarding(false);
-    setAura((a) => Math.min(100, a + 30));
+    setAura((a) => Math.min(100, a + diffCfg.strikeAuraGain));
     triggerCombatAnim('player', 'combat-anim-attack-right');
     triggerCombatAnim('boss', wasBossGuarding ? 'combat-anim-guard' : 'combat-anim-hit');
     setBattleLog((prev) => [
       wasBossGuarding
         ? `🛡️ ${boss.name} cubrió parte de ${pMoveset.physical.name} (-${dmg} HP).`
         : isCrit
-        ? `⚡ ¡CRÍTICO con ${pMoveset.physical.name}! -${dmg} HP (+30% ${warriorEnergy.shortName}).`
-        : `👊 ${pMoveset.physical.name}: -${dmg} HP (+30% ${warriorEnergy.shortName}).`,
+        ? `⚡ ¡CRÍTICO con ${pMoveset.physical.name}! -${dmg} HP (+${diffCfg.strikeAuraGain}% ${warriorEnergy.shortName}).`
+        : `👊 ${pMoveset.physical.name}: -${dmg} HP (+${diffCfg.strikeAuraGain}% ${warriorEnergy.shortName}).`,
       ...prev.slice(0, 5),
     ]);
 
@@ -1017,7 +1271,7 @@ export function StoryTab({
   };
 
   const handleSpecial = () => {
-    if (!activeChapter || turnBusy || clashActive || aura < STORY_SPECIAL_COST) {
+    if (!activeChapter || turnBusy || clashActive || aura < diffCfg.specialCost) {
       return;
     }
     setTurnBusy(true);
@@ -1053,7 +1307,7 @@ export function StoryTab({
     const nextBossHp = Math.max(0, bossHp - dmg);
     setBossHp(nextBossHp);
     setBossGuarding(false);
-    setAura((a) => Math.max(0, a - STORY_SPECIAL_COST));
+    setAura((a) => Math.max(0, a - diffCfg.specialCost));
     triggerCombatAnim(
       'player',
       'combat-anim-special',
@@ -1062,8 +1316,8 @@ export function StoryTab({
     triggerCombatAnim('boss', 'combat-anim-hit');
     setBattleLog((prev) => [
       isCrit
-        ? `✨ ¡CRÍTICO · ${pMoveset.special.name}! -${dmg} HP (-${STORY_SPECIAL_COST}% ${warriorEnergy.shortName}).`
-        : `✨ ${pMoveset.special.name}: -${dmg} HP (-${STORY_SPECIAL_COST}% ${warriorEnergy.shortName}).`,
+        ? `✨ ¡CRÍTICO · ${pMoveset.special.name}! -${dmg} HP (-${diffCfg.specialCost}% ${warriorEnergy.shortName}).`
+        : `✨ ${pMoveset.special.name}: -${dmg} HP (-${diffCfg.specialCost}% ${warriorEnergy.shortName}).`,
       ...prev.slice(0, 5),
     ]);
 
@@ -1425,6 +1679,11 @@ export function StoryTab({
                   {activeChapter.bossDefensePct ? (
                     <div className="mt-1.5 text-[10px] font-bold text-[#8A92A2] tabular-nums">
                       ATK {activeChapter.bossAtk} · Res. {Math.round(activeChapter.bossDefensePct * 100)}%
+                      {diffCfg.enrageBonus > 0 &&
+                        bossHp > 0 &&
+                        bossHp <= activeChapter.bossHp * 0.45 && (
+                          <span className="ml-1 text-orange-300 font-black">· 🔥 Fase 2</span>
+                        )}
                     </div>
                   ) : null}
                   {bossCharging && (
@@ -1587,16 +1846,16 @@ export function StoryTab({
 
                 <button
                   type="button"
-                  disabled={turnBusy || aura < STORY_SPECIAL_COST}
+                  disabled={turnBusy || aura < diffCfg.specialCost}
                   onClick={handleSpecial}
                   className={`min-w-0 min-h-[58px] px-3 py-2 rounded-xl border flex flex-col items-center justify-center gap-0.5 active:scale-[0.98] transition-transform ${
-                    aura >= STORY_SPECIAL_COST && !turnBusy
+                    aura >= diffCfg.specialCost && !turnBusy
                       ? 'bg-[#101218] text-[#F1F5F9]'
                       : 'bg-[#07080B] border-[#1B1E26] text-[#8A92A2] opacity-45 cursor-not-allowed'
                   }`}
                   style={{
                     borderColor:
-                      aura >= STORY_SPECIAL_COST && !turnBusy
+                      aura >= diffCfg.specialCost && !turnBusy
                         ? `${warriorMoveset.accentColor}99`
                         : '#1B1E26',
                   }}
@@ -1606,7 +1865,7 @@ export function StoryTab({
                       className="w-3.5 h-3.5 shrink-0"
                       style={{
                         color:
-                          aura >= STORY_SPECIAL_COST
+                          aura >= diffCfg.specialCost
                             ? warriorMoveset.accentColor
                             : '#8A92A2',
                       }}
@@ -1617,12 +1876,12 @@ export function StoryTab({
                     className="text-[10px] font-semibold truncate max-w-full"
                     style={{
                       color:
-                        aura >= STORY_SPECIAL_COST ? warriorEnergy.color : '#8A92A2',
+                        aura >= diffCfg.specialCost ? warriorEnergy.color : '#8A92A2',
                     }}
                   >
-                    {aura >= STORY_SPECIAL_COST
-                      ? `Especial · -${STORY_SPECIAL_COST}% ${warriorEnergy.shortName}`
-                      : `Especial (${aura}/${STORY_SPECIAL_COST}% ${warriorEnergy.shortName})`}
+                    {aura >= diffCfg.specialCost
+                      ? `Especial · -${diffCfg.specialCost}% ${warriorEnergy.shortName}`
+                      : `Especial (${aura}/${diffCfg.specialCost}% ${warriorEnergy.shortName})`}
                   </span>
                 </button>
 
@@ -1913,6 +2172,13 @@ export function StoryTab({
 
   const completedCount = story.completedChapters.length;
   const pct = Math.round((completedCount / STORY_CHAPTERS.length) * 100);
+  const medalTally = { normal: 0, hard: 0, nightmare: 0 };
+  for (const chId of story.completedChapters) {
+    const m = storyMedals[chId];
+    if (m === 'nightmare') medalTally.nightmare += 1;
+    else if (m === 'hard') medalTally.hard += 1;
+    else if (m === 'normal') medalTally.normal += 1;
+  }
   const sagaStartIdx = (selectedSaga - 1) * 10;
   const visibleChapters = STORY_CHAPTERS.slice(sagaStartIdx, sagaStartIdx + 10);
   const towerRecord = Math.max(
@@ -2082,8 +2348,19 @@ export function StoryTab({
                   size="md"
                 />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold uppercase tracking-wider text-[#FACC15]">
-                    Modo Historia · 100 Capítulos (1 por día)
+                  <div className="text-xs font-bold uppercase tracking-wider text-[#FACC15] flex flex-wrap items-center gap-1.5">
+                    <span>Modo Historia · 100 Capítulos (1 por día)</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black tracking-wide ${
+                        difficulty === 'nightmare'
+                          ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                          : difficulty === 'hard'
+                          ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
+                          : 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                      }`}
+                    >
+                      {diffCfg.badge}
+                    </span>
                   </div>
                   <h2 className="text-lg sm:text-xl font-black text-[#F1F5F9] truncate">
                     {warrior.name} — {alignmentTitle}
@@ -2101,7 +2378,7 @@ export function StoryTab({
 
           <div className="af-card rounded-xl px-4 py-2.5 text-center shrink-0">
             <div className="text-lg font-black text-[#FACC15] tabular-nums">
-              {completedCount} / {STORY_CHAPTERS.length}
+              <AnimatedCounter value={completedCount} durationMs={460} /> / {STORY_CHAPTERS.length}
             </div>
             <div className="text-[11px] font-semibold text-[#8A92A2]">
               Capítulos ({pct}%)
@@ -2114,6 +2391,58 @@ export function StoryTab({
             className="af-progress-fill bg-gradient-to-r from-[#E62129] via-[#F59E0B] to-[#FACC15]"
             style={{ width: `${pct}%`, color: '#F59E0B' }}
           />
+        </div>
+
+        {/* Difficulty Selector */}
+        <div className="mt-3.5 rounded-xl bg-[#070910] border border-[#1E2534] p-2.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+            <span className="font-black uppercase tracking-wider text-slate-300">
+              Dificultad del combate
+            </span>
+            <span className="font-bold text-[#FACC15]">{diffCfg.desc}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(['normal', 'hard', 'nightmare'] as StoryDifficulty[]).map((diffKey) => {
+              const cfg = STORY_DIFFICULTY_CONFIG[diffKey];
+              const active = difficulty === diffKey;
+              return (
+                <button
+                  key={diffKey}
+                  type="button"
+                  onClick={() => handleSelectDifficulty(diffKey)}
+                  className={`min-h-[34px] rounded-lg border text-[11px] font-black transition-colors ${
+                    active
+                      ? diffKey === 'nightmare'
+                        ? 'bg-red-500/25 border-red-400 text-red-100'
+                        : diffKey === 'hard'
+                        ? 'bg-orange-500/25 border-orange-400 text-orange-100'
+                        : 'bg-sky-500/25 border-sky-400 text-sky-100'
+                      : 'bg-[#0C1018] border-[#1B2230] text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {cfg.badge}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#181F2E] text-[10.5px]">
+            <span className="font-bold uppercase tracking-wider text-slate-400">
+              Medallas de jefes
+            </span>
+            <div className="flex items-center gap-2 font-black tabular-nums">
+              <span className="text-sky-200" title="Normal">
+                ⚔️ {medalTally.normal}
+              </span>
+              <span className="text-slate-600">·</span>
+              <span className="text-orange-200" title="Difícil">
+                🔥 {medalTally.hard}
+              </span>
+              <span className="text-slate-600">·</span>
+              <span className="text-red-200" title="Pesadilla">
+                ☠️ {medalTally.nightmare}
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Daily Cooldown Banner */}
@@ -2322,6 +2651,73 @@ export function StoryTab({
         })()}
       </section>
 
+      {/* Saga-Themed Animated New Chapter / Boss Available Banner */}
+      {dailyStatus.canCompleteNewChapter && (() => {
+        const nextCh = STORY_CHAPTERS.find(
+          (ch) => !story.completedChapters.includes(ch.id)
+        );
+        if (!nextCh) return null;
+        const nextBoss = getCharacterById(nextCh.bossCharId);
+        const bossAura = nextBoss.auraColor || '#FACC15';
+        const targetSaga = Math.floor((nextCh.number - 1) / 10) + 1;
+        return (
+          <button
+            type="button"
+            onClick={() => setSelectedSaga(targetSaga)}
+            className="af-shonen-shimmer relative w-full overflow-hidden rounded-2xl border p-3.5 text-left flex items-center justify-between gap-3 transition hover:brightness-110"
+            style={{
+              borderColor: `${bossAura}88`,
+              background: `linear-gradient(115deg, ${bossAura}26 0%, rgba(11,14,24,0.96) 52%, rgba(9,12,20,0.98) 100%)`,
+              boxShadow: `0 10px 28px -10px ${bossAura}55`,
+            }}
+          >
+            <div
+              aria-hidden="true"
+              className="af-boss-banner-aura pointer-events-none absolute -right-6 -top-8 w-44 h-44 rounded-full blur-2xl"
+              style={{ background: `${bossAura}38` }}
+            />
+            <div className="relative z-10 flex items-center gap-3 min-w-0">
+              <div
+                className="af-float-soft shrink-0 rounded-full p-0.5 border-2"
+                style={{
+                  borderColor: bossAura,
+                  boxShadow: `0 0 14px ${bossAura}66`,
+                }}
+              >
+                <CharacterAvatar
+                  charId={nextBoss.id}
+                  level={Math.max(1, nextCh.minLevel)}
+                  size="sm"
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className="af-badge-pulse px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider text-slate-950"
+                    style={{ backgroundColor: bossAura }}
+                  >
+                    Jefe Disponible
+                  </span>
+                  <span className="text-[10.5px] font-bold text-slate-300 truncate">
+                    Saga {targetSaga} · {nextCh.saga}
+                  </span>
+                </div>
+                <div className="text-sm font-black text-white truncate mt-0.5">
+                  Cap. {nextCh.number}: {nextCh.title}
+                </div>
+                <div className="text-[11px] font-semibold text-slate-300 truncate">
+                  Rival: <strong className="text-white">{nextBoss.name}</strong> · +{nextCh.xpReward} XP
+                </div>
+              </div>
+            </div>
+            <ChevronRight
+              className="relative z-10 w-5 h-5 shrink-0"
+              style={{ color: bossAura }}
+            />
+          </button>
+        );
+      })()}
+
       {/* 10 Sagas Selector */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
         {Array.from({ length: 10 }, (_, idx) => {
@@ -2346,7 +2742,7 @@ export function StoryTab({
       </div>
 
       {/* Chapters inside selected Saga */}
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3 af-stagger-grid">
         {visibleChapters.map((ch) => {
           const globalIdx = ch.number - 1;
           const boss = getCharacterById(ch.bossCharId);
@@ -2368,7 +2764,7 @@ export function StoryTab({
                 completed
                   ? 'af-card-interactive !border-[#22C55E]/45'
                   : canPlayNew
-                  ? 'af-card-interactive !border-[#FACC15]/75 shadow-[0_0_20px_rgba(250,204,21,0.12)]'
+                  ? 'af-card-interactive af-shonen-shimmer !border-[#FACC15]/75 shadow-[0_0_20px_rgba(250,204,21,0.12)]'
                   : 'opacity-75'
               }`}
             >
@@ -2387,10 +2783,10 @@ export function StoryTab({
                     </p>
                     <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] font-bold tabular-nums">
                       <span className="text-[#FACC15]">
-                        ⚡ +{ch.xpReward} XP diarios
+                        ⚡ +{Math.round(ch.xpReward * diffCfg.rewardMult)} XP diarios
                       </span>
                       <span className="text-[#8A92A2]">
-                        Jefe: {boss.name} (HP {ch.bossHp})
+                        Jefe: {boss.name} (HP {scaleChapterForDifficulty(ch, difficulty).bossHp})
                       </span>
                       <span
                         className={
@@ -2406,7 +2802,22 @@ export function StoryTab({
                 </div>
 
                 {completed && (
-                  <Trophy className="w-5 h-5 text-[#22C55E] shrink-0" />
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <Trophy className="w-5 h-5 text-[#22C55E]" />
+                    {storyMedals[ch.id] && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md border text-[9.5px] font-black whitespace-nowrap ${
+                          storyMedals[ch.id] === 'nightmare'
+                            ? 'bg-red-500/20 border-red-400/50 text-red-200'
+                            : storyMedals[ch.id] === 'hard'
+                            ? 'bg-orange-500/20 border-orange-400/50 text-orange-200'
+                            : 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                        }`}
+                      >
+                        {STORY_DIFFICULTY_CONFIG[storyMedals[ch.id]].badge}
+                      </span>
+                    )}
+                  </div>
                 )}
                 {!completed && !canPlayNew && (
                   <Lock className="w-5 h-5 text-[#8A92A2] shrink-0" />
@@ -2449,7 +2860,7 @@ export function StoryTab({
                   ) : (
                     <>
                       <Zap className="w-4 h-4" />
-                      Jugar Capítulo Diario (+{ch.xpReward} XP)
+                      Jugar Capítulo Diario (+{Math.round(ch.xpReward * diffCfg.rewardMult)} XP)
                     </>
                   )}
                 </button>

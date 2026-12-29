@@ -15,13 +15,17 @@ import type {
 import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import { SECONDARY_CURRENCY_ICON } from '../data/accessoriesCatalog';
 import { downloadWorkoutShareCardPng } from '../utils/appEnhancements';
+import { saveSessionFeeling } from '../utils/trainingTools';
+import { HydrationFuelTip } from './HydrationFuelTip';
 
 interface PostWorkoutToastCardProps {
   summary: WorkoutSummaryInfo | null;
   username?: string;
   weightUnit?: 'kg' | 'lb';
+  bodyWeightKg?: number;
   onClose: () => void;
   onOpenBodega?: () => void;
+  onFeelingsChanged?: () => void;
 }
 
 const SENSATION_OPTIONS: Array<{
@@ -39,20 +43,52 @@ export function PostWorkoutToastCard({
   summary,
   username,
   weightUnit = 'kg',
+  bodyWeightKg,
   onClose,
   onOpenBodega,
+  onFeelingsChanged,
 }: PostWorkoutToastCardProps) {
   const [selectedSensation, setSelectedSensation] =
     useState<WorkoutSensationKey | null>(null);
+  const [selectedMood, setSelectedMood] = useState<number | null>(null);
+  const [sessionNote, setSessionNote] = useState<string>('');
+  const [feelingEntryId, setFeelingEntryId] = useState<string>('');
+  const [feelingSaved, setFeelingSaved] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(AUTO_CLOSE_SECONDS);
 
   useEffect(() => {
     if (!summary) return;
     setSelectedSensation(null);
+    setSelectedMood(null);
+    setSessionNote('');
+    setFeelingEntryId(`sf_${Date.now()}_${summary.completedSets}`);
+    setFeelingSaved(false);
     setIsPaused(false);
     setSecondsLeft(AUTO_CLOSE_SECONDS);
   }, [summary]);
+
+  const persistFeeling = (
+    nextSensation: WorkoutSensationKey | null,
+    nextMood: number | null,
+    nextNote: string
+  ) => {
+    if (!summary || !username) return;
+    if (!nextSensation && !nextMood && !nextNote.trim()) return;
+    saveSessionFeeling(username, {
+      id: feelingEntryId || `sf_${Date.now()}`,
+      dateIso: new Date().toISOString(),
+      workoutName: summary.completionFeedback?.focusTag || 'Sesión',
+      focusTag: summary.completionFeedback?.focusTag || 'Entreno',
+      sensation: nextSensation,
+      mood: nextMood,
+      note: nextNote.trim().slice(0, 140),
+      volumeKg: Math.max(0, Math.round(summary.totalVolume || 0)),
+      setsCount: Math.max(0, summary.completedSets || 0),
+    });
+    setFeelingSaved(true);
+    onFeelingsChanged?.();
+  };
 
   useEffect(() => {
     if (!summary || isPaused) return;
@@ -212,34 +248,103 @@ export function PostWorkoutToastCard({
           )}
         </div>
 
-        {/* Optional 1-Tap Sensation + Bodega Shortcut */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex items-center gap-1">
-            <span className="text-[9.5px] font-bold text-slate-500 mr-0.5">
-              Sensación:
-            </span>
-            {SENSATION_OPTIONS.map((opt) => {
-              const active = selectedSensation === opt.id;
-              return (
+        <HydrationFuelTip
+          phase="post"
+          bodyWeightKg={bodyWeightKg}
+          elapsedMinutes={Math.max(0, Math.round((summary.durationMs || 0) / 60000))}
+          compact
+        />
+
+        {/* Optional 1-Tap Sensation + Mood + Note */}
+        <div className="space-y-1.5 pt-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500 mr-0.5">
+                Sensación:
+              </span>
+              {SENSATION_OPTIONS.map((opt) => {
+                const active = selectedSensation === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsPaused(true);
+                      const next = active ? null : opt.id;
+                      setSelectedSensation(next);
+                      persistFeeling(next, selectedMood, sessionNote);
+                    }}
+                    className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-extrabold transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#E62129]/20 border-[#E62129] text-white'
+                        : 'bg-[#0D1018] border-[#1B2230] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1">
+              <span className="text-[9.5px] font-bold text-slate-500">Ánimo:</span>
+              {[1, 2, 3, 4, 5].map((score) => (
                 <button
-                  key={opt.id}
+                  key={score}
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     setIsPaused(true);
-                    setSelectedSensation(active ? null : opt.id);
+                    const next = selectedMood === score ? null : score;
+                    setSelectedMood(next);
+                    persistFeeling(selectedSensation, next, sessionNote);
                   }}
-                  className={`min-h-[26px] px-2 rounded-lg border text-[10px] font-extrabold transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[#E62129]/20 border-[#E62129] text-white'
-                      : 'bg-[#0D1018] border-[#1B2230] text-slate-400 hover:text-slate-200'
+                  className={`min-h-[24px] min-w-[24px] rounded-md border text-[10px] font-black tabular-nums transition-colors ${
+                    selectedMood === score
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-[#0D1018] border-[#1B2230] text-slate-400 hover:text-white'
                   }`}
                 >
-                  {opt.label}
+                  {score}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              maxLength={140}
+              value={sessionNote}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsPaused(true);
+              }}
+              onChange={(e) => {
+                const next = e.target.value;
+                setIsPaused(true);
+                setSessionNote(next);
+              }}
+              onBlur={() => persistFeeling(selectedSensation, selectedMood, sessionNote)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  persistFeeling(selectedSensation, selectedMood, sessionNote);
+                }
+              }}
+              placeholder="Nota breve (ej: dormí 8h, buen bombeo...)"
+              aria-label="Nota rápida de la sesión"
+              className="flex-1 min-h-[28px] px-2.5 rounded-lg bg-[#06080C] border border-[#1B2230] text-[10.5px] text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400/60"
+            />
+            {feelingSaved && (
+              <span className="text-[9.5px] font-black text-emerald-300 shrink-0">
+                ✓ Guardado
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
 
           <div className="flex items-center gap-1.5 ml-auto">
             <button

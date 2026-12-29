@@ -57,12 +57,22 @@ export function FighterPodium3D({
   const [webglFailed, setWebglFailed] = useState(false);
   const [charging, setCharging] = useState(false);
 
+  const prefersReducedMotion = () => {
+    if (typeof window === 'undefined') return false;
+    if (document.documentElement.getAttribute('data-af-reduced-motion') === 'true') {
+      return true;
+    }
+    return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  };
+
   const stateRef = useRef({
     yaw: 0.25,
     dragActive: false,
     lastX: 0,
     autoSpinResumeAt: 0,
     charging: false,
+    introStartAt: 0,
+    introSkipped: false,
   });
 
   useEffect(() => {
@@ -297,6 +307,9 @@ export function FighterPodium3D({
 
       let lastTs = performance.now();
       let elapsed = 0;
+      const INTRO_DURATION_MS = 1050;
+      stateRef.current.introStartAt = lastTs;
+      stateRef.current.introSkipped = prefersReducedMotion();
 
       const tick = () => {
         if (disposed || !renderer) return;
@@ -306,19 +319,35 @@ export function FighterPodium3D({
         elapsed += dt;
 
         const st = stateRef.current;
+        const introRaw = st.introSkipped
+          ? 1
+          : Math.max(0, Math.min(1, (now - st.introStartAt) / INTRO_DURATION_MS));
+        const introEased = 1 - Math.pow(1 - introRaw, 3);
+        const ignite = st.introSkipped ? 1 : 0.1 + 0.9 * Math.min(1, introEased * 1.15);
+
+        camera.position.set(
+          0,
+          2.05 + (1 - introEased) * 0.5,
+          5.45 + (1 - introEased) * 1.5
+        );
+        camera.lookAt(0, 1.02 + (1 - introEased) * 0.14, 0);
+
         if (!st.dragActive && now > st.autoSpinResumeAt) {
           st.yaw += dt * (st.charging ? 0.42 : 0.62);
         }
 
         pedestalGroup.rotation.y = elapsed * (st.charging ? 1.45 : 0.55);
         auraPlane.scale.setScalar(
-          st.charging ? 1.08 + Math.sin(elapsed * 8) * 0.08 : 0.98 + Math.sin(elapsed * 2.8) * 0.04
+          (st.charging ? 1.08 + Math.sin(elapsed * 8) * 0.08 : 0.98 + Math.sin(elapsed * 2.8) * 0.04) *
+            (0.65 + 0.35 * ignite)
         );
-        auraLight.intensity = st.charging
-          ? 2.25 + Math.sin(elapsed * 12) * 0.45
-          : 1.05 + Math.sin(elapsed * 2.6) * 0.14;
-        ringMat.opacity = st.charging ? 1.0 : 0.82;
-        outerRingMat.opacity = st.charging ? 0.88 : 0.52;
+        auraLight.intensity =
+          (st.charging
+            ? 2.25 + Math.sin(elapsed * 12) * 0.45
+            : 1.05 + Math.sin(elapsed * 2.6) * 0.14) * ignite;
+        ringMat.opacity = (st.charging ? 1.0 : 0.82) * ignite;
+        outerRingMat.opacity = (st.charging ? 0.88 : 0.52) * ignite;
+        moteMat.opacity = 0.8 * ignite;
 
         for (let i = 0; i < motes.length; i += 1) {
           const m = motes[i];
@@ -329,13 +358,13 @@ export function FighterPodium3D({
             0.08 + cyc * (st.charging ? 2.1 : 1.35),
             Math.sin(ang) * m.radius
           );
-          const sc = (1 - cyc) * (st.charging ? 1.35 : 0.85);
+          const sc = (1 - cyc) * (st.charging ? 1.35 : 0.85) * (0.4 + 0.6 * ignite);
           m.mesh.scale.setScalar(Math.max(0.01, sc));
         }
 
         const rig = fighterRef.current?.rig;
         if (rig) {
-          rig.root.rotation.y = st.yaw;
+          rig.root.rotation.y = st.yaw + (1 - introEased) * -0.7;
           animateSemiChibiRig3D(rig, {
             time: elapsed,
             vx: 0,
@@ -416,6 +445,8 @@ export function FighterPodium3D({
     holder.scene.add(rig.root);
     holder.rig = rig;
     stateRef.current.yaw = 0.25;
+    stateRef.current.introStartAt = performance.now();
+    stateRef.current.introSkipped = prefersReducedMotion();
   }, [charId, stageIndex, stageName, level, auraColor]);
 
   if (webglFailed) return null;
@@ -429,6 +460,7 @@ export function FighterPodium3D({
         ref={mountRef}
         onPointerDown={(e) => {
           stateRef.current.dragActive = true;
+          stateRef.current.introSkipped = true;
           stateRef.current.lastX = e.clientX;
           try {
             e.currentTarget.setPointerCapture(e.pointerId);

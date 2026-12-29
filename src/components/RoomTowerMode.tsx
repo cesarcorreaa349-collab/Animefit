@@ -31,6 +31,21 @@ import {
 } from './roomTower/RoomTowerCombatHud';
 import { getWeeklyChallengeModifier } from '../utils/appEnhancements';
 import {
+  combineBloodPactEffects,
+  consumeDailyExpressTicket,
+  getCurrentWeeklyTowerModifier,
+  getExpressFloorOptions,
+  getRemainingDailyExpressTickets,
+  loadBuildMuseum,
+  loadSelectedBloodPacts,
+  loadTowerWeeklyRecord,
+  type MuseumBuildRunEntry,
+  recordTowerWeeklyRun,
+  saveBuildMuseumEntry,
+  saveSelectedBloodPacts,
+} from '../utils/arenaExtras';
+import { SalasMuseumAndPactsModal } from './SalasMuseumAndPactsModal';
+import {
   BATTLE_PASS_TOKEN_ICON,
   BATTLE_PASS_TOKEN_NAME,
 } from '../data/battlePassCatalog';
@@ -762,6 +777,88 @@ export function RoomTowerMode({
     useState<BodegaChestItem | null>(null);
   const [runBossDrops, setRunBossDrops] = useState<BossMilestoneDropResult[]>([]);
   const [milestoneFlashKey, setMilestoneFlashKey] = useState(0);
+  const [selectedBloodPacts, setSelectedBloodPacts] = useState<string[]>(() =>
+    loadSelectedBloodPacts(user.username, mode)
+  );
+  const [museumEntries, setMuseumEntries] = useState<MuseumBuildRunEntry[]>(() =>
+    loadBuildMuseum(user.username)
+  );
+  const [weeklyTowerRecord, setWeeklyTowerRecord] = useState(() =>
+    loadTowerWeeklyRecord(user.username)
+  );
+  const [expressRefreshKey, setExpressRefreshKey] = useState(0);
+  const [extrasModalOpen, setExtrasModalOpen] = useState(false);
+  const [extrasModalTab, setExtrasModalTab] = useState<'pacts' | 'museum'>('pacts');
+  const recordedMuseumRunRef = useRef<string | null>(null);
+  const weeklyTowerInfo = useMemo(() => getCurrentWeeklyTowerModifier(), []);
+  const activeBloodEffects = useMemo(
+    () => combineBloodPactEffects(selectedBloodPacts),
+    [selectedBloodPacts]
+  );
+  const expressTicketsLeft = useMemo(() => {
+    void expressRefreshKey;
+    return getRemainingDailyExpressTickets(user);
+  }, [user, expressRefreshKey]);
+  const expressFloorOptions = useMemo(
+    () => (isTorre ? getExpressFloorOptions(bestFloor) : []),
+    [isTorre, bestFloor]
+  );
+  useEffect(() => {
+    setSelectedBloodPacts(loadSelectedBloodPacts(user.username, mode));
+    setMuseumEntries(loadBuildMuseum(user.username));
+    setWeeklyTowerRecord(loadTowerWeeklyRecord(user.username));
+  }, [user.username, mode]);
+  const handleToggleBloodPact = useCallback(
+    (pactId: string) => {
+      setSelectedBloodPacts((prev) => {
+        const next = prev.includes(pactId)
+          ? prev.filter((id) => id !== pactId)
+          : prev.length < 2
+          ? [...prev, pactId]
+          : prev;
+        saveSelectedBloodPacts(user.username, mode, next);
+        return next;
+      });
+    },
+    [user.username, mode]
+  );
+  useEffect(() => {
+    if (screen === 'LOBBY') {
+      recordedMuseumRunRef.current = null;
+      return;
+    }
+    if ((screen !== 'SAGA_VICTORY' && screen !== 'GAME_OVER') || !runReport) return;
+    const dedupKey = `${screen}:${runReport.sagaId}:${runReport.reachedRoom}:${runReport.totalDamageDealt}`;
+    if (recordedMuseumRunRef.current === dedupKey) return;
+    recordedMuseumRunRef.current = dedupKey;
+    const nextMuseum = saveBuildMuseumEntry(user.username, {
+      mode,
+      reachedFloor: runReport.reachedRoom,
+      sagaTitle: getSagaById(runReport.sagaId).shortTitle,
+      charId: profileStage.char.id,
+      charName: profileStage.char.name,
+      pactLabels: activeBloodEffects.active.map((p) => `${p.icon} ${p.label}`),
+      blessingsCount: runReport.activeBlessingIds.length,
+      totalDamage: runReport.totalDamageDealt,
+      enemiesDefeated: runReport.enemiesDefeated,
+      victory: screen === 'SAGA_VICTORY',
+      weeklyModifierName: isTorre ? weeklyTowerInfo.modifier.name : undefined,
+    });
+    setMuseumEntries(nextMuseum);
+    if (isTorre) {
+      setWeeklyTowerRecord(recordTowerWeeklyRun(user.username, runReport.reachedRoom));
+    }
+  }, [
+    screen,
+    runReport,
+    user.username,
+    mode,
+    profileStage.char.id,
+    profileStage.char.name,
+    activeBloodEffects.active,
+    isTorre,
+    weeklyTowerInfo.modifier.name,
+  ]);
   const [lobbyNowTick, setLobbyNowTick] = useState(() => Date.now());
   useEffect(() => {
     if (screen !== 'LOBBY') return;
@@ -1791,12 +1888,20 @@ export function RoomTowerMode({
           : towerFloorInfo.modifier.enemyHpMult
         : 1;
       const towerExtra = towerFloorInfo ? towerFloorInfo.modifier.extraEnemies : 0;
+      const weeklyEnemyHp = isTorre ? weeklyTowerInfo.modifier.enemyHpMult : 1;
+      const weeklyEnemyAtk = isTorre ? weeklyTowerInfo.modifier.enemyAtkMult : 1;
       const combinedHpMult =
         pactDef.enemyHpMult *
         (pathDef?.enemyHpMult || 1) *
         towerHpMult *
-        (encounterId?.enemyHpMult || 1);
-      const combinedAtkMult = pactDef.enemyAtkMult * (pathDef?.enemyAtkMult || 1);
+        (encounterId?.enemyHpMult || 1) *
+        weeklyEnemyHp *
+        activeBloodEffects.enemyHpMult;
+      const combinedAtkMult =
+        pactDef.enemyAtkMult *
+        (pathDef?.enemyAtkMult || 1) *
+        weeklyEnemyAtk *
+        activeBloodEffects.enemyAtkMult;
       const waveStats = {
         ...rawWaveStats,
         hp: Math.round(rawWaveStats.hp * combinedHpMult),
@@ -2616,6 +2721,8 @@ export function RoomTowerMode({
       const accSummary = computeAccessoryLoadoutSummary(u.equippedAccessories, u);
       const accStats = accSummary.totalStats;
 
+      const weeklyPlayerHpMult = isTorre ? weeklyTowerInfo.modifier.playerMaxHpMult : 1;
+      const weeklyPlayerDmgMult = isTorre ? weeklyTowerInfo.modifier.playerDmgMult : 1;
       const startMaxHp = Math.max(
         110,
         Math.round(
@@ -2623,7 +2730,9 @@ export function RoomTowerMode({
             initialStageIdx * 18 +
             initialMastery * 10 +
             accStats.hp) *
-            pact.startMaxHpMult
+            pact.startMaxHpMult *
+            weeklyPlayerHpMult *
+            activeBloodEffects.playerMaxHpMult
         )
       );
       const baseSalasDmg =
@@ -2633,7 +2742,9 @@ export function RoomTowerMode({
           initialMastery * 2.5 +
           accStats.atk +
           accStats.kiBonus * 0.16) *
-        (1 + sagaCarry.carryoverDmgBonusPct / 100);
+        (1 + sagaCarry.carryoverDmgBonusPct / 100) *
+        weeklyPlayerDmgMult *
+        activeBloodEffects.playerDmgMult;
       const startDmg = Math.round(
         baseSalasDmg *
           (combatScaling.furyActive ? 1 + combatScaling.furyAtkBonusPct / 100 : 1)
@@ -2721,6 +2832,28 @@ export function RoomTowerMode({
       if (todayBonus.active && todayBonus.kiBonusPct > 0) {
         nextPlayer.specialCharge = Math.min(100, todayBonus.kiBonusPct);
         nextPlayer.ultimateCharge = Math.min(100, todayBonus.kiBonusPct);
+      }
+      const extraCrit =
+        (isTorre ? weeklyTowerInfo.modifier.playerCritBonus : 0) +
+        activeBloodEffects.playerCritBonus;
+      if (extraCrit > 0) {
+        nextPlayer.critChance = Math.min(
+          0.75,
+          Number((nextPlayer.critChance + extraCrit).toFixed(3))
+        );
+      }
+      if (activeBloodEffects.damageReductionDelta !== 0) {
+        nextPlayer.damageReduction = Math.max(
+          -0.2,
+          Math.min(0.45, Number((nextPlayer.damageReduction + activeBloodEffects.damageReductionDelta).toFixed(3)))
+        );
+      }
+      const extraAura =
+        (isTorre ? weeklyTowerInfo.modifier.startingAuraBonus : 0) +
+        activeBloodEffects.startingAuraBonus;
+      if (extraAura > 0) {
+        nextPlayer.specialCharge = Math.min(100, nextPlayer.specialCharge + extraAura);
+        nextPlayer.ultimateCharge = Math.min(100, nextPlayer.ultimateCharge + Math.round(extraAura * 0.6));
       }
       playerRef.current = nextPlayer;
 
@@ -3176,12 +3309,18 @@ export function RoomTowerMode({
     if (spotMod?.id === 'orb_rain') {
       rs.orbCharges = Math.min(6, rs.orbCharges + 1);
     }
+    const weeklyBonusMult = isTorre
+      ? 1 + weeklyTowerInfo.modifier.rewardBonusPct / 100
+      : 1;
+    const bloodBonusMult = 1 + activeBloodEffects.rewardBonusPct / 100;
     const combinedRewardMult =
       pactDef.rewardMult *
       (activePath?.rewardMult || 1) *
       (torreMod?.bonusRewardMult || 1) *
       (spotMod?.id === 'boss_overdrive' ? 1.25 : 1) *
-      (rs.isDailySeedRun ? dailySeedInfo.rewardMult : 1);
+      (rs.isDailySeedRun ? dailySeedInfo.rewardMult : 1) *
+      weeklyBonusMult *
+      bloodBonusMult;
     const reward = onRoomClearedRef.current(
       clearedRoom,
       rs.sagaId,
@@ -9937,6 +10076,93 @@ export function RoomTowerMode({
                     )}
                   </div>
                 )}
+
+                {/* Clima Semanal (Torre), Ascenso Express (c/10 pisos), Pactos y Museo */}
+                <div className="rounded-xl bg-[#070910] border border-[#1E2536] p-2.5 flex flex-col gap-2">
+                  {isTorre && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#161C2A]">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase tracking-wider" style={{ color: weeklyTowerInfo.modifier.accentHex }}>
+                          {weeklyTowerInfo.modifier.icon} Clima Semanal · {weeklyTowerInfo.modifier.name}
+                        </div>
+                        <p className="text-[10px] text-slate-300 leading-snug">
+                          {weeklyTowerInfo.modifier.summary}
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-[#111624] border border-[#242D42] text-[10px] font-black text-amber-200 tabular-nums shrink-0">
+                        Récord sem: Piso {weeklyTowerRecord.bestFloor}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExtrasModalTab('pacts');
+                        setExtrasModalOpen(true);
+                      }}
+                      className={`min-h-[32px] px-2.5 rounded-lg border text-[10.5px] font-black transition-colors ${
+                        selectedBloodPacts.length > 0
+                          ? 'bg-red-950/55 border-red-400/65 text-red-100'
+                          : 'bg-[#0C101A] border-[#21293C] text-slate-300 hover:border-red-400/50'
+                      }`}
+                    >
+                      🩸 Pactos de Sangre ({selectedBloodPacts.length}/2)
+                      {activeBloodEffects.rewardBonusPct > 0
+                        ? ` · +${activeBloodEffects.rewardBonusPct}%`
+                        : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExtrasModalTab('museum');
+                        setExtrasModalOpen(true);
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-lg border border-[#21293C] bg-[#0C101A] text-[10.5px] font-black text-amber-200 hover:border-amber-400/55 transition-colors"
+                    >
+                      🏛️ Museo de Builds ({museumEntries.length}/10)
+                    </button>
+                  </div>
+
+                  {isTorre && expressFloorOptions.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[#161C2A]">
+                      <span className="text-[10px] font-bold text-cyan-200 mr-1">
+                        Ascenso Express ({expressTicketsLeft} ticket{expressTicketsLeft === 1 ? '' : 's'} hoy):
+                      </span>
+                      {expressFloorOptions.slice(-4).map((floor) => (
+                        <button
+                          key={floor}
+                          type="button"
+                          disabled={expressTicketsLeft <= 0}
+                          onClick={() => {
+                            if (expressTicketsLeft <= 0) return;
+                            consumeDailyExpressTicket(user.username);
+                            setExpressRefreshKey((k) => k + 1);
+                            startNewTowerRun(selectedSaga.id, floor);
+                          }}
+                          className={`px-2 py-1 rounded-md border text-[10px] font-black tabular-nums transition-colors ${
+                            expressTicketsLeft > 0
+                              ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-100 hover:bg-cyan-500/25'
+                              : 'bg-[#090B12] border-[#1A202E] text-slate-500 cursor-not-allowed'
+                          }`}
+                        >
+                          P.{floor}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <SalasMuseumAndPactsModal
+                  open={extrasModalOpen}
+                  onClose={() => setExtrasModalOpen(false)}
+                  initialTab={extrasModalTab}
+                  isTorre={isTorre}
+                  selectedPactIds={selectedBloodPacts}
+                  onTogglePact={handleToggleBloodPact}
+                  museumEntries={museumEntries}
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button

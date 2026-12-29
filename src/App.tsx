@@ -13,6 +13,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { AnimatedCounter } from './components/AnimatedCounter';
 import { AuthScreen } from './components/AuthScreen';
 import { BodegaTab } from './components/BodegaTab';
 import { AmbientParticles } from './components/AmbientParticles';
@@ -22,6 +23,10 @@ import {
   LevelUpCelebration,
   LevelUpCelebrationEvent,
 } from './components/LevelUpCelebration';
+import {
+  SparkBurstOverlay,
+  type SparkBurstEvent,
+} from './components/SparkBurstOverlay';
 import { Modal } from './components/Modal';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { type PetPackOpenResult } from './components/PetPackOpenerSection';
@@ -225,9 +230,18 @@ export default function App() {
     useState(false);
   const [levelUpEvent, setLevelUpEvent] =
     useState<LevelUpCelebrationEvent | null>(null);
+  const [sparkBurstEvent, setSparkBurstEvent] =
+    useState<SparkBurstEvent | null>(null);
   const [pvpFullscreenLocal, setPvpFullscreenLocal] = useState(false);
   const levelUpTimerRef = useRef<number | null>(null);
   const lastCelebratedUnlockRef = useRef<string | null>(null);
+
+  const triggerSparkBurst = useCallback(
+    (payload: Omit<SparkBurstEvent, 'id'>) => {
+      setSparkBurstEvent({ id: Date.now() + Math.floor(Math.random() * 1000), ...payload });
+    },
+    []
+  );
 
   useEffect(() => installGlobalTactilePress(), []);
 
@@ -1031,6 +1045,11 @@ export default function App() {
         const text = `${exerciseName}: ${newOneRm} kg (+${diff} kg sobre ${prevOneRm} kg)`;
         const subtitle = `${weight} kg × ${reps} reps · Fórmula 1RM superada`;
         pushAchievementToast(title, text, subtitle);
+        triggerSparkBurst({
+          variant: 'pr',
+          accentColor: '#FACC15',
+          secondaryColor: '#22C55E',
+        });
         void showLocalPwaNotification(
           title,
           `${text} (${weight} kg × ${reps} reps)`,
@@ -1038,7 +1057,7 @@ export default function App() {
         );
       }
     },
-    [pushAchievementToast, showLocalPwaNotification]
+    [pushAchievementToast, showLocalPwaNotification, triggerSparkBurst]
   );
 
   const handleCancelActiveWorkout = () => {
@@ -1786,7 +1805,8 @@ export default function App() {
 
   const handleCompleteStoryChapter = useCallback(
     (
-      chapter: StoryChapter
+      chapter: StoryChapter,
+      options?: { rewardMultiplier?: number }
     ): {
       rewarded: boolean;
       coinsEarned: number;
@@ -1861,12 +1881,16 @@ export default function App() {
       const prevLevel = getLevelInfo(latestUser.xp).level;
       const prevStageObj = getActiveCharacterStage(latestUser);
       const prevStage = prevStageObj.stageName;
-      const nextXp = latestUser.xp + chapter.xpReward;
+      const rewardMult = Math.max(1, Math.min(2, Number(options?.rewardMultiplier ?? 1)));
+      const effectiveXpReward = Math.round(chapter.xpReward * rewardMult);
+      const nextXp = latestUser.xp + effectiveXpReward;
       const newLevel = getLevelInfo(nextXp).level;
       const newStageObj = getActiveCharacterStage({ ...latestUser, xp: nextXp });
       const evolved = newStageObj.stageName !== prevStage;
-      const coinsEarned = computeStoryCoinReward(chapter.number);
-      const secondaryEarned = computeStorySecondaryReward(chapter.number);
+      const coinsEarned = Math.round(computeStoryCoinReward(chapter.number) * rewardMult);
+      const secondaryEarned = Math.round(
+        computeStorySecondaryReward(chapter.number) * rewardMult
+      );
 
       updateDb((prev) => {
         const u = prev.users[currentUser.username];
@@ -1874,7 +1898,7 @@ export default function App() {
         const baseStory = u.story || currStory;
         const nextUser: UserProfile = {
           ...u,
-          xp: u.xp + chapter.xpReward,
+          xp: u.xp + effectiveXpReward,
           coins: Math.max(0, Number(u.coins || 0)) + coinsEarned,
           secondaryCoins:
             Math.max(0, Number(u.secondaryCoins || 0)) + secondaryEarned,
@@ -3485,10 +3509,36 @@ export default function App() {
         latestDbRef.current.users[currentUser.username] || currentUser;
       const prevLevel = getLevelInfo(latestUser.xp).level;
       const prevStage = getActiveCharacterStage(latestUser);
+      const openedChestMeta = (latestUser.bodegaChests || []).find(
+        (c) => c.uid === chestUid
+      );
       const res = openBodegaChestTransaction(latestUser, chestUid);
       if (!res.ok) {
         pushToast(res.error);
         return res;
+      }
+
+      const chestRarity = openedChestMeta?.rarity;
+      if (
+        res.unlockedWarriorId ||
+        chestRarity === 'mítico' ||
+        chestRarity === 'legendario' ||
+        chestRarity === 'épico'
+      ) {
+        triggerSparkBurst({
+          variant:
+            chestRarity === 'mítico'
+              ? 'mythic'
+              : chestRarity === 'legendario' || res.unlockedWarriorId
+              ? 'legendary'
+              : 'epic',
+          accentColor:
+            chestRarity === 'mítico'
+              ? '#F472B6'
+              : chestRarity === 'legendario' || res.unlockedWarriorId
+              ? '#FACC15'
+              : '#A855F7',
+        });
       }
 
       updateDb((prev) => {
@@ -3757,7 +3807,7 @@ export default function App() {
           <div
             key={t.id}
             role="status"
-            className="bg-gradient-to-br from-[#131722] via-[#0A0B0F] to-[#1A1506] border-2 border-[#FACC15] text-[#F1F5F9] px-4 py-3 rounded-2xl shadow-[0_12px_32px_rgba(250,204,21,0.24)] text-left"
+            className="af-toast-pop af-toast-achievement af-shonen-shimmer bg-gradient-to-br from-[#131722] via-[#0A0B0F] to-[#1A1506] border-2 border-[#FACC15] text-[#F1F5F9] px-4 py-3 rounded-2xl text-left"
           >
             <div className="text-[11px] font-black uppercase tracking-wider text-[#FACC15]">
               {t.title || '🏅 ¡Logro Desbloqueado!'}
@@ -3774,7 +3824,7 @@ export default function App() {
         ) : (
           <div
             key={t.id}
-            className="bg-[#0A0B0F] border border-[#FACC15] text-[#F1F5F9] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-center shadow-2xl"
+            className="af-toast-pop bg-[#0A0B0F] border border-[#FACC15] text-[#F1F5F9] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-center shadow-2xl"
           >
             {t.text}
           </div>
@@ -3846,13 +3896,14 @@ export default function App() {
       />
       {toastLayer}
       <LevelUpCelebration event={levelUpEvent} />
+      <SparkBurstOverlay event={sparkBurstEvent} />
 
       {/* Top Navigation Bar (unmounted during fullscreen 3D PvP duel) */}
       {!hideAppChromeForDuel && (
       <header className="af-header-chrome">
         <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-1.5 sm:gap-3">
           <div className="text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
-            <span className="text-[#FACC15] not-italic drop-shadow-[0_0_8px_rgba(250,204,21,0.85)]">⚡</span>
+            <span className="af-brand-bolt text-[#FACC15] not-italic drop-shadow-[0_0_8px_rgba(250,204,21,0.85)]">⚡</span>
             <span className="text-[#FFF7ED]">ANIME</span>
             <span className="bg-gradient-to-r from-[#FACC15] via-[#F97316] to-[#EF4444] bg-clip-text text-transparent pr-0.5">
               FIT
@@ -3893,10 +3944,10 @@ export default function App() {
             >
               <span>PvP</span>
               {pvp.incomingInvites.length > 0 && (
-                <span className="w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
+                <span className="af-badge-pulse w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
               )}
               {(currentUser.friendNotifications || []).some((n) => !n.read) && (
-                <span className="px-1.5 py-0.2 rounded bg-[#E62129] text-white text-[10px] font-black tabular-nums leading-tight">
+                <span className="af-badge-pulse px-1.5 py-0.2 rounded bg-[#E62129] text-white text-[10px] font-black tabular-nums leading-tight">
                   {
                     (currentUser.friendNotifications || []).filter((n) => !n.read)
                       .length
@@ -3928,7 +3979,7 @@ export default function App() {
               <PackageOpen className="w-3.5 h-3.5" />
               <span>Bodega</span>
               {(currentUser.bodegaChests?.length || 0) > 0 && (
-                <span className="px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black tabular-nums leading-tight">
+                <span className="af-badge-pulse px-1.5 py-0.2 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black tabular-nums leading-tight">
                   {currentUser.bodegaChests?.length}
                 </span>
               )}
@@ -3957,7 +4008,7 @@ export default function App() {
               <PackageOpen className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
               <span className="hidden lg:inline text-[#FEF08A]">Bodega</span>
               <span className="text-[#FEF08A] text-[11px] font-black leading-none">
-                {currentUser.bodegaChests?.length || 0}
+                <AnimatedCounter value={currentUser.bodegaChests?.length || 0} durationMs={380} />
               </span>
             </button>
             <button
@@ -3967,7 +4018,9 @@ export default function App() {
               className="af-header-gold-pill min-h-[32px] sm:min-h-[36px] px-1.5 sm:px-2.5 rounded-xl inline-flex items-center gap-1 text-[11px] sm:text-xs font-black tabular-nums shrink-0"
             >
               <Coins className="w-3.5 h-3.5 text-[#FACC15] shrink-0 drop-shadow-[0_0_6px_rgba(250,204,21,0.65)]" />
-              <span className="text-[#FEF08A]">{userCoins}</span>
+              <span className="text-[#FEF08A]">
+                <AnimatedCounter value={userCoins} durationMs={520} />
+              </span>
             </button>
             <button
               type="button"
@@ -4029,7 +4082,7 @@ export default function App() {
         </div>
         <div
           aria-hidden="true"
-          className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#F97316]/90 to-[#FACC15]/80 opacity-95 shadow-[0_0_12px_rgba(249,115,22,0.5)]"
+          className="af-energy-rail-flow h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#F97316]/90 to-[#FACC15]/80 opacity-95 shadow-[0_0_12px_rgba(249,115,22,0.5)]"
         />
       </header>
       )}
@@ -4418,10 +4471,10 @@ export default function App() {
             />
             <span>PvP</span>
             {pvp.incomingInvites.length > 0 && (
-              <span className="absolute top-2 right-4 w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
+              <span className="af-badge-pulse absolute top-2 right-4 w-2 h-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
             )}
             {(currentUser.friendNotifications || []).some((n) => !n.read) && (
-              <span className="absolute top-1.5 right-2 px-1 rounded bg-[#E62129] text-[9px] font-black text-white tabular-nums leading-tight">
+              <span className="af-badge-pulse absolute top-1.5 right-2 px-1 rounded bg-[#E62129] text-[9px] font-black text-white tabular-nums leading-tight">
                 {(currentUser.friendNotifications || []).filter((n) => !n.read).length}
               </span>
             )}
@@ -4472,7 +4525,7 @@ export default function App() {
                 style={{ borderColor: `${assigned.auraColor}66` }}
               >
                 <div
-                  className="w-32 h-32 mx-auto rounded-full flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
+                  className="af-float-soft w-32 h-32 mx-auto rounded-full flex items-center justify-center border-[3px] bg-[#030406] aura-pulse"
                   style={{ borderColor: assigned.auraColor }}
                 >
                   <CharacterAvatar

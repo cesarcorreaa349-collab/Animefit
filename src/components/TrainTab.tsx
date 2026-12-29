@@ -84,19 +84,36 @@ import {
 } from '../utils/animefit';
 import { PedometerStatus } from '../hooks/useAutoPedometer';
 import { AchievementsPanel } from './AchievementsPanel';
+import { ConsistencyHeatmapCard } from './ConsistencyHeatmapCard';
 import { DraggableExerciseStrip } from './DraggableExerciseStrip';
 import { ExerciseSvg } from './ExerciseSvg';
+import { GhostDuelBanner } from './GhostDuelBanner';
+import { GymBossRaidCard } from './GymBossRaidCard';
+import { GymRanksCard } from './GymRanksCard';
+import { GymTitlesCard } from './GymTitlesCard';
+import { HiitTimerModal } from './HiitTimerModal';
+import { HydrationFuelTip } from './HydrationFuelTip';
 import { MesocyclePanel } from './MesocyclePanel';
 import { Modal } from './Modal';
+import { MuscleBalanceCard } from './MuscleBalanceCard';
 import { MuscleFatigueHeatmap } from './MuscleFatigueHeatmap';
+import { OneRmCalculatorCard } from './OneRmCalculatorCard';
+import { OneRmGoalsCard } from './OneRmGoalsCard';
 import { OneRmTrendModal } from './OneRmTrendModal';
+import { PlateCalculatorModal } from './PlateCalculatorModal';
 import { PostWorkoutToastCard } from './PostWorkoutToastCard';
+import { ProgressComparisonCard } from './ProgressComparisonCard';
 import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
+import { SessionFeelingsCard } from './SessionFeelingsCard';
 import { SleepPerformanceTrendCard } from './SleepPerformanceTrendCard';
+import { StreakShieldCard } from './StreakShieldCard';
 import { TempoMetronomeBar } from './TempoMetronomeBar';
 import { TodayRoutineShortcutCard } from './TodayRoutineShortcutCard';
+import { WarmupGeneratorModal } from './WarmupGeneratorModal';
+import { WarriorCardModal } from './WarriorCardModal';
 import { WeeklyVolumeGoalCard } from './WeeklyVolumeGoalCard';
 import { WarmupPrepChecklist } from './WarmupPrepChecklist';
+import { getExerciseTechniqueGuide } from '../utils/techniqueGuides';
 import {
   buildSleepHoursUpdate,
   getLocalDateKey,
@@ -137,11 +154,14 @@ import {
   buildSupersetSlotLabels,
   computeRelativeStrength,
   cycleSetType,
+  detectExercisePlateaus,
+  detectPlateauForExercise,
   displayToKg,
   evaluateDeloadSuggestion,
   fetchSharedRoutineByCode,
   formatAssignedDaysLabel,
   getExerciseSubstitutions,
+  getMesocycleProgress,
   getRecentJointAlertForExercise,
   getWeekdayLabel,
   JOINT_META,
@@ -149,6 +169,7 @@ import {
   loadDailyEnergyMap,
   loadExerciseRestMap,
   loadJointAlerts,
+  loadMesocycleState,
   loadWeightUnit,
   MUSCLE_RELATED_JOINTS,
   normalizeAssignedDays,
@@ -409,11 +430,18 @@ export function TrainTab({
   const [openExMenuKey, setOpenExMenuKey] = useState<string | null>(null);
   const [showAllExercises, setShowAllExercises] = useState(false);
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  const [lastCompletedSetKey, setLastCompletedSetKey] = useState<string | null>(
+    null
+  );
+  const setFlashTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (autoAdvanceTimerRef.current !== null) {
         window.clearTimeout(autoAdvanceTimerRef.current);
+      }
+      if (setFlashTimerRef.current !== null) {
+        window.clearTimeout(setFlashTimerRef.current);
       }
     };
   }, []);
@@ -496,6 +524,106 @@ export function TrainTab({
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const deloadInfo = useMemo(() => evaluateDeloadSuggestion(user), [user]);
+  const exercisePlateaus = useMemo(
+    () => detectExercisePlateaus(user, { minSessions: 3, maxItems: 5 }),
+    [user]
+  );
+  const [plateausExpanded, setPlateausExpanded] = useState(false);
+  const [feelingsVersion, setFeelingsVersion] = useState(0);
+  const [mesoVersion, setMesoVersion] = useState(0);
+  const activeMesoProgress = useMemo(() => {
+    void mesoVersion;
+    return getMesocycleProgress(loadMesocycleState(user.username));
+  }, [user.username, mesoVersion]);
+  const [plateModalState, setPlateModalState] = useState<{
+    title: string;
+    initialTotalKg: number;
+    initialBarKg?: number;
+    applyTarget?: { exIdx: number; sIdx: number };
+  } | null>(null);
+  const [warmupModalState, setWarmupModalState] = useState<{
+    title: string;
+    initialTargetKg: number;
+    isBarbell: boolean;
+  } | null>(null);
+  const [warriorCardOpen, setWarriorCardOpen] = useState(false);
+  const [hiitModalOpen, setHiitModalOpen] = useState(false);
+  const [smartRestEnabled, setSmartRestEnabled] = useState<boolean>(() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `animefit_smart_rest_v1_${(user.username || 'guest').toLowerCase()}`
+      );
+      return raw === null ? true : raw === '1';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `animefit_smart_rest_v1_${(user.username || 'guest').toLowerCase()}`
+      );
+      setSmartRestEnabled(raw === null ? true : raw === '1');
+    } catch {
+      setSmartRestEnabled(true);
+    }
+  }, [user.username]);
+  const toggleSmartRest = () => {
+    setSmartRestEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          `animefit_smart_rest_v1_${(user.username || 'guest').toLowerCase()}`,
+          next ? '1' : '0'
+        );
+      } catch {
+        // ignore storage errors
+      }
+      onToast(
+        next
+          ? 'Ajuste automático de descanso por energía activado.'
+          : 'Ajuste de descanso por energía desactivado.'
+      );
+      return next;
+    });
+  };
+  const [raidVersion, setRaidVersion] = useState(0);
+  const [titleVersion, setTitleVersion] = useState(0);
+  const [guidedSuperset, setGuidedSuperset] = useState<boolean>(() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `animefit_superset_guide_v1_${(user.username || 'guest').toLowerCase()}`
+      );
+      return raw === null ? true : raw === '1';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(
+        `animefit_superset_guide_v1_${(user.username || 'guest').toLowerCase()}`
+      );
+      setGuidedSuperset(raw === null ? true : raw === '1');
+    } catch {
+      setGuidedSuperset(true);
+    }
+  }, [user.username]);
+  const toggleGuidedSuperset = () => {
+    setGuidedSuperset((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          `animefit_superset_guide_v1_${(user.username || 'guest').toLowerCase()}`,
+          next ? '1' : '0'
+        );
+      } catch {
+        // ignore storage errors
+      }
+      onToast(next ? 'Modo Superserie guiado activado.' : 'Modo Superserie guiado en pausa.');
+      return next;
+    });
+  };
   const [jointAlerts, setJointAlerts] = useState<JointAlertEntry[]>(() =>
     loadJointAlerts(user.username)
   );
@@ -749,6 +877,23 @@ export function TrainTab({
 
   const allExercises = useMemo(() => getAllExercisesForUser(user), [user]);
   const sleepReadiness = useMemo(() => evaluateSleepRirReadiness(user), [user]);
+  const energyRestInfo = useMemo(() => {
+    const todayKey = getLocalDateKey();
+    const energyScore = energyMap[todayKey] || 0;
+    let deltaSec = 0;
+    let label = 'Estándar';
+    if (energyScore === 1 || energyScore === 2 || sleepReadiness.level === 'red') {
+      deltaSec = 30;
+      label = energyScore > 0 && energyScore <= 2 ? 'Energía baja (+30s)' : 'Poco sueño (+30s)';
+    } else if (sleepReadiness.level === 'amber') {
+      deltaSec = 15;
+      label = 'Sueño justo (+15s)';
+    } else if (energyScore >= 5) {
+      deltaSec = -15;
+      label = 'Energía alta (-15s)';
+    }
+    return { energyScore, deltaSec, label };
+  }, [energyMap, sleepReadiness.level]);
 
   const baseTypeAndSearchExercises = useMemo(() => {
     const q = exSearch.toLowerCase().trim();
@@ -1531,7 +1676,8 @@ export function TrainTab({
           </div>
         )}
 
-        {activeWorkout.circuitMode && activeWorkout.exercises.length >= 2 && (
+        {(activeWorkout.circuitMode || activeWorkout.exercises.some((exItem) => exItem.supersetGroup)) &&
+          activeWorkout.exercises.length >= 2 && (
           <div className="rounded-xl bg-[#A855F7]/10 border border-[#A855F7]/40 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="min-w-0 flex items-center gap-2 text-[#E9D5FF]">
               <Repeat className="w-3.5 h-3.5 text-[#C084FC] shrink-0" />
@@ -1539,26 +1685,76 @@ export function TrainTab({
                 Circuito / Superserie activo: alterna entre ejercicios y descansa al completar la vuelta.
               </span>
             </div>
-            {activeWorkout.exercises.some((exItem) => !exItem.supersetGroup) && (
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  onUpdateActiveWorkout((prevW) => ({
-                    ...prevW,
-                    exercises: prevW.exercises.map((exItem) => ({
-                      ...exItem,
-                      supersetGroup: exItem.supersetGroup || 'Circuito',
-                    })),
-                  }));
-                  onToast('Todos los ejercicios quedaron enlazados al Circuito.');
-                }}
-                className="min-h-[30px] px-2.5 rounded-lg bg-[#A855F7]/25 border border-[#C084FC]/50 text-[11px] font-black text-[#F3E8FF] whitespace-nowrap"
+                onClick={toggleGuidedSuperset}
+                className={`min-h-[30px] px-2.5 rounded-lg border text-[11px] font-black whitespace-nowrap transition-colors ${
+                  guidedSuperset
+                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                    : 'bg-[#101218] border-[#262C3D] text-slate-400'
+                }`}
               >
-                Enlazar todos en Circuito
+                {guidedSuperset ? 'Auto-salto: ON' : 'Auto-salto: OFF'}
               </button>
-            )}
+              {activeWorkout.circuitMode && activeWorkout.exercises.some((exItem) => !exItem.supersetGroup) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUpdateActiveWorkout((prevW) => ({
+                      ...prevW,
+                      exercises: prevW.exercises.map((exItem) => ({
+                        ...exItem,
+                        supersetGroup: exItem.supersetGroup || 'Circuito',
+                      })),
+                    }));
+                    onToast('Todos los ejercicios quedaron enlazados al Circuito.');
+                  }}
+                  className="min-h-[30px] px-2.5 rounded-lg bg-[#A855F7]/25 border border-[#C084FC]/50 text-[11px] font-black text-[#F3E8FF] whitespace-nowrap"
+                >
+                  Enlazar todos en Circuito
+                </button>
+              )}
+            </div>
           </div>
         )}
+
+        <GhostDuelBanner
+          activeWorkout={activeWorkout}
+          user={user}
+          weightUnit={weightUnit}
+        />
+
+        <HydrationFuelTip
+          phase="intra"
+          bodyWeightKg={user.profileSetup?.weightKg}
+          elapsedMinutes={Math.max(1, Math.floor((Date.now() - activeWorkout.startedAt) / 60000))}
+          compact
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setHiitModalOpen(true)}
+            className="min-h-[32px] px-2.5 rounded-lg bg-amber-500/15 border border-amber-400/45 text-[10.5px] font-black text-amber-200 inline-flex items-center gap-1.5 hover:bg-amber-500/25 transition-colors"
+          >
+            <Timer className="w-3.5 h-3.5" />
+            <span>HIIT / Tabata</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleSmartRest}
+            className={`min-h-[32px] px-2.5 rounded-lg border text-[10.5px] font-black inline-flex items-center gap-1 transition-colors ${
+              smartRestEnabled
+                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
+                : 'bg-[#0C1018] border-[#21283B] text-slate-400'
+            }`}
+          >
+            <span>
+              Descanso auto: {smartRestEnabled ? energyRestInfo.label : 'OFF'}
+            </span>
+          </button>
+        </div>
 
         {activeWorkout.exercises.length === 0 ? (
           <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-6 text-center">
@@ -1580,6 +1776,52 @@ export function TrainTab({
                 sessionKey={String(activeWorkout.startedAt)}
                 muscles={sessionMuscleStats.byMuscle.map((m) => m.muscle)}
               />
+            )}
+            {activeMesoProgress?.isDeloadWeek && (
+              <div className="rounded-xl bg-cyan-950/55 border border-cyan-400/45 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-black text-cyan-200 uppercase tracking-wide">
+                    🛌 Semana de descarga activa (S{activeMesoProgress.currentWeek})
+                  </div>
+                  <p className="text-[10.5px] text-cyan-100/80 leading-snug">
+                    Opcional: recorta series pendientes hoy sin modificar tus rutinas guardadas.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let removedTotal = 0;
+                    const nextExercises = activeWorkout.exercises.map((ex) => {
+                      const targetTotal = Math.max(1, Math.round(ex.sets.length * 0.6));
+                      let toRemove = Math.max(0, ex.sets.length - targetTotal);
+                      if (toRemove === 0) return ex;
+                      const nextSets = [...ex.sets];
+                      for (let idx = nextSets.length - 1; idx >= 0 && toRemove > 0 && nextSets.length > 1; idx -= 1) {
+                        if (!nextSets[idx].done) {
+                          nextSets.splice(idx, 1);
+                          toRemove -= 1;
+                          removedTotal += 1;
+                        }
+                      }
+                      return nextSets.length === ex.sets.length ? ex : { ...ex, sets: nextSets };
+                    });
+                    if (removedTotal > 0) {
+                      onUpdateActiveWorkout((prevW) => ({
+                        ...prevW,
+                        exercises: nextExercises,
+                      }));
+                      onToast(
+                        `Descarga aplicada: -${removedTotal} serie${removedTotal === 1 ? '' : 's'} pendiente${removedTotal === 1 ? '' : 's'} hoy.`
+                      );
+                    } else {
+                      onToast('No había series pendientes adicionales para reducir hoy.');
+                    }
+                  }}
+                  className="min-h-[32px] px-2.5 rounded-lg bg-cyan-500/20 border border-cyan-300/60 text-[10.5px] font-black text-cyan-100 whitespace-nowrap hover:bg-cyan-500/30 transition-colors"
+                >
+                  Reducir series hoy (-40%)
+                </button>
+              </div>
             )}
             <DraggableExerciseStrip
               items={activeWorkout.exercises}
@@ -2262,6 +2504,30 @@ export function TrainTab({
                               Tendencia 1RM
                             </button>
 
+                            {!ex.isCardio && !ex.isBodyweight && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const fallbackKg =
+                                    rampBaseWeight > 0
+                                      ? rampBaseWeight
+                                      : bestOneRm > 0
+                                      ? Math.round(bestOneRm * 0.75)
+                                      : 60;
+                                  setWarmupModalState({
+                                    title: ex.name,
+                                    initialTargetKg: fallbackKg,
+                                    isBarbell: isBarbellExercise(ex),
+                                  });
+                                  setOpenExMenuKey(null);
+                                }}
+                                className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2 text-left text-[#E2E8F0] hover:bg-[#171B26] font-semibold"
+                              >
+                                <Flame className="w-3.5 h-3.5 text-[#F59E0B]" />
+                                Aproximación (3–4)
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => {
@@ -2641,6 +2907,41 @@ export function TrainTab({
                     </div>
                   )}
 
+                  {/* Aviso de estancamiento por ejercicio */}
+                  {!ex.isCardio && (() => {
+                    const plateau = detectPlateauForExercise(
+                      user,
+                      item.exId,
+                      ex.name,
+                      3
+                    );
+                    if (!plateau) return null;
+                    const isSevere = plateau.severity === 'plateau';
+                    return (
+                      <div
+                        className={`mt-2 px-3 py-2 rounded-xl border flex flex-col gap-0.5 text-[11px] ${
+                          isSevere
+                            ? 'bg-orange-500/12 border-orange-500/45 text-orange-100'
+                            : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
+                        }`}
+                      >
+                        <div className="font-black flex items-center justify-between gap-2">
+                          <span>
+                            {isSevere ? '🟠 Estancamiento detectado' : '⚠️ Atención de progreso'} · {plateau.stalledSessions} sesiones
+                          </span>
+                          {plateau.suggestedDeloadWeightKg > 0 && (
+                            <span className="text-[10px] font-bold text-amber-200 tabular-nums shrink-0">
+                              Descarga: {plateau.suggestedDeloadWeightKg} kg
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10.5px] opacity-90">
+                          {plateau.recommendation}
+                        </span>
+                      </div>
+                    );
+                  })()}
+
                   {/* Historial de las últimas 2-3 sesiones en un vistazo */}
                   {recentSessions.length > 0 && (
                     <div className="mt-2 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-col gap-1.5 min-w-0 w-full text-[11px] tabular-nums">
@@ -2892,6 +3193,27 @@ export function TrainTab({
                                 aproximación en pesos redondos (~50% y ~80%).
                               </p>
                             )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const fallbackKg =
+                                  rampBaseWeight > 0
+                                    ? rampBaseWeight
+                                    : bestOneRm > 0
+                                    ? Math.round(bestOneRm * 0.75)
+                                    : 60;
+                                setWarmupModalState({
+                                  title: ex.name,
+                                  initialTargetKg: fallbackKg,
+                                  isBarbell: isBarbellExercise(ex),
+                                });
+                              }}
+                              className="mt-1 min-h-[30px] w-full rounded-lg bg-[#F59E0B]/15 border border-[#F59E0B]/40 text-[10.5px] font-black text-[#FDE68A] hover:bg-[#F59E0B]/25 transition-colors inline-flex items-center justify-center gap-1.5"
+                            >
+                              <Flame className="w-3.5 h-3.5" />
+                              Personalizar 3–4 series + discos
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -3478,6 +3800,10 @@ export function TrainTab({
                                 ? 'bg-[#38BDF8]/10 border-[#38BDF8]/35'
                                 : 'bg-[#22C55E]/10 border-[#22C55E]/35'
                               : 'bg-[#030406]/60 border-transparent'
+                          } ${
+                            lastCompletedSetKey === `${exIdx}_${ex.id}_${sIdx}` && s.done
+                              ? 'af-set-done-flash'
+                              : ''
                           }`}
                         >
                           <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center">
@@ -3825,6 +4151,27 @@ export function TrainTab({
                                   fromIdx: exIdx,
                                   ...circuitPartner,
                                 });
+                                if (guidedSuperset && !showAllExercises) {
+                                  const cp = circuitPartner;
+                                  onToast(
+                                    `↻ Superserie → Siguiente: ${cp.targetName} (Serie ${cp.nextSetNum})`
+                                  );
+                                  if (autoAdvanceTimerRef.current !== null) {
+                                    window.clearTimeout(autoAdvanceTimerRef.current);
+                                  }
+                                  autoAdvanceTimerRef.current = window.setTimeout(() => {
+                                    setActiveSelectedIdx(cp.targetIdx);
+                                    setOpenExMenuKey(null);
+                                    const nextEl = document.getElementById(
+                                      `workout-ex-card-${cp.targetIdx}`
+                                    );
+                                    nextEl?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'nearest',
+                                    });
+                                    autoAdvanceTimerRef.current = null;
+                                  }, 360);
+                                }
                               } else {
                                 setCircuitNextHint(null);
                                 if (roundClosed) {
@@ -3864,8 +4211,11 @@ export function TrainTab({
                                     )
                                   ? 150
                                   : 75;
-                                const customRestSec =
+                                const baseRestSec =
                                   exerciseRestMap[ex.id] || inferredSmartRest;
+                                const customRestSec = smartRestEnabled
+                                  ? Math.max(45, baseRestSec + energyRestInfo.deltaSec)
+                                  : baseRestSec;
                                 return {
                                   ...prevW,
                                   restDuration: nextDone
@@ -3879,6 +4229,20 @@ export function TrainTab({
                                   exercises: nextEx,
                                 };
                                 }, 'Serie confirmada');
+
+                              if (nextDone) {
+                                const flashKey = `${exIdx}_${ex.id}_${sIdx}`;
+                                setLastCompletedSetKey(flashKey);
+                                if (setFlashTimerRef.current !== null) {
+                                  window.clearTimeout(setFlashTimerRef.current);
+                                }
+                                setFlashTimerRef.current = window.setTimeout(() => {
+                                  setLastCompletedSetKey((prev) =>
+                                    prev === flashKey ? null : prev
+                                  );
+                                  setFlashTimerRef.current = null;
+                                }, 580);
+                              }
 
                               if (nextDone && !circuitPartner && !showAllExercises) {
                                 const allSetsDoneNow = item.sets.every((row, idx) =>
@@ -3929,6 +4293,10 @@ export function TrainTab({
                               s.done
                                 ? 'bg-[#22C55E] border-[#22C55E] text-[#030406] shadow-[0_0_12px_rgba(34,197,94,0.4)]'
                                 : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2]'
+                            } ${
+                              lastCompletedSetKey === `${exIdx}_${ex.id}_${sIdx}` && s.done
+                                ? 'af-set-check-pop'
+                                : ''
                             }`}
                           >
                             ✓
@@ -4007,6 +4375,39 @@ export function TrainTab({
                                     </button>
                                   );
                                 })}
+                                {isBarbellExercise(ex) && (() => {
+                                  const prevNumeric =
+                                    prevSet &&
+                                    prevSet.weight !== '' &&
+                                    prevSet.weight !== undefined &&
+                                    Number.isFinite(Number(prevSet.weight))
+                                      ? Number(prevSet.weight)
+                                      : null;
+                                  const setTargetKg =
+                                    s.weight !== '' && Number.isFinite(Number(s.weight))
+                                      ? Number(s.weight)
+                                      : prevNumeric ??
+                                        lastRecordedWeight ??
+                                        overloadSuggestion.suggestedWeight ??
+                                        60;
+                                  return (
+                                    <button
+                                      type="button"
+                                      aria-label={`Ver discos para serie ${sIdx + 1}`}
+                                      onClick={() =>
+                                        setPlateModalState({
+                                          title: `${ex.name} · Serie ${sIdx + 1}`,
+                                          initialTotalKg: Math.max(0, setTargetKg),
+                                          initialBarKg: plateCalcBarByKey[rampKey] ?? 20,
+                                          applyTarget: { exIdx, sIdx },
+                                        })
+                                      }
+                                      className="min-h-[24px] px-1.5 rounded-md border bg-[#A855F7]/15 border-[#A855F7]/50 text-[10px] font-black text-[#E9D5FF] hover:border-[#C084FC] transition-colors inline-flex items-center gap-0.5 whitespace-nowrap"
+                                    >
+                                      <span>🏋️ Discos</span>
+                                    </button>
+                                  );
+                                })()}
                               </div>
                             </div>
                           )}
@@ -5208,50 +5609,79 @@ export function TrainTab({
           title={tutorialEx ? `Cómo se hace: ${tutorialEx.name}` : ''}
           onClose={() => setTutorialExId(null)}
         >
-          {tutorialEx && (
-            <>
-              <ExerciseSvg
-                muscle={tutorialEx.muscle}
-                exercise={tutorialEx}
-              />
-              <div className="text-xs text-[#8A92A2] tabular-nums">
-                <span className="text-[#FCA5A5] font-bold">
-                  {tutorialEx.muscle}
-                </span>{' '}
-                · {tutorialEx.type} · {tutorialEx.subTag}
-                {(user.prs[tutorialEx.id] || 0) > 0 && (
-                  <span className="text-[#FACC15] font-bold">
-                    {' '}
-                    · 🏆 Tu PR: {user.prs[tutorialEx.id]}
-                    {tutorialEx.isCardio ? ' min' : ' kg'}
-                  </span>
-                )}
-              </div>
-              <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl p-3.5">
-                <div className="text-xs font-bold text-[#FACC15]">
-                  ⚡ Claves de Ejecución
+          {tutorialEx && (() => {
+            const guide = getExerciseTechniqueGuide(tutorialEx);
+            return (
+              <>
+                <ExerciseSvg
+                  muscle={tutorialEx.muscle}
+                  exercise={tutorialEx}
+                />
+                <div className="text-xs text-[#8A92A2] tabular-nums">
+                  <span className="text-[#FCA5A5] font-bold">
+                    {tutorialEx.muscle}
+                  </span>{' '}
+                  · {tutorialEx.type} · {tutorialEx.subTag}
+                  {(user.prs[tutorialEx.id] || 0) > 0 && (
+                    <span className="text-[#FACC15] font-bold">
+                      {' '}
+                      · 🏆 Tu PR: {user.prs[tutorialEx.id]}
+                      {tutorialEx.isCardio ? ' min' : ' kg'}
+                    </span>
+                  )}
                 </div>
-                <p className="text-sm text-[#F1F5F9] mt-1.5 leading-relaxed">
-                  {tutorialEx.cues}
-                </p>
-              </div>
-              <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl p-3.5">
-                <div className="text-xs font-bold text-[#FCA5A5]">
-                  💨 Respiración y Control
+                <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl p-3">
+                  <div className="text-[11px] font-black uppercase tracking-wide text-[#7DD3FC]">
+                    🧍 Postura y agarre inicial
+                  </div>
+                  <p className="text-xs text-[#E2E8F0] mt-1 leading-relaxed">
+                    {guide.setup}
+                  </p>
                 </div>
-                <p className="text-xs text-[#8A92A2] mt-1.5 leading-relaxed">
-                  Inhala al preparar o bajar el peso (fase excéntrica 2 seg). Exhala con fuerza al empujar o jalar manteniendo el core compacto.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTutorialExId(null)}
-                className="min-h-[44px] w-full rounded-xl bg-[#101218] border border-[#1B1E26] text-sm font-bold text-[#F1F5F9]"
-              >
-                Cerrar
-              </button>
-            </>
-          )}
+                <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl p-3">
+                  <div className="text-[11px] font-black uppercase tracking-wide text-[#FACC15]">
+                    ⚡ Claves de ejecución
+                  </div>
+                  <p className="text-xs text-[#F1F5F9] mt-1 leading-relaxed">
+                    {guide.execution}
+                  </p>
+                  {tutorialEx.cues && (
+                    <p className="text-[11px] text-[#94A3B8] mt-1.5 pt-1.5 border-t border-[#1B1E26] leading-relaxed">
+                      Tip rápido: {tutorialEx.cues}
+                    </p>
+                  )}
+                </div>
+                <div className="bg-[#07080B] border border-[#1B1E26] rounded-xl p-3">
+                  <div className="text-[11px] font-black uppercase tracking-wide text-[#FCA5A5]">
+                    💨 Respiración y bracing
+                  </div>
+                  <p className="text-xs text-[#E2E8F0] mt-1 leading-relaxed">
+                    {guide.breathing}
+                  </p>
+                </div>
+                <div className="bg-rose-950/25 border border-rose-500/30 rounded-xl p-3">
+                  <div className="text-[11px] font-black uppercase tracking-wide text-rose-300">
+                    ⚠️ Errores comunes a evitar
+                  </div>
+                  <ul className="mt-1.5 flex flex-col gap-1">
+                    {guide.mistakes.map((err, i) => (
+                      <li key={i} className="text-xs text-rose-100/90 leading-snug flex gap-1.5">
+                        <span className="text-rose-400 font-black shrink-0">•</span>
+                        <span>{err}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTutorialExId(null)}
+                  className="min-h-[44px] w-full rounded-xl bg-[#101218] border border-[#1B1E26] text-sm font-bold text-[#F1F5F9]"
+                >
+                  Cerrar
+                </button>
+              </>
+            );
+          })()}
         </Modal>
 
         {/* Non-invasive Post-Workout Toast Feedback */}
@@ -5259,8 +5689,10 @@ export function TrainTab({
           summary={summaryInfo}
           username={user.username}
           weightUnit={weightUnit}
+          bodyWeightKg={user.profileSetup?.weightKg}
           onClose={() => setSummaryInfo(null)}
           onOpenBodega={onOpenBodega}
+          onFeelingsChanged={() => setFeelingsVersion((v) => v + 1)}
         />
 
         {/* Quick Método Bilbo Config & Cycle Overview Modal */}
@@ -5415,6 +5847,60 @@ export function TrainTab({
           exId={trendTarget?.exId ?? null}
           exName={trendTarget?.exName ?? ''}
           unit={weightUnit}
+        />
+
+        {/* Quick Plate Calculator Modal (from any barbell set or 1RM %) */}
+        <PlateCalculatorModal
+          open={plateModalState !== null}
+          onClose={() => setPlateModalState(null)}
+          title={plateModalState?.title || 'Calculadora de Discos'}
+          initialTotalKg={plateModalState?.initialTotalKg ?? 60}
+          initialBarKg={plateModalState?.initialBarKg ?? 20}
+          onApplyWeightKg={
+            plateModalState?.applyTarget && activeWorkout
+              ? (loadedKg) => {
+                  const target = plateModalState.applyTarget!;
+                  onUpdateActiveWorkout((prevW) => ({
+                    ...prevW,
+                    exercises: prevW.exercises.map((exItem, i) =>
+                      i !== target.exIdx
+                        ? exItem
+                        : {
+                            ...exItem,
+                            sets: exItem.sets.map((setRow, j) =>
+                              j !== target.sIdx ? setRow : { ...setRow, weight: loadedKg }
+                            ),
+                          }
+                    ),
+                  }));
+                  onToast(`🏋️ Serie ${target.sIdx + 1} ajustada a ${loadedKg} kg`);
+                }
+              : undefined
+          }
+        />
+
+        {/* Customizable Warm-up Generator Modal (3-4 steps + plates per side) */}
+        <WarmupGeneratorModal
+          open={warmupModalState !== null}
+          onClose={() => setWarmupModalState(null)}
+          title={warmupModalState?.title || 'Ejercicio'}
+          initialTargetKg={warmupModalState?.initialTargetKg ?? 60}
+          isBarbell={warmupModalState?.isBarbell ?? false}
+          weightUnit={weightUnit}
+        />
+
+        <WarriorCardModal
+          open={warriorCardOpen}
+          onClose={() => setWarriorCardOpen(false)}
+          user={user}
+          weightUnit={weightUnit}
+          titleRefreshKey={titleVersion}
+          onToast={onToast}
+        />
+
+        <HiitTimerModal
+          open={hiitModalOpen}
+          onClose={() => setHiitModalOpen(false)}
         />
 
         {/* Smart Substitution Modal (active workout) */}
@@ -6016,6 +6502,67 @@ export function TrainTab({
           </div>
         </div>
 
+        {/* Calculadora de 1RM y Porcentajes en los básicos */}
+        <OneRmCalculatorCard
+          user={user}
+          weightUnit={weightUnit}
+          onOpenPlateCalc={(weightKg, label) =>
+            setPlateModalState({
+              title: label ? `Discos · ${label}` : 'Calculadora de Discos',
+              initialTotalKg: weightKg,
+              initialBarKg: 20,
+            })
+          }
+        />
+
+        {/* Metas personales de 1RM en los básicos */}
+        <OneRmGoalsCard
+          user={user}
+          weightUnit={weightUnit}
+          onToast={onToast}
+        />
+
+        {/* Rangos de Gimnasio por Volumen Total y Fuerza por Ejercicio */}
+        <GymRanksCard user={user} weightUnit={weightUnit} />
+
+        {/* Recomendación pre-entreno de hidratación y energía + acceso rápido HIIT */}
+        <HydrationFuelTip
+          phase="pre"
+          bodyWeightKg={user.profileSetup?.weightKg}
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setWarriorCardOpen(true)}
+            className="min-h-[42px] w-full rounded-xl bg-gradient-to-r from-[#1A1228] via-[#24121E] to-[#1A1812] border border-amber-400/45 text-amber-100 text-xs font-black inline-flex items-center justify-center gap-2 hover:border-amber-300 transition-colors"
+          >
+            <span>🪪 Tarjeta de Guerrero (PNG)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHiitModalOpen(true)}
+            className="min-h-[42px] w-full rounded-xl bg-gradient-to-r from-[#1E1410] to-[#121622] border border-rose-400/45 text-rose-100 text-xs font-black inline-flex items-center justify-center gap-2 hover:border-rose-300 transition-colors"
+          >
+            <Timer className="w-4 h-4 text-amber-300" />
+            <span>Temporizador HIIT / Tabata</span>
+          </button>
+        </div>
+
+        <GymBossRaidCard
+          user={user}
+          weightUnit={weightUnit}
+          onToast={onToast}
+          onRaidStateChanged={() => setRaidVersion((v) => v + 1)}
+        />
+
+        <GymTitlesCard
+          user={user}
+          refreshKey={raidVersion}
+          onTitleChange={() => setTitleVersion((v) => v + 1)}
+          onToast={onToast}
+        />
+
         {/* Misiones del Día — 3 compact glowing columns */}
         {(() => {
           const completedMissions = dailyMissionsSnapshot.missions.filter(
@@ -6193,6 +6740,8 @@ export function TrainTab({
         onSetTodayEnergy={handleSetTodayEnergy}
       />
 
+      <StreakShieldCard user={user} onToast={onToast} />
+
       {deloadInfo.needed && (
         <div className="rounded-2xl bg-[#1A1308] border border-amber-500/45 px-3.5 py-2.5 flex flex-col gap-0.5">
           <div className="text-xs font-black text-[#FCD34D]">
@@ -6204,9 +6753,86 @@ export function TrainTab({
         </div>
       )}
 
+      {exercisePlateaus.length > 0 && (
+        <div className="rounded-2xl bg-[linear-gradient(180deg,rgba(32,20,10,0.92)_0%,rgba(16,12,10,0.96)_100%)] border border-orange-500/40 px-3.5 py-3 flex flex-col gap-2">
+          <button
+            type="button"
+            aria-expanded={plateausExpanded}
+            onClick={() => setPlateausExpanded((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 text-left"
+          >
+            <div className="min-w-0">
+              <div className="text-xs font-black text-orange-300 flex items-center gap-1.5">
+                <span>🟠 Estancamientos detectados ({exercisePlateaus.length})</span>
+              </div>
+              <p className="text-[10.5px] text-amber-100/80 truncate">
+                {exercisePlateaus[0].exName}: {exercisePlateaus[0].stalledSessions} sesiones sin superar marca
+              </p>
+            </div>
+            <ChevronRight
+              className={`w-4 h-4 text-orange-300 shrink-0 transition-transform duration-200 ${
+                plateausExpanded ? 'rotate-90' : ''
+              }`}
+            />
+          </button>
+
+          {plateausExpanded && (
+            <div className="flex flex-col gap-2 pt-1.5 border-t border-orange-500/20">
+              {exercisePlateaus.map((pl) => (
+                <div
+                  key={`${pl.exId}-${pl.exName}`}
+                  className="rounded-xl bg-[#0D0A08] border border-orange-500/25 px-3 py-2 flex flex-col gap-1"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11.5px] font-black text-white truncate">
+                        {pl.exName}
+                      </div>
+                      <div className="text-[10px] font-bold text-orange-300 tabular-nums">
+                        {pl.stalledSessions} sesiones sin subir · Pico:{' '}
+                        {pl.lastBestWeightKg > 0
+                          ? `${kgToDisplay(pl.lastBestWeightKg, weightUnit)} ${weightUnit} × ${pl.lastBestReps}`
+                          : `${pl.lastBestReps} reps`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTrendTarget({ exId: pl.exId, exName: pl.exName })
+                      }
+                      className="min-h-[26px] px-2 rounded-lg bg-orange-500/15 border border-orange-400/40 text-[10px] font-black text-orange-200 shrink-0"
+                    >
+                      Ver curva
+                    </button>
+                  </div>
+                  <p className="text-[10.5px] text-amber-100/85 leading-snug">
+                    {pl.recommendation}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <MuscleFatigueHeatmap user={user} />
 
-      <MesocyclePanel user={user} />
+      <MuscleBalanceCard user={user} />
+
+      <MesocyclePanel
+        user={user}
+        onMesocycleChange={() => setMesoVersion((v) => v + 1)}
+      />
+
+      <ProgressComparisonCard user={user} weightUnit={weightUnit} />
+
+      <ConsistencyHeatmapCard user={user} weightUnit={weightUnit} />
+
+      <SessionFeelingsCard
+        username={user.username}
+        weightUnit={weightUnit}
+        refreshKey={feelingsVersion}
+      />
 
       <AchievementsPanel user={user} onToast={onToast} />
 
@@ -6415,7 +7041,7 @@ export function TrainTab({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 af-stagger-grid">
             {visibleRoutines.map((r) => {
               const muscleSetsMap = new Map<ExerciseMuscle, number>();
               let totalRoutineSets = 0;

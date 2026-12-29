@@ -356,6 +356,7 @@ export interface MesocycleState {
   durationWeeks: 4 | 5 | 6;
   startedAt: string; // ISO date
   weeklyTargetSets: Partial<Record<ExerciseMuscle, number>>;
+  deloadWeek?: number | null; // 1..durationWeeks, or null if disabled
 }
 
 const DEFAULT_MESO_TARGETS: Record<MesocycleFocus, Partial<Record<ExerciseMuscle, number>>> = {
@@ -395,7 +396,11 @@ function getMesocycleStorageKey(username: string): string {
   return `animefit_mesocycle_v1_${(username || 'guest').toLowerCase()}`;
 }
 
-export function createDefaultMesocycle(focus: MesocycleFocus = 'hipertrofia', durationWeeks: 4 | 5 | 6 = 4): MesocycleState {
+export function createDefaultMesocycle(
+  focus: MesocycleFocus = 'hipertrofia',
+  durationWeeks: 4 | 5 | 6 = 4,
+  deloadWeek: number | null = durationWeeks
+): MesocycleState {
   const names: Record<MesocycleFocus, string> = {
     hipertrofia: 'Bloque Hipertrofia',
     fuerza: 'Bloque Fuerza Base',
@@ -407,7 +412,27 @@ export function createDefaultMesocycle(focus: MesocycleFocus = 'hipertrofia', du
     durationWeeks,
     startedAt: new Date().toISOString(),
     weeklyTargetSets: { ...DEFAULT_MESO_TARGETS[focus] },
+    deloadWeek,
   };
+}
+
+export function getMesocycleProgress(
+  meso: MesocycleState | null,
+  nowMs = Date.now()
+): { currentWeek: number; elapsedDays: number; pct: number; isDeloadWeek: boolean } | null {
+  if (!meso) return null;
+  const startTs = Date.parse(meso.startedAt);
+  const elapsedDays = Number.isFinite(startTs)
+    ? Math.max(0, Math.floor((nowMs - startTs) / (24 * 3600 * 1000)))
+    : 0;
+  const currentWeek = Math.min(meso.durationWeeks, Math.floor(elapsedDays / 7) + 1);
+  const pct = Math.min(
+    100,
+    Math.round(((elapsedDays + 1) / (meso.durationWeeks * 7)) * 100)
+  );
+  const isDeloadWeek =
+    typeof meso.deloadWeek === 'number' && meso.deloadWeek === currentWeek;
+  return { currentWeek, elapsedDays, pct, isDeloadWeek };
 }
 
 export function loadMesocycleState(username: string): MesocycleState | null {
@@ -1152,5 +1177,681 @@ export function getRoutinesForDay(
   if (!Array.isArray(routines)) return [];
   return routines.filter((r) => normalizeAssignedDays(r.assignedDays).includes(dayId));
 }
+
+// === Per-Exercise Plateau Detection & Deload Suggestions ===
+export interface ExercisePlateauInfo {
+  exId: string;
+  exName: string;
+  muscle: ExerciseMuscle;
+  stalledSessions: number;
+  lastBestWeightKg: number;
+  lastBestReps: number;
+  lastBestOneRmKg: number;
+  referenceDateIso: string;
+  lastDateIso: string;
+  severity: 'watch' | 'plateau';
+  suggestedDeloadWeightKg: number;
+  recommendation: string;
+}
+
+interface SessionPerfSnapshot {
+  dateIso: string;
+  ts: number;
+  bestWeight: number;
+  bestRepsAtMaxWeight: number;
+  bestOneRm: number;
+}
+
+function roundToStep(value: number, step: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.round(value / step) * step;
+}
+
+function analyzeSnapshotsForPlateau(
+  exId: string,
+  exName: string,
+  muscle: ExerciseMuscle,
+  snapshots: SessionPerfSnapshot[],
+  minSessions: number
+): ExercisePlateauInfo | null {
+  if (snapshots.length < minSessions) return null;
+  const sorted = [...snapshots].sort((a, b) => a.ts - b.ts);
+
+  // Walk backwards from most recent session to find the latest session that set a new peak
+  // (either higher 1RM by >= 0.5 kg, higher top weight, or more reps at >= top weight).
+  let peakIdx = sorted.length - 1;
+  let runningMaxOneRm = 0;
+  let runningMaxWeight = 0;
+  let runningMaxRepsAtTop = 0;
+  let lastProgressIdx = 0;
+
+  for (let i = 0; i < sorted.length; i += 1) {
+    const cur = sorted[i];
+    const beatOneRm = cur.bestOneRm >= runningMaxOneRm + 0.5;
+    const beatWeight = cur.bestWeight >= runningMaxWeight + 0.25;
+    const beatRepsSameWeight =
+      Math.abs(cur.bestWeight - runningMaxWeight) < 0.25 &&
+      cur.bestRepsAtMaxWeight > runningMaxRepsAtTop;
+
+    if (i === 0 || beatOneRm || beatWeight || beatRepsSameWeight) {
+      lastProgressIdx = i;
+      if (cur.bestOneRm > runningMaxOneRm) runningMaxOneRm = cur.bestOneRm;
+      if (cur.bestWeight > runningMaxWeight) {
+        runningMaxWeight = cur.bestWeight;
+        runningMaxRepsAtTop = cur.bestRepsAtMaxWeight;
+      } else if (
+        Math.abs(cur.bestWeight - runningMaxWeight) < 0.25 &&
+        cur.bestRepsAtMaxWeight > runningMaxRepsAtTop
+      ) {
+        runningMaxRepsAtTop = cur.bestRepsAtMaxWeight;
+      }
+      peakIdx = i;
+    }
+  }
+
+  // Number of consecutive recent sessions strictly AFTER the last progress session
+  // plus count the stuck baseline once stalledSessions >= minSessions - 1
+  const sessionsSinceProgress = sorted.length - 1 - lastProgressIdx;
+  if (sessionsSinceProgress < minSessions - 1) return null;
+
+  const stalledSessions = sessionsSinceProgress + 1;
+  const ref = sorted[peakIdx];
+  const latest = sorted[sorted.length - 1];
+  const suggestedDeloadWeightKg =
+    ref.bestWeight > 0 ? Math.max(0, roundToStep(ref.bestWeight * 0.9, 2.5)) : 0;
+  const severity: 'watch' | 'plateau' = stalledSessions >= 4 ? 'plateau' : 'watch';
+
+  const recommendation =
+    severity === 'plateau'
+      ? suggestedDeloadWeightKg > 0
+        ? `Descarga 1 semana al 90% (${suggestedDeloadWeightKg} kg) con -1/-2 series y RIR 3, luego retoma.`
+        : 'Haz 1 semana de descarga con -1/-2 series y RIR 3–4 para recuperar frescura.'
+      : suggestedDeloadWeightKg > 0
+      ? `Prueba sumar +1 rep con ${ref.bestWeight} kg o bajar 1 serie con RIR 2 antes de subir carga.`
+      : 'Prueba sumar +1 rep controlada o ajustar el descanso antes de forzar más carga.';
+
+  return {
+    exId,
+    exName,
+    muscle,
+    stalledSessions,
+    lastBestWeightKg: ref.bestWeight,
+    lastBestReps: ref.bestRepsAtMaxWeight,
+    lastBestOneRmKg: ref.bestOneRm,
+    referenceDateIso: ref.dateIso,
+    lastDateIso: latest.dateIso,
+    severity,
+    suggestedDeloadWeightKg,
+    recommendation,
+  };
+}
+
+export function detectExercisePlateaus(
+  user: UserProfile,
+  options?: { minSessions?: number; maxItems?: number }
+): ExercisePlateauInfo[] {
+  const minSessions = Math.max(3, options?.minSessions ?? 3);
+  const maxItems = Math.max(1, options?.maxItems ?? 6);
+  const groups = new Map<
+    string,
+    { exId: string; exName: string; muscle: ExerciseMuscle; snapshots: SessionPerfSnapshot[] }
+  >();
+
+  for (const entry of user.history || []) {
+    const ts = Date.parse(entry.date);
+    if (!Number.isFinite(ts)) continue;
+    for (const exItem of entry.exercises || []) {
+      const def = getExerciseById(exItem.exId, user);
+      if (!def || def.isCardio) continue;
+      let bestWeight = 0;
+      let bestRepsAtMaxWeight = 0;
+      let bestOneRm = 0;
+      let validSetCount = 0;
+
+      for (const s of exItem.sets || []) {
+        if (!s.done || s.setType === 'warmup') continue;
+        const w = Number(s.weight) || 0;
+        const r = Number(s.reps) || 0;
+        if (r <= 0) continue;
+        if (!def.isBodyweight && w <= 0) continue;
+        validSetCount += 1;
+        const effectiveW = def.isBodyweight ? Math.max(0, w) : w;
+        const est = def.isBodyweight ? r : calculateEstimated1RM(effectiveW, r);
+        if (est > bestOneRm) bestOneRm = est;
+        if (effectiveW > bestWeight) {
+          bestWeight = effectiveW;
+          bestRepsAtMaxWeight = r;
+        } else if (
+          Math.abs(effectiveW - bestWeight) < 0.01 &&
+          r > bestRepsAtMaxWeight
+        ) {
+          bestRepsAtMaxWeight = r;
+        }
+      }
+
+      if (validSetCount === 0) continue;
+      const key = (exItem.exName || def.name || exItem.exId).trim().toLowerCase();
+      let g = groups.get(key);
+      if (!g) {
+        g = {
+          exId: exItem.exId,
+          exName: def.name || exItem.exName || exItem.exId,
+          muscle: def.muscle,
+          snapshots: [],
+        };
+        groups.set(key, g);
+      }
+      g.snapshots.push({
+        dateIso: entry.date,
+        ts,
+        bestWeight,
+        bestRepsAtMaxWeight,
+        bestOneRm,
+      });
+    }
+  }
+
+  const results: ExercisePlateauInfo[] = [];
+  for (const g of groups.values()) {
+    // Only consider exercises trained within the last 45 days
+    const latestTs = Math.max(...g.snapshots.map((s) => s.ts));
+    if (Date.now() - latestTs > 45 * 24 * 3600 * 1000) continue;
+    const found = analyzeSnapshotsForPlateau(
+      g.exId,
+      g.exName,
+      g.muscle,
+      g.snapshots,
+      minSessions
+    );
+    if (found) results.push(found);
+  }
+
+  return results
+    .sort((a, b) => {
+      if (b.stalledSessions !== a.stalledSessions) {
+        return b.stalledSessions - a.stalledSessions;
+      }
+      return Date.parse(b.lastDateIso) - Date.parse(a.lastDateIso);
+    })
+    .slice(0, maxItems);
+}
+
+export function detectPlateauForExercise(
+  user: UserProfile,
+  exId: string,
+  exNameHint?: string,
+  minSessions = 3
+): ExercisePlateauInfo | null {
+  const def = getExerciseById(exId, user);
+  if (!def || def.isCardio) return null;
+  const targetNorm = (exNameHint || def.name || '').trim().toLowerCase();
+  const snapshots: SessionPerfSnapshot[] = [];
+
+  for (const entry of user.history || []) {
+    const ts = Date.parse(entry.date);
+    if (!Number.isFinite(ts)) continue;
+    let bestWeight = 0;
+    let bestRepsAtMaxWeight = 0;
+    let bestOneRm = 0;
+    let validSetCount = 0;
+
+    for (const exItem of entry.exercises || []) {
+      const nameLower = (
+        exItem.exName ||
+        getExerciseById(exItem.exId, user)?.name ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      if (exItem.exId !== exId && (!targetNorm || nameLower !== targetNorm)) {
+        continue;
+      }
+      for (const s of exItem.sets || []) {
+        if (!s.done || s.setType === 'warmup') continue;
+        const w = Number(s.weight) || 0;
+        const r = Number(s.reps) || 0;
+        if (r <= 0) continue;
+        if (!def.isBodyweight && w <= 0) continue;
+        validSetCount += 1;
+        const effectiveW = def.isBodyweight ? Math.max(0, w) : w;
+        const est = def.isBodyweight ? r : calculateEstimated1RM(effectiveW, r);
+        if (est > bestOneRm) bestOneRm = est;
+        if (effectiveW > bestWeight) {
+          bestWeight = effectiveW;
+          bestRepsAtMaxWeight = r;
+        } else if (
+          Math.abs(effectiveW - bestWeight) < 0.01 &&
+          r > bestRepsAtMaxWeight
+        ) {
+          bestRepsAtMaxWeight = r;
+        }
+      }
+    }
+
+    if (validSetCount > 0) {
+      snapshots.push({
+        dateIso: entry.date,
+        ts,
+        bestWeight,
+        bestRepsAtMaxWeight,
+        bestOneRm,
+      });
+    }
+  }
+
+  return analyzeSnapshotsForPlateau(exId, def.name, def.muscle, snapshots, minSessions);
+}
+
+// === 1RM Percentage & Brzycki Helpers ===
+export function calculateBrzycki1RM(weight: number, reps: number): number {
+  if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0 || reps <= 0) {
+    return 0;
+  }
+  if (reps <= 1) return Math.round(weight * 10) / 10;
+  if (reps >= 37) return 0;
+  const est = weight * (36 / (37 - reps));
+  return Math.round(est * 10) / 10;
+}
+
+export interface OneRmPercentPreset {
+  pct: number;
+  repRange: string;
+  goal: string;
+}
+
+export const ONE_RM_PERCENT_PRESETS: OneRmPercentPreset[] = [
+  { pct: 100, repRange: '1 rep', goal: 'Máximo real' },
+  { pct: 95, repRange: '1–2 reps', goal: 'Pico fuerza' },
+  { pct: 90, repRange: '3–4 reps', goal: 'Fuerza alta' },
+  { pct: 85, repRange: '5–6 reps', goal: 'Fuerza' },
+  { pct: 80, repRange: '7–8 reps', goal: 'Fuerza/Hip.' },
+  { pct: 75, repRange: '9–10 reps', goal: 'Hipertrofia' },
+  { pct: 70, repRange: '11–12 reps', goal: 'Hipertrofia' },
+  { pct: 65, repRange: '13–15 reps', goal: 'Volumen' },
+  { pct: 60, repRange: '15–18 reps', goal: 'Técnica' },
+  { pct: 55, repRange: '18–20 reps', goal: 'Calent./Desc.' },
+  { pct: 50, repRange: '20+ reps', goal: 'Descarga' },
+];
+
+// === Weekly Streak Shield (isolated localStorage, 1 protected day/week) ===
+export interface StreakShieldState {
+  lastUsedWeekKey: string | null;
+  lastUsedDateKey: string | null;
+  protectedDates: string[];
+}
+
+function getStreakShieldStorageKey(username: string): string {
+  return `animefit_streak_shield_v1_${(username || 'guest').toLowerCase()}`;
+}
+
+export function getIsoWeekKey(date: Date = new Date()): string {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayNum = copy.getDay() || 7;
+  copy.setDate(copy.getDate() + 4 - dayNum);
+  const yearStart = new Date(copy.getFullYear(), 0, 1);
+  const weekNo = Math.ceil(((copy.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${copy.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export function loadStreakShieldState(username: string): StreakShieldState {
+  try {
+    const raw = window.localStorage.getItem(getStreakShieldStorageKey(username));
+    if (!raw) {
+      return { lastUsedWeekKey: null, lastUsedDateKey: null, protectedDates: [] };
+    }
+    const parsed = JSON.parse(raw) as Partial<StreakShieldState>;
+    const protectedDates = Array.isArray(parsed.protectedDates)
+      ? parsed.protectedDates.filter(
+          (d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+        )
+      : [];
+    return {
+      lastUsedWeekKey:
+        typeof parsed.lastUsedWeekKey === 'string' ? parsed.lastUsedWeekKey : null,
+      lastUsedDateKey:
+        typeof parsed.lastUsedDateKey === 'string' ? parsed.lastUsedDateKey : null,
+      protectedDates: Array.from(new Set(protectedDates)).sort().slice(-24),
+    };
+  } catch {
+    return { lastUsedWeekKey: null, lastUsedDateKey: null, protectedDates: [] };
+  }
+}
+
+export function saveStreakShieldState(username: string, state: StreakShieldState): void {
+  try {
+    window.localStorage.setItem(
+      getStreakShieldStorageKey(username),
+      JSON.stringify({
+        ...state,
+        protectedDates: Array.from(new Set(state.protectedDates)).sort().slice(-24),
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLocalCalendarDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getStreakShieldStatus(username: string, now: Date = new Date()) {
+  const state = loadStreakShieldState(username);
+  const weekKey = getIsoWeekKey(now);
+  const todayKey = getLocalCalendarDateKey(now);
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterdayKey = getLocalCalendarDateKey(yesterday);
+  const usedThisWeek = state.lastUsedWeekKey === weekKey;
+  return {
+    state,
+    weekKey,
+    todayKey,
+    yesterdayKey,
+    available: !usedThisWeek,
+    usedThisWeek,
+    todayProtected: state.protectedDates.includes(todayKey),
+    yesterdayProtected: state.protectedDates.includes(yesterdayKey),
+  };
+}
+
+export function activateStreakShieldForDate(
+  username: string,
+  targetDateKey: string,
+  now: Date = new Date()
+): { ok: true; state: StreakShieldState } | { ok: false; reason: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDateKey)) {
+    return { ok: false, reason: 'Fecha inválida.' };
+  }
+  const current = loadStreakShieldState(username);
+  const weekKey = getIsoWeekKey(now);
+  if (current.protectedDates.includes(targetDateKey)) {
+    return { ok: false, reason: 'Ese día ya está protegido por tu escudo.' };
+  }
+  if (current.lastUsedWeekKey === weekKey) {
+    return {
+      ok: false,
+      reason: 'Ya usaste tu escudo semanal. Se renueva el próximo lunes.',
+    };
+  }
+  const next: StreakShieldState = {
+    lastUsedWeekKey: weekKey,
+    lastUsedDateKey: targetDateKey,
+    protectedDates: Array.from(new Set([...current.protectedDates, targetDateKey]))
+      .sort()
+      .slice(-24),
+  };
+  saveStreakShieldState(username, next);
+  return { ok: true, state: next };
+}
+
+// === Progress Comparison ("Vs. tu yo de hace 30 / 90 días") ===
+export interface LiftComparisonItem {
+  exId: string;
+  label: string;
+  currentOneRmKg: number;
+  prevOneRmKg: number;
+  deltaKg: number;
+}
+
+export interface ProgressPeriodSnapshot {
+  sessions: number;
+  volumeKg: number;
+  effectiveSets: number;
+  prsHit: number;
+}
+
+export interface ProgressPeriodComparison {
+  periodDays: 30 | 90;
+  current: ProgressPeriodSnapshot;
+  previous: ProgressPeriodSnapshot;
+  basicLifts: LiftComparisonItem[];
+  hasPreviousData: boolean;
+}
+
+const COMPARISON_BASIC_LIFTS: Array<{
+  exId: string;
+  label: string;
+  nameHint: string;
+}> = [
+  { exId: 'f_bench_flat', label: 'Press Banca', nameHint: 'press de banca plano con barra' },
+  { exId: 'f_back_squat', label: 'Sentadilla', nameHint: 'sentadilla trasera con barra' },
+  { exId: 'f_deadlift', label: 'Peso Muerto', nameHint: 'peso muerto convencional con barra' },
+  { exId: 'f_ohp_bar', label: 'Press Militar', nameHint: 'press militar de pie con barra' },
+  { exId: 'f_bar_row', label: 'Remo c/ Barra', nameHint: 'remo con barra' },
+];
+
+export function computeProgressPeriodComparison(
+  user: UserProfile,
+  periodDays: 30 | 90,
+  nowMs = Date.now()
+): ProgressPeriodComparison {
+  const dayMs = 24 * 3600 * 1000;
+  const curStart = nowMs - periodDays * dayMs;
+  const prevStart = nowMs - periodDays * 2 * dayMs;
+
+  const current: ProgressPeriodSnapshot = {
+    sessions: 0,
+    volumeKg: 0,
+    effectiveSets: 0,
+    prsHit: 0,
+  };
+  const previous: ProgressPeriodSnapshot = {
+    sessions: 0,
+    volumeKg: 0,
+    effectiveSets: 0,
+    prsHit: 0,
+  };
+
+  const curLiftMax = new Map<string, number>();
+  const prevLiftMax = new Map<string, number>();
+
+  for (const entry of user.history || []) {
+    const ts = Date.parse(entry.date);
+    if (!Number.isFinite(ts) || ts < prevStart || ts > nowMs + dayMs) continue;
+    const isCurrent = ts >= curStart;
+    const bucket = isCurrent ? current : previous;
+    const liftMap = isCurrent ? curLiftMax : prevLiftMax;
+
+    bucket.sessions += 1;
+    bucket.volumeKg += Math.max(0, Number(entry.volume) || 0);
+
+    for (const exItem of entry.exercises || []) {
+      const def = getExerciseById(exItem.exId, user);
+      const nameLower = (exItem.exName || def?.name || '').trim().toLowerCase();
+      const matchedLift = COMPARISON_BASIC_LIFTS.find(
+        (l) => l.exId === exItem.exId || (nameLower && nameLower.includes(l.nameHint))
+      );
+
+      for (const s of exItem.sets || []) {
+        if (!s.done || s.setType === 'warmup') continue;
+        bucket.effectiveSets += 1;
+        if (s.isPR || s.isOneRmPR) bucket.prsHit += 1;
+
+        if (matchedLift) {
+          const w = Number(s.weight) || 0;
+          const r = Number(s.reps) || 0;
+          if (w > 0 && r > 0) {
+            const est = calculateEstimated1RM(w, r);
+            if (est > (liftMap.get(matchedLift.exId) || 0)) {
+              liftMap.set(matchedLift.exId, est);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  current.volumeKg = Math.round(current.volumeKg);
+  previous.volumeKg = Math.round(previous.volumeKg);
+
+  const basicLifts: LiftComparisonItem[] = [];
+  for (const lift of COMPARISON_BASIC_LIFTS) {
+    const curVal = curLiftMax.get(lift.exId) || 0;
+    const prevVal = prevLiftMax.get(lift.exId) || 0;
+    if (curVal > 0 || prevVal > 0) {
+      basicLifts.push({
+        exId: lift.exId,
+        label: lift.label,
+        currentOneRmKg: Math.round(curVal * 10) / 10,
+        prevOneRmKg: Math.round(prevVal * 10) / 10,
+        deltaKg: Math.round((curVal - prevVal) * 10) / 10,
+      });
+    }
+  }
+
+  return {
+    periodDays,
+    current,
+    previous,
+    basicLifts,
+    hasPreviousData: previous.sessions > 0,
+  };
+}
+
+// === Post-Workout Session Feelings Log (isolated localStorage) ===
+export type SessionFeelingSensation = 'liviano' | 'solido' | 'pesado';
+
+export interface SessionFeelingEntry {
+  id: string;
+  dateIso: string;
+  workoutName: string;
+  focusTag: string;
+  sensation: SessionFeelingSensation | null;
+  mood: number | null; // 1..5
+  note: string;
+  volumeKg: number;
+  setsCount: number;
+}
+
+function getSessionFeelingsStorageKey(username: string): string {
+  return `animefit_session_feelings_v1_${(username || 'guest').toLowerCase()}`;
+}
+
+export function loadSessionFeelings(username: string): SessionFeelingEntry[] {
+  try {
+    const raw = window.localStorage.getItem(getSessionFeelingsStorageKey(username));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((e): e is SessionFeelingEntry => Boolean(e && typeof e.id === 'string' && typeof e.dateIso === 'string'))
+      .sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso))
+      .slice(0, 40);
+  } catch {
+    return [];
+  }
+}
+
+export function saveSessionFeeling(
+  username: string,
+  entry: SessionFeelingEntry
+): SessionFeelingEntry[] {
+  const existing = loadSessionFeelings(username).filter((e) => e.id !== entry.id);
+  const next = [entry, ...existing]
+    .sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso))
+    .slice(0, 40);
+  try {
+    window.localStorage.setItem(
+      getSessionFeelingsStorageKey(username),
+      JSON.stringify(next)
+    );
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+export function deleteSessionFeeling(
+  username: string,
+  id: string
+): SessionFeelingEntry[] {
+  const next = loadSessionFeelings(username).filter((e) => e.id !== id);
+  try {
+    window.localStorage.setItem(
+      getSessionFeelingsStorageKey(username),
+      JSON.stringify(next)
+    );
+  } catch {
+    // ignore storage errors
+  }
+  return next;
+}
+
+// === Weekly Muscle Balance (Push vs Pull, Upper vs Lower) ===
+export interface WeeklyMuscleBalance {
+  pushSets: number;
+  pullSets: number;
+  upperSets: number;
+  lowerSets: number;
+  coreSets: number;
+  totalSets: number;
+  pushPct: number;
+  pullPct: number;
+  upperPct: number;
+  lowerPct: number;
+  tip: string;
+  balanced: boolean;
+}
+
+export function computeWeeklyMuscleBalance(
+  user: UserProfile,
+  nowMs = Date.now()
+): WeeklyMuscleBalance {
+  const map = computeMuscleFatigueMap(user, nowMs);
+  const pushSets = map.Pecho.sets7d + map.Hombros.sets7d + map['Tríceps'].sets7d;
+  const pullSets = map.Espalda.sets7d + map['Bíceps'].sets7d;
+  const upperSets = pushSets + pullSets;
+  const lowerSets = map.Piernas.sets7d + map['Glúteos'].sets7d;
+  const coreSets = map.Abdomen.sets7d;
+  const totalSets = upperSets + lowerSets + coreSets;
+
+  const ppTotal = Math.max(1, pushSets + pullSets);
+  const ulTotal = Math.max(1, upperSets + lowerSets);
+  const pushPct = pushSets + pullSets > 0 ? Math.round((pushSets / ppTotal) * 100) : 50;
+  const pullPct = pushSets + pullSets > 0 ? 100 - pushPct : 50;
+  const upperPct = upperSets + lowerSets > 0 ? Math.round((upperSets / ulTotal) * 100) : 50;
+  const lowerPct = upperSets + lowerSets > 0 ? 100 - upperPct : 50;
+
+  let tip = 'Volumen semanal equilibrado entre empuje, jalón, tren superior e inferior.';
+  let balanced = true;
+
+  if (totalSets === 0) {
+    tip = 'Completa tu primera sesión de esta semana para ver tu balance muscular.';
+  } else if (pushSets >= 8 && pushSets > pullSets * 1.55) {
+    balanced = false;
+    tip = `Predomina Empuje (${pushSets} vs ${pullSets} series de Jalón). Suma remo o jalones para cuidar hombros y postura.`;
+  } else if (pullSets >= 8 && pullSets > pushSets * 1.55) {
+    balanced = false;
+    tip = `Predomina Jalón (${pullSets} vs ${pushSets} series de Empuje). Equilibra con press de pecho u hombros.`;
+  } else if (upperSets >= 12 && (lowerSets === 0 || upperSets > lowerSets * 2.2)) {
+    balanced = false;
+    tip = `Tren superior lleva ${upperSets} series vs ${lowerSets} de inferior. Añadir una sesión de piernas/glúteos equilibra tu físico.`;
+  } else if (lowerSets >= 12 && lowerSets > upperSets * 1.45) {
+    balanced = false;
+    tip = `Gran carga en piernas/glúteos (${lowerSets} series). Recuerda dar estímulo a espalda y empuje superior.`;
+  }
+
+  return {
+    pushSets,
+    pullSets,
+    upperSets,
+    lowerSets,
+    coreSets,
+    totalSets,
+    pushPct,
+    pullPct,
+    upperPct,
+    lowerPct,
+    tip,
+    balanced,
+  };
+}
+
+
+
+
 
 

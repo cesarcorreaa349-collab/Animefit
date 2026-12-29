@@ -2489,3 +2489,650 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   ANIMEFIT — Global Eye-Catching Motion System (GPU-Only, Mobile 60fps)
+   Strict transform / opacity / background-position animations only.
+   Respects prefers-reduced-motion, user reduced-motion & hidden tabs.
+   ========================================================================== */
+
+@keyframes afEnergyFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes afSpinHalo {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes afBoltPulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.18) rotate(-6deg);
+    opacity: 1;
+  }
+}
+
+@keyframes afHeroAuraBreath {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes afGoldGlint {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  30% {
+    transform: translateX(150%) skewX(-18deg);
+    opacity: 0.85;
+  }
+  34%, 100% {
+    transform: translateX(150%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes afBarChargeStreak {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  70% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes afBadgePulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 6px rgba(250, 204, 21, 0);
+  }
+}
+
+@keyframes afNavIconPop {
+  0% {
+    transform: translateY(0) scale(0.86);
+  }
+  55% {
+    transform: translateY(-3px) scale(1.16);
+  }
+  100% {
+    transform: translateY(-1px) scale(1.06);
+  }
+}
+
+@keyframes afChipPop {
+  0% {
+    transform: scale(0.93);
+  }
+  60% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes afFloatSoft {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4.5px, 0);
+  }
+}
+
+@keyframes afFireRimBreath {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes afBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes afModalSpring {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes afToastPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.9);
+  }
+  60% {
+    opacity: 1;
+    transform: translate3d(0, 2px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes afStaggerRise {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes afShellGlowBreath {
+  0%, 100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes afViewReveal {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 10px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Flowing top/bottom header energy rail */
+.af-energy-rail-flow {
+  background-size: 200% 100% !important;
+  animation: afEnergyFlow 3.6s linear infinite;
+}
+
+/* Logo bolt animated sparkle */
+.af-brand-bolt {
+  display: inline-block;
+  animation: afBoltPulse 2.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* Spinning solar-flare ki ring behind header profile avatar (avatar stays upright!) */
+.af-avatar-aura {
+  position: relative;
+  background: transparent;
+}
+
+.af-avatar-aura::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(from 0deg, #FACC15, #F97316, #EF4444, #FDE047, #FACC15);
+  animation: afSpinHalo 4.8s linear infinite;
+  will-change: transform;
+}
+
+.af-avatar-aura > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Specular diagonal glint on header gold pills (Bodega / Monedas) */
+.af-header-gold-pill::after {
+  content: "";
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    rgba(255, 250, 205, 0.42) 50%,
+    transparent 62%
+  );
+  animation: afGoldGlint 5.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* Pulsing notification badges & live PvP dots */
+.af-badge-pulse {
+  animation: afBadgePulse 1.7s ease-in-out infinite;
+}
+
+/* Soft floating animation for chests, empty-state icons & hero badges */
+.af-float-soft {
+  animation: afFloatSoft 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Flowing top-rail glow & breathing corner aura on all hero cards */
+.af-card-hero {
+  isolation: isolate;
+}
+
+.af-card-hero::before {
+  background: linear-gradient(
+    90deg,
+    rgba(239, 68, 68, 0.25) 0%,
+    rgba(250, 204, 21, 0.98) 28%,
+    rgba(249, 115, 22, 0.96) 52%,
+    rgba(239, 68, 68, 0.92) 76%,
+    rgba(239, 68, 68, 0.25) 100%
+  );
+  background-size: 200% 100%;
+  animation: afEnergyFlow 4.2s linear infinite;
+}
+
+.af-card-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 14% 8%, rgba(249, 115, 22, 0.16), transparent 44%),
+    radial-gradient(circle at 86% 92%, rgba(250, 204, 21, 0.11), transparent 46%);
+  animation: afHeroAuraBreath 4.6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* Flowing ember rail on forge (Método Bilbo) cards — purely visual CSS */
+.af-card-forge::before,
+.af-forge-strip::before {
+  background: linear-gradient(
+    90deg,
+    rgba(239, 68, 68, 0.2) 0%,
+    rgba(250, 204, 21, 0.98) 32%,
+    rgba(249, 115, 22, 0.95) 64%,
+    rgba(239, 68, 68, 0.2) 100%
+  );
+  background-size: 200% 100%;
+  animation: afEnergyFlow 3.8s linear infinite;
+}
+
+/* Serene wave top rail for Pasos & Sueño wellness cards */
+.af-steps-card::before,
+.af-sleep-card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  pointer-events: none;
+  background-size: 200% 100%;
+  animation: afEnergyFlow 5.4s linear infinite;
+}
+
+.af-steps-card::before {
+  background-image: linear-gradient(90deg, transparent 0%, #38BDF8 32%, #7DD3FC 50%, #F97316 74%, transparent 100%);
+  opacity: 0.9;
+}
+
+.af-sleep-card::before {
+  background-image: linear-gradient(90deg, transparent 0%, #8B5CF6 30%, #A78BFA 50%, #38BDF8 74%, transparent 100%);
+  opacity: 0.92;
+}
+
+/* Breathing fiery rim pulse on flagship CTA button */
+.af-fire-cta::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(254, 215, 120, 0.22), rgba(249, 115, 22, 0.08) 58%, transparent 78%);
+  animation: afFireRimBreath 2.6s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+/* Charged ki highlight streak across EVERY progress bar */
+.af-progress-fill {
+  position: relative;
+  overflow: hidden;
+}
+
+.af-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.48) 50%,
+    transparent 100%
+  );
+  width: 45%;
+  animation: afBarChargeStreak 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+/* Living bottom nav border accent */
+.af-bottom-nav::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: -1px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--af-dynamic-accent, #EF4444) 30%,
+    var(--af-dynamic-secondary, #FACC15) 55%,
+    var(--af-dynamic-accent, #EF4444) 80%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  opacity: 0.72;
+  animation: afEnergyFlow 5.2s linear infinite;
+}
+
+/* Active nav icon spring bounce & chip pop */
+.af-nav-btn[data-active="true"] .af-nav-icon {
+  animation: afNavIconPop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.af-chip-btn[data-active="true"] {
+  animation: afChipPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Upgraded snappy view entrance (backwards so fixed 3D arena never collapses!) */
+.af-view-enter {
+  animation: afViewReveal 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Modal backdrop & spring dialog entrance */
+.af-modal-backdrop {
+  animation: afBackdropFade 180ms ease-out both;
+}
+
+.af-modal-enter {
+  animation: afModalSpring 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Toast notifications slide-pop + achievement golden shine */
+.af-toast-pop {
+  animation: afToastPop 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.af-toast-achievement {
+  border-color: #FACC15;
+  box-shadow:
+    0 14px 36px rgba(250, 204, 21, 0.32),
+    0 0 22px rgba(249, 115, 22, 0.24);
+}
+
+/* Cascading stagger reveal for card grids (fill-mode backwards to avoid trapping fixed children) */
+.af-stagger-grid > * {
+  animation: afStaggerRise 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.af-stagger-grid > *:nth-child(2) { animation-delay: 45ms; }
+.af-stagger-grid > *:nth-child(3) { animation-delay: 90ms; }
+.af-stagger-grid > *:nth-child(4) { animation-delay: 135ms; }
+.af-stagger-grid > *:nth-child(5) { animation-delay: 175ms; }
+.af-stagger-grid > *:nth-child(6) { animation-delay: 215ms; }
+.af-stagger-grid > *:nth-child(n+7) { animation-delay: 245ms; }
+
+/* Breathing ambient background shell tint */
+.af-dynamic-shell::before {
+  animation: afShellGlowBreath 7.2s ease-in-out infinite;
+}
+
+/* Subtle interactive press sparkle on catalog rows */
+.af-catalog-row {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .af-catalog-row:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+}
+
+/* Pause ALL new continuous animations when tab is hidden */
+html[data-af-doc-hidden="true"] .af-energy-rail-flow,
+html[data-af-doc-hidden="true"] .af-brand-bolt,
+html[data-af-doc-hidden="true"] .af-avatar-aura::before,
+html[data-af-doc-hidden="true"] .af-header-gold-pill::after,
+html[data-af-doc-hidden="true"] .af-badge-pulse,
+html[data-af-doc-hidden="true"] .af-float-soft,
+html[data-af-doc-hidden="true"] .af-card-hero::before,
+html[data-af-doc-hidden="true"] .af-card-hero::after,
+html[data-af-doc-hidden="true"] .af-card-forge::before,
+html[data-af-doc-hidden="true"] .af-forge-strip::before,
+html[data-af-doc-hidden="true"] .af-steps-card::before,
+html[data-af-doc-hidden="true"] .af-sleep-card::before,
+html[data-af-doc-hidden="true"] .af-fire-cta::before,
+html[data-af-doc-hidden="true"] .af-progress-fill::after,
+html[data-af-doc-hidden="true"] .af-bottom-nav::after,
+html[data-af-doc-hidden="true"] .af-dynamic-shell::before {
+  animation-play-state: paused !important;
+}
+
+/* Respect user-toggled Reduced Motion */
+html[data-af-reduced-motion="true"] .af-energy-rail-flow,
+html[data-af-reduced-motion="true"] .af-brand-bolt,
+html[data-af-reduced-motion="true"] .af-avatar-aura::before,
+html[data-af-reduced-motion="true"] .af-header-gold-pill::after,
+html[data-af-reduced-motion="true"] .af-badge-pulse,
+html[data-af-reduced-motion="true"] .af-float-soft,
+html[data-af-reduced-motion="true"] .af-card-hero::before,
+html[data-af-reduced-motion="true"] .af-card-hero::after,
+html[data-af-reduced-motion="true"] .af-card-forge::before,
+html[data-af-reduced-motion="true"] .af-forge-strip::before,
+html[data-af-reduced-motion="true"] .af-steps-card::before,
+html[data-af-reduced-motion="true"] .af-sleep-card::before,
+html[data-af-reduced-motion="true"] .af-fire-cta::before,
+html[data-af-reduced-motion="true"] .af-progress-fill::after,
+html[data-af-reduced-motion="true"] .af-bottom-nav::after,
+html[data-af-reduced-motion="true"] .af-dynamic-shell::before,
+html[data-af-reduced-motion="true"] .af-nav-btn[data-active="true"] .af-nav-icon,
+html[data-af-reduced-motion="true"] .af-chip-btn[data-active="true"],
+html[data-af-reduced-motion="true"] .af-stagger-grid > *,
+html[data-af-reduced-motion="true"] .af-modal-backdrop,
+html[data-af-reduced-motion="true"] .af-toast-pop {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+/* Respect OS prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .af-energy-rail-flow,
+  .af-brand-bolt,
+  .af-avatar-aura::before,
+  .af-header-gold-pill::after,
+  .af-badge-pulse,
+  .af-float-soft,
+  .af-card-hero::before,
+  .af-card-hero::after,
+  .af-card-forge::before,
+  .af-forge-strip::before,
+  .af-steps-card::before,
+  .af-sleep-card::before,
+  .af-fire-cta::before,
+  .af-progress-fill::after,
+  .af-bottom-nav::after,
+  .af-dynamic-shell::before,
+  .af-nav-btn[data-active="true"] .af-nav-icon,
+  .af-chip-btn[data-active="true"],
+  .af-stagger-grid > *,
+  .af-modal-backdrop,
+  .af-toast-pop,
+  .af-view-enter {
+    animation: none !important;
+    will-change: auto !important;
+  }
+}
+
+/* ==========================================================================
+   ANIMEFIT — PR/Chest Sparks, Set Completion Micro-Feedback & Saga Banner
+   ========================================================================== */
+
+@keyframes afSparkConfettiFly {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg);
+  }
+  14% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sp-x, 80px), calc(var(--sp-y, -60px) + 56px), 0) scale(0.45) rotate(var(--sp-rot, 240deg));
+  }
+}
+
+@keyframes afBurstRingExpand {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+@keyframes afSetDoneFlash {
+  0% {
+    background-color: rgba(34, 197, 94, 0.36);
+    transform: scale(1.012);
+  }
+  45% {
+    background-color: rgba(34, 197, 94, 0.2);
+    transform: scale(1);
+  }
+  100% {
+    background-color: rgba(34, 197, 94, 0.1);
+    transform: scale(1);
+  }
+}
+
+@keyframes afSetCheckPop {
+  0% {
+    transform: scale(0.8);
+  }
+  48% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes afBossBannerAura {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.03);
+  }
+}
+
+.af-spark-confetti {
+  animation: afSparkConfettiFly 1.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.af-burst-ring {
+  animation: afBurstRingExpand 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.af-set-done-flash {
+  animation: afSetDoneFlash 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.af-set-check-pop {
+  animation: afSetCheckPop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.af-boss-banner-aura {
+  animation: afBossBannerAura 3.4s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+html[data-af-doc-hidden="true"] .af-boss-banner-aura {
+  animation-play-state: paused !important;
+}
+
+html[data-af-reduced-motion="true"] .af-spark-confetti,
+html[data-af-reduced-motion="true"] .af-burst-ring,
+html[data-af-reduced-motion="true"] .af-set-done-flash,
+html[data-af-reduced-motion="true"] .af-set-check-pop,
+html[data-af-reduced-motion="true"] .af-boss-banner-aura {
+  animation: none !important;
+  will-change: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-spark-confetti,
+  .af-burst-ring,
+  .af-set-done-flash,
+  .af-set-check-pop,
+  .af-boss-banner-aura {
+    animation: none !important;
+    will-change: auto !important;
+  }
+}
+
+

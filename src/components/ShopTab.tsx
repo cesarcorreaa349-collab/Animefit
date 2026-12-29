@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatedCounter } from './AnimatedCounter';
 import { CHARACTERS } from '../data/characters';
 import {
   BATTLE_PASS_EXCLUSIVE_CHAR_IDS,
@@ -320,7 +321,7 @@ export function ShopTab({
   const totalPetsCount = (user.ownedPets || []).length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 af-tab-enter">
       {/* Cabecera unificada de Tienda con Monedas + Berries + 4 Pestañas */}
       <div className="af-card-hero rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -337,20 +338,21 @@ export function ShopTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="px-3 py-1.5 rounded-xl bg-[#07080B] border border-[#FACC15]/40 text-right">
+            <div className="af-shonen-shimmer px-3 py-1.5 rounded-xl bg-[#07080B] border border-[#FACC15]/40 text-right">
               <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
                 Monedas
               </div>
               <div className="text-sm font-black text-[#FACC15] tabular-nums">
-                🪙 {coins.toLocaleString('es-AR')}
+                🪙 <AnimatedCounter value={coins} format={(n) => n.toLocaleString('es-AR')} />
               </div>
             </div>
-            <div className="px-3 py-1.5 rounded-xl bg-[#07080B] border border-purple-500/40 text-right">
+            <div className="af-shonen-shimmer px-3 py-1.5 rounded-xl bg-[#07080B] border border-purple-500/40 text-right">
               <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
                 {SECONDARY_CURRENCY_NAME}
               </div>
               <div className="text-sm font-black text-purple-300 tabular-nums">
-                {SECONDARY_CURRENCY_ICON} {berries.toLocaleString('es-AR')}
+                {SECONDARY_CURRENCY_ICON}{' '}
+                <AnimatedCounter value={berries} format={(n) => n.toLocaleString('es-AR')} />
               </div>
             </div>
           </div>

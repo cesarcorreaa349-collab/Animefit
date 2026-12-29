@@ -29,6 +29,8 @@ import {
   computeTrainingPvpBonus,
   getCharacterPhaseMoveset,
 } from '../data/movesets';
+import { recordPvpSeasonDuel } from '../utils/arenaExtras';
+import { PvpSeasonAndTournamentPanel } from './PvpSeasonAndTournamentPanel';
 import {
   DAILY_PVP_XP_CAP,
   getShopItemById,
@@ -604,6 +606,7 @@ export function PvpTab({
   const [matchHistory, setMatchHistory] = useState<PvpLocalHistoryEntry[]>(() =>
     loadPvpMatchHistory(currentUser.username)
   );
+  const [seasonRefreshKey, setSeasonRefreshKey] = useState(0);
   const [tournament, setTournament] =
     useState<PvpTournamentBracketState | null>(() =>
       loadTournamentBracket(currentUser.username)
@@ -930,6 +933,21 @@ export function PvpTab({
         loggedCoins
       );
       setMatchHistory(updatedHist);
+      recordPvpSeasonDuel(currentUser.username, {
+        won: didWin,
+        damageDealt: Math.max(
+          0,
+          Math.round(
+            (activeMatch.players[
+              Object.keys(activeMatch.players).find((k) => k !== currentUser.username) || ''
+            ]?.maxHp || 100) -
+              (activeMatch.players[
+                Object.keys(activeMatch.players).find((k) => k !== currentUser.username) || ''
+              ]?.hp || 0)
+          )
+        ),
+      });
+      setSeasonRefreshKey((k) => k + 1);
     }
 
     if (didWin) {
@@ -2680,6 +2698,10 @@ export function PvpTab({
               )}
             </section>
           </div>
+          <PvpSeasonAndTournamentPanel
+            currentUser={currentUser}
+            seasonRefreshKey={seasonRefreshKey}
+          />
         </>
       )}
 

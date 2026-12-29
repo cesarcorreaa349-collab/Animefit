@@ -30,7 +30,7 @@ export function Modal({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[80] bg-[#020305]/82 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="af-modal-backdrop fixed inset-0 z-[80] bg-[#020305]/82 flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

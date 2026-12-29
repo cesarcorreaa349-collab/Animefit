@@ -2844,9 +2844,32 @@ function addLocalCalendarDays(dt: Date, delta: number): Date {
  * - Missing any Monday..Saturday (dayOfWeek !== 0) breaks the streak -> returns true.
  * - Gaps made purely of Sunday (dayOfWeek === 0) preserve the streak -> returns false.
  */
+function readStreakShieldProtectedDates(username?: string | null): Set<string> {
+  const out = new Set<string>();
+  if (!username || typeof window === 'undefined') return out;
+  try {
+    const raw = window.localStorage.getItem(
+      `animefit_streak_shield_v1_${username.toLowerCase()}`
+    );
+    if (!raw) return out;
+    const parsed = JSON.parse(raw) as { protectedDates?: unknown };
+    if (Array.isArray(parsed?.protectedDates)) {
+      for (const d of parsed.protectedDates) {
+        if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+          out.add(d);
+        }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return out;
+}
+
 export function didMissNonSundayWeekdayBetween(
   earlierKey: string,
-  laterKey: string
+  laterKey: string,
+  protectedDates?: Set<string>
 ): boolean {
   if (earlierKey >= laterKey) return false;
   let cursor = addLocalCalendarDays(parseLocalNoon(earlierKey), 1);
@@ -2855,7 +2878,7 @@ export function didMissNonSundayWeekdayBetween(
     guard++;
     const key = toLocalDateKey(cursor);
     if (!key || key >= laterKey) break;
-    if (cursor.getDay() !== 0) {
+    if (cursor.getDay() !== 0 && !protectedDates?.has(key)) {
       return true;
     }
     cursor = addLocalCalendarDays(cursor, 1);
@@ -2887,6 +2910,7 @@ export interface DailyStreakSummary {
   bestStreak: number;
   trainedToday: boolean;
   pausedOnSunday: boolean;
+  pausedByShield?: boolean;
   lastWorkoutLocalDate: string | null;
 }
 
@@ -2894,6 +2918,7 @@ export function computeDailyStreakSummary(
   userOrParams:
     | UserProfile
     | {
+        username?: string;
         historyDates?: string[];
         dailyStreakCount?: number;
         dailyStreakBest?: number;
@@ -2932,10 +2957,14 @@ export function computeDailyStreakSummary(
     };
   }
 
+  const protectedDates = readStreakShieldProtectedDates(
+    'username' in userOrParams ? userOrParams.username : undefined
+  );
+
   // Compute run lengths across all recorded local workout days
   let runFromLatest = 1;
   for (let i = 1; i < dayKeys.length; i++) {
-    if (!didMissNonSundayWeekdayBetween(dayKeys[i], dayKeys[i - 1])) {
+    if (!didMissNonSundayWeekdayBetween(dayKeys[i], dayKeys[i - 1], protectedDates)) {
       runFromLatest++;
     } else {
       break;
@@ -2956,7 +2985,7 @@ export function computeDailyStreakSummary(
   let maxHistoricalRun = runFromLatest;
   let curRun = 1;
   for (let i = 1; i < dayKeys.length; i++) {
-    if (!didMissNonSundayWeekdayBetween(dayKeys[i], dayKeys[i - 1])) {
+    if (!didMissNonSundayWeekdayBetween(dayKeys[i], dayKeys[i - 1], protectedDates)) {
       curRun++;
       if (curRun > maxHistoricalRun) maxHistoricalRun = curRun;
     } else {
@@ -2967,19 +2996,26 @@ export function computeDailyStreakSummary(
   const latestKey = dayKeys[0];
   const trainedToday = latestKey >= todayKey;
   const brokenBeforeToday =
-    !trainedToday && didMissNonSundayWeekdayBetween(latestKey, todayKey);
+    !trainedToday &&
+    didMissNonSundayWeekdayBetween(latestKey, todayKey, protectedDates);
 
   const currentStreak = brokenBeforeToday ? 0 : runFromLatest;
   const pausedOnSunday =
     !brokenBeforeToday &&
     !trainedToday &&
     hasSundayStrictlyBetweenOrToday(latestKey, todayKey);
+  const pausedByShield =
+    !brokenBeforeToday &&
+    !trainedToday &&
+    (protectedDates.has(todayKey) ||
+      Array.from(protectedDates).some((d) => d > latestKey && d <= todayKey));
 
   return {
     currentStreak,
     bestStreak: Math.max(storedBest, maxHistoricalRun, currentStreak),
     trainedToday,
     pausedOnSunday,
+    pausedByShield,
     lastWorkoutLocalDate: latestKey,
   };
 }

@@ -364,7 +364,7 @@ export function CharacterTab({
                   · {SECONDARY_CURRENCY_ICON} {secondaryCoins.toLocaleString('es-AR')}
                 </span>
                 {hasNewShopContent && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  <span className="af-badge-pulse w-1.5 h-1.5 rounded-full bg-emerald-400" />
                 )}
               </button>
             )}

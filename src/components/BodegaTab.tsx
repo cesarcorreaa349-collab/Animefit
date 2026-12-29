@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatedCounter } from './AnimatedCounter';
 import {
   CheckCircle2,
   Flame,
@@ -379,7 +380,7 @@ export function BodegaTab({
       : null);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 af-tab-enter">
       {/* Bodega Header */}
       <section className="af-card-hero rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -402,7 +403,7 @@ export function BodegaTab({
                 Disponibles
               </div>
               <div className="text-lg font-black text-[#FACC15] tabular-nums">
-                {chests.length}
+                <AnimatedCounter value={chests.length} durationMs={400} />
               </div>
             </div>
             <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2 text-center">
@@ -410,7 +411,10 @@ export function BodegaTab({
                 Abiertos
               </div>
               <div className="text-lg font-black text-[#FCA5A5] tabular-nums">
-                {Math.max(0, Number(user.bodegaOpenedCount || 0))}
+                <AnimatedCounter
+                  value={Math.max(0, Number(user.bodegaOpenedCount || 0))}
+                  durationMs={480}
+                />
               </div>
             </div>
             {chests.length > 1 && (
@@ -467,7 +471,7 @@ export function BodegaTab({
       {/* Available Chests Grid */}
       {groupedChests.length === 0 ? (
         <section className="af-card rounded-2xl p-6 text-center space-y-3">
-          <div className="text-4xl">🧰</div>
+          <div className="text-4xl af-float-soft inline-block">🧰</div>
           <h3 className="text-base font-black text-[#F1F5F9]">
             Tu Bodega está vacía por ahora
           </h3>
@@ -492,13 +496,13 @@ export function BodegaTab({
           </div>
         </section>
       ) : (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 af-stagger-grid">
           {groupedChests.map((group) => {
             const meta = BODEGA_CHEST_META[group.kind] || BODEGA_CHEST_META.dojo;
             return (
               <article
                 key={group.key}
-                className="rounded-2xl border bg-[#0A0B0F] p-4 flex flex-col justify-between gap-3 transition hover:brightness-110"
+                className="af-card-interactive af-shonen-shimmer rounded-2xl border bg-[#0A0B0F] p-4 flex flex-col justify-between gap-3 transition hover:brightness-110"
                 style={{
                   borderColor: `${meta.accentColor}66`,
                   boxShadow: `0 8px 24px -12px ${meta.glowRgba}`,
@@ -508,7 +512,7 @@ export function BodegaTab({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className="w-11 h-11 rounded-xl border flex items-center justify-center text-2xl shrink-0"
+                        className="af-float-soft w-11 h-11 rounded-xl border flex items-center justify-center text-2xl shrink-0"
                         style={{
                           backgroundColor: `${meta.accentColor}16`,
                           borderColor: `${meta.accentColor}66`,
