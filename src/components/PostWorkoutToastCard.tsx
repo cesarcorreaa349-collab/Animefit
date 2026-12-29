@@ -16,6 +16,7 @@ import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import { SECONDARY_CURRENCY_ICON } from '../data/accessoriesCatalog';
 import { downloadWorkoutShareCardPng } from '../utils/appEnhancements';
 import { saveSessionFeeling } from '../utils/trainingTools';
+import { pickBestEquivalence } from '../utils/strengthEquivalences';
 import { HydrationFuelTip } from './HydrationFuelTip';
 
 interface PostWorkoutToastCardProps {
@@ -254,6 +255,19 @@ export function PostWorkoutToastCard({
           elapsedMinutes={Math.max(0, Math.round((summary.durationMs || 0) / 60000))}
           compact
         />
+
+        {summary.totalVolume > 0 && (() => {
+          const eq = pickBestEquivalence(summary.totalVolume);
+          return (
+            <div className="rounded-xl bg-fuchsia-950/35 border border-fuchsia-400/35 px-3 py-1.5 flex items-center gap-2 text-[10.5px] text-fuchsia-100">
+              <span className="text-base leading-none shrink-0">{eq.item.emoji}</span>
+              <span className="truncate">
+                En esta sesión levantaste el equivalente a{' '}
+                <strong className="text-white">{eq.phrase}</strong>.
+              </span>
+            </div>
+          );
+        })()}
 
         {/* Optional 1-Tap Sensation + Mood + Note */}
         <div className="space-y-1.5 pt-0.5">

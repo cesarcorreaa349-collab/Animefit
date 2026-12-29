@@ -1,10 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Crown, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
+import { Crown, MessageSquareQuote, Shield, Sparkles, Swords, Trophy, Zap } from 'lucide-react';
 import type { UserProfile } from '../types/animefit';
 import { CHARACTERS } from '../data/characters';
-import { computePlayerCombatScaling } from '../utils/animefit';
+import { computePlayerCombatScaling, getLevelInfo } from '../utils/animefit';
+import {
+  getIntroEffectOption,
+  getKoEffectOption,
+  loadPvpEntranceConfig,
+  type PvpEntranceKoConfig,
+} from '../utils/pvpEntranceKo';
+import { speakCombatPhrase } from '../utils/voiceEngine';
+import {
+  type AnnouncerCallout,
+  triggerArenaAnnouncer,
+} from '../utils/arenaAnnouncer';
+import { recordCharacterMastery } from '../utils/characterMastery';
+import { ArenaAnnouncerBanner } from './ArenaAnnouncerBanner';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
+import { PvpEntranceKoCustomizer } from './PvpEntranceKoCustomizer';
+import { PvpIntroOverlay, PvpKoCelebrationBanner } from './PvpEntranceKoOverlay';
+import { PvpPostMatchReactions } from './PvpPostMatchReactions';
 import {
   getPvpLeagueForPoints,
   loadPvpSeasonState,
@@ -55,11 +71,19 @@ export function PvpSeasonAndTournamentPanel({
   );
   const [modalOpen, setModalOpen] = useState(false);
   const [duel, setDuel] = useState<ActiveDuelState | null>(null);
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [entranceCfg, setEntranceCfg] = useState<PvpEntranceKoConfig>(() =>
+    loadPvpEntranceConfig(currentUser.username)
+  );
+  const [introTriggerKey, setIntroTriggerKey] = useState<number>(0);
+  const [announcerCallout, setAnnouncerCallout] = useState<AnnouncerCallout | null>(null);
 
   useEffect(() => {
     setSeason(loadPvpSeasonState(currentUser.username));
+    setEntranceCfg(loadPvpEntranceConfig(currentUser.username));
   }, [currentUser.username, seasonRefreshKey]);
 
+  const userLevel = useMemo(() => getLevelInfo(currentUser.xp || 0).level, [currentUser.xp]);
   const league = useMemo(() => getPvpLeagueForPoints(season.points), [season.points]);
   const scaling = useMemo(() => computePlayerCombatScaling(currentUser), [currentUser]);
 
@@ -100,6 +124,11 @@ export function PvpSeasonAndTournamentPanel({
       status: 'fighting',
     });
     setModalOpen(true);
+    setIntroTriggerKey((k) => k + 1);
+    setAnnouncerCallout(triggerArenaAnnouncer('round_1', `Cuartos vs ${first.name}`));
+    if (entranceCfg.speakOnStart) {
+      speakCombatPhrase(currentUser.username, currentUser.charId, 'battle_start', entranceCfg.introPhrase);
+    }
   };
 
   const startRematchDuel = (targetOpp?: MiniOpponent) => {
@@ -123,6 +152,11 @@ export function PvpSeasonAndTournamentPanel({
       status: 'fighting',
     });
     setModalOpen(true);
+    setIntroTriggerKey((k) => k + 1);
+    setAnnouncerCallout(triggerArenaAnnouncer('round_1', `Revancha Bo3 vs ${opp.name}`));
+    if (entranceCfg.speakOnStart) {
+      speakCombatPhrase(currentUser.username, currentUser.charId, 'battle_start', entranceCfg.introPhrase);
+    }
   };
 
   const handleDuelAction = (action: 'strike' | 'charge' | 'guard' | 'special') => {
@@ -173,6 +207,12 @@ export function PvpSeasonAndTournamentPanel({
         tournamentCrown: isFinalTournament,
       });
       setSeason(updated);
+      recordCharacterMastery(currentUser.username, {
+        charId: currentUser.charId,
+        won: true,
+        damageDealt: dmgDealt,
+      });
+      setAnnouncerCallout(triggerArenaAnnouncer(champion ? 'victory' : 'ko'));
       setDuel({
         ...duel,
         enemyHp: 0,
@@ -208,6 +248,12 @@ export function PvpSeasonAndTournamentPanel({
         perfectBlocks: blocks,
       });
       setSeason(updated);
+      recordCharacterMastery(currentUser.username, {
+        charId: currentUser.charId,
+        won: false,
+        damageDealt: dmgDealt,
+      });
+      setAnnouncerCallout(triggerArenaAnnouncer('defeat'));
       setDuel({
         ...duel,
         playerHp: 0,
@@ -341,14 +387,14 @@ export function PvpSeasonAndTournamentPanel({
       </div>
 
       {/* Quick actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <button
           type="button"
           onClick={startTournament}
           className="min-h-[40px] rounded-xl bg-gradient-to-r from-[#E62129] to-[#B91C1C] border border-rose-400/50 text-white text-xs font-black inline-flex items-center justify-center gap-1.5 hover:brightness-110 transition"
         >
           <Trophy className="w-3.5 h-3.5 text-yellow-200" />
-          Torneo Rápido (3 rondas)
+          Torneo Rápido
         </button>
         <button
           type="button"
@@ -356,8 +402,28 @@ export function PvpSeasonAndTournamentPanel({
           className="min-h-[40px] rounded-xl bg-[#0D1322] border border-indigo-400/50 text-indigo-100 text-xs font-black inline-flex items-center justify-center gap-1.5 hover:bg-indigo-950/60 transition"
         >
           <Swords className="w-3.5 h-3.5 text-indigo-300" />
-          Revancha Rápida (Bo3)
+          Revancha Bo3
         </button>
+        <button
+          type="button"
+          onClick={() => setCustomizerOpen(true)}
+          className="min-h-[40px] rounded-xl bg-[#161020] border border-amber-400/45 text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5 hover:bg-amber-950/35 transition"
+        >
+          <MessageSquareQuote className="w-3.5 h-3.5 text-amber-300" />
+          Frase y K.O.
+        </button>
+      </div>
+
+      {/* Compact preview of current intro & K.O. style */}
+      <div className="rounded-xl bg-[#060810] border border-[#1B2234] px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+        <span className="text-slate-300 truncate max-w-full">
+          {getIntroEffectOption(entranceCfg.introEffect).icon} Entrada:{' '}
+          <strong className="text-amber-200">“{entranceCfg.introPhrase}”</strong>
+        </span>
+        <span className="text-slate-300 truncate max-w-full">
+          {getKoEffectOption(entranceCfg.koEffect).icon} K.O.:{' '}
+          <strong className="text-rose-200">“{entranceCfg.koPhrase}”</strong>
+        </span>
       </div>
 
       {/* Mini Tournament / Rematch Modal */}
@@ -372,6 +438,14 @@ export function PvpSeasonAndTournamentPanel({
       >
         {duel && currentOpp && (
           <div className="flex flex-col gap-3">
+            <ArenaAnnouncerBanner callout={announcerCallout} />
+            <PvpIntroOverlay
+              triggerKey={introTriggerKey}
+              username={currentUser.username}
+              charId={currentUser.charId}
+              level={userLevel}
+              config={entranceCfg}
+            />
             {duel.mode === 'tournament' && (
               <div className="grid grid-cols-3 gap-1.5 text-[10px] font-black text-center">
                 {duel.opponents.map((o, idx) => (
@@ -486,6 +560,14 @@ export function PvpSeasonAndTournamentPanel({
               </div>
             ) : (
               <div className="flex flex-col gap-2">
+                {(duel.status === 'round_win' || duel.status === 'champion') && (
+                  <PvpKoCelebrationBanner
+                    winnerName={currentUser.username}
+                    config={entranceCfg}
+                    compact
+                  />
+                )}
+                <PvpPostMatchReactions />
                 <div className="grid grid-cols-3 gap-1.5 text-[10px] tabular-nums text-center">
                   <div className="rounded-lg bg-[#070910] border border-[#1E2538] p-1.5">
                     <div className="text-slate-400">Daño</div>
@@ -532,6 +614,15 @@ export function PvpSeasonAndTournamentPanel({
           </div>
         )}
       </Modal>
+
+      <PvpEntranceKoCustomizer
+        open={customizerOpen}
+        onClose={() => setCustomizerOpen(false)}
+        username={currentUser.username}
+        charId={currentUser.charId}
+        level={userLevel}
+        onSaved={(cfg) => setEntranceCfg(cfg)}
+      />
     </section>
   );
 }

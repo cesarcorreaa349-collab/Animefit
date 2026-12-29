@@ -1,4 +1,7 @@
+import { ROSTER_VOICE_SPECS } from '../data/characterVoiceProfiles';
+import type { CharacterGender } from '../types/animefit';
 import { getCombatAudioContext, getCombatSoundEnabled } from './combatAudio';
+import { getPvpAudioMixer } from './pvpAudioMixer';
 
 export type VoicePriority = 'quote' | 'technique' | 'evolution' | 'ko' | 'clash';
 
@@ -17,6 +20,7 @@ export interface CharacterVoiceProfile {
   rate: number;
   volume: number;
   timbreFreqHz: number;
+  gender?: CharacterGender;
   quotes: {
     battle_start: string[];
     charge_start: string[];
@@ -229,7 +233,27 @@ function resolveProfileKey(charId?: string): string {
 }
 
 export function getCharacterVoiceProfile(charId?: string): CharacterVoiceProfile {
-  const key = resolveProfileKey(charId);
+  const raw = String(charId || '').toLowerCase().trim();
+  const direct = ROSTER_VOICE_SPECS[raw];
+  if (direct) {
+    return {
+      pitch: direct.pitch,
+      rate: direct.rate,
+      volume: 0.96,
+      timbreFreqHz: direct.timbreFreqHz,
+      gender: direct.gender,
+      quotes: {
+        battle_start: [direct.intro],
+        charge_start: [direct.charge],
+        evolution: [direct.evolution],
+        crit: [direct.crit],
+        ko: [direct.ko],
+        victory: [direct.victory],
+        clash_start: [direct.clash],
+      },
+    };
+  }
+  const key = resolveProfileKey(raw);
   return CHARACTER_PROFILES[key] || DEFAULT_PROFILE;
 }
 
@@ -299,7 +323,10 @@ function speakLine(
   priority: VoicePriority,
   forceInterrupt: boolean
 ): boolean {
+  const mixer = getPvpAudioMixer();
   if (!voicesEnabled || !getCombatSoundEnabled() || !text.trim()) return false;
+  if (mixer.voiceIntensity === 'muted' || mixer.voiceVolume <= 0.02) return false;
+  if (mixer.voiceIntensity === 'techniques' && priority === 'quote') return false;
   const now = Date.now();
   const isBusy = activePriority !== null && now < activeUntilMs;
   if (isBusy && !forceInterrupt) {
@@ -326,16 +353,21 @@ function speakLine(
     }
     const utter = new SpeechSynthesisUtterance(text);
     const voices = synth.getVoices ? synth.getVoices() : [];
+    const spanishVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
+    const preferFem = profile.gender === 'F';
+    const femRe = /female|mujer|sabina|helena|paulina|monica|lucia|laura|maria|sofia|carmen|elena|camila|mia|valeria|paloma/i;
+    const maleRe = /male|hombre|jorge|pablo|diego|raul|carlos|enrique|alvaro|mateo|andres|juan/i;
     const esVoice =
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('es-mx')) ||
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('es-es')) ||
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('es')) ||
+      spanishVoices.find((v) => (preferFem ? femRe.test(v.name) : maleRe.test(v.name))) ||
+      spanishVoices.find((v) => v.lang.toLowerCase().startsWith('es-mx')) ||
+      spanishVoices.find((v) => v.lang.toLowerCase().startsWith('es-es')) ||
+      spanishVoices[0] ||
       null;
     if (esVoice) utter.voice = esVoice;
     utter.lang = esVoice?.lang || 'es-ES';
     utter.pitch = Math.max(0.5, Math.min(1.6, profile.pitch));
     utter.rate = Math.max(0.8, Math.min(1.5, profile.rate));
-    utter.volume = Math.max(0, Math.min(1, profile.volume));
+    utter.volume = Math.max(0, Math.min(1, profile.volume * mixer.voiceVolume));
     utter.onend = () => {
       if (speechSeq === seq) {
         activePriority = null;
@@ -459,3 +491,37 @@ export function triggerClashHaptic(durationMs = 25): void {
     // unsupported vibration hardware
   }
 }
+
+/** Play a quick character voice preview (ignores cooldowns & quote filter so the user hears their character). */
+export function previewCharacterVoice(charId: string, customLine?: string): boolean {
+  const profile = getCharacterVoiceProfile(charId);
+  const text = (customLine && customLine.trim()) || profile.quotes.battle_start[0] || '¡Listo para pelear!';
+  try {
+    playTimbreCue(profile, 'evolution');
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return true;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    const voices = synth.getVoices ? synth.getVoices() : [];
+    const spanishVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('es'));
+    const preferFem = profile.gender === 'F';
+    const femRe = /female|mujer|sabina|helena|paulina|monica|lucia|laura|maria|sofia|carmen|elena|camila|mia|valeria|paloma/i;
+    const maleRe = /male|hombre|jorge|pablo|diego|raul|carlos|enrique|alvaro|mateo|andres|juan/i;
+    const esVoice =
+      spanishVoices.find((v) => (preferFem ? femRe.test(v.name) : maleRe.test(v.name))) ||
+      spanishVoices.find((v) => v.lang.toLowerCase().startsWith('es-mx')) ||
+      spanishVoices.find((v) => v.lang.toLowerCase().startsWith('es-es')) ||
+      spanishVoices[0] ||
+      null;
+    if (esVoice) utter.voice = esVoice;
+    utter.lang = esVoice?.lang || 'es-ES';
+    utter.pitch = Math.max(0.5, Math.min(1.6, profile.pitch));
+    utter.rate = Math.max(0.8, Math.min(1.5, profile.rate));
+    utter.volume = Math.max(0.2, Math.min(1, getPvpAudioMixer().voiceVolume || 0.9));
+    synth.speak(utter);
+    return true;
+  } catch {
+    return false;
+  }
+}
+

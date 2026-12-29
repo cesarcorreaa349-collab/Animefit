@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Share2,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Trophy,
@@ -30,6 +31,22 @@ import {
   getCharacterPhaseMoveset,
 } from '../data/movesets';
 import { recordPvpSeasonDuel } from '../utils/arenaExtras';
+import {
+  type AnnouncerCallout,
+  triggerArenaAnnouncer,
+} from '../utils/arenaAnnouncer';
+import { recordCharacterMastery } from '../utils/characterMastery';
+import {
+  setDynamicBattleMusicPhase,
+  startDynamicBattleMusic,
+  stopDynamicBattleMusic,
+} from '../utils/dynamicBattleMusic';
+import { loadPvpEntranceConfig } from '../utils/pvpEntranceKo';
+import { ArenaAnnouncerBanner } from './ArenaAnnouncerBanner';
+import { CharacterMasteryCard } from './CharacterMasteryCard';
+import { PvpAudioMixerModal } from './PvpAudioMixerModal';
+import { PvpIntroOverlay, PvpKoCelebrationBanner } from './PvpEntranceKoOverlay';
+import { PvpPostMatchReactions } from './PvpPostMatchReactions';
 import { PvpSeasonAndTournamentPanel } from './PvpSeasonAndTournamentPanel';
 import {
   DAILY_PVP_XP_CAP,
@@ -612,9 +629,17 @@ export function PvpTab({
       loadTournamentBracket(currentUser.username)
     );
   const victoryHandledMatchRef = useRef<string | null>(null);
+  const introCryHandledMatchRef = useRef<string | null>(null);
+  const firstBloodAnnouncedRef = useRef<string | null>(null);
+  const comebackAnnouncedRef = useRef<string | null>(null);
   const playedPvpEventIdsRef = useRef<Set<string>>(new Set());
   const playedEmoteIdsRef = useRef<Set<string>>(new Set());
   const lastClashEndsAtRef = useRef<number | null>(null);
+  const [entranceConfig, setEntranceConfig] = useState(() =>
+    loadPvpEntranceConfig(currentUser.username)
+  );
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const [announcerCallout, setAnnouncerCallout] = useState<AnnouncerCallout | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     getCombatSoundEnabled()
   );
@@ -626,7 +651,9 @@ export function PvpTab({
   const cleanupTransientClashState = useCallback(() => {
     stopAllCombatAudio();
     stopVoiceEngine();
+    stopDynamicBattleMusic();
     setVisibleEmote(null);
+    setAnnouncerCallout(null);
     if (emoteBannerTimerRef.current) {
       window.clearTimeout(emoteBannerTimerRef.current);
       emoteBannerTimerRef.current = null;
@@ -760,9 +787,51 @@ export function PvpTab({
     playedPvpEventIdsRef.current.clear();
     lastClashEndsAtRef.current = null;
     if (!activeMatchId) {
+      introCryHandledMatchRef.current = null;
+      firstBloodAnnouncedRef.current = null;
+      comebackAnnouncedRef.current = null;
       cleanupTransientClashState();
+      return;
     }
-  }, [activeMatchId, cleanupTransientClashState]);
+    setEntranceConfig(loadPvpEntranceConfig(currentUser.username));
+  }, [activeMatchId, cleanupTransientClashState, currentUser.username]);
+
+  useEffect(() => {
+    if (!activeMatchId || !currentMatch || currentMatch.status !== 'active') {
+      stopDynamicBattleMusic();
+      return;
+    }
+    const meFighter = currentMatch.players[currentUser.username];
+    const rivalKey = currentMatch.playerOrder.find((n) => n !== currentUser.username) || '';
+    const rivalFighter = rivalKey ? currentMatch.players[rivalKey] : undefined;
+    const myRatio = meFighter && meFighter.maxHp > 0 ? meFighter.hp / meFighter.maxHp : 1;
+    const rivalRatio = rivalFighter && rivalFighter.maxHp > 0 ? rivalFighter.hp / rivalFighter.maxHp : 1;
+    const phase = currentMatch.clash
+      ? 'clash'
+      : myRatio <= 0.3 || rivalRatio <= 0.3
+      ? 'danger'
+      : 'normal';
+    startDynamicBattleMusic(phase);
+    setDynamicBattleMusicPhase(phase);
+  }, [activeMatchId, currentMatch, currentUser.username]);
+
+  useEffect(() => {
+    if (!activeMatchId || !currentMatch || currentMatch.status !== 'active') return;
+    if (introCryHandledMatchRef.current === activeMatchId) return;
+    introCryHandledMatchRef.current = activeMatchId;
+    const freshCfg = loadPvpEntranceConfig(currentUser.username);
+    setEntranceConfig(freshCfg);
+    setAnnouncerCallout(triggerArenaAnnouncer('round_1'));
+    if (freshCfg.speakOnStart && !voicesMuted) {
+      const myFighter = currentMatch.players[currentUser.username];
+      speakCombatPhrase(
+        currentUser.username,
+        myFighter?.charId || currentUser.charId,
+        'battle_start',
+        freshCfg.introPhrase
+      );
+    }
+  }, [activeMatchId, currentMatch, currentUser.charId, currentUser.username, voicesMuted]);
 
   useEffect(() => {
     if (!lastEventId || !lastEvObj || !currentMatch) return;
@@ -853,6 +922,21 @@ export function PvpTab({
 
       if (lastEvObj.skillName && (action === 'special' || action === 'ultimate' || action === 'strike')) {
         if (lastEvObj.damage && lastEvObj.damage > 0 && !lastEvObj.blocked) {
+          if (firstBloodAnnouncedRef.current !== currentMatch.id) {
+            firstBloodAnnouncedRef.current = currentMatch.id;
+            setAnnouncerCallout(triggerArenaAnnouncer('first_blood'));
+          } else if (
+            comebackAnnouncedRef.current !== currentMatch.id &&
+            actorFighter &&
+            actorFighter.maxHp > 0 &&
+            actorFighter.hp / actorFighter.maxHp <= 0.35 &&
+            (lastEvObj.damage >= 35 || lastEvObj.crit)
+          ) {
+            comebackAnnouncedRef.current = currentMatch.id;
+            setAnnouncerCallout(
+              triggerArenaAnnouncer('comeback', `¡${lastEvObj.actor} no se rinde!`)
+            );
+          }
           triggerClashHaptic(lastEvObj.crit || action === 'ultimate' ? 28 : 18);
           if (lastEvObj.crit) {
             speakCombatPhrase(
@@ -877,6 +961,7 @@ export function PvpTab({
     if (lastClashEndsAtRef.current === activeClashEndsAt) return;
     lastClashEndsAtRef.current = activeClashEndsAt;
     stopVoiceEngine();
+    setAnnouncerCallout(triggerArenaAnnouncer('clash'));
     triggerClashHaptic(25);
     const meForClash = currentMatch.players[currentUser.username];
     speakCombatPhrase(currentUser.username, meForClash?.charId, 'clash_start');
@@ -920,11 +1005,14 @@ export function PvpTab({
 
     // Match finished cleanly without stopping victory audio
     stopVoiceEngine();
+    stopDynamicBattleMusic();
 
     const didWin = activeMatchWinner === currentUser.username;
+    setAnnouncerCallout(triggerArenaAnnouncer(didWin ? 'ko' : 'defeat'));
     const loggedXp = currentMatch?.xpRewards?.[currentUser.username] ?? 0;
     const loggedCoins = currentMatch?.coinRewards?.[currentUser.username] ?? 0;
     if (activeMatch) {
+      const myDealt = activeMatch.damageDealt?.[currentUser.username] ?? 0;
       const updatedHist = appendPvpMatchHistory(
         currentUser.username,
         activeMatch,
@@ -933,17 +1021,23 @@ export function PvpTab({
         loggedCoins
       );
       setMatchHistory(updatedHist);
+      recordCharacterMastery(currentUser.username, {
+        charId: activeMeCharId,
+        won: didWin,
+        damageDealt: myDealt,
+      });
       recordPvpSeasonDuel(currentUser.username, {
         won: didWin,
         damageDealt: Math.max(
           0,
           Math.round(
-            (activeMatch.players[
-              Object.keys(activeMatch.players).find((k) => k !== currentUser.username) || ''
-            ]?.maxHp || 100) -
+            myDealt ||
               (activeMatch.players[
                 Object.keys(activeMatch.players).find((k) => k !== currentUser.username) || ''
-              ]?.hp || 0)
+              ]?.maxHp || 100) -
+                (activeMatch.players[
+                  Object.keys(activeMatch.players).find((k) => k !== currentUser.username) || ''
+                ]?.hp || 0)
           )
         ),
       });
@@ -1187,6 +1281,17 @@ export function PvpTab({
               <span className="hidden sm:inline">Voz</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setMixerOpen(true)}
+              aria-label="Abrir mezclador de audio"
+              title="Mezclador de audio (SFX / Voces / Narrador / Música)"
+              className="min-h-[36px] px-2 rounded-xl bg-[#101218] border border-purple-400/40 text-purple-200 hover:border-purple-400 flex items-center justify-center gap-1 text-[11px] font-bold"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Mixer</span>
+            </button>
+
             {currentMatch.status === 'active' && (
               <div
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold tabular-nums ${
@@ -1339,6 +1444,22 @@ export function PvpTab({
                   </div>
                 </div>
               </div>
+            )}
+
+          <ArenaAnnouncerBanner callout={announcerCallout} />
+
+          {currentMatch.status === 'active' &&
+            currentMatch.round === 1 &&
+            me && (
+              <PvpIntroOverlay
+                triggerKey={`live_intro_${currentMatch.id}`}
+                username={me.username}
+                charId={me.charId}
+                stageName={me.stageName}
+                level={me.level}
+                config={entranceConfig}
+                durationMs={3200}
+              />
             )}
 
           {visibleEmote && (
@@ -1916,6 +2037,14 @@ export function PvpTab({
                     ? `Derrotaste a ${rivalName} en ${currentMatch.round} rondas.`
                     : `Gran pelea contra ${rivalName} en ${currentMatch.round} rondas.`)}
               </p>
+              {iWon && (
+                <div className="mt-3">
+                  <PvpKoCelebrationBanner
+                    winnerName={currentUser.username}
+                    config={entranceConfig}
+                  />
+                </div>
+              )}
               {iWon && victoryQuote && (
                 <div
                   className="mt-3 rounded-xl bg-[#07080B] border px-3.5 py-2.5 text-left"
@@ -2014,6 +2143,8 @@ export function PvpTab({
               </details>
             )}
 
+            <PvpPostMatchReactions onSend={(msg) => onToast(msg)} />
+
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
@@ -2052,6 +2183,13 @@ export function PvpTab({
             </div>
           </section>
         )}
+
+        <PvpAudioMixerModal
+          open={mixerOpen}
+          onClose={() => setMixerOpen(false)}
+          charId={activeMeCharId}
+          charName={getCharacterStage(activeMeCharId, activeMeLevel).char.name}
+        />
       </div>
     );
   }
@@ -2277,6 +2415,14 @@ export function PvpTab({
             >
               {voicesMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
               <span>{voicesMuted ? 'Voces Off' : 'Voces On'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMixerOpen(true)}
+              className="min-h-[34px] px-2.5 rounded-lg border border-purple-400/45 bg-[#120D1F] hover:bg-purple-950/50 text-[11px] font-bold text-purple-200 inline-flex items-center gap-1"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Mezclador</span>
             </button>
           </div>
         </div>
@@ -2749,7 +2895,13 @@ export function PvpTab({
       )}
 
       {subTab === 'historial' && (
-        <section className="bg-[#090C14] border border-[#1C2230] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col gap-4">
+          <CharacterMasteryCard
+            username={currentUser.username}
+            refreshKey={seasonRefreshKey}
+            currentCharId={currentUser.charId}
+          />
+          <section className="bg-[#090C14] border border-[#1C2230] rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-black text-[#F1F5F9] flex items-center gap-2">
@@ -2864,7 +3016,8 @@ export function PvpTab({
               })}
             </div>
           )}
-        </section>
+          </section>
+        </div>
       )}
 
       {subTab === 'torneos' && (
@@ -3076,6 +3229,13 @@ export function PvpTab({
           />
         </section>
       )}
+
+      <PvpAudioMixerModal
+        open={mixerOpen}
+        onClose={() => setMixerOpen(false)}
+        charId={currentUser.charId}
+        charName={st.char.name}
+      />
     </div>
   );
 }

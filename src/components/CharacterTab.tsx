@@ -10,6 +10,7 @@ import {
   EyeOff,
   Flame,
   KeyRound,
+  Mic,
   Pencil,
   Settings,
   ShieldCheck,
@@ -85,6 +86,7 @@ import {
   loadFeaturedBadgeId,
 } from '../utils/trainingAchievements';
 import { getTodayTrainingSessionBonus } from '../utils/trainingDailyBonus';
+import { previewCharacterVoice } from '../utils/voiceEngine';
 import { CharacterAvatar } from './CharacterAvatar';
 import { Modal } from './Modal';
 import { PetPackOpenerSection } from './PetPackOpenerSection';
@@ -368,6 +370,16 @@ export function CharacterTab({
                 )}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => previewCharacterVoice(ch.id)}
+              aria-label={`Escuchar voz de ${ch.name}`}
+              title={`Escuchar voz de ${ch.name}`}
+              className="min-h-[34px] px-2.5 rounded-xl bg-[#181206] border border-amber-400/50 hover:bg-amber-500/20 text-[11px] font-black text-amber-200 inline-flex items-center gap-1 transition-colors"
+            >
+              <Mic className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Voz</span>
+            </button>
             <button
               type="button"
               onClick={() => setSettingsModalOpen(true)}

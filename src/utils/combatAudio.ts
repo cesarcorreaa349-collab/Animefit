@@ -1,5 +1,6 @@
 import { CHARACTERS } from '../data/characters';
 import type { CharacterDef, CharacterGender } from '../types/animefit';
+import { getPvpAudioMixer, subscribePvpAudioMixer } from './pvpAudioMixer';
 
 const SOUND_STORAGE_KEY = 'animefit_pvp_sound_v1';
 
@@ -125,7 +126,7 @@ export function getCombatAudioContext(): AudioContext | null {
     if (!sharedAudioCtx) {
       sharedAudioCtx = new AudioCtx();
       sharedMasterGain = sharedAudioCtx.createGain();
-      sharedMasterGain.gain.value = combatSoundEnabled ? 1 : 0;
+      sharedMasterGain.gain.value = combatSoundEnabled ? getPvpAudioMixer().sfxVolume : 0;
 
       // Gentle compressor prevents distortion when combat cues overlap on mobile speakers
       if (typeof sharedAudioCtx.createDynamicsCompressor === 'function') {
@@ -245,7 +246,7 @@ export function setCombatSoundEnabled(enabled: boolean): void {
       if (sharedAudioCtx && sharedMasterGain) {
         const now = sharedAudioCtx.currentTime;
         sharedMasterGain.gain.cancelScheduledValues(now);
-        sharedMasterGain.gain.setValueAtTime(1, now);
+        sharedMasterGain.gain.setValueAtTime(getPvpAudioMixer().sfxVolume, now);
       }
     } catch {
       // ignore WebAudio state errors
@@ -284,7 +285,7 @@ export function unlockCombatAudio(): void {
       combatSoundEnabled &&
       sharedMasterGain.gain.value === 0
     ) {
-      sharedMasterGain.gain.setValueAtTime(1, ctx.currentTime);
+      sharedMasterGain.gain.setValueAtTime(getPvpAudioMixer().sfxVolume, ctx.currentTime);
     }
     if (
       typeof window !== 'undefined' &&
@@ -844,7 +845,7 @@ export function playTechniqueCombatSound(payload: CombatSoundPayload): void {
       const ctx = getCombatAudioContext();
       if (!ctx) return;
       if (sharedMasterGain && sharedMasterGain.gain.value === 0) {
-        sharedMasterGain.gain.setValueAtTime(1, ctx.currentTime);
+        sharedMasterGain.gain.setValueAtTime(getPvpAudioMixer().sfxVolume, ctx.currentTime);
       }
       const profile = resolveTechniqueSoundProfile(payload);
       if (ctx.state === 'suspended') {
@@ -1356,6 +1357,18 @@ export function playPvpMeteorImpactSound(
   } catch {
     return false;
   }
+}
+
+if (typeof window !== 'undefined') {
+  subscribePvpAudioMixer((mixer) => {
+    if (!sharedAudioCtx || !sharedMasterGain) return;
+    try {
+      const target = combatSoundEnabled ? mixer.sfxVolume : 0;
+      sharedMasterGain.gain.setTargetAtTime(target, sharedAudioCtx.currentTime, 0.03);
+    } catch {
+      // ignore
+    }
+  });
 }
 
 
