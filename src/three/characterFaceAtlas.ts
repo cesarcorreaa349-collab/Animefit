@@ -169,7 +169,7 @@ export function createConformingFaceShieldGeo(
 }
 
 // ============================================================================
-// HIGH-RES 512x512 LAYERED FACE ATLAS CACHE (LRU + REFCOUNT, ZERO MIP BLUR)
+// HIGH-RES 512x512 LAYERED FACE ATLAS CACHE (LRU + REFCOUNT, MIPMAPPED)
 // ============================================================================
 
 const MAX_FACE_ATLAS_CACHE = 240;
@@ -404,27 +404,26 @@ function drawBaseMark(
       break;
     }
     case 'ssj3_brow_ridge': {
-      const shade = ctx.createLinearGradient(0, ey - 72, 0, ey - 18);
-      shade.addColorStop(0, 'rgba(120, 62, 30, 0.42)');
-      shade.addColorStop(1, 'rgba(120, 62, 30, 0)');
+      const shade = ctx.createLinearGradient(0, ey - 76, 0, ey - 16);
+      shade.addColorStop(0, 'rgba(110, 52, 22, 0.48)');
+      shade.addColorStop(1, 'rgba(110, 52, 22, 0)');
       ctx.fillStyle = shade;
       ctx.beginPath();
-      ctx.ellipse(midX, ey - 42, 184, 34, 0, 0, Math.PI * 2);
+      ctx.ellipse(midX, ey - 44, 188, 36, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = INK_WARM;
-      ctx.lineWidth = 9;
       for (const side of [-1, 1]) {
         const ex = side === -1 ? lx : rx;
+        ctx.lineWidth = 10.5;
         ctx.beginPath();
         ctx.moveTo(ex + side * 80, ey - 60);
         ctx.quadraticCurveTo(ex + side * 12, ey - 42, midX + side * 12, ey - 20);
         ctx.stroke();
-        ctx.lineWidth = 4.2;
+        ctx.lineWidth = 5.4;
         ctx.beginPath();
-        ctx.moveTo(midX + side * 10, ey - 28);
-        ctx.lineTo(midX + side * 18, ey - 62);
+        ctx.moveTo(midX + side * 11, ey - 28);
+        ctx.lineTo(midX + side * 20, ey - 62);
         ctx.stroke();
-        ctx.lineWidth = 9;
       }
       break;
     }
@@ -1289,7 +1288,7 @@ function getBaseLayerCanvas(
   rx: number,
   ey: number
 ): HTMLCanvasElement {
-  const key = `base512_v7_${spec.id}_${skinColor}_${(spec.marks || []).join(',')}`;
+  const key = `base512_v8_${spec.id}_${skinColor}_${(spec.marks || []).join(',')}`;
   const cached = FACE_BASE_LAYER_CACHE.get(key);
   if (cached) {
     FACE_BASE_LAYER_CACHE.delete(key);
@@ -1302,6 +1301,10 @@ function getBaseLayerCanvas(
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     if (spec.blush) {
       ctx.fillStyle = 'rgba(244, 114, 182, 0.34)';
       for (const side of [-1, 1]) {
@@ -2068,44 +2071,57 @@ function drawRestingMouth(
         ctx.stroke();
       } else if (kind === 'shark_teeth' || kind === 'wild_cackle' || kind === 'buu_maniac') {
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 3.2;
-        for (let i = -3; i <= 3; i += 1) {
-          const tx = cx + i * (w * 0.24);
+        ctx.lineWidth = 4.2;
+        for (let i = -2; i <= 2; i += 1) {
+          const tx = cx + i * (w * 0.28);
           ctx.beginPath();
-          ctx.moveTo(tx, y - 2);
-          ctx.lineTo(tx + (i % 2 === 0 ? 4 : -4), y + h * 0.75);
+          ctx.moveTo(tx, y - 1);
+          ctx.lineTo(tx + (i % 2 === 0 ? 5 : -5), y + h * 0.72);
           ctx.stroke();
         }
       } else {
-        // All Might / wide_joy tooth grid line
+        // All Might / wide_joy tooth seam line
         ctx.strokeStyle = INK;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(cx - w * 0.9, y + h * 0.4);
-        ctx.quadraticCurveTo(cx, y + h * 0.58, cx + w * 0.9, y + h * 0.4);
+        ctx.moveTo(cx - w * 0.88, y + h * 0.42);
+        ctx.quadraticCurveTo(cx, y + h * 0.56, cx + w * 0.88, y + h * 0.42);
         ctx.stroke();
       }
       break;
     }
     case 'dbz_grit':
     case 'angry_grit': {
+      // Smooth tapered anime clenched-teeth grin (crisp at both close-up & arena zoom)
+      const gw = Math.max(46, w);
+      const archLift = kind === 'angry_grit' ? -4 : -2;
       ctx.fillStyle = '#FFFFFF';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 5.5;
+      ctx.lineWidth = 6.4;
       ctx.beginPath();
-      roundRect(ctx, cx - w, y - 8, w * 2, 26, 8);
+      ctx.moveTo(cx - gw, y + 6);
+      ctx.quadraticCurveTo(cx, y - 10 + archLift, cx + gw, y + 6);
+      ctx.quadraticCurveTo(cx + gw * 0.88, y + 24, cx, y + 20 + archLift * 0.35);
+      ctx.quadraticCurveTo(cx - gw * 0.88, y + 24, cx - gw, y + 6);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.lineWidth = 3;
+      // Single clean inner bite line + gentle subtle tooth hint (no jagged barcode grid)
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4.2;
       ctx.beginPath();
-      ctx.moveTo(cx - w + 4, y + 5);
-      ctx.lineTo(cx + w - 4, y + 5);
-      for (let i = -2; i <= 2; i += 1) {
-        const tx = cx + i * (w * 0.3);
-        ctx.moveTo(tx, y - 8);
-        ctx.lineTo(tx, y + 18);
-      }
+      ctx.moveTo(cx - gw * 0.78, y + 9);
+      ctx.quadraticCurveTo(cx, y + 3 + archLift * 0.4, cx + gw * 0.78, y + 9);
       ctx.stroke();
+      ctx.lineWidth = 3.6;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.52)';
+      for (const frac of [-0.42, 0.42]) {
+        const tx = cx + gw * frac;
+        ctx.beginPath();
+        ctx.moveTo(tx, y - 1);
+        ctx.lineTo(tx, y + 17);
+        ctx.stroke();
+      }
       break;
     }
     case 'cat_w': {
@@ -2628,7 +2644,7 @@ export function getFaceAtlasTexture512(
   facialMark: ChibiFacialMark,
   stageIndex: number
 ): THREE.Texture {
-  const key = `atlas512_v8_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
+  const key = `atlas512_v9_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
   const cached = getCachedAtlas(key);
   if (cached) return cached;
 
@@ -2644,6 +2660,10 @@ export function getFaceAtlasTexture512(
   }
 
   ctx.clearRect(0, 0, size, size);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
   const spec = profile.spec;
   const lx = size * 0.5 - spec.spread;
@@ -2801,7 +2821,7 @@ export function getFaceAtlasTexture512(
 
     // Crisp lower lid stroke
     if (spec.eye.lowerLid > 0.5) {
-      ctx.lineWidth = spec.eye.lowerLid;
+      ctx.lineWidth = Math.max(4.2, spec.eye.lowerLid);
       ctx.beginPath();
       ctx.moveTo(pt.ix + side * spec.eye.w * 0.24, pt.botMidY - 4);
       ctx.quadraticCurveTo(cx, pt.botMidY + 2, pt.ox - side * spec.eye.w * 0.16, pt.botMidY - 8);
@@ -2810,8 +2830,8 @@ export function getFaceAtlasTexture512(
 
     // Upper eyelid fold crease
     if (spec.eye.crease && delta.openY > 0.5) {
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = 'rgba(20, 14, 10, 0.52)';
+      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = 'rgba(20, 14, 10, 0.56)';
       ctx.beginPath();
       ctx.moveTo(cx - side * spec.eye.w * 0.54, pt.topMidY - 12);
       ctx.quadraticCurveTo(cx, pt.topMidY - 22, cx + side * spec.eye.w * 0.62, pt.topMidY - 10);
@@ -2858,8 +2878,8 @@ export function getFaceAtlasTexture512(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.generateMipmaps = false;
-  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = FACE_ATLAS_ANISOTROPY;
   tex.needsUpdate = true;

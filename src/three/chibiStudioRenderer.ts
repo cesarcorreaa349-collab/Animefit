@@ -65,7 +65,7 @@ function ensureStudio(): boolean {
       preserveDrawingBuffer: true,
       powerPreference: 'high-performance',
     });
-    const size = isSoftwareGl ? 288 : 384;
+    const size = isSoftwareGl ? 288 : 512;
     renderer.setSize(size, size, false);
     renderer.setPixelRatio(1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
