@@ -30,6 +30,7 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
+    overscroll-behavior-y: contain;
   }
 
   html {
@@ -89,6 +90,8 @@
   position: sticky;
   top: 0;
   z-index: 40;
+  width: 100%;
+  overflow-x: clip;
   background: linear-gradient(180deg, rgba(8, 10, 18, 0.96) 0%, rgba(5, 7, 13, 0.92) 100%);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -100,8 +103,8 @@
 
 .af-header-inner {
   height: 3.5rem;
-  padding-left: max(0.625rem, env(safe-area-inset-left));
-  padding-right: max(0.625rem, env(safe-area-inset-right));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
 }
 
 @media (min-width: 640px) {
@@ -2696,20 +2699,20 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   }
 }
 
-/* Flowing top/bottom header energy rail */
+/* Clean static header divider rail (no distracting loading-bar motion) */
 .af-energy-rail-flow {
-  background-size: 200% 100% !important;
-  animation: afEnergyFlow 3.6s linear infinite;
+  background-size: 100% 100% !important;
+  animation: none !important;
 }
 
-/* Logo bolt animated sparkle */
+/* Logo bolt (static crisp accent) */
 .af-brand-bolt {
   display: inline-block;
-  animation: afBoltPulse 2.4s ease-in-out infinite;
+  animation: none;
   transform-origin: center;
 }
 
-/* Spinning solar-flare ki ring behind header profile avatar (avatar stays upright!) */
+/* Subtle static solar-flare ki ring behind header profile avatar */
 .af-avatar-aura {
   position: relative;
   background: transparent;
@@ -2721,8 +2724,7 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   inset: 0;
   border-radius: 9999px;
   background: conic-gradient(from 0deg, #FACC15, #F97316, #EF4444, #FDE047, #FACC15);
-  animation: afSpinHalo 4.8s linear infinite;
-  will-change: transform;
+  animation: none;
 }
 
 .af-avatar-aura > * {
@@ -2730,20 +2732,9 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   z-index: 1;
 }
 
-/* Specular diagonal glint on header gold pills (Bodega / Monedas) */
+/* Keep header gold pills clean without constant flashing glint */
 .af-header-gold-pill::after {
-  content: "";
-  position: absolute;
-  inset: -40% -60%;
-  pointer-events: none;
-  background: linear-gradient(
-    112deg,
-    transparent 38%,
-    rgba(255, 250, 205, 0.42) 50%,
-    transparent 62%
-  );
-  animation: afGoldGlint 5.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  will-change: transform, opacity;
+  content: none;
 }
 
 /* Pulsing notification badges & live PvP dots */
@@ -2757,7 +2748,7 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   will-change: transform;
 }
 
-/* Flowing top-rail glow & breathing corner aura on all hero cards */
+/* Static top-rail highlight & subtle corner aura on hero cards */
 .af-card-hero {
   isolation: isolate;
 }
@@ -2766,13 +2757,12 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   background: linear-gradient(
     90deg,
     rgba(239, 68, 68, 0.25) 0%,
-    rgba(250, 204, 21, 0.98) 28%,
-    rgba(249, 115, 22, 0.96) 52%,
-    rgba(239, 68, 68, 0.92) 76%,
+    rgba(250, 204, 21, 0.78) 32%,
+    rgba(249, 115, 22, 0.72) 64%,
     rgba(239, 68, 68, 0.25) 100%
   );
-  background-size: 200% 100%;
-  animation: afEnergyFlow 4.2s linear infinite;
+  background-size: 100% 100%;
+  animation: none;
 }
 
 .af-card-hero::after {
@@ -2782,27 +2772,26 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(circle at 14% 8%, rgba(249, 115, 22, 0.16), transparent 44%),
-    radial-gradient(circle at 86% 92%, rgba(250, 204, 21, 0.11), transparent 46%);
-  animation: afHeroAuraBreath 4.6s ease-in-out infinite;
-  will-change: opacity, transform;
+    radial-gradient(circle at 14% 8%, rgba(249, 115, 22, 0.14), transparent 44%),
+    radial-gradient(circle at 86% 92%, rgba(250, 204, 21, 0.08), transparent 46%);
+  animation: none;
 }
 
-/* Flowing ember rail on forge (Método Bilbo) cards — purely visual CSS */
+/* Static ember rail on forge (Método Bilbo) cards */
 .af-card-forge::before,
 .af-forge-strip::before {
   background: linear-gradient(
     90deg,
     rgba(239, 68, 68, 0.2) 0%,
-    rgba(250, 204, 21, 0.98) 32%,
-    rgba(249, 115, 22, 0.95) 64%,
+    rgba(250, 204, 21, 0.8) 35%,
+    rgba(249, 115, 22, 0.75) 65%,
     rgba(239, 68, 68, 0.2) 100%
   );
-  background-size: 200% 100%;
-  animation: afEnergyFlow 3.8s linear infinite;
+  background-size: 100% 100%;
+  animation: none;
 }
 
-/* Serene wave top rail for Pasos & Sueño wellness cards */
+/* Static top rail for Pasos & Sueño wellness cards */
 .af-steps-card::before,
 .af-sleep-card::before {
   content: "";
@@ -2811,8 +2800,8 @@ html[data-af-reduced-motion="true"] .af-ambient-star {
   top: 0;
   height: 2px;
   pointer-events: none;
-  background-size: 200% 100%;
-  animation: afEnergyFlow 5.4s linear infinite;
+  background-size: 100% 100%;
+  animation: none;
 }
 
 .af-steps-card::before {

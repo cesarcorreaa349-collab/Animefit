@@ -6,9 +6,9 @@ import './index.css';
 declare const __APP_BUILD_ID__: string;
 
 const AUTO_RELOAD_STORAGE_KEY = 'animefit_last_auto_reload_at';
-const AUTO_RELOAD_COOLDOWN_MS = 15_000;
-const UPDATE_CHECK_THROTTLE_MS = 5_000;
-const UPDATE_POLL_INTERVAL_MS = 2 * 60 * 1000;
+const AUTO_RELOAD_COOLDOWN_MS = 30_000;
+const UPDATE_CHECK_THROTTLE_MS = 60_000;
+const UPDATE_POLL_INTERVAL_MS = 10 * 60 * 1000;
 
 let reloadingForUpdate = false;
 let lastUpdateCheckAt = 0;
