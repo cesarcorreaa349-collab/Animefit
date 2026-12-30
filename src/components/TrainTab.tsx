@@ -161,6 +161,12 @@ import {
   type JointSeverity,
 } from '../utils/preWorkoutCheckIn';
 import { PreWorkoutCheckInCard } from './PreWorkoutCheckInCard';
+import { PreWorkoutCheckInModal } from './PreWorkoutCheckInModal';
+import {
+  triggerHapticPr,
+  triggerHapticRestDone,
+  triggerHapticSetDone,
+} from '../utils/haptics';
 import {
   buildSupersetSlotLabels,
   computeRelativeStrength,
@@ -697,9 +703,42 @@ export function TrainTab({
     loadTodayPreWorkoutCheckIn(user.username)
   );
   const [lastAdaptiveRestLabel, setLastAdaptiveRestLabel] = useState<string>('');
+  const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const checkInPromptedRef = useRef<number | null>(null);
   useEffect(() => {
     setPreCheckIn(loadTodayPreWorkoutCheckIn(user.username));
   }, [user.username]);
+  const markCheckInSeenForWorkout = (startedAt?: number) => {
+    if (!startedAt) return;
+    try {
+      window.sessionStorage.setItem(
+        `animefit_checkin_seen_v1_${user.username}_${startedAt}`,
+        '1'
+      );
+    } catch {
+      // ignore storage errors
+    }
+  };
+  useEffect(() => {
+    if (!activeWorkout || activeWorkout.pausedForLater) {
+      setCheckInModalOpen(false);
+      return;
+    }
+    const key = activeWorkout.startedAt;
+    if (checkInPromptedRef.current === key) return;
+    checkInPromptedRef.current = key;
+    try {
+      const seenKey = `animefit_checkin_seen_v1_${user.username}_${key}`;
+      if (window.sessionStorage.getItem(seenKey) === '1') return;
+      const alreadyToday = loadTodayPreWorkoutCheckIn(user.username);
+      if (alreadyToday && alreadyToday.energy !== null && alreadyToday.sleepHours !== null) {
+        return;
+      }
+      setCheckInModalOpen(true);
+    } catch {
+      setCheckInModalOpen(true);
+    }
+  }, [activeWorkout?.startedAt, activeWorkout?.pausedForLater, user.username]);
   const handleSetTodayEnergy = (level: number) => {
     const key = getLocalDateKey();
     setEnergyMap((prev) => {
@@ -889,6 +928,7 @@ export function TrainTab({
         prev.restEndAt === targetEndAt ? { ...prev, restEndAt: null } : prev
       );
       onToast('⏰ ¡Descanso terminado! A por la siguiente serie.');
+      triggerHapticRestDone();
       if (restSoundEnabledRef.current) {
         beepRestDone();
       }
@@ -1678,6 +1718,7 @@ export function TrainTab({
             sleepFallback={sleepReadiness.hoursLogged}
             compact
             onUpdate={handleUpdatePreCheckIn}
+            onOpenWizard={() => setCheckInModalOpen(true)}
           />
         )}
 
@@ -4484,6 +4525,11 @@ export function TrainTab({
                                 }, 'Serie confirmada');
 
                               if (nextDone) {
+                                if (isPR || isOneRmPR) {
+                                  triggerHapticPr();
+                                } else {
+                                  triggerHapticSetDone();
+                                }
                                 const flashKey = `${exIdx}_${ex.id}_${sIdx}`;
                                 setLastCompletedSetKey(flashKey);
                                 if (setFlashTimerRef.current !== null) {
@@ -5574,6 +5620,22 @@ export function TrainTab({
   function renderSharedModals() {
     return (
       <>
+        <PreWorkoutCheckInModal
+          open={checkInModalOpen}
+          initialCheckIn={preCheckIn}
+          energyFallback={energyMap[getLocalDateKey()] || 0}
+          sleepFallback={sleepReadiness.hoursLogged}
+          onComplete={(result) => {
+            markCheckInSeenForWorkout(activeWorkout?.startedAt);
+            handleUpdatePreCheckIn(result);
+            setCheckInModalOpen(false);
+            onToast('Check-in guardado · Carga y descansos adaptados.');
+          }}
+          onSkip={() => {
+            markCheckInSeenForWorkout(activeWorkout?.startedAt);
+            setCheckInModalOpen(false);
+          }}
+        />
         {/* Exercise Selector / Catalog Modal */}
         <Modal
           open={selectorMode !== null}
@@ -6984,6 +7046,7 @@ export function TrainTab({
         energyFallback={energyMap[getLocalDateKey()] || 0}
         sleepFallback={sleepReadiness.hoursLogged}
         onUpdate={handleUpdatePreCheckIn}
+        onOpenWizard={() => setCheckInModalOpen(true)}
       />
 
       <WellnessTrackerSection

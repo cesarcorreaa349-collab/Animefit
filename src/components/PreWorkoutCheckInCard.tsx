@@ -21,6 +21,7 @@ interface PreWorkoutCheckInCardProps {
     joints?: JointId[];
     jointSeverity?: JointSeverity;
   }) => void;
+  onOpenWizard?: () => void;
 }
 
 const SLEEP_PRESETS = [5, 6, 7, 7.5, 8, 9];
@@ -32,6 +33,7 @@ export function PreWorkoutCheckInCard({
   defaultOpen = false,
   compact = false,
   onUpdate,
+  onOpenWizard,
 }: PreWorkoutCheckInCardProps) {
   const [open, setOpen] = useState(defaultOpen);
 
@@ -56,25 +58,36 @@ export function PreWorkoutCheckInCard({
         compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
       }`}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="w-full min-h-[40px] flex items-center justify-between gap-3 text-left"
-      >
-        <div className="min-w-0">
-          <div className="text-xs font-bold text-[#F1F5F9]">
-            Check-in rápido pre-entreno
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="min-w-0 flex-1 min-h-[40px] flex items-center justify-between gap-3 text-left"
+        >
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-[#F1F5F9]">
+              Check-in rápido pre-entreno
+            </div>
+            <div className="text-[11px] text-[#94A3B8] truncate tabular-nums">
+              {summaryLine}
+            </div>
           </div>
-          <div className="text-[11px] text-[#94A3B8] truncate tabular-nums">
-            {summaryLine}
-          </div>
-        </div>
-        <span className="shrink-0 text-[#94A3B8] inline-flex items-center gap-1 text-[11px] font-semibold">
-          <span>{open ? 'Ocultar' : checkIn ? 'Editar' : 'Abrir'}</span>
-          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-        </span>
-      </button>
+          <span className="shrink-0 text-[#94A3B8] inline-flex items-center gap-1 text-[11px] font-semibold">
+            <span>{open ? 'Ocultar' : checkIn ? 'Editar' : 'Abrir'}</span>
+            {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        </button>
+        {onOpenWizard && (
+          <button
+            type="button"
+            onClick={onOpenWizard}
+            className="shrink-0 min-h-[34px] px-2.5 rounded-lg bg-[#141925] border border-white/10 text-[11px] font-semibold text-[#E2E8F0] hover:border-white/25 transition-colors whitespace-nowrap"
+          >
+            Asistente
+          </button>
+        )}
+      </div>
 
       {open && (
         <div className="mt-3 pt-3 border-t border-[#1A2030] space-y-3">

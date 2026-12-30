@@ -3902,12 +3902,10 @@ export default function App() {
       {!hideAppChromeForDuel && (
       <header className="af-header-chrome">
         <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
-          <div className="text-[11.5px] min-[400px]:text-[13px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-0.5 sm:gap-1 drop-shadow-[0_0_12px_rgba(249,115,22,0.5)]">
-            <span className="af-brand-bolt text-[#FACC15] not-italic drop-shadow-[0_0_8px_rgba(250,204,21,0.85)]">⚡</span>
-            <span className="text-[#FFF7ED]">ANIME</span>
-            <span className="bg-gradient-to-r from-[#FACC15] via-[#F97316] to-[#EF4444] bg-clip-text text-transparent pr-0.5">
-              FIT
-            </span>
+          <div className="text-[12px] min-[400px]:text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-0.5 sm:gap-1">
+            <span className="af-brand-bolt text-[#E62129] not-italic">⚡</span>
+            <span className="text-[#F8FAFC]">ANIME</span>
+            <span className="text-[#E62129] pr-0.5">FIT</span>
           </div>
 
           <nav className="hidden md:flex items-center gap-3 text-sm font-semibold">
@@ -4034,7 +4032,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setEditingProfileOpen(true)}
-              className="min-h-[32px] sm:min-h-[38px] pl-0.5 pr-1.5 sm:pr-2.5 rounded-full bg-[linear-gradient(180deg,rgba(32,26,22,0.92)_0%,rgba(14,12,14,0.96)_100%)] border border-[#F59E0B]/55 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap min-w-0 shrink overflow-hidden shadow-[0_0_16px_rgba(245,158,11,0.22),inset_0_1px_0_rgba(254,240,138,0.24)]"
+              className="min-h-[32px] sm:min-h-[38px] pl-0.5 pr-1.5 sm:pr-2.5 rounded-full bg-[#141925] border border-white/10 hover:border-white/20 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap min-w-0 shrink overflow-hidden transition-colors"
               title={`Editar perfil de ${currentUser.username}`}
             >
               <span className="af-avatar-aura shrink-0 flex items-center justify-center">
@@ -4082,7 +4080,7 @@ export default function App() {
         </div>
         <div
           aria-hidden="true"
-          className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#F97316]/45 to-transparent"
+          className="h-[1px] w-full bg-white/[0.06]"
         />
       </header>
       )}
