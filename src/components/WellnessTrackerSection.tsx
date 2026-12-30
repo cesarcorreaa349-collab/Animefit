@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -11,6 +11,7 @@ import {
   Lock,
   Minus,
   Moon,
+  MoreVertical,
   Plus,
   SlidersHorizontal,
   Smartphone,
@@ -274,6 +275,10 @@ export function WellnessTrackerSection({
   const [manualStepsInput, setManualStepsInput] = useState('');
 
   const [sleepModalOpen, setSleepModalOpen] = useState(false);
+  const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
+  const [sleepGoalModalOpen, setSleepGoalModalOpen] = useState(false);
+  const [sleepGoalModalInput, setSleepGoalModalInput] = useState('');
+  const sleepMenuRef = useRef<HTMLDivElement | null>(null);
   const [sleepHoursInput, setSleepHoursInput] = useState('');
   const [sleepGoalInput, setSleepGoalInput] = useState('');
   const [bedTimeInput, setBedTimeInput] = useState('23:00');
@@ -284,6 +289,24 @@ export function WellnessTrackerSection({
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [pedometerInfoOpen, setPedometerInfoOpen] = useState(false);
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sleepMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (sleepMenuRef.current && !sleepMenuRef.current.contains(e.target as Node)) {
+        setSleepMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSleepMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [sleepMenuOpen]);
 
   const sleepRirReadiness = useMemo(
     () => evaluateSleepRirReadiness(user),
@@ -396,6 +419,22 @@ export function WellnessTrackerSection({
     commitTodayUpdate({}, parsedGoal, undefined);
     setStepGoalModalOpen(false);
     onToast(`Meta diaria actualizada: ${parsedGoal.toLocaleString('es-ES')} pasos`);
+  };
+
+  const openSleepGoalModal = () => {
+    setSleepMenuOpen(false);
+    setSleepGoalModalInput(String(state.sleepGoal));
+    setSleepGoalModalOpen(true);
+  };
+
+  const saveSleepGoalModal = () => {
+    const parsedGoal = Math.max(
+      4,
+      Math.min(14, Math.round((Number(sleepGoalModalInput) || state.sleepGoal) * 10) / 10)
+    );
+    commitTodayUpdate({}, undefined, parsedGoal);
+    setSleepGoalModalOpen(false);
+    onToast(`Meta de sueño actualizada: ${parsedGoal} h`);
   };
 
   const openSleepModal = () => {
@@ -811,9 +850,39 @@ export function WellnessTrackerSection({
                 MEDIDOR DE SUEÑO
               </h4>
             </div>
-            <span className={`text-[10.5px] font-bold whitespace-nowrap ${sleepStatus.color}`}>
-              {sleepStatus.label}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className={`text-[10.5px] font-bold whitespace-nowrap ${sleepStatus.color}`}>
+                {sleepStatus.label}
+              </span>
+              <div ref={sleepMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="Opciones del medidor de sueño"
+                  aria-haspopup="menu"
+                  aria-expanded={sleepMenuOpen}
+                  onClick={() => setSleepMenuOpen((v) => !v)}
+                  className="min-h-[30px] min-w-[30px] rounded-lg text-[#CBD5E1] hover:text-white hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5CF6]"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+                {sleepMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1.5 z-30 min-w-[190px] rounded-xl bg-[#10141E] border border-white/12 shadow-xl p-1 af-modal-enter"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={openSleepGoalModal}
+                      className="w-full min-h-[38px] px-3 rounded-lg text-left text-xs font-semibold text-[#F1F5F9] hover:bg-white/[0.08] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#A78BFA] shrink-0" />
+                      <span>Cambiar meta de sueño</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
@@ -994,6 +1063,56 @@ export function WellnessTrackerSection({
           >
             <Check className="w-4 h-4" />
             Guardar meta diaria
+          </button>
+        </div>
+      </Modal>
+
+      {/* Sleep Goal Modal */}
+      <Modal
+        open={sleepGoalModalOpen}
+        title="Meta Diaria de Sueño"
+        onClose={() => setSleepGoalModalOpen(false)}
+        maxWidthClass="max-w-md"
+      >
+        <div className="flex flex-col gap-3.5">
+          <div>
+            <label className="block text-xs font-semibold text-[#8A92A2] mb-1.5">
+              Meta diaria de sueño (entre 4 y 14 horas)
+            </label>
+            <input
+              type="number"
+              min={4}
+              max={14}
+              step={0.5}
+              inputMode="decimal"
+              value={sleepGoalModalInput}
+              onChange={(e) => setSleepGoalModalInput(e.target.value)}
+              className="w-full min-h-[44px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3.5 text-sm font-bold text-[#F1F5F9] tabular-nums focus:outline-none focus:border-[#8B5CF6]"
+            />
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {[6, 7, 7.5, 8, 8.5, 9].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setSleepGoalModalInput(String(preset))}
+                  className={`min-h-[34px] px-2.5 rounded-lg border text-xs font-bold tabular-nums transition-colors ${
+                    Number(sleepGoalModalInput) === preset
+                      ? 'bg-[#8B5CF6] border-[#8B5CF6] text-white'
+                      : 'bg-[#101218] border-[#1B1E26] text-[#8A92A2] hover:text-[#F1F5F9]'
+                  }`}
+                >
+                  {preset}h
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={saveSleepGoalModal}
+            className="af-crimson-btn min-h-[44px] w-full rounded-xl text-[#F1F5F9] text-sm font-extrabold inline-flex items-center justify-center gap-1.5"
+          >
+            <Check className="w-4 h-4" />
+            Guardar meta de sueño
           </button>
         </div>
       </Modal>

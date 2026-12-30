@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Palette, RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, Moon, Palette, RotateCcw, Sparkles, Sun } from 'lucide-react';
 import type { UserProfile } from '../types/animefit';
 import {
   CUSTOM_ACCENT_SWATCHES,
@@ -87,6 +87,29 @@ export function VisualPreferencesPanel({ user }: VisualPreferencesPanelProps) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              commit({
+                colorScheme: prefs.colorScheme === 'light' ? 'dark' : 'light',
+              })
+            }
+            className="min-h-[28px] px-2.5 rounded-lg text-[10px] font-black border border-[#242C3F] bg-[#101521] text-slate-200 hover:border-white/30 inline-flex items-center gap-1 transition-colors"
+            title="Cambiar entre tema oscuro y claro"
+          >
+            {prefs.colorScheme === 'light' ? (
+              <>
+                <Sun className="w-3 h-3 text-amber-400" />
+                <span>Claro</span>
+              </>
+            ) : (
+              <>
+                <Moon className="w-3 h-3 text-slate-300" />
+                <span>Oscuro</span>
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() =>

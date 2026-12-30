@@ -25,6 +25,7 @@ import {
   FolderPlus,
   Gift,
   Link2,
+  Maximize2,
   Minus,
   Moon,
   MoreVertical,
@@ -162,6 +163,13 @@ import {
 } from '../utils/preWorkoutCheckIn';
 import { PreWorkoutCheckInCard } from './PreWorkoutCheckInCard';
 import { PreWorkoutCheckInModal } from './PreWorkoutCheckInModal';
+import { RestFocusModal } from './RestFocusModal';
+import { ExerciseNotesModal } from './ExerciseNotesModal';
+import { HistoryFilterPanel } from './HistoryFilterPanel';
+import {
+  SessionShareCardModal,
+  type ShareableSessionPayload,
+} from './SessionShareCardModal';
 import {
   triggerHapticPr,
   triggerHapticRestDone,
@@ -704,6 +712,11 @@ export function TrainTab({
   );
   const [lastAdaptiveRestLabel, setLastAdaptiveRestLabel] = useState<string>('');
   const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const [restFocusOpen, setRestFocusOpen] = useState(false);
+  const [notesModalOpen, setNotesModalOpen] = useState(false);
+  const [notesInitialExId, setNotesInitialExId] = useState<string | null>(null);
+  const [shareSessionPayload, setShareSessionPayload] =
+    useState<ShareableSessionPayload | null>(null);
   const checkInPromptedRef = useRef<number | null>(null);
   useEffect(() => {
     setPreCheckIn(loadTodayPreWorkoutCheckIn(user.username));
@@ -1415,6 +1428,15 @@ export function TrainTab({
               ))}
               <button
                 type="button"
+                aria-label="Abrir descanso en enfoque"
+                title="Pantalla de descanso en enfoque"
+                onClick={() => setRestFocusOpen(true)}
+                className="min-h-[34px] min-w-[34px] px-2 rounded-lg border bg-[#101218] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129] inline-flex items-center justify-center transition-colors"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
                 aria-label={
                   restSoundEnabled
                     ? 'Silenciar aviso de descanso'
@@ -1687,6 +1709,18 @@ export function TrainTab({
             >
               <Bell className="w-3.5 h-3.5" />
               <span>Campana</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNotesInitialExId(null);
+                setNotesModalOpen(true);
+              }}
+              className="min-h-[32px] px-2.5 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] text-[11px] font-extrabold text-[#CBD5E1] hover:border-white/25 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <StickyNote className="w-3 h-3 shrink-0" />
+              <span>Notas</span>
             </button>
 
             <button
@@ -5556,6 +5590,15 @@ export function TrainTab({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setRestFocusOpen(true)}
+                  aria-label="Abrir pantalla de descanso en enfoque"
+                  title="Pantalla de descanso en enfoque"
+                  className="min-h-[32px] min-w-[32px] px-1.5 rounded-lg bg-[#101218]/80 border border-[#1B1E26] inline-flex items-center justify-center text-[#CBD5E1] hover:text-white shrink-0"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     restHeaderRef.current?.scrollIntoView({
                       behavior: 'smooth',
@@ -5618,8 +5661,64 @@ export function TrainTab({
   }
 
   function renderSharedModals() {
+    const restMsLeftModal =
+      activeWorkout && activeWorkout.restEndAt && activeWorkout.restEndAt > now
+        ? Math.max(0, activeWorkout.restEndAt - now)
+        : 0;
+    const restTotalMsModal = Math.max(
+      1000,
+      ((activeWorkout?.restDuration || 90) as number) * 1000
+    );
+    const nextPendingTarget = (() => {
+      if (!activeWorkout) return { name: null as string | null, preview: null as string | null };
+      for (const exItem of activeWorkout.exercises) {
+        const pendingIdx = exItem.sets.findIndex((s) => !s.done);
+        if (pendingIdx !== -1) {
+          const def = getExerciseById(exItem.exId, user);
+          const s = exItem.sets[pendingIdx];
+          const w = kgToDisplay(Number(s.weight) || 0, weightUnit);
+          return {
+            name: def?.name || 'Siguiente ejercicio',
+            preview: `Serie ${pendingIdx + 1} · ${w} ${weightUnit} × ${s.reps || 0} reps`,
+          };
+        }
+      }
+      return { name: null as string | null, preview: null as string | null };
+    })();
+
     return (
       <>
+        <RestFocusModal
+          open={restFocusOpen && Boolean(activeWorkout)}
+          onClose={() => setRestFocusOpen(false)}
+          restRemaining={restMsLeftModal > 0 ? formatDuration(restMsLeftModal) : '0:00'}
+          restMsLeft={restMsLeftModal}
+          restTotalMs={restTotalMsModal}
+          nextExerciseName={nextPendingTarget.name}
+          nextSetPreview={nextPendingTarget.preview}
+          restSoundEnabled={restSoundEnabled}
+          onToggleSound={toggleRestSound}
+          onExtend={extendRestSeconds}
+          onSkip={() =>
+            onUpdateActiveWorkout((prev) => ({ ...prev, restEndAt: null }))
+          }
+        />
+        <ExerciseNotesModal
+          open={notesModalOpen}
+          onClose={() => setNotesModalOpen(false)}
+          user={user}
+          initialExerciseId={notesInitialExId}
+          onSaveNote={(exId, note) => {
+            onSaveExerciseNote?.(exId, note);
+            onToast(note ? 'Nota guardada.' : 'Nota eliminada.');
+          }}
+        />
+        <SessionShareCardModal
+          open={shareSessionPayload !== null}
+          onClose={() => setShareSessionPayload(null)}
+          session={shareSessionPayload}
+          onToast={onToast}
+        />
         <PreWorkoutCheckInModal
           open={checkInModalOpen}
           initialCheckIn={preCheckIn}
@@ -6008,6 +6107,35 @@ export function TrainTab({
           onClose={() => setSummaryInfo(null)}
           onOpenBodega={onOpenBodega}
           onFeelingsChanged={() => setFeelingsVersion((v) => v + 1)}
+          onOpenShareModal={
+            summaryInfo
+              ? () => {
+                  const mins = Math.max(
+                    1,
+                    Math.round((summaryInfo.durationMs || 0) / 60000)
+                  );
+                  const volVal = Math.round(
+                    kgToDisplay(summaryInfo.totalVolume || 0, weightUnit)
+                  );
+                  setShareSessionPayload({
+                    title: summaryInfo.workoutName || 'Entrenamiento completado',
+                    dateLabel: new Date().toLocaleDateString('es-ES', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    }),
+                    athleteName: user.username,
+                    subtitle: summaryInfo.completionFeedback?.focusTag,
+                    volumeLabel: `${volVal.toLocaleString('es-ES')} ${weightUnit}`,
+                    setsCount: summaryInfo.completedSets,
+                    durationLabel: `${mins} min`,
+                    prCount:
+                      summaryInfo.prCount + (summaryInfo.oneRmRecordCount || 0),
+                    streakCount: summaryInfo.streakCount,
+                  });
+                }
+              : undefined
+          }
         />
 
         {/* Quick Método Bilbo Config & Cycle Overview Modal */}
@@ -7154,6 +7282,53 @@ export function TrainTab({
       <MuscleFatigueHeatmap user={user} />
 
       <MuscleBalanceCard user={user} />
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => {
+            setNotesInitialExId(null);
+            setNotesModalOpen(true);
+          }}
+          className="min-h-[36px] px-3 rounded-xl af-control-surface bg-[#10141E] border border-white/[0.08] text-xs font-semibold text-[#E2E8F0] inline-flex items-center gap-1.5 transition-colors"
+        >
+          <StickyNote className="w-3.5 h-3.5" />
+          <span>Notas por ejercicio</span>
+        </button>
+      </div>
+
+      <HistoryFilterPanel
+        user={user}
+        weightUnit={weightUnit}
+        onShareHistoryEntry={(entry) => {
+          const mins = Math.max(1, Math.round((entry.durationMs || 0) / 60000));
+          const volVal = Math.round(kgToDisplay(entry.volume || 0, weightUnit));
+          let prs = 0;
+          for (const ex of entry.exercises || []) {
+            for (const s of ex.sets || []) {
+              if (s.done && (s.isPR || s.isOneRmPR)) prs += 1;
+            }
+          }
+          const dt = new Date(entry.date);
+          const dateLabel = Number.isNaN(dt.getTime())
+            ? entry.date
+            : dt.toLocaleDateString('es-ES', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              });
+          setShareSessionPayload({
+            title: entry.name || 'Entrenamiento',
+            dateLabel,
+            athleteName: user.username,
+            volumeLabel: `${volVal.toLocaleString('es-ES')} ${weightUnit}`,
+            setsCount: entry.sets,
+            durationLabel: `${mins} min`,
+            prCount: prs,
+            streakCount: idleStreak.currentStreak,
+          });
+        }}
+      />
 
       <MesocyclePanel
         user={user}

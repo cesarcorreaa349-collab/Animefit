@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Outfit", system-ui, sans-serif;
@@ -2954,5 +2955,118 @@ html[data-af-reduced-motion="true"] .af-boss-banner-aura {
     will-change: auto !important;
   }
 }
+
+/* ============================================================
+   Optional Outdoor Light Theme (sober 60/30/10 daylight mode)
+   Activated via html[data-af-scheme="light"] from VisualPreferences
+   ============================================================ */
+html[data-af-scheme="light"] {
+  color-scheme: light;
+  --af-surface-0: #F5F7FA;
+  --af-surface-1: #FFFFFF;
+  --af-surface-2: #EEF1F6;
+  --af-surface-3: #E2E8F0;
+  --af-border: rgba(15, 23, 42, 0.10);
+  --af-border-lit: rgba(15, 23, 42, 0.20);
+}
+
+html[data-af-scheme="light"],
+html[data-af-scheme="light"] body {
+  background-color: #F5F7FA;
+  color: #0F172A;
+}
+
+html[data-af-scheme="light"] body::before {
+  background-color: #F5F7FA;
+  background-image:
+    radial-gradient(circle at 15% 0%, rgba(230, 33, 41, 0.045), transparent 42%),
+    radial-gradient(circle at 85% 4%, rgba(15, 23, 42, 0.03), transparent 36%);
+}
+
+html[data-af-scheme="light"] .af-dynamic-shell::before {
+  opacity: 0.12;
+}
+
+html[data-af-scheme="light"] .af-header-chrome {
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+  color: #0F172A;
+}
+
+html[data-af-scheme="light"] .af-bottom-nav {
+  background: rgba(255, 255, 255, 0.96);
+  border-top: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+}
+
+html[data-af-scheme="light"] .af-card,
+html[data-af-scheme="light"] .af-glass-card,
+html[data-af-scheme="light"] .af-card-hero {
+  background: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.10);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  color: #0F172A;
+}
+
+html[data-af-scheme="light"] .af-primary-text {
+  color: #0F172A;
+}
+
+html[data-af-scheme="light"] .af-muted-text {
+  color: #475569;
+}
+
+html[data-af-scheme="light"] .af-subsurface {
+  background-color: #F1F5F9;
+  border-color: rgba(15, 23, 42, 0.09);
+}
+
+html[data-af-scheme="light"] .af-control-surface {
+  background-color: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0F172A;
+}
+
+html[data-af-scheme="light"] .af-control-surface:hover {
+  background-color: #F8FAFC;
+  border-color: rgba(15, 23, 42, 0.24);
+}
+
+html[data-af-scheme="light"] .af-input-surface {
+  background-color: #FFFFFF;
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0F172A;
+}
+
+html[data-af-scheme="light"] .af-input-surface::placeholder {
+  color: #64748B;
+}
+
+html[data-af-scheme="light"] .af-divider {
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-af-scheme="light"] .af-track {
+  background-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-af-scheme="light"] .af-active-seg {
+  background-color: #FFFFFF;
+  color: #0F172A;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+}
+
+html[data-af-scheme="light"] .af-accent-chip {
+  background-color: rgba(230, 33, 41, 0.08);
+  border-color: rgba(230, 33, 41, 0.40);
+  color: #B91C1C;
+}
+
+html[data-af-scheme="light"] .af-rest-focus-surface {
+  background-color: rgba(245, 247, 250, 0.97);
+  color: #0F172A;
+}
+
 
 

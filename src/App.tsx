@@ -3871,6 +3871,7 @@ export default function App() {
   return (
     <div
       className="af-app-shell af-dynamic-shell"
+      data-af-scheme={visualPrefs.colorScheme}
       data-af-theme={visualPrefs.themeMode}
       data-af-surface={visualPrefs.surfaceTone}
       data-af-glow={visualPrefs.glowIntensity}
@@ -3904,7 +3905,7 @@ export default function App() {
         <div className="max-w-5xl mx-auto af-header-inner flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
           <div className="text-[12px] min-[400px]:text-[13.5px] sm:text-lg font-black italic tracking-tight whitespace-nowrap shrink-0 font-[family-name:var(--font-display)] flex items-center gap-0.5 sm:gap-1">
             <span className="af-brand-bolt text-[#E62129] not-italic">⚡</span>
-            <span className="text-[#F8FAFC]">ANIME</span>
+            <span className="text-[#F8FAFC] af-primary-text">ANIME</span>
             <span className="text-[#E62129] pr-0.5">FIT</span>
           </div>
 

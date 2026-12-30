@@ -27,6 +27,7 @@ interface PostWorkoutToastCardProps {
   onClose: () => void;
   onOpenBodega?: () => void;
   onFeelingsChanged?: () => void;
+  onOpenShareModal?: () => void;
 }
 
 const SENSATION_OPTIONS: Array<{
@@ -48,6 +49,7 @@ export function PostWorkoutToastCard({
   onClose,
   onOpenBodega,
   onFeelingsChanged,
+  onOpenShareModal,
 }: PostWorkoutToastCardProps) {
   const [selectedSensation, setSelectedSensation] =
     useState<WorkoutSensationKey | null>(null);
@@ -366,17 +368,21 @@ export function PostWorkoutToastCard({
               onClick={(e) => {
                 e.stopPropagation();
                 setIsPaused(true);
-                downloadWorkoutShareCardPng({
-                  username: username || 'Atleta',
-                  summary,
-                  unit: weightUnit,
-                });
+                if (onOpenShareModal) {
+                  onOpenShareModal();
+                } else {
+                  downloadWorkoutShareCardPng({
+                    username: username || 'Atleta',
+                    summary,
+                    unit: weightUnit,
+                  });
+                }
               }}
               className="min-h-[26px] px-2 rounded-lg border border-[#FACC15]/45 bg-[#FACC15]/10 text-[#FDE047] hover:bg-[#FACC15]/20 text-[10px] font-black inline-flex items-center gap-1 whitespace-nowrap transition-colors"
-              title="Descargar tarjeta PNG para compartir"
+              title="Ver y compartir resumen minimalista"
             >
               <Download className="w-3 h-3" />
-              <span>Tarjeta PNG</span>
+              <span>{onOpenShareModal ? 'Resumen' : 'Tarjeta PNG'}</span>
             </button>
             {summary.bodegaChestGranted && onOpenBodega ? (
               <button

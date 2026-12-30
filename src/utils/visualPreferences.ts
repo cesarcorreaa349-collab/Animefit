@@ -13,11 +13,13 @@ export type VisualThemeMode =
   | 'custom';
 
 export type SurfaceTone = 'midnight' | 'pitch' | 'slate';
+export type ColorScheme = 'dark' | 'light';
 export type GlowIntensity = 'soft' | 'normal' | 'vivid';
 export type ParticleDensity = 'low' | 'normal' | 'high';
 export type ParticleStyle = 'auto' | 'embers' | 'sparks' | 'petals' | 'stars';
 
 export interface VisualPreferences {
+  colorScheme: ColorScheme;
   themeMode: VisualThemeMode;
   customAccentHex: string;
   surfaceTone: SurfaceTone;
@@ -32,6 +34,7 @@ export interface VisualPreferences {
 }
 
 export const DEFAULT_VISUAL_PREFERENCES: VisualPreferences = {
+  colorScheme: 'dark',
   themeMode: 'warrior',
   customAccentHex: '#E62129',
   surfaceTone: 'midnight',
@@ -189,6 +192,7 @@ export function loadVisualPreferences(): VisualPreferences {
     if (!raw) return { ...DEFAULT_VISUAL_PREFERENCES };
     const parsed = JSON.parse(raw) as Partial<VisualPreferences>;
     return {
+      colorScheme: parsed.colorScheme === 'light' ? 'light' : 'dark',
       themeMode:
         parsed.themeMode && VALID_THEME_MODES.has(parsed.themeMode)
           ? parsed.themeMode
@@ -242,6 +246,10 @@ export function loadVisualPreferences(): VisualPreferences {
 export function applyVisualPreferencesToDocument(prefs: VisualPreferences): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const isLight = prefs.colorScheme === 'light';
+  root.setAttribute('data-af-scheme', isLight ? 'light' : 'dark');
+  root.classList.toggle('dark', !isLight);
+  root.classList.toggle('light', isLight);
   root.setAttribute('data-af-surface', prefs.surfaceTone);
   root.setAttribute('data-af-glow', prefs.glowIntensity);
   root.setAttribute(
