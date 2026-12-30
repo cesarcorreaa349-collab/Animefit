@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Bell, Check, Crosshair, Flame, ShieldAlert, Swords, Trophy, UserPlus, Users } from 'lucide-react';
+import { Bell, Check, Crosshair, Flame, Scale, ShieldAlert, Swords, Trophy, UserPlus, Users } from 'lucide-react';
 import {
   CommunityGroup,
   RankingSubTab,
@@ -14,6 +14,7 @@ import {
   getLevelInfo,
 } from '../utils/animefit';
 import { CharacterAvatar } from './CharacterAvatar';
+import { FriendsProgressComparator } from './FriendsProgressComparator';
 import { Modal } from './Modal';
 
 interface CoopBossPayload {
@@ -88,6 +89,7 @@ export function RankingTab({
   const [groupName, setGroupName] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
   const [rivals, setRivals] = useState<string[]>(() => loadRivalsList(currentUser.username));
+  const [compareTarget, setCompareTarget] = useState<string | null>(null);
   const [coopBoss, setCoopBoss] = useState<CoopBossPayload | null>(null);
   const [bossBusy, setBossBusy] = useState(false);
   const [bossFeedback, setBossFeedback] = useState<string | null>(null);
@@ -619,6 +621,19 @@ export function RankingTab({
                         <Crosshair className="w-3.5 h-3.5" />
                       </button>
                     )}
+                    {!isMe && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCompareTarget(u.username);
+                          setSubTab('social');
+                        }}
+                        title="Comparar progreso"
+                        className="min-h-[34px] px-2 rounded-lg border bg-[#0E1320] border-[#1F2738] text-cyan-300 hover:border-cyan-400 text-[11px] font-black transition"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {!isMe && onChallengeFriend && (
                       <button
                         type="button"
@@ -731,6 +746,19 @@ export function RankingTab({
                     {!isMe && (
                       <button
                         type="button"
+                        onClick={() => {
+                          setCompareTarget(u.username);
+                          setSubTab('social');
+                        }}
+                        title="Comparar progreso"
+                        className="min-h-[34px] sm:min-h-[38px] px-2 rounded-lg border bg-[#0E1320] border-[#1F2738] text-cyan-300 hover:border-cyan-400 text-[11px] font-black transition"
+                      >
+                        <Scale className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {!isMe && (
+                      <button
+                        type="button"
                         onClick={() => onToggleFriend(u.username)}
                         className={`min-h-[34px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
                           isFriend
@@ -828,7 +856,27 @@ export function RankingTab({
       )}
 
       {subTab === 'social' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="flex flex-col gap-4">
+          <FriendsProgressComparator
+            currentUser={currentUser}
+            candidates={
+              friends.length > 0
+                ? friends
+                    .map((fn) => allUsers[fn])
+                    .filter((u): u is UserProfile => Boolean(u))
+                    .concat(
+                      compareTarget &&
+                        allUsers[compareTarget] &&
+                        !friends.includes(compareTarget)
+                        ? [allUsers[compareTarget]]
+                        : []
+                    )
+                : leaderboard
+            }
+            selectedUsername={compareTarget}
+            onSelectUsername={setCompareTarget}
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <section className="lg:col-span-6 bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 sm:p-5">
             <h2 className="text-base font-extrabold text-[#F1F5F9] mb-3">
               Mis Amigos ({friends.length})
@@ -890,6 +938,18 @@ export function RankingTab({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setCompareTarget(fu.username)}
+                          title="Comparar progreso"
+                          className={`min-h-[38px] px-2.5 rounded-lg border text-xs font-black transition ${
+                            compareTarget === fu.username
+                              ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                              : 'bg-[#0E1320] border-[#1F2738] text-cyan-300 hover:border-cyan-400'
+                          }`}
+                        >
+                          <Scale className="w-3.5 h-3.5" />
+                        </button>
                         {onChallengeFriend && (
                           <button
                             type="button"
@@ -996,6 +1056,7 @@ export function RankingTab({
               })}
             </div>
           </section>
+          </div>
         </div>
       )}
 

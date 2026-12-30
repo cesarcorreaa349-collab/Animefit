@@ -153,6 +153,15 @@ import {
   isMainCompoundRampUpExercise,
 } from '../utils/trainingIntelligence';
 import {
+  computeAdaptiveRestPlan,
+  evaluateCheckInAdjustmentForExercise,
+  loadTodayPreWorkoutCheckIn,
+  saveTodayPreWorkoutCheckIn,
+  type DailyPreWorkoutCheckIn,
+  type JointSeverity,
+} from '../utils/preWorkoutCheckIn';
+import { PreWorkoutCheckInCard } from './PreWorkoutCheckInCard';
+import {
   buildSupersetSlotLabels,
   computeRelativeStrength,
   cycleSetType,
@@ -684,6 +693,13 @@ export function TrainTab({
     });
     onToast(`Aviso de ${JOINT_META[alert.joint].label} marcado como resuelto.`);
   };
+  const [preCheckIn, setPreCheckIn] = useState<DailyPreWorkoutCheckIn | null>(() =>
+    loadTodayPreWorkoutCheckIn(user.username)
+  );
+  const [lastAdaptiveRestLabel, setLastAdaptiveRestLabel] = useState<string>('');
+  useEffect(() => {
+    setPreCheckIn(loadTodayPreWorkoutCheckIn(user.username));
+  }, [user.username]);
   const handleSetTodayEnergy = (level: number) => {
     const key = getLocalDateKey();
     setEnergyMap((prev) => {
@@ -691,7 +707,54 @@ export function TrainTab({
       saveDailyEnergyMap(user.username, next);
       return next;
     });
+    setPreCheckIn((prev) => {
+      const next: DailyPreWorkoutCheckIn = {
+        dateKey: key,
+        energy: level,
+        sleepHours: prev?.sleepHours ?? null,
+        joints: prev?.joints ?? [],
+        jointSeverity: prev?.jointSeverity ?? 'leve',
+        updatedAt: Date.now(),
+      };
+      saveTodayPreWorkoutCheckIn(user.username, next);
+      return next;
+    });
     onToast(`Energía de hoy registrada: ${level}/5`);
+  };
+  const handleUpdatePreCheckIn = (patch: {
+    energy?: number | null;
+    sleepHours?: number | null;
+    joints?: import('../utils/trainingTools').JointId[];
+    jointSeverity?: JointSeverity;
+  }) => {
+    const key = getLocalDateKey();
+    setPreCheckIn((prev) => {
+      const next: DailyPreWorkoutCheckIn = {
+        dateKey: key,
+        energy: patch.energy !== undefined ? patch.energy : (prev?.energy ?? null),
+        sleepHours:
+          patch.sleepHours !== undefined ? patch.sleepHours : (prev?.sleepHours ?? null),
+        joints: patch.joints !== undefined ? patch.joints : (prev?.joints ?? []),
+        jointSeverity:
+          patch.jointSeverity !== undefined
+            ? patch.jointSeverity
+            : (prev?.jointSeverity ?? 'leve'),
+        updatedAt: Date.now(),
+      };
+      saveTodayPreWorkoutCheckIn(user.username, next);
+      return next;
+    });
+    if (patch.energy !== undefined && patch.energy !== null) {
+      setEnergyMap((prev) => {
+        const next = { ...prev, [key]: patch.energy! };
+        saveDailyEnergyMap(user.username, next);
+        return next;
+      });
+    }
+    if (patch.sleepHours !== undefined && patch.sleepHours !== null) {
+      const res = buildSleepHoursUpdate(user, patch.sleepHours);
+      onUpdateWellness(res.nextWellness, res.bonusXp, res.toastMsg);
+    }
   };
 
   const dailyMissionsSnapshot = useMemo(
@@ -1282,6 +1345,11 @@ export function TrainTab({
                 {restRemaining}
               </span>
             </div>
+            {isRestActive && smartRestEnabled && lastAdaptiveRestLabel && (
+              <div className="text-[10px] text-[#94A3B8] tabular-nums mt-0.5 max-w-[230px] ml-auto truncate">
+                {lastAdaptiveRestLabel}
+              </div>
+            )}
             <div className="flex items-center gap-1.5 mt-1.5 justify-end">
               {[
                 { label: '60s', sec: 60 },
@@ -1601,6 +1669,16 @@ export function TrainTab({
               </span>
             </button>
           </div>
+        )}
+
+        {!cleanWorkoutMode && (
+          <PreWorkoutCheckInCard
+            checkIn={preCheckIn}
+            energyFallback={energyMap[getLocalDateKey()] || 0}
+            sleepFallback={sleepReadiness.hoursLogged}
+            compact
+            onUpdate={handleUpdatePreCheckIn}
+          />
         )}
 
         {/* Unified compact Plan de hoy banner (replaces separate stacked cards above first exercise) */}
@@ -2060,11 +2138,16 @@ export function TrainTab({
                   ? prevHist.bestReps
                   : prevHist.bestWeight
                 : 0;
+              const checkInAdjustment = evaluateCheckInAdjustmentForExercise(
+                preCheckIn,
+                ex
+              );
               const overloadSuggestion = computeProgressiveOverloadSuggestion({
                 exercise: ex,
                 prevHist,
                 targetReps: item.targetReps,
                 sleepReadiness,
+                checkInAdjustment,
               });
               const lastRecordedWeight = getLastRecordedWeightFromHistory(prevHist);
               const totalPlannedSets = item.sets.length;
@@ -3064,14 +3147,38 @@ export function TrainTab({
                             : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
                         }`}
                       >
-                        <div className="font-black flex items-center justify-between gap-2">
+                        <div className="font-black flex items-center justify-between gap-2 flex-wrap">
                           <span>
                             {isSevere ? '🟠 Estancamiento detectado' : '⚠️ Atención de progreso'} · {plateau.stalledSessions} sesiones
                           </span>
-                          {plateau.suggestedDeloadWeightKg > 0 && (
-                            <span className="text-[10px] font-bold text-amber-200 tabular-nums shrink-0">
-                              Descarga: {plateau.suggestedDeloadWeightKg} kg
-                            </span>
+                          {plateau.suggestedDeloadWeightKg > 0 && hasUnconfirmedSets && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetDeload = plateau.suggestedDeloadWeightKg;
+                                onUpdateActiveWorkout((prevW) => ({
+                                  ...prevW,
+                                  exercises: prevW.exercises.map((exItem, i) =>
+                                    i !== exIdx
+                                      ? exItem
+                                      : {
+                                          ...exItem,
+                                          sets: exItem.sets.map((setRow) =>
+                                            setRow.done
+                                              ? setRow
+                                              : { ...setRow, weight: targetDeload }
+                                          ),
+                                        }
+                                  ),
+                                }));
+                                onToast(
+                                  `Descarga aplicada (${targetDeload} kg) en series pendientes.`
+                                );
+                              }}
+                              className="min-h-[28px] px-2.5 rounded-lg bg-amber-500/20 border border-amber-400/55 text-[10px] font-black text-amber-100 hover:bg-amber-500/30 tabular-nums shrink-0"
+                            >
+                              Aplicar descarga {plateau.suggestedDeloadWeightKg} kg
+                            </button>
                           )}
                         </div>
                         <span className="text-[10.5px] opacity-90">
@@ -4347,19 +4454,21 @@ export function TrainTab({
                                         }
                                 );
 
-                                const inferredSmartRest = ex.isCardio
-                                  ? 60
-                                  : /compuest|barra|mancuerna/i.test(ex.type || '') ||
-                                    /press|sentadilla|peso muerto|dominada|remo|hip thrust|zancada|fondos|militar|banca|hack|prensa/i.test(
-                                      ex.name
-                                    )
-                                  ? 150
-                                  : 75;
-                                const baseRestSec =
-                                  exerciseRestMap[ex.id] || inferredSmartRest;
+                                const adaptivePlan = computeAdaptiveRestPlan({
+                                  exercise: ex,
+                                  manualBaseSec: exerciseRestMap[ex.id],
+                                  energyDeltaSec: smartRestEnabled ? energyRestInfo.deltaSec : 0,
+                                  energyLabel: energyRestInfo.label,
+                                  setType: targetSet.setType,
+                                  setRir: targetSet.rir,
+                                  hasJointAlert: Boolean(checkInAdjustment?.affectedJointLabel),
+                                });
                                 const customRestSec = smartRestEnabled
-                                  ? Math.max(45, baseRestSec + energyRestInfo.deltaSec)
-                                  : baseRestSec;
+                                  ? adaptivePlan.seconds
+                                  : adaptivePlan.baseSeconds;
+                                if (nextDone && !circuitPartner) {
+                                  setLastAdaptiveRestLabel(adaptivePlan.reasonLabel);
+                                }
                                 return {
                                   ...prevW,
                                   restDuration: nextDone
@@ -6869,6 +6978,13 @@ export function TrainTab({
           </span>
         </button>
       </section>
+
+      <PreWorkoutCheckInCard
+        checkIn={preCheckIn}
+        energyFallback={energyMap[getLocalDateKey()] || 0}
+        sleepFallback={sleepReadiness.hoursLogged}
+        onUpdate={handleUpdatePreCheckIn}
+      />
 
       <WellnessTrackerSection
         user={user}

@@ -44,6 +44,7 @@ import {
   type SemiChibiRoleKind,
 } from './semiChibiAnime3D';
 import { setFaceAtlasMaxAnisotropy } from './characterFaceAtlas';
+import type { VictoryHoldArchetype } from './victoryStunts3D';
 import {
   animateAnimeStandee25D,
   createAnimeStandee25D,
@@ -269,6 +270,13 @@ export interface ArenaFrameSyncPayload {
     hitFromAngle?: number;
     lookAngle?: number;
     roundPose?: 'none' | 'victory' | 'defeat';
+    victoryPoseOverride?: VictoryHoldArchetype;
+  };
+  cinemaFocus?: {
+    kind: 'ko' | 'clash';
+    x: number;
+    y: number;
+    strength: number;
   };
   pet: {
     x: number;
@@ -1315,7 +1323,7 @@ export class ArenaScene3DController {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = this.isPvpDuel ? 1.0 : 0.96;
     renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 3)
     );
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -6706,29 +6714,41 @@ export class ArenaScene3DController {
     const fightDistX = hasOpp ? Math.abs(pWX - oppWX) : 6.0;
     const fightDistZ = hasOpp ? Math.abs(pWZ - oppWZ) : 6.0;
 
+    const cinema = payload.cinemaFocus;
+    const cinemaStr = cinema ? Math.max(0, Math.min(1, cinema.strength)) : 0;
+    const cinemaTargetX = cinema ? this.toWorldX(cinema.x) : fightMidX;
+    const cinemaTargetZ = cinema ? this.toWorldZ(cinema.y) : fightMidZ;
     const rawLeadX = isTransforming
       ? pWX * 0.48
+      : cinemaStr > 0.01
+      ? THREE.MathUtils.lerp(fightMidX * 0.58, cinemaTargetX * 0.85, cinemaStr * 0.72)
       : this.isPvpDuel
       ? fightMidX * 0.58
       : pWX * (isLandscapeVp ? 0.16 : 0.22);
     const targetLeadX = isTransforming
       ? rawLeadX
-      : THREE.MathUtils.clamp(rawLeadX, this.isPvpDuel ? -4.2 : -1.35, this.isPvpDuel ? 4.2 : 1.35);
+      : THREE.MathUtils.clamp(rawLeadX, this.isPvpDuel ? -4.8 : -1.35, this.isPvpDuel ? 4.8 : 1.35);
     const zFollowFactor = this.isPvpDuel
       ? 0.36
       : isLandscapeVp
       ? 0.34
       : 0.24;
     const baseCenterZ = this.camCenterZ + this.camPortraitBiasZ;
+    const focusMidZ =
+      cinemaStr > 0.01
+        ? THREE.MathUtils.lerp(fightMidZ, cinemaTargetZ, cinemaStr * 0.72)
+        : this.isPvpDuel
+          ? fightMidZ
+          : pWZ;
     const rawLeadZ =
       baseCenterZ +
-      ((this.isPvpDuel ? fightMidZ : pWZ) - this.camCenterZ) * zFollowFactor +
+      (focusMidZ - this.camCenterZ) * zFollowFactor +
       focusZShift;
     const targetLeadZ = isTransforming
       ? rawLeadZ
-      : THREE.MathUtils.clamp(rawLeadZ, baseCenterZ - 4.4, baseCenterZ + 4.4);
-    this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * 0.12;
-    this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * 0.12;
+      : THREE.MathUtils.clamp(rawLeadZ, baseCenterZ - 4.8, baseCenterZ + 4.8);
+    this.smoothCamTargetX += (targetLeadX - this.smoothCamTargetX) * (cinemaStr > 0.01 ? 0.22 : 0.12);
+    this.smoothCamTargetZ += (targetLeadZ - this.smoothCamTargetZ) * (cinemaStr > 0.01 ? 0.22 : 0.12);
 
     // Frame miniature diorama cleanly from further back so full courtyard, both pillars, sakura grove & ponds shine
     const spreadFactor = Math.max(0, fightDistX - 7.5) * 0.045 + Math.max(0, fightDistZ - 8.5) * 0.025;
@@ -6752,6 +6772,7 @@ export class ArenaScene3DController {
         ? Math.sin((this.impactZoomTimer / Math.max(0.08, this.impactZoomMax)) * Math.PI) *
           this.impactZoomStrength
         : 0;
+    const cinemaZoomDrop = cinemaStr * (cinema?.kind === 'ko' ? 0.22 : 0.17);
     const desiredZoom =
       (isTransforming
         ? 0.9 + Math.abs(0.5 - transformProg) * 0.06
@@ -6763,8 +6784,10 @@ export class ArenaScene3DController {
         ? 0.95
         : this.roomEnterTimer > 0
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
-        : pvpZoomBoost) - impactZoomEnv;
-    this.smoothCamZoom += (Math.max(0.84, desiredZoom) - this.smoothCamZoom) * 0.14;
+        : pvpZoomBoost) -
+      impactZoomEnv -
+      cinemaZoomDrop;
+    this.smoothCamZoom += (Math.max(0.76, desiredZoom) - this.smoothCamZoom) * (cinemaStr > 0.01 ? 0.22 : 0.14);
 
     const shakeAmt =
       payload.shakeTimer > 0 ? Math.min(1, payload.shakeTimer / 0.28) * 0.17 : 0;
@@ -7130,6 +7153,7 @@ export class ArenaScene3DController {
         hitFromAngle: payload.player.hitFromAngle,
         lookAngle: payload.player.lookAngle,
         roundPose: payload.player.roundPose,
+        victoryPoseOverride: payload.player.victoryPoseOverride,
         dt,
         sinkY: 0,
         justDodgeFlashTimer: payload.justDodgeFlashTimer,
@@ -8740,6 +8764,10 @@ export class ArenaScene3DController {
 
   public getActiveDyingCount(): number {
     return this.dyingEnemyRigs.size + this.dyingPetRigs.size;
+  }
+
+  public getCanvas(): HTMLCanvasElement | null {
+    return this.renderer?.domElement ?? null;
   }
 
   public dispose(): void {

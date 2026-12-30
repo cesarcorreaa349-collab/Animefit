@@ -2582,9 +2582,11 @@ export function evaluateVictoryStunt3D(
   charId: string,
   t: number,
   baseBodyY: number,
-  out: VictoryStuntPoseOutput
+  out: VictoryStuntPoseOutput,
+  overrideHoldPose?: VictoryHoldArchetype
 ): VictoryStuntDef {
   const def = getVictoryStuntDef(charId);
+  const resolvedHoldPose = overrideHoldPose || def.holdPose;
   const dur = Math.max(0.6, def.duration);
   const rawP = Math.max(0, Math.min(1, t / dur));
   const spinP = _smooth01(rawP);
@@ -2651,7 +2653,7 @@ export function evaluateVictoryStunt3D(
       const tmpRX = out.rArmX;
       const tmpLSk = out.lShinX;
       const tmpRSk = out.rShinX;
-      _applyHoldPose(def.holdPose, t, pulseSpd, out);
+      _applyHoldPose(resolvedHoldPose, t, pulseSpd, out);
       out.torsoX = tmpX + (out.torsoX - tmpX) * m;
       out.headX = tmpHX + (out.headX - tmpHX) * m;
       out.lArmX = tmpLX + (out.lArmX - tmpLX) * m;
@@ -2665,7 +2667,7 @@ export function evaluateVictoryStunt3D(
   // Fase B: Aterrizaje asentado + pose icónica viva con respiración / levitación sutil
   const holdT = t - dur;
   const settle = _easeOutBack(Math.min(1, holdT / 0.24));
-  const hoverBase = def.holdHoverY ?? 0;
+  const hoverBase = resolvedHoldPose === 'hover_serene' ? Math.max(0.28, def.holdHoverY ?? 0) : def.holdHoverY ?? 0;
   const breathe = Math.sin(holdT * (pulseSpd * 0.65)) * 0.032;
 
   out.bodyX = 0;
@@ -2678,6 +2680,6 @@ export function evaluateVictoryStunt3D(
   out.scaleY = 1 - (1 - settle) * 0.06;
   out.scaleZ = out.scaleX;
 
-  _applyHoldPose(def.holdPose, holdT, pulseSpd, out);
+  _applyHoldPose(resolvedHoldPose, holdT, pulseSpd, out);
   return def;
 }

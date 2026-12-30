@@ -5,7 +5,9 @@ import {
   Check,
   Clock,
   Copy,
+  Film,
   Flame,
+  Lock,
   LogOut,
   Maximize2,
   Minimize2,
@@ -91,6 +93,23 @@ import {
 } from './ChibiArenaStage';
 import { HudSettingsButton } from './HudSettingsControl';
 import { HUD_SCALE_FACTORS, useHudPreferences } from '../utils/hudPreferences';
+import { PvpReplayModal } from './PvpReplayModal';
+import {
+  PvpMatchStatsCard,
+  createEmptyDuelSideStats,
+  type DuelMatchStatsSnapshot,
+  type DuelSideStats,
+} from './PvpMatchStatsCard';
+import { PvpReplayRecorder, type ReplayFrame } from '../utils/pvpReplayRecorder';
+import {
+  DOJO_STAGE_UNLOCKS,
+  VICTORY_POSE_OPTIONS,
+  computePvpUnlockMetrics,
+  loadSavedPvpCosmetics,
+  resolveVictoryHoldOverride,
+  savePvpCosmetics,
+  type VictoryPoseChoiceId,
+} from '../utils/pvpCosmetics';
 
 const _DUEL_TECH_CACHE = new Map<string, RoomTowerTechniqueDef>();
 
@@ -218,18 +237,6 @@ const ARENA_OPTIONS: Array<{
     accent: '#C084FC',
     weather: 'clear',
   },
-];
-
-const DOJO_THEME_OPTIONS: Array<{
-  id: DojoThemeId;
-  icon: string;
-  label: string;
-  accent: string;
-}> = [
-  { id: 'sunset', icon: '🌅', label: 'Atardecer', accent: '#F59E0B' },
-  { id: 'moon', icon: '🌕', label: 'Luna Llena', accent: '#818CF8' },
-  { id: 'tournament', icon: '🏆', label: 'Torneo', accent: '#FACC15' },
-  { id: 'volcanic', icon: '🌋', label: 'Volcánica', accent: '#F97316' },
 ];
 
 const BOOST_VISUAL_META: Record<
@@ -458,7 +465,9 @@ export function Duel3DArenaSection({
   onEquipPet,
 }: Duel3DArenaSectionProps) {
   const [selectedArena, setSelectedArena] = useState<Duel3DArenaId>('konoha');
-  const [dojoTheme, setDojoTheme] = useState<DojoThemeId>('sunset');
+  const [savedCosmetics, setSavedCosmetics] = useState(() =>
+    loadSavedPvpCosmetics(currentUser.username)
+  );
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [fairMode, setFairMode] = useState(false);
@@ -492,11 +501,40 @@ export function Duel3DArenaSection({
     key: number;
   }>({ count: 0, pct: 0, key: 0 });
   const [fightSplashKey, setFightSplashKey] = useState(0);
+  const [cinemaFlash, setCinemaFlash] = useState<{ kind: 'ko' | 'clash'; key: number } | null>(null);
+  const cinemaFlashTimerRef = useRef<number | null>(null);
+  const slowMoRef = useRef<{
+    timer: number;
+    max: number;
+    minScale: number;
+    kind: 'ko' | 'clash';
+    x: number;
+    y: number;
+  }>({ timer: 0, max: 1, minScale: 1, kind: 'ko', x: ARENA_W / 2, y: ARENA_H / 2 });
+  const replayRecorderRef = useRef<PvpReplayRecorder | null>(null);
+  if (!replayRecorderRef.current && typeof document !== 'undefined') {
+    replayRecorderRef.current = new PvpReplayRecorder();
+  }
+  const [replayFrames, setReplayFrames] = useState<ReplayFrame[]>([]);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const matchStatsRef = useRef<{ me: DuelSideStats; opp: DuelSideStats; clashes: number }>({
+    me: createEmptyDuelSideStats(),
+    opp: createEmptyDuelSideStats(),
+    clashes: 0,
+  });
+  const oppComboRef = useRef<{ count: number; expiresAt: number }>({ count: 0, expiresAt: 0 });
+  const lastStatsMatchIdRef = useRef<string>('');
+  const [finishedStats, setFinishedStats] = useState<DuelMatchStatsSnapshot | null>(null);
+  useEffect(() => {
+    setSavedCosmetics(loadSavedPvpCosmetics(currentUser.username));
+  }, [currentUser.username]);
   useEffect(() => {
     return () => {
       if (cutInTimerRef.current) window.clearTimeout(cutInTimerRef.current);
       if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
       if (fightSplashTimerRef.current) window.clearTimeout(fightSplashTimerRef.current);
+      if (cinemaFlashTimerRef.current) window.clearTimeout(cinemaFlashTimerRef.current);
+      replayRecorderRef.current?.dispose();
     };
   }, []);
   const [stormPulse, setStormPulse] = useState(false);
@@ -509,6 +547,49 @@ export function Duel3DArenaSection({
     () => loadBotDailyStats(currentUser.username).lastWinDate === getLocalDateKey()
   );
   const [botDailyBonusToast, setBotDailyBonusToast] = useState(false);
+  const unlockMetrics = useMemo(
+    () => computePvpUnlockMetrics(currentUser, botDailyStreak),
+    [currentUser, botDailyStreak]
+  );
+  const activeDojoTheme = useMemo<DojoThemeId>(() => {
+    const opt = DOJO_STAGE_UNLOCKS.find((o) => o.id === savedCosmetics.dojoTheme);
+    return opt && opt.isUnlocked(unlockMetrics) ? opt.id : 'sunset';
+  }, [savedCosmetics.dojoTheme, unlockMetrics]);
+  const activeVictoryPose = useMemo<VictoryPoseChoiceId>(() => {
+    const opt = VICTORY_POSE_OPTIONS.find((o) => o.id === savedCosmetics.victoryPose);
+    return opt && opt.isUnlocked(unlockMetrics) ? opt.id : 'auto';
+  }, [savedCosmetics.victoryPose, unlockMetrics]);
+  const activeVictoryHoldOverrideRef = useRef(resolveVictoryHoldOverride(activeVictoryPose));
+  activeVictoryHoldOverrideRef.current = resolveVictoryHoldOverride(activeVictoryPose);
+  const handleSelectDojoTheme = useCallback(
+    (id: DojoThemeId) => {
+      const opt = DOJO_STAGE_UNLOCKS.find((o) => o.id === id);
+      if (!opt || !opt.isUnlocked(unlockMetrics)) return;
+      setSavedCosmetics((prev) => {
+        const next = { ...prev, dojoTheme: id };
+        savePvpCosmetics(currentUser.username, next);
+        return next;
+      });
+    },
+    [currentUser.username, unlockMetrics]
+  );
+  const handleSelectVictoryPose = useCallback(
+    (id: VictoryPoseChoiceId) => {
+      const opt = VICTORY_POSE_OPTIONS.find((o) => o.id === id);
+      if (!opt || !opt.isUnlocked(unlockMetrics)) return;
+      setSavedCosmetics((prev) => {
+        const next = { ...prev, victoryPose: id };
+        savePvpCosmetics(currentUser.username, next);
+        return next;
+      });
+    },
+    [currentUser.username, unlockMetrics]
+  );
+  const triggerCinemaFlash = useCallback((kind: 'ko' | 'clash', durationMs: number) => {
+    setCinemaFlash({ kind, key: Date.now() + Math.floor(Math.random() * 1000) });
+    if (cinemaFlashTimerRef.current) window.clearTimeout(cinemaFlashTimerRef.current);
+    cinemaFlashTimerRef.current = window.setTimeout(() => setCinemaFlash(null), durationMs);
+  }, []);
   const { prefs: hudPrefs } = useHudPreferences();
   const hudScale = HUD_SCALE_FACTORS[hudPrefs.hudScale];
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
@@ -1682,6 +1763,24 @@ export function Duel3DArenaSection({
     const oppF = oppName ? duel3dState.fighters[oppName] : undefined;
     const sim = simRef.current;
 
+    if (
+      lastStatsMatchIdRef.current !== duel3dState.matchId &&
+      duel3dState.status !== 'finished'
+    ) {
+      lastStatsMatchIdRef.current = duel3dState.matchId;
+      matchStatsRef.current = {
+        me: createEmptyDuelSideStats(),
+        opp: createEmptyDuelSideStats(),
+        clashes: 0,
+      };
+      oppComboRef.current = { count: 0, expiresAt: 0 };
+      slowMoRef.current.timer = 0;
+      setFinishedStats(null);
+      setReplayFrames([]);
+      setReplayOpen(false);
+      replayRecorderRef.current?.reset();
+    }
+
     const roundKey = `${duel3dState.matchId}_r${duel3dState.roundNumber}`;
     if (lastSyncedRoundKeyRef.current !== roundKey) {
       lastSyncedRoundKeyRef.current = roundKey;
@@ -1769,12 +1868,45 @@ export function Duel3DArenaSection({
       if (duel3dState.status === 'round_end') {
         const wonRound = duel3dState.roundWinner === currentUser.username;
         setRoundOutcomeFlash(wonRound ? 'win' : 'lose');
-        sim.hitstopTimer = 0.068;
-        sim.shakeTimer = Math.max(sim.shakeTimer, 0.32);
+        sim.hitstopTimer = 0.075;
+        sim.shakeTimer = Math.max(sim.shakeTimer, 0.36);
+        slowMoRef.current = {
+          timer: 1.15,
+          max: 1.15,
+          minScale: 0.22,
+          kind: 'ko',
+          x: wonRound ? sim.oppX : sim.meX,
+          y: wonRound ? sim.oppY : sim.meY,
+        };
+        triggerCinemaFlash('ko', 480);
         setSpeedLinesKey((k) => k + 1);
         setImpactFrameKey((k) => k + 1);
         if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
-        impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 130);
+        impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 160);
+      } else if (duel3dState.status === 'finished') {
+        replayRecorderRef.current?.freeze();
+        const captured = replayRecorderRef.current?.getFrames() || [];
+        setReplayFrames(captured);
+        const raw = matchStatsRef.current;
+        setFinishedStats({
+          myName: currentUser.username,
+          oppName: oppName || 'Rival',
+          me: {
+            dmg: { ...raw.me.dmg },
+            hits: { ...raw.me.hits },
+            dodges: raw.me.dodges,
+            kiChargeMs: raw.me.kiChargeMs,
+            bestCombo: raw.me.bestCombo,
+          },
+          opp: {
+            dmg: { ...raw.opp.dmg },
+            hits: { ...raw.opp.hits },
+            dodges: raw.opp.dodges,
+            kiChargeMs: raw.opp.kiChargeMs,
+            bestCombo: raw.opp.bestCombo,
+          },
+          clashes: raw.clashes,
+        });
       }
     } else {
       if (prevMatchStatusRef.current === 'countdown') {
@@ -2035,6 +2167,8 @@ export function Duel3DArenaSection({
       const isDodged = ev.damage === 0 && ev.blocked;
 
       if (isDodged) {
+        const dodgeBucket = hitMe ? matchStatsRef.current.me : matchStatsRef.current.opp;
+        dodgeBucket.dodges += 1;
         sim.particles.push({
           x: ev.x,
           y: ev.y,
@@ -2071,7 +2205,22 @@ export function Duel3DArenaSection({
       }
 
       const isHeavyHit = ev.action === 'ultimate' || ev.action === 'meteor';
+      const statSkill: 'shot' | 'special' | 'ultimate' =
+        ev.action === 'ultimate' || ev.action === 'meteor'
+          ? 'ultimate'
+          : ev.action === 'special'
+            ? 'special'
+            : 'shot';
+      const atkBucket = hitMe ? matchStatsRef.current.opp : matchStatsRef.current.me;
+      atkBucket.dmg[statSkill] += Math.max(0, Number(ev.damage || 0));
+      atkBucket.hits[statSkill] += 1;
       if (hitMe) {
+        const nextOppCombo =
+          oppComboRef.current.expiresAt > Date.now() ? oppComboRef.current.count + 1 : 1;
+        oppComboRef.current = { count: nextOppCombo, expiresAt: Date.now() + 2600 };
+        if (nextOppCombo > matchStatsRef.current.opp.bestCombo) {
+          matchStatsRef.current.opp.bestCombo = nextOppCombo;
+        }
         if (comboRef.current.count > 0) {
           comboRef.current = { count: 0, expiresAt: 0 };
           setComboHud((prev) => (prev.count === 0 ? prev : { count: 0, pct: 0, key: prev.key }));
@@ -2093,6 +2242,10 @@ export function Duel3DArenaSection({
         const nextCount =
           comboRef.current.expiresAt > Date.now() ? comboRef.current.count + 1 : 1;
         comboRef.current = { count: nextCount, expiresAt: Date.now() + 2600 };
+        if (nextCount > matchStatsRef.current.me.bestCombo) {
+          matchStatsRef.current.me.bestCombo = nextCount;
+        }
+        oppComboRef.current = { count: 0, expiresAt: 0 };
         setComboHud({ count: nextCount, pct: 100, key: Date.now() });
         sim.oppHitFlash = isHeavyHit ? 0.28 : 0.22;
         sim.oppStaggerTimer = isHeavyHit ? 0.28 : ev.action === 'special' ? 0.22 : 0.14;
@@ -2481,9 +2634,29 @@ export function Duel3DArenaSection({
       if (sim.oppStaggerTimer > 0) sim.oppStaggerTimer = Math.max(0, sim.oppStaggerTimer - rawDt);
       if (sim.meJustDodgeTimer > 0) sim.meJustDodgeTimer = Math.max(0, sim.meJustDodgeTimer - rawDt);
 
-      // Crisp anime micro-hitstop (2-3 frames) for weighty heavy strikes & KOs
-      const dt = sim.hitstopTimer > 0 ? rawDt * 0.14 : rawDt;
-      if (sim.hitstopTimer > 0) sim.hitstopTimer = Math.max(0, sim.hitstopTimer - rawDt);
+      // Crisp anime micro-hitstop + smooth K.O. / clash slow-motion zoom
+      let timeScale = 1;
+      if (sim.hitstopTimer > 0) {
+        timeScale = 0.14;
+        sim.hitstopTimer = Math.max(0, sim.hitstopTimer - rawDt);
+      }
+      const sm = slowMoRef.current;
+      let cinemaFocus:
+        | { kind: 'ko' | 'clash'; x: number; y: number; strength: number }
+        | undefined;
+      if (sm.timer > 0) {
+        sm.timer = Math.max(0, sm.timer - rawDt);
+        const norm = Math.max(0, Math.min(1, sm.timer / Math.max(0.05, sm.max)));
+        const smScale = sm.minScale + (1 - sm.minScale) * Math.pow(1 - norm, 1.5);
+        timeScale = Math.min(timeScale, smScale);
+        cinemaFocus = {
+          kind: sm.kind,
+          x: sm.x,
+          y: sm.y,
+          strength: norm > 0.72 ? 1 : Math.max(0, norm / 0.72),
+        };
+      }
+      const dt = rawDt * timeScale;
 
       if (sim.meAtkTimer > 0) sim.meAtkTimer = Math.max(0, sim.meAtkTimer - rawDt);
       if (sim.oppAtkTimer > 0) sim.oppAtkTimer = Math.max(0, sim.oppAtkTimer - rawDt);
@@ -2541,6 +2714,7 @@ export function Duel3DArenaSection({
         setIsChargingKi(false);
       }
       if (fighting && myF && sim.meChargingKi) {
+        matchStatsRef.current.me.kiChargeMs += rawDt * 1000;
         if (myF.ki < 100 && sim.meChargePulseCd <= 0) {
           sim.meChargePulseCd = 0.21;
           callbacksRef.current.onSendAction?.(m.matchId, 'charge_ki', 0);
@@ -2553,6 +2727,9 @@ export function Duel3DArenaSection({
             maxLife: 0.24,
           });
         }
+      }
+      if (fighting && oppF && now < sim.oppChargingKiUntil) {
+        matchStatsRef.current.opp.kiChargeMs += rawDt * 1000;
       }
 
       // Move local player with progressive acceleration/deceleration, interpolated rotation & sliding collision
@@ -2921,8 +3098,18 @@ export function Duel3DArenaSection({
                   maxLife: 0.38,
                 });
               }
-              sim.hitstopTimer = Math.max(sim.hitstopTimer, isUltClash ? 0.044 : 0.032);
-              sim.shakeTimer = Math.max(sim.shakeTimer, isUltClash ? 0.28 : 0.2);
+              matchStatsRef.current.clashes += 1;
+              sim.hitstopTimer = Math.max(sim.hitstopTimer, isUltClash ? 0.056 : 0.036);
+              sim.shakeTimer = Math.max(sim.shakeTimer, isUltClash ? 0.32 : 0.22);
+              slowMoRef.current = {
+                timer: isUltClash ? 0.68 : 0.42,
+                max: isUltClash ? 0.68 : 0.42,
+                minScale: isUltClash ? 0.26 : 0.42,
+                kind: 'clash',
+                x: mx,
+                y: my,
+              };
+              triggerCinemaFlash('clash', isUltClash ? 340 : 220);
               sim.floats.push({
                 x: mx,
                 y: my - 20,
@@ -2933,7 +3120,7 @@ export function Duel3DArenaSection({
               });
               setImpactFrameKey((k) => k + 1);
               if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
-              impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 85);
+              impactTimerRef.current = window.setTimeout(() => setImpactFrameKey(0), 110);
             }
             if (a.action === 'ultimate' && b.action !== 'ultimate') {
               cancelledIdx.add(j);
@@ -3260,6 +3447,7 @@ export function Duel3DArenaSection({
           attackTier: meCastTier,
           awakeningActive: Boolean(myF && myF.furyUntil > now),
           techAccentColor: meCastColor,
+          victoryPoseOverride: activeVictoryHoldOverrideRef.current,
         },
         pet: callbacksRef.current.equippedPet
           ? {
@@ -3359,6 +3547,7 @@ export function Duel3DArenaSection({
         floats: sim.floats,
         berries,
         lockTargetId: oppF ? 999 : null,
+        cinemaFocus,
         hudOverlay: {
           playerHpFill: domRegistryRef.current.playerHpFill,
           playerBarWrap: domRegistryRef.current.playerBarWrap,
@@ -3367,6 +3556,9 @@ export function Duel3DArenaSection({
           hurtVignette: domRegistryRef.current.hurtVignette,
         },
         });
+        if (m.status === 'fighting' || m.status === 'round_end') {
+          replayRecorderRef.current?.capture(domRegistryRef.current.getCanvas?.() ?? null);
+        }
       } catch {
         // Keep the 60fps loop alive if a transient frame sync error occurs
       }
@@ -3583,7 +3775,7 @@ export function Duel3DArenaSection({
             equippedPet={equippedPet}
             weather={duel3dState.suddenDeath ? 'storm' : activeArenaOpt.weather}
             isPvpDuel
-            dojoTheme={dojoTheme}
+            dojoTheme={activeDojoTheme}
             domRegistryRef={domRegistryRef}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -3803,6 +3995,25 @@ export function Duel3DArenaSection({
               className="pointer-events-none absolute inset-0 z-30"
               style={{
                 boxShadow: 'inset 0 0 60px rgba(255,255,255,0.45)',
+              }}
+            />
+          )}
+
+          {/* Brief K.O. / Clash cinematic impact flash */}
+          {cinemaFlash && (
+            <div
+              key={`cflash_${cinemaFlash.key}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 transition-opacity duration-300"
+              style={{
+                background:
+                  cinemaFlash.kind === 'ko'
+                    ? 'radial-gradient(circle at center, rgba(255,255,255,0.38) 0%, rgba(250,204,21,0.22) 38%, rgba(239,68,68,0.18) 100%)'
+                    : 'radial-gradient(circle at center, rgba(255,255,255,0.32) 0%, rgba(56,189,248,0.24) 42%, rgba(249,115,22,0.16) 100%)',
+                boxShadow:
+                  cinemaFlash.kind === 'ko'
+                    ? 'inset 0 0 90px rgba(250,204,21,0.55)'
+                    : 'inset 0 0 75px rgba(56,189,248,0.48)',
               }}
             />
           )}
@@ -4090,8 +4301,8 @@ export function Duel3DArenaSection({
 
           {/* Finished Match Result Overlay */}
           {duel3dState.status === 'finished' && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#04060D]/80 p-4">
-              <div className="w-full max-w-sm rounded-2xl border border-amber-400/75 bg-[#0B0F1A] p-5 text-center space-y-3 shadow-2xl">
+            <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#04060D]/80 p-3">
+              <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-amber-400/75 bg-[#0B0F1A] p-4 sm:p-5 text-center space-y-3 shadow-2xl">
                 <div className="text-xs font-black uppercase tracking-widest text-amber-300">
                   Duelo Finalizado
                 </div>
@@ -4113,6 +4324,17 @@ export function Duel3DArenaSection({
                     🎁 ¡1ª victoria diaria vs Bot! Racha: 🔥 {botDailyStreak} {botDailyStreak === 1 ? 'día' : 'días'}
                   </div>
                 )}
+                {finishedStats && <PvpMatchStatsCard stats={finishedStats} />}
+                {replayFrames.length >= 4 && (
+                  <button
+                    type="button"
+                    onClick={() => setReplayOpen(true)}
+                    className="w-full min-h-[40px] rounded-xl border border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-xs font-black inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Film className="w-3.5 h-3.5" />
+                    Ver Replay (últimos 5s)
+                  </button>
+                )}
                 <div className="flex gap-2 pt-1">
                   <button
                     type="button"
@@ -4132,6 +4354,12 @@ export function Duel3DArenaSection({
                   </button>
                 </div>
               </div>
+              <PvpReplayModal
+                open={replayOpen}
+                frames={replayFrames}
+                title={`${currentUser.username} vs ${oppMatchName || 'Rival'}`}
+                onClose={() => setReplayOpen(false)}
+              />
             </div>
           )}
           {/* Floating Salas y Torre Circular Combat Cluster — multi-touch decoupled from MOVER joystick */}
@@ -4543,27 +4771,85 @@ export function Duel3DArenaSection({
           </div>
         </div>
 
-        {/* Dojo Atmosphere / Saga Theme Selector */}
+        {/* Unlockable 3D Dojo Stage Selector */}
         <div className="space-y-1.5">
-          <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-            Clima e Iluminación del Dojo
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+              Escenario 3D Desbloqueable
+            </span>
+            <span className="text-[10px] font-bold text-slate-500 tabular-nums">
+              {unlockMetrics.workoutsDone} entr. · 🔥{unlockMetrics.bestStreak}d · {unlockMetrics.pvpWins} vic.
+            </span>
           </div>
           <div className="grid grid-cols-4 gap-1.5">
-            {DOJO_THEME_OPTIONS.map((opt) => {
-              const active = dojoTheme === opt.id;
+            {DOJO_STAGE_UNLOCKS.map((opt) => {
+              const unlocked = opt.isUnlocked(unlockMetrics);
+              const active = activeDojoTheme === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setDojoTheme(opt.id)}
-                  className="rounded-xl border px-2 py-2 text-center transition"
+                  disabled={!unlocked}
+                  title={unlocked ? opt.label : `Bloqueado: ${opt.unlockLabel}`}
+                  onClick={() => handleSelectDojoTheme(opt.id)}
+                  className={`relative rounded-xl border px-2 py-2 text-center transition ${
+                    unlocked ? '' : 'opacity-55 cursor-not-allowed'
+                  }`}
                   style={{
                     borderColor: active ? opt.accent : 'rgba(255,255,255,0.1)',
                     backgroundColor: active ? `${opt.accent}1F` : '#070A12',
                   }}
                 >
+                  {!unlocked && (
+                    <Lock className="w-2.5 h-2.5 text-amber-300 absolute top-1.5 right-1.5" />
+                  )}
                   <div className="text-sm leading-none">{opt.icon}</div>
                   <div className="mt-1 text-[10px] font-black text-white truncate">{opt.label}</div>
+                  {!unlocked && (
+                    <div className="text-[8.5px] font-bold text-amber-200/90 truncate mt-0.5">
+                      {opt.unlockLabel}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Unlockable Victory Pose 3D Selector */}
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+            Pose de Victoria 3D
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {VICTORY_POSE_OPTIONS.map((opt) => {
+              const unlocked = opt.isUnlocked(unlockMetrics);
+              const active = activeVictoryPose === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={!unlocked}
+                  title={unlocked ? opt.label : `Bloqueado: ${opt.unlockLabel}`}
+                  onClick={() => handleSelectVictoryPose(opt.id)}
+                  className={`relative rounded-xl border px-1.5 py-2 text-center transition ${
+                    unlocked
+                      ? active
+                        ? 'border-amber-400 bg-amber-500/15'
+                        : 'border-white/10 bg-[#070A12] hover:border-white/25'
+                      : 'border-white/10 bg-[#070A12] opacity-55 cursor-not-allowed'
+                  }`}
+                >
+                  {!unlocked && (
+                    <Lock className="w-2.5 h-2.5 text-amber-300 absolute top-1.5 right-1.5" />
+                  )}
+                  <div className="text-sm leading-none">{opt.icon}</div>
+                  <div className="mt-1 text-[9.5px] font-black text-white truncate">{opt.label}</div>
+                  {!unlocked && (
+                    <div className="text-[8.5px] font-bold text-amber-200/90 truncate mt-0.5">
+                      {opt.unlockLabel}
+                    </div>
+                  )}
                 </button>
               );
             })}

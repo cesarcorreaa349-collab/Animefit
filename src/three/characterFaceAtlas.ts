@@ -84,13 +84,19 @@ export function createConformingFaceShieldGeo(
   const jawWidth = isFatBuu
     ? 0.97
     : headShape === 'sharp_v'
-    ? 0.84
+    ? 0.8
     : headShape === 'square_jaw'
-    ? 1.05
+    ? 1.08
     : headShape === 'slender_oval'
-    ? 0.9
-    : 0.97;
-  const chinZ = headShape === 'sharp_v' && !isFatBuu ? 0.048 : 0.028;
+    ? 0.86
+    : 0.92;
+  const chinZ = isFatBuu
+    ? 0.028
+    : headShape === 'sharp_v'
+    ? 0.052
+    : headShape === 'square_jaw'
+    ? 0.032
+    : 0.036;
 
   const rings: Array<{ y: number; rx: number; rz: number; zOff?: number }> = [
     { y: -0.272, rx: 0.018, rz: 0.018, zOff: chinZ * 0.8 },
@@ -109,7 +115,7 @@ export function createConformingFaceShieldGeo(
   const halfTheta = Math.PI * 0.295;
   const segX = 24;
   const segY = 18;
-  const radialOffset = 0.015;
+  const radialOffset = 0.014;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -129,14 +135,14 @@ export function createConformingFaceShieldGeo(
       const x = Math.sin(theta) * ring.rx;
       let z = Math.cos(theta) * ring.rz + ring.zOff;
       if (z > 0.06 && y < 0.075 && y > -0.21) {
-        z *= 0.955;
+        z *= 0.96;
         const cheekBump = Math.exp(
-          -Math.pow((Math.abs(x) - 0.13) / 0.07, 2) - Math.pow((y + 0.09) / 0.075, 2)
+          -Math.pow((Math.abs(x) - 0.13) / 0.072, 2) - Math.pow((y + 0.09) / 0.078, 2)
         );
-        z += cheekBump * 0.014;
+        z += cheekBump * 0.009;
       }
       if (z > 0.12 && y >= 0.045 && y <= 0.125 && Math.abs(x) < 0.18) {
-        z += 0.009;
+        z += 0.008;
       }
       const len = Math.max(0.001, Math.hypot(x, z));
       const nx = x / len;
@@ -169,11 +175,11 @@ export function createConformingFaceShieldGeo(
 }
 
 // ============================================================================
-// HIGH-RES 512x512 LAYERED FACE ATLAS CACHE (LRU + REFCOUNT, MIPMAPPED)
+// HIGH-RES 1024x1024 SUPERSAMPLED FACE ATLAS CACHE (LRU + REFCOUNT, MIPMAPPED)
 // ============================================================================
 
-const MAX_FACE_ATLAS_CACHE = 240;
-const MAX_BASE_LAYER_CACHE = 80;
+const MAX_FACE_ATLAS_CACHE = 64;
+const MAX_BASE_LAYER_CACHE = 28;
 const FACE_ATLAS_CACHE = new Map<string, THREE.Texture>();
 const FACE_ATLAS_REFCOUNTS = new Map<THREE.Texture, number>();
 const FACE_BASE_LAYER_CACHE = new Map<string, HTMLCanvasElement>();
@@ -1288,7 +1294,7 @@ function getBaseLayerCanvas(
   rx: number,
   ey: number
 ): HTMLCanvasElement {
-  const key = `base512_v8_${spec.id}_${skinColor}_${(spec.marks || []).join(',')}`;
+  const key = `base1024_v10_${spec.id}_${skinColor}_${(spec.marks || []).join(',')}`;
   const cached = FACE_BASE_LAYER_CACHE.get(key);
   if (cached) {
     FACE_BASE_LAYER_CACHE.delete(key);
@@ -1297,10 +1303,11 @@ function getBaseLayerCanvas(
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = 1024;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
   if (ctx) {
+    ctx.scale(2, 2);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.lineCap = 'round';
@@ -2092,36 +2099,27 @@ function drawRestingMouth(
     }
     case 'dbz_grit':
     case 'angry_grit': {
-      // Smooth tapered anime clenched-teeth grin (crisp at both close-up & arena zoom)
-      const gw = Math.max(46, w);
+      // Bold, smooth tapered Dragon Ball clenched-teeth grin (zero pixel dots at zoom-out)
+      const gw = Math.max(48, w);
       const archLift = kind === 'angry_grit' ? -4 : -2;
       ctx.fillStyle = '#FFFFFF';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 6.4;
+      ctx.lineWidth = 7.4;
       ctx.beginPath();
       ctx.moveTo(cx - gw, y + 6);
-      ctx.quadraticCurveTo(cx, y - 10 + archLift, cx + gw, y + 6);
-      ctx.quadraticCurveTo(cx + gw * 0.88, y + 24, cx, y + 20 + archLift * 0.35);
-      ctx.quadraticCurveTo(cx - gw * 0.88, y + 24, cx - gw, y + 6);
+      ctx.quadraticCurveTo(cx, y - 16 + archLift, cx + gw, y + 6);
+      ctx.quadraticCurveTo(cx + gw * 0.86, y + 32, cx, y + 26 + archLift * 0.35);
+      ctx.quadraticCurveTo(cx - gw * 0.86, y + 32, cx - gw, y + 6);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Single clean inner bite line + gentle subtle tooth hint (no jagged barcode grid)
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4.2;
+      // Single clean inner bite line so white teeth stay unmistakable even when minified
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.lineWidth = 4.4;
       ctx.beginPath();
-      ctx.moveTo(cx - gw * 0.78, y + 9);
-      ctx.quadraticCurveTo(cx, y + 3 + archLift * 0.4, cx + gw * 0.78, y + 9);
+      ctx.moveTo(cx - gw * 0.72, y + 9);
+      ctx.quadraticCurveTo(cx, y + 2 + archLift * 0.4, cx + gw * 0.72, y + 9);
       ctx.stroke();
-      ctx.lineWidth = 3.6;
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.52)';
-      for (const frac of [-0.42, 0.42]) {
-        const tx = cx + gw * frac;
-        ctx.beginPath();
-        ctx.moveTo(tx, y - 1);
-        ctx.lineTo(tx, y + 17);
-        ctx.stroke();
-      }
       break;
     }
     case 'cat_w': {
@@ -2644,14 +2642,16 @@ export function getFaceAtlasTexture512(
   facialMark: ChibiFacialMark,
   stageIndex: number
 ): THREE.Texture {
-  const key = `atlas512_v9_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
+  const key = `atlas1024_v10_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
   const cached = getCachedAtlas(key);
   if (cached) return cached;
 
-  const size = 512;
+  const logicalSize = 512;
+  const scaleFactor = 2;
+  const size = logicalSize;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = logicalSize * scaleFactor;
+  canvas.height = logicalSize * scaleFactor;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     const empty = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
@@ -2659,7 +2659,8 @@ export function getFaceAtlasTexture512(
     return empty;
   }
 
-  ctx.clearRect(0, 0, size, size);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(scaleFactor, scaleFactor);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.lineCap = 'round';
@@ -2672,8 +2673,14 @@ export function getFaceAtlasTexture512(
   const mouthY = spec.mouthY ?? ey + 114;
   const delta = resolveExpressionDelta(expression, spec.temperament);
 
-  // 1) Cached base layer: unique marks, scars, whiskers, blush, shadows
-  ctx.drawImage(getBaseLayerCanvas(spec, skinColor, lx, rx, ey), 0, 0);
+  // 1) Cached base layer (drawn 1:1 in 1024px space via logical 512 coords)
+  ctx.drawImage(
+    getBaseLayerCanvas(spec, skinColor, lx, rx, ey),
+    0,
+    0,
+    logicalSize,
+    logicalSize
+  );
 
   // 2) Serious forehead shadow for Saitama deadpan intensity & special climax
   if (

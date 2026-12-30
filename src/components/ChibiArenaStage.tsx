@@ -70,6 +70,7 @@ export interface ArenaDomRegistry {
   enemyBars: Map<number, EnemyHudBarNodes>;
   syncThreeFrame: ((payload: ArenaFrameSyncPayload) => void) | null;
   getDyingCount?: (() => number) | null;
+  getCanvas?: (() => HTMLCanvasElement | null) | null;
 }
 
 export interface ChibiArenaStageProps {
@@ -180,6 +181,8 @@ export function ChibiArenaStage({
       };
       domRegistryRef.current.getDyingCount = () =>
         controllerRef.current?.getActiveDyingCount() ?? 0;
+      domRegistryRef.current.getCanvas = () =>
+        controllerRef.current?.getCanvas() ?? null;
     } catch {
       setWebglError(true);
     }
@@ -221,6 +224,7 @@ export function ChibiArenaStage({
       if (ro) ro.disconnect();
       domRegistryRef.current.syncThreeFrame = null;
       domRegistryRef.current.getDyingCount = null;
+      domRegistryRef.current.getCanvas = null;
       controllerRef.current = null;
       if (ctrl) {
         ctrl.dispose();

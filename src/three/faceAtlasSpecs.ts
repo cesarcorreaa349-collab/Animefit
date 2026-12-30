@@ -1794,7 +1794,7 @@ export function resolveCharacterFaceSpec(
         eye: { ...base.eye, w: 78, h: 48, tiltOuter: -28, tiltInner: 14, archTop: 0.54, botCurve: 0.62, lashTop: 15, lashWing: 16, flatTop: true, innerHook: 14 },
         iris: { kind: 'dbz_solid', color: '#10B981', rx: 28, ry: 31, pupilScale: 0.72, catchStyle: 'single', glowRing: true },
         brow: { mode: 'ssj3_ridge', ox: -84, oy: -66, ix: 78, iy: -16, arch: 0, thick: 0, color: '#000000', outline: '#000000' },
-        mouth: { kind: 'dbz_grit', w: 56, curve: -6 },
+        mouth: { kind: 'dbz_firm', w: 50, curve: -8 },
         eyeY: 248,
         marks: ['ssj3_brow_ridge'],
       };

@@ -258,8 +258,14 @@ export function computeProgressiveOverloadSuggestion(params: {
   prevHist: PreviousExerciseHistory | null;
   targetReps?: string;
   sleepReadiness: SleepRirReadiness;
+  checkInAdjustment?: {
+    loadPct: number;
+    affectedJointLabel?: string;
+    suggestedRirLabel?: string;
+    reason: string;
+  };
 }): ProgressiveOverloadSuggestion {
-  const { exercise, prevHist, targetReps, sleepReadiness } = params;
+  const { exercise, prevHist, targetReps, sleepReadiness, checkInAdjustment } = params;
   const profile = classifyExerciseLoadProfile(exercise);
   const repRange = parseRepRange(targetReps, profile);
 
@@ -428,6 +434,31 @@ export function computeProgressiveOverloadSuggestion(params: {
     exercise.name.toLowerCase().includes('mancuerna') ||
     exercise.name.toLowerCase().includes('kettlebell');
   const isMachineStack = exercise.type === 'Máquinas Gym';
+
+  if (checkInAdjustment && checkInAdjustment.loadPct < 100) {
+    const adjusted = Math.max(
+      0.5,
+      Math.round(((workingWeight * checkInAdjustment.loadPct) / 100) * 2) / 2
+    );
+    const delta = Math.round((adjusted - workingWeight) * 2) / 2;
+    const isJoint = Boolean(checkInAdjustment.affectedJointLabel);
+    return {
+      status: 'consolidate',
+      profile,
+      badge: isJoint
+        ? `Cuidar ${checkInAdjustment.affectedJointLabel} (${checkInAdjustment.loadPct}%)`
+        : `Ajuste check-in (${checkInAdjustment.loadPct}%)`,
+      headline: `Sugerido hoy: ${adjusted} kg${checkInAdjustment.suggestedRirLabel ? ` · RIR ${checkInAdjustment.suggestedRirLabel}` : ''}`,
+      detail: checkInAdjustment.reason,
+      suggestedWeight: adjusted,
+      weightDelta: delta,
+      suggestedRepsHint: `${repRange.min}–${repRange.max} reps`,
+      missingRirWarning: !hasRir,
+      lastSummary,
+      lastRecordedWeight,
+      accentColor: '#F59E0B',
+    };
+  }
 
   const metMinReps = avgReps >= repRange.min;
   const reachedTopReps = avgReps >= repRange.max;
