@@ -177,11 +177,7 @@ import {
 } from '../utils/bilboMethod';
 import { getStreakCombatAdvantage } from '../utils/workoutFeedback';
 import { loadDailyMissionsState } from '../utils/dailyMissions';
-import {
-  BAR_WEIGHT_PRESETS_KG,
-  calculatePlatesPerSide,
-  isBarbellExercise,
-} from '../utils/plateCalculator';
+import { isBarbellExercise } from '../utils/plateCalculator';
 import {
   computeProgressiveOverloadSuggestion,
   computeRampUpSets,
@@ -542,16 +538,8 @@ export function TrainTab({
     saveBilboState(user.username, next);
   };
 
-  // Plate Calculator state (barbell exercises)
-  const [plateCalcOpenKeys, setPlateCalcOpenKeys] = useState<
-    Record<string, boolean>
-  >({});
-  const [plateCalcBarByKey, setPlateCalcBarByKey] = useState<
-    Record<string, number>
-  >({});
-  const [plateCalcWeightByKey, setPlateCalcWeightByKey] = useState<
-    Record<string, string>
-  >({});
+  // Plate Calculator bar preference (modal opens from compact Discos button)
+  const [plateCalcBarByKey] = useState<Record<string, number>>({});
 
   // Advanced training tools state (kg/lb, per-ex rest, tempo, swap, 1RM trend, share/import)
   const [weightUnit, setWeightUnit] = useState<WeightUnit>(() => loadWeightUnit());
@@ -610,6 +598,8 @@ export function TrainTab({
   const [monthlyShareOpen, setMonthlyShareOpen] = useState(false);
   const [activeReorderOpen, setActiveReorderOpen] = useState(false);
   const [variantRoutine, setVariantRoutine] = useState<Routine | null>(null);
+  const [openGuideExKeys, setOpenGuideExKeys] = useState<Record<string, boolean>>({});
+  const [expandedSetKeys, setExpandedSetKeys] = useState<Record<string, boolean>>({});
   const [openTempoExKeys, setOpenTempoExKeys] = useState<Record<string, boolean>>({});
   const [swapTargetIdx, setSwapTargetIdx] = useState<number | null>(null);
   const [trendTarget, setTrendTarget] = useState<{ exId: string; exName: string } | null>(null);
@@ -3296,169 +3286,7 @@ export function TrainTab({
                     </div>
                   </div>
 
-                  {/* Controles rápidos (solo en vista detallada; en vista limpia viven dentro de ⋯) */}
-                  {!cleanWorkoutMode && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <div className="inline-flex items-center rounded-lg bg-[#07080B] border border-[#1B1E26] overflow-hidden">
-                      <button
-                        type="button"
-                        aria-label={`Bajar descanso de ${ex.name}`}
-                        onClick={() =>
-                          updateExerciseRest(
-                            ex.id,
-                            (exerciseRestMap[ex.id] || activeWorkout.restDuration || 90) - 15
-                          )
-                        }
-                        className="min-h-[28px] px-1.5 text-[10px] font-black text-[#94A3B8] hover:text-[#F1F5F9]"
-                      >
-                        -15
-                      </button>
-                      <span
-                        title="Descanso personalizado de este ejercicio"
-                        className={`px-1.5 text-[10px] font-black tabular-nums inline-flex items-center gap-1 ${
-                          exerciseRestMap[ex.id] ? 'text-[#FACC15]' : 'text-[#CBD5E1]'
-                        }`}
-                      >
-                        <Clock className="w-3 h-3" />
-                        {exerciseRestMap[ex.id] || activeWorkout.restDuration || 90}s
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Subir descanso de ${ex.name}`}
-                        onClick={() =>
-                          updateExerciseRest(
-                            ex.id,
-                            (exerciseRestMap[ex.id] || activeWorkout.restDuration || 90) + 15
-                          )
-                        }
-                        className="min-h-[28px] px-1.5 text-[10px] font-black text-[#94A3B8] hover:text-[#F1F5F9]"
-                      >
-                        +15
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenTempoExKeys((prev) => ({
-                          ...prev,
-                          [noteKey]: !prev[noteKey],
-                        }))
-                      }
-                      className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-black inline-flex items-center gap-1 ${
-                        openTempoExKeys[noteKey]
-                          ? 'bg-[#E62129]/15 border-[#E62129]/55 text-[#FCA5A5]'
-                          : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
-                      }`}
-                    >
-                      <Timer className="w-3 h-3" />
-                      <span>Tempo</span>
-                    </button>
-
-                    {!ex.isCardio && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateActiveWorkout((prevW) => ({
-                            ...prevW,
-                            exercises: prevW.exercises.map((exItem, i) =>
-                              i === exIdx
-                                ? { ...exItem, unilateral: !exItem.unilateral }
-                                : exItem
-                            ),
-                          }))
-                        }
-                        title="Registrar repeticiones izquierda y derecha por separado"
-                        className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-black ${
-                          item.unilateral
-                            ? 'bg-[#A855F7]/18 border-[#A855F7]/55 text-[#D8B4FE]'
-                            : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
-                        }`}
-                      >
-                        L/R
-                      </button>
-                    )}
-
-                    {!ex.isCardio && !ex.isBodyweight && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const sessionTop1Rm = Math.max(
-                            0,
-                            ...item.sets.map((s) =>
-                              Number(s.weight) > 0 && Number(s.reps) > 0
-                                ? calculateEstimated1RM(Number(s.weight), Number(s.reps))
-                                : 0
-                            )
-                          );
-                          const base1Rm = Math.max(
-                            bestOneRm,
-                            prevBestSetOneRm,
-                            sessionTop1Rm
-                          );
-                          setPercentModalState({
-                            exIdx,
-                            exName: ex.name,
-                            initialOneRmKg: base1Rm > 0 ? base1Rm : rampBaseWeight || 60,
-                          });
-                        }}
-                        title="Calculadora rápida de porcentajes sobre tu 1RM"
-                        className="min-h-[28px] px-2 rounded-lg border border-[#1B1E26] bg-[#07080B] hover:border-[#7DD3FC]/55 text-[10px] font-black text-[#CBD5E1] inline-flex items-center gap-1"
-                      >
-                        <Percent className="w-3 h-3 text-[#7DD3FC]" />
-                        <span>% 1RM</span>
-                      </button>
-                    )}
-
-                    {exIdx < activeWorkout.exercises.length - 1 &&
-                      (!item.supersetGroup ||
-                        activeWorkout.exercises[exIdx + 1]?.supersetGroup !== item.supersetGroup) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextGroup =
-                              item.supersetGroup ||
-                              (activeWorkout.exercises.some((e) => e.supersetGroup === 'Sup. A')
-                                ? 'Sup. B'
-                                : 'Sup. A');
-                            onUpdateActiveWorkout((prevW) => ({
-                              ...prevW,
-                              exercises: prevW.exercises.map((exItem, i) =>
-                                i === exIdx || i === exIdx + 1
-                                  ? { ...exItem, supersetGroup: nextGroup }
-                                  : exItem
-                              ),
-                            }));
-                            onToast(`Biserie enlazada en ${nextGroup}: el descanso corre al cerrar el par.`);
-                          }}
-                          title="Agrupar este ejercicio con el siguiente en una biserie"
-                          className="min-h-[28px] px-2 rounded-lg border border-[#1B1E26] bg-[#07080B] hover:border-[#E62129]/50 text-[10px] font-black text-[#CBD5E1] inline-flex items-center gap-1"
-                        >
-                          <Link2 className="w-3 h-3 text-[#FCA5A5]" />
-                          <span>Enlazar sig.</span>
-                        </button>
-                      )}
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenJointPickerKeys((prev) => ({
-                          ...prev,
-                          [noteKey]: !prev[noteKey],
-                        }))
-                      }
-                      title="Marcar molestia o dolor articular"
-                      className={`min-h-[28px] px-2 rounded-lg border text-[10px] font-black inline-flex items-center gap-1 ${
-                        openJointPickerKeys[noteKey] || jointAlert
-                          ? 'bg-amber-500/15 border-amber-500/55 text-[#FCD34D]'
-                          : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] hover:text-[#F1F5F9]'
-                      }`}
-                    >
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Molestia</span>
-                    </button>
-                  </div>
-                  )}
+                  {/* Controles secundarios ahora viven dentro del menú ⋯ para mantener la vista ligera */}
 
                   {jointAlert && (
                     <div className="mt-2 rounded-xl bg-[#1A1308] border border-amber-500/45 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
@@ -3627,65 +3455,6 @@ export function TrainTab({
                     </div>
                   )}
 
-                  {/* Sugerencia de doble progresión adaptada al check-in */}
-                  {!ex.isCardio && (() => {
-                    const dp = evaluateDoubleProgression({
-                      exercise: ex,
-                      targetReps: item.targetReps,
-                      prevSets: prevHist?.sets,
-                    });
-                    if (!dp) return null;
-                    const readiness = evaluateCheckInPrReadiness({
-                      checkIn: preCheckIn,
-                      energyFallback: energyMap[getLocalDateKey()] || 0,
-                      sleepFallback: sleepReadiness.hoursLogged,
-                      deloadActive: deloadModeState.active,
-                      exerciseJointAffected: Boolean(checkInAdjustment?.affectedJointLabel),
-                      affectedJointLabel: checkInAdjustment?.affectedJointLabel,
-                    });
-                    const showRaiseBtn = hasUnconfirmedSets && readiness.canRaiseLoad;
-                    return (
-                      <div
-                        className={`mt-2 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[11px] ${readiness.bannerClass}`}
-                      >
-                        <div className="flex-1 min-w-[180px] flex flex-col gap-0.5">
-                          <span className="font-extrabold leading-snug">
-                            {readiness.canRaiseLoad
-                              ? `Apto para subir carga · ${dp.summaryText}`
-                              : `${readiness.badgeLabel} · Ya cumpliste el tope en ${dp.topWeightKg} kg`}
-                          </span>
-                          <span className="text-[10.5px] opacity-85 leading-snug">
-                            {readiness.reason}
-                          </span>
-                        </div>
-                        {showRaiseBtn && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onUpdateActiveWorkout((prevW) => ({
-                                ...prevW,
-                                exercises: prevW.exercises.map((exItem, i) =>
-                                  i !== exIdx
-                                    ? exItem
-                                    : {
-                                        ...exItem,
-                                        sets: exItem.sets.map((s) =>
-                                          s.done ? s : { ...s, weight: dp.nextWeightKg }
-                                        ),
-                                      }
-                                ),
-                              }));
-                              onToast(`Carga actualizada a ${dp.nextWeightKg} kg en series pendientes.`);
-                            }}
-                            className="min-h-[28px] px-2.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 font-black shrink-0 whitespace-nowrap"
-                          >
-                            Subir a {Math.round(kgToDisplay(dp.nextWeightKg, weightUnit) * 2) / 2} {weightUnit}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })()}
-
                   {/* Escala automática por serie según tus registros */}
                   {!ex.isCardio && (bestOneRm > 0 || prBest > 0 || prevMaxWeight > 0) && (
                     <div className="mt-2 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px]">
@@ -3705,232 +3474,353 @@ export function TrainTab({
                     </div>
                   )}
 
-                  {/* Aviso de estancamiento por ejercicio */}
-                  {!ex.isCardio && (() => {
-                    const plateau = detectPlateauForExercise(
-                      user,
-                      item.exId,
-                      ex.name,
-                      3
-                    );
-                    if (!plateau) return null;
-                    const isSevere = plateau.severity === 'plateau';
+                  {/* Guía de hoy plegable (doble progresión, estancamiento, últimas sesiones y consolidar carga) */}
+                  {(() => {
+                    const isGuideOpen = Boolean(openGuideExKeys[noteKey]);
+                    const dp = !ex.isCardio
+                      ? evaluateDoubleProgression({
+                          exercise: ex,
+                          targetReps: item.targetReps,
+                          prevSets: prevHist?.sets,
+                        })
+                      : null;
+                    const readiness = dp
+                      ? evaluateCheckInPrReadiness({
+                          checkIn: preCheckIn,
+                          energyFallback: energyMap[getLocalDateKey()] || 0,
+                          sleepFallback: sleepReadiness.hoursLogged,
+                          deloadActive: deloadModeState.active,
+                          exerciseJointAffected: Boolean(checkInAdjustment?.affectedJointLabel),
+                          affectedJointLabel: checkInAdjustment?.affectedJointLabel,
+                        })
+                      : null;
+                    const plateau = !ex.isCardio
+                      ? detectPlateauForExercise(user, item.exId, ex.name, 3)
+                      : null;
+
+                    const summaryText = plateau
+                      ? `${plateau.severity === 'plateau' ? 'Estancamiento' : 'Atención'} (${plateau.stalledSessions} ses.) · ${overloadSuggestion.headline}`
+                      : dp && readiness
+                      ? readiness.canRaiseLoad
+                        ? `Apto subir a ${Math.round(kgToDisplay(dp.nextWeightKg, weightUnit) * 2) / 2} ${weightUnit}`
+                        : readiness.badgeLabel
+                      : overloadSuggestion.headline;
+
                     return (
-                      <div
-                        className={`mt-2 px-3 py-2 rounded-xl border flex flex-col gap-0.5 text-[11px] ${
-                          isSevere
-                            ? 'bg-orange-500/12 border-orange-500/45 text-orange-100'
-                            : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
-                        }`}
-                      >
-                        <div className="font-black flex items-center justify-between gap-2 flex-wrap">
-                          <span>
-                            {isSevere ? '🟠 Estancamiento detectado' : '⚠️ Atención de progreso'} · {plateau.stalledSessions} sesiones
-                          </span>
-                          {plateau.suggestedDeloadWeightKg > 0 && hasUnconfirmedSets && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const targetDeload = plateau.suggestedDeloadWeightKg;
-                                onUpdateActiveWorkout((prevW) => ({
-                                  ...prevW,
-                                  exercises: prevW.exercises.map((exItem, i) =>
-                                    i !== exIdx
-                                      ? exItem
-                                      : {
-                                          ...exItem,
-                                          sets: exItem.sets.map((setRow) =>
-                                            setRow.done
-                                              ? setRow
-                                              : { ...setRow, weight: targetDeload }
-                                          ),
-                                        }
-                                  ),
-                                }));
-                                onToast(
-                                  `Descarga aplicada (${targetDeload} kg) en series pendientes.`
-                                );
+                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#1B1E26] overflow-hidden">
+                        <button
+                          type="button"
+                          aria-expanded={isGuideOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenGuideExKeys((prev) => ({
+                              ...prev,
+                              [noteKey]: !prev[noteKey],
+                            }));
+                          }}
+                          className="w-full min-h-[38px] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TrendingUp
+                              className="w-3.5 h-3.5 shrink-0"
+                              style={{
+                                color: plateau
+                                  ? '#FB923C'
+                                  : dp && readiness?.canRaiseLoad
+                                  ? '#34D399'
+                                  : overloadSuggestion.accentColor,
                               }}
-                              className="min-h-[28px] px-2.5 rounded-lg bg-amber-500/20 border border-amber-400/55 text-[10px] font-black text-amber-100 hover:bg-amber-500/30 tabular-nums shrink-0"
-                            >
-                              Aplicar descarga {plateau.suggestedDeloadWeightKg} kg
-                            </button>
-                          )}
-                        </div>
-                        <span className="text-[10.5px] opacity-90">
-                          {plateau.recommendation}
-                        </span>
+                            />
+                            <span className="text-[11px] font-bold text-[#E2E8F0] truncate">
+                              Guía de hoy · {summaryText}
+                            </span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#94A3B8] shrink-0 whitespace-nowrap">
+                            {isGuideOpen ? 'Ocultar' : 'Ver'}
+                            {isGuideOpen ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                        </button>
+
+                        {isGuideOpen && (
+                          <div className="px-2.5 pb-2.5 pt-1 border-t border-[#1B1E26] flex flex-col gap-2">
+                            {dp && readiness && (
+                              <div
+                                className={`px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[11px] ${readiness.bannerClass}`}
+                              >
+                                <div className="flex-1 min-w-[180px] flex flex-col gap-0.5">
+                                  <span className="font-extrabold leading-snug">
+                                    {readiness.canRaiseLoad
+                                      ? `Apto para subir carga · ${dp.summaryText}`
+                                      : `${readiness.badgeLabel} · Ya cumpliste el tope en ${dp.topWeightKg} kg`}
+                                  </span>
+                                  <span className="text-[10.5px] opacity-85 leading-snug">
+                                    {readiness.reason}
+                                  </span>
+                                </div>
+                                {hasUnconfirmedSets && readiness.canRaiseLoad && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdateActiveWorkout((prevW) => ({
+                                        ...prevW,
+                                        exercises: prevW.exercises.map((exItem, i) =>
+                                          i !== exIdx
+                                            ? exItem
+                                            : {
+                                                ...exItem,
+                                                sets: exItem.sets.map((s) =>
+                                                  s.done ? s : { ...s, weight: dp.nextWeightKg }
+                                                ),
+                                              }
+                                        ),
+                                      }));
+                                      onToast(`Carga actualizada a ${dp.nextWeightKg} kg en series pendientes.`);
+                                    }}
+                                    className="min-h-[28px] px-2.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 font-black shrink-0 whitespace-nowrap"
+                                  >
+                                    Subir a {Math.round(kgToDisplay(dp.nextWeightKg, weightUnit) * 2) / 2} {weightUnit}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {plateau && (
+                              <div
+                                className={`px-3 py-2 rounded-xl border flex flex-col gap-0.5 text-[11px] ${
+                                  plateau.severity === 'plateau'
+                                    ? 'bg-orange-500/12 border-orange-500/45 text-orange-100'
+                                    : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
+                                }`}
+                              >
+                                <div className="font-black flex items-center justify-between gap-2 flex-wrap">
+                                  <span>
+                                    {plateau.severity === 'plateau' ? 'Estancamiento detectado' : 'Atención de progreso'} · {plateau.stalledSessions} sesiones
+                                  </span>
+                                  {plateau.suggestedDeloadWeightKg > 0 && hasUnconfirmedSets && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const targetDeload = plateau.suggestedDeloadWeightKg;
+                                        onUpdateActiveWorkout((prevW) => ({
+                                          ...prevW,
+                                          exercises: prevW.exercises.map((exItem, i) =>
+                                            i !== exIdx
+                                              ? exItem
+                                              : {
+                                                  ...exItem,
+                                                  sets: exItem.sets.map((setRow) =>
+                                                    setRow.done
+                                                      ? setRow
+                                                      : { ...setRow, weight: targetDeload }
+                                                  ),
+                                                }
+                                          ),
+                                        }));
+                                        onToast(
+                                          `Descarga aplicada (${targetDeload} kg) en series pendientes.`
+                                        );
+                                      }}
+                                      className="min-h-[28px] px-2.5 rounded-lg bg-amber-500/20 border border-amber-400/55 text-[10px] font-black text-amber-100 hover:bg-amber-500/30 tabular-nums shrink-0"
+                                    >
+                                      Aplicar descarga {plateau.suggestedDeloadWeightKg} kg
+                                    </button>
+                                  )}
+                                </div>
+                                <span className="text-[10.5px] opacity-90">
+                                  {plateau.recommendation}
+                                </span>
+                              </div>
+                            )}
+
+                            {recentSessions.length > 0 && (
+                              <div className="px-2.5 py-2 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] flex flex-col gap-1.5 min-w-0 w-full text-[11px] tabular-nums">
+                                <span className="text-[#8A92A2] font-bold">
+                                  Últimas sesiones ({recentSessions.length}):
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                  {recentSessions.map((sess, rIdx) => {
+                                    const topSet =
+                                      [...sess.sets].sort(
+                                        (a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0)
+                                      )[0] || sess.sets[0];
+                                    const dateLabel = new Date(sess.date).toLocaleDateString(
+                                      'es-ES',
+                                      { day: '2-digit', month: '2-digit' }
+                                    );
+                                    const wPart =
+                                      topSet && topSet.weight !== ''
+                                        ? `${topSet.weight}${ex.isCardio ? ' m' : ' kg'}`
+                                        : ex.isBodyweight
+                                        ? 'PC'
+                                        : '—';
+                                    const rPart =
+                                      topSet && topSet.reps !== '' ? ` × ${topSet.reps}` : '';
+                                    const rirPart =
+                                      !cleanWorkoutMode &&
+                                      topSet &&
+                                      topSet.rir !== undefined &&
+                                      topSet.rir !== ''
+                                        ? ` · RIR ${topSet.rir}`
+                                        : '';
+                                    return (
+                                      <span
+                                        key={`${sess.date}_${rIdx}`}
+                                        className={`px-2 py-0.5 rounded-lg border leading-snug whitespace-nowrap ${
+                                          rIdx === 0
+                                            ? 'bg-[#E62129]/12 border-[#E62129]/45 text-[#FEE2E2] font-bold'
+                                            : 'bg-[#07080B] border-[#1B1E26] text-[#94A3B8] font-semibold'
+                                        }`}
+                                      >
+                                        {dateLabel}: {wPart}
+                                        {rPart}
+                                        {rirPart}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="px-2.5 py-2 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] flex flex-col gap-1">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="text-[11px] font-black uppercase tracking-wide"
+                                    style={{ color: overloadSuggestion.accentColor }}
+                                  >
+                                    {overloadSuggestion.badge}
+                                  </span>
+                                  <span className="text-[10px] text-[#64748B] font-semibold">
+                                    · orientativo
+                                  </span>
+                                </div>
+                                {overloadSuggestion.suggestedWeight !== null &&
+                                  (overloadSuggestion.suggestedWeight > 0 || ex.isBodyweight) &&
+                                  hasUnconfirmedSets && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const targetW = overloadSuggestion.suggestedWeight!;
+                                        onUpdateActiveWorkout((prevW) => {
+                                          const hasEmptyPending = item.sets.some(
+                                            (r) => !r.done && r.weight === ''
+                                          );
+                                          const nextEx = prevW.exercises.map((exItem, i) =>
+                                            i !== exIdx
+                                              ? exItem
+                                              : {
+                                                  ...exItem,
+                                                  sets: exItem.sets.map((setRow) => {
+                                                    if (setRow.done) return setRow;
+                                                    if (hasEmptyPending && setRow.weight !== '') {
+                                                      return setRow;
+                                                    }
+                                                    return { ...setRow, weight: targetW };
+                                                  }),
+                                                }
+                                          );
+                                          return { ...prevW, exercises: nextEx };
+                                        });
+                                        onToast(
+                                          `Carga orientativa aplicada (${targetW} ${
+                                            ex.isCardio ? 'min' : 'kg'
+                                          }). Puedes editarla libremente.`
+                                        );
+                                      }}
+                                      className="min-h-[26px] px-2.5 rounded-lg bg-[#101218] border border-[#E62129]/45 text-[11px] font-extrabold text-[#FCA5A5] hover:border-[#E62129] whitespace-nowrap"
+                                    >
+                                      Aplicar {overloadSuggestion.suggestedWeight}{' '}
+                                      {ex.isCardio ? 'min' : 'kg'}
+                                    </button>
+                                  )}
+                              </div>
+                              <div className="text-xs font-extrabold text-[#F1F5F9]">
+                                {overloadSuggestion.headline}
+                              </div>
+                              {!cleanWorkoutMode && (
+                                <p className="text-[11px] text-[#94A3B8] leading-snug">
+                                  {overloadSuggestion.detail}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
 
-                  {/* Historial de las últimas 2-3 sesiones en un vistazo */}
-                  {recentSessions.length > 0 && (
-                    <div className="mt-2 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-col gap-1.5 min-w-0 w-full text-[11px] tabular-nums">
-                      <span className="text-[#8A92A2] font-bold">
-                        Últimas sesiones ({recentSessions.length}):
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        {recentSessions.map((sess, rIdx) => {
-                          const topSet =
-                            [...sess.sets].sort(
-                              (a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0)
-                            )[0] || sess.sets[0];
-                          const dateLabel = new Date(sess.date).toLocaleDateString(
-                            'es-ES',
-                            { day: '2-digit', month: '2-digit' }
-                          );
-                          const wPart =
-                            topSet && topSet.weight !== ''
-                              ? `${topSet.weight}${ex.isCardio ? ' m' : ' kg'}`
-                              : ex.isBodyweight
-                              ? 'PC'
-                              : '—';
-                          const rPart =
-                            topSet && topSet.reps !== '' ? ` × ${topSet.reps}` : '';
-                          const rirPart =
-                            !cleanWorkoutMode &&
-                            topSet &&
-                            topSet.rir !== undefined &&
-                            topSet.rir !== ''
-                              ? ` · RIR ${topSet.rir}`
-                              : '';
-                          return (
-                            <span
-                              key={`${sess.date}_${rIdx}`}
-                              className={`px-2.5 py-1 rounded-lg border leading-snug whitespace-normal sm:whitespace-nowrap break-words max-w-full ${
-                                rIdx === 0
-                                  ? 'bg-[#E62129]/12 border-[#E62129]/45 text-[#FEE2E2] font-bold'
-                                  : 'bg-[#0A0B0F] border-[#1B1E26] text-[#94A3B8] font-semibold'
-                              }`}
-                            >
-                              {dateLabel}: {wPart}
-                              {rPart}
-                              {rirPart}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Sugerencia de sobrecarga progresiva (orientativa y editable) */}
-                  <div className="mt-2 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <TrendingUp
-                          className="w-3.5 h-3.5 shrink-0"
-                          style={{ color: overloadSuggestion.accentColor }}
-                        />
-                        <span
-                          className="text-[11px] font-black uppercase tracking-wide"
-                          style={{ color: overloadSuggestion.accentColor }}
+                  {/* Fila compacta: Ramp up + Discos por lado */}
+                  {(showRampUpSection || isBarbellExercise(ex)) && (
+                    <div
+                      className={`mt-2 grid gap-1.5 ${
+                        showRampUpSection && isBarbellExercise(ex)
+                          ? 'grid-cols-2'
+                          : 'grid-cols-1'
+                      }`}
+                    >
+                      {showRampUpSection && (
+                        <button
+                          type="button"
+                          aria-expanded={isRampUpOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedRampUpKeys((prev) => ({
+                              ...prev,
+                              [rampKey]: !prev[rampKey],
+                            }));
+                          }}
+                          className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-extrabold flex items-center justify-between gap-1.5 ${
+                            isRampUpOpen
+                              ? 'bg-[#F59E0B]/15 border-[#F59E0B]/55 text-[#FCD34D]'
+                              : 'bg-[#07080B] border-[#1B1E26] text-[#FCD34D]'
+                          }`}
                         >
-                          {overloadSuggestion.badge}
-                        </span>
-                        <span className="text-[10px] text-[#64748B] font-semibold">
-                          · orientativo
-                        </span>
-                      </div>
-                      {overloadSuggestion.suggestedWeight !== null &&
-                        (overloadSuggestion.suggestedWeight > 0 ||
-                          ex.isBodyweight) &&
-                        hasUnconfirmedSets && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const targetW = overloadSuggestion.suggestedWeight!;
-                              onUpdateActiveWorkout((prevW) => {
-                                const hasEmptyPending = item.sets.some(
-                                  (r) => !r.done && r.weight === ''
-                                );
-                                const nextEx = prevW.exercises.map((exItem, i) =>
-                                  i !== exIdx
-                                    ? exItem
-                                    : {
-                                        ...exItem,
-                                        sets: exItem.sets.map((setRow) => {
-                                          if (setRow.done) return setRow;
-                                          if (hasEmptyPending && setRow.weight !== '') {
-                                            return setRow;
-                                          }
-                                          return {
-                                            ...setRow,
-                                            weight: targetW,
-                                          };
-                                        }),
-                                      }
-                                );
-                                return { ...prevW, exercises: nextEx };
-                              });
-                              onToast(
-                                `Carga orientativa aplicada (${targetW} ${
-                                  ex.isCardio ? 'min' : 'kg'
-                                }). Puedes editarla libremente.`
-                              );
-                            }}
-                            className="min-h-[26px] px-2.5 rounded-lg bg-[#101218] border border-[#E62129]/45 text-[11px] font-extrabold text-[#FCA5A5] hover:border-[#E62129] whitespace-nowrap"
-                          >
-                            Aplicar {overloadSuggestion.suggestedWeight}{' '}
-                            {ex.isCardio ? 'min' : 'kg'}
-                          </button>
-                        )}
-                    </div>
-                    <div className="text-xs font-extrabold text-[#F1F5F9]">
-                      {overloadSuggestion.headline}
-                    </div>
-                    {!cleanWorkoutMode && (
-                      <p className="text-[11px] text-[#94A3B8] leading-snug">
-                        {overloadSuggestion.detail}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Ramp up desplegable (plegado por defecto, solo ejercicios principales y multiarticulares) */}
-                  {showRampUpSection && (
-                    <div className="mt-2 rounded-xl bg-[#07080B] border border-[#F59E0B]/30 overflow-hidden">
-                      <button
-                        type="button"
-                        aria-expanded={isRampUpOpen}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExpandedRampUpKeys((prev) => ({
-                            ...prev,
-                            [rampKey]: !prev[rampKey],
-                          }));
-                        }}
-                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                          <Flame className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
-                          <span className="text-[11px] font-black uppercase tracking-wide text-[#FCD34D]">
-                            Ramp up
-                          </span>
-                          <span className="text-[10px] font-semibold text-[#94A3B8]">
-                            · Aproximación
-                          </span>
-                          {rampUpSets.length > 0 ? (
-                            <span className="text-[10.5px] font-extrabold text-[#FDE68A] tabular-nums">
-                              ({rampUpSets.length} {rampUpSets.length === 1 ? 'serie' : 'series'}:{' '}
-                              {rampUpSets.map((st) => st.weight).join(' → ')} kg)
+                          <span className="inline-flex items-center gap-1 min-w-0 truncate">
+                            <Flame className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              Ramp up{rampUpSets.length > 0 ? ` (${rampUpSets.length})` : ''}
                             </span>
-                          ) : (
-                            <span className="text-[10px] text-[#64748B]">
-                              (ingresa peso para calcular)
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-[#F59E0B]/12 border border-[#F59E0B]/30 text-[#FBBF24]">
-                            No suma
                           </span>
                           <ChevronRight
-                            className={`w-3.5 h-3.5 text-[#FCD34D] transition-transform duration-200 ${
+                            className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
                               isRampUpOpen ? 'rotate-90' : ''
                             }`}
                           />
-                        </div>
-                      </button>
+                        </button>
+                      )}
+                      {isBarbellExercise(ex) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const defaultTarget =
+                              rampBaseWeight > 0
+                                ? rampBaseWeight
+                                : Number(item.sets[0]?.weight) || 60;
+                            setPlateModalState({
+                              title: ex.name,
+                              initialTotalKg: Math.max(0, defaultTarget),
+                              initialBarKg: plateCalcBarByKey[rampKey] ?? 20,
+                            });
+                          }}
+                          className="min-h-[36px] px-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#C084FC]/60 text-[11px] font-extrabold text-[#C084FC] flex items-center justify-between gap-1.5"
+                        >
+                          <span className="truncate tabular-nums">
+                            Discos · {Math.round(kgToDisplay(rampBaseWeight || Number(item.sets[0]?.weight) || 60, weightUnit) * 2) / 2}{weightUnit}
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Contenido desplegable de Ramp up */}
+                  {showRampUpSection && (
+                    <div className="mt-1 rounded-xl bg-[#07080B] overflow-hidden">
 
                       <div
                         className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
@@ -4412,139 +4302,7 @@ export function TrainTab({
                     );
                   })()}
 
-                  {/* Calculadora de discos por lado (ejercicios con barra) */}
-                  {isBarbellExercise(ex) && (() => {
-                    const isPlateOpen = Boolean(plateCalcOpenKeys[rampKey]);
-                    const barKg = plateCalcBarByKey[rampKey] ?? 20;
-                    const defaultTarget =
-                      rampBaseWeight > 0
-                        ? rampBaseWeight
-                        : Number(item.sets[0]?.weight) || 60;
-                    const rawTargetStr =
-                      plateCalcWeightByKey[rampKey] ?? String(defaultTarget);
-                    const parsedTarget = Math.max(0, Number(rawTargetStr) || 0);
-                    const plateCalc = calculatePlatesPerSide(parsedTarget, barKg);
-
-                    return (
-                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#A855F7]/30 overflow-hidden">
-                        <button
-                          type="button"
-                          aria-expanded={isPlateOpen}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPlateCalcOpenKeys((prev) => ({
-                              ...prev,
-                              [rampKey]: !prev[rampKey],
-                            }));
-                          }}
-                          className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                            <span className="text-xs">🏋️</span>
-                            <span className="text-[11px] font-black uppercase tracking-wide text-[#C084FC]">
-                              Discos por lado
-                            </span>
-                            <span className="text-[10.5px] font-bold text-slate-300 tabular-nums">
-                              · {parsedTarget} kg (barra {barKg} kg)
-                            </span>
-                          </div>
-                          <ChevronRight
-                            className={`w-3.5 h-3.5 text-[#C084FC] transition-transform duration-200 ${
-                              isPlateOpen ? 'rotate-90' : ''
-                            }`}
-                          />
-                        </button>
-
-                        {isPlateOpen && (
-                          <div
-                            className="px-3 pb-2.5 pt-2 border-t border-[#1B1E26] space-y-2 text-xs"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] font-bold text-slate-400">
-                                  Total kg:
-                                </span>
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  step="0.5"
-                                  min="0"
-                                  value={rawTargetStr}
-                                  onChange={(e) =>
-                                    setPlateCalcWeightByKey((prev) => ({
-                                      ...prev,
-                                      [rampKey]: e.target.value,
-                                    }))
-                                  }
-                                  className="w-20 min-h-[30px] px-2 rounded-lg bg-[#0A0B0F] border border-[#1B1E26] text-xs font-black text-white tabular-nums"
-                                />
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <span className="text-[10px] font-bold text-slate-400">
-                                  Barra:
-                                </span>
-                                {BAR_WEIGHT_PRESETS_KG.map((bw) => (
-                                  <button
-                                    key={bw}
-                                    type="button"
-                                    onClick={() =>
-                                      setPlateCalcBarByKey((prev) => ({
-                                        ...prev,
-                                        [rampKey]: bw,
-                                      }))
-                                    }
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-black border tabular-nums ${
-                                      barKg === bw
-                                        ? 'bg-[#A855F7] text-slate-950 border-[#A855F7]'
-                                        : 'bg-[#0A0B0F] border-[#1B1E26] text-slate-300'
-                                    }`}
-                                  >
-                                    {bw}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
-                            {plateCalc.plates.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
-                                <span className="text-[10.5px] font-bold text-slate-300">
-                                  Por lado:
-                                </span>
-                                {plateCalc.plates.map((pl) => (
-                                  <span
-                                    key={pl.weightKg}
-                                    className="px-2 py-0.5 rounded-lg border text-[11px] font-black text-white"
-                                    style={{
-                                      borderColor: `${pl.color}88`,
-                                      backgroundColor: `${pl.color}22`,
-                                    }}
-                                  >
-                                    {pl.count} × {pl.weightKg} kg
-                                  </span>
-                                ))}
-                                <span className="text-[10px] text-slate-400 ml-auto">
-                                  Cargado: {plateCalc.loadedTotalKg} kg
-                                </span>
-                              </div>
-                            ) : (
-                              <div className="text-[11px] text-slate-400">
-                                {plateCalc.barOnly
-                                  ? `Solo barra (${barKg} kg) — sin discos adicionales.`
-                                  : 'Ingresa un peso mayor a la barra.'}
-                              </div>
-                            )}
-
-                            {plateCalc.remainderPerSideKg > 0 && (
-                              <div className="text-[10px] text-amber-300 font-semibold">
-                                Resto sin cubrir por lado: {plateCalc.remainderPerSideKg} kg (disco mínimo 1.25 kg)
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
+                  {/* La calculadora de discos por lado ahora se abre desde el botón compacto Discos de arriba */}
 
                   <div className="grid grid-cols-[30px_minmax(0,1fr)_minmax(56px,70px)_minmax(52px,66px)_38px] sm:grid-cols-[38px_minmax(0,1fr)_76px_76px_44px] gap-1 sm:gap-1.5 items-center mt-3 text-[11px] font-bold text-[#8A92A2] text-center">
                     <div>Serie</div>
@@ -4615,6 +4373,9 @@ export function TrainTab({
 
                       const isNextPendingSet =
                         !s.done && item.sets.findIndex((st) => !st.done) === sIdx;
+                      const setRowKey = `${activeWorkout.startedAt}_${exIdx}_${ex.id}_${sIdx}`;
+                      const showSetExtras =
+                        isNextPendingSet || Boolean(expandedSetKeys[setRowKey]);
                       const autoLoad = classifySetLoadZone({
                         weightKg: Number(s.weight) || 0,
                         reps: Number(s.reps) || 0,
@@ -5167,6 +4928,9 @@ export function TrainTab({
                           </button>
                           </div>
 
+                          {/* Extras solo en la serie activa o desplegada */}
+                          {showSetExtras && (
+                          <>
                           {/* Ajuste rápido de peso (+-2.5 kg / +-5 kg) */}
                           {!ex.isCardio && (
                             <div className="flex items-center justify-between gap-1.5 px-1.5 pt-1.5 mt-1 border-t border-[#1B1E26]/45 flex-wrap">
@@ -5585,6 +5349,34 @@ export function TrainTab({
                                 </span>
                               )}
                             </div>
+                          )}
+                          </>
+                          )}
+                          {!showSetExtras && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSetKeys((prev) => ({
+                                  ...prev,
+                                  [setRowKey]: true,
+                                }))
+                              }
+                              className="w-full px-2 pt-0.5 flex items-center justify-between gap-2 text-[10px] text-[#64748B] hover:text-[#CBD5E1] tabular-nums"
+                            >
+                              <span>
+                                {[
+                                  s.rir !== undefined && s.rir !== ''
+                                    ? `RIR ${s.rir}`
+                                    : null,
+                                  !ex.isCardio && liveOneRm > 0
+                                    ? `1RM ${liveOneRm} kg`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || 'Ajuste · RIR · 1RM'}
+                              </span>
+                              <span className="font-bold">Extras ▾</span>
+                            </button>
                           )}
                         </div>
                       );
