@@ -45,6 +45,7 @@ import {
   WeeklySundaySummaryModal,
   formatLocalDateKey,
 } from './components/WeeklySundaySummary';
+import { OfflineNoticeBanner } from './components/OfflineNoticeBanner';
 import { WelcomeTutorialModal } from './components/WelcomeTutorialModal';
 import {
   applyDetectedStepsToWellness,
@@ -441,7 +442,8 @@ export default function App() {
 
   useEffect(() => {
     const now = new Date();
-    if (now.getDay() !== 0) return;
+    const day = now.getDay();
+    if (day !== 0 && day !== 1) return;
     if (
       !currentUser ||
       !currentUser.profileSetup ||
@@ -4181,6 +4183,8 @@ export default function App() {
               </div>
             </div>
           )}
+
+        <OfflineNoticeBanner />
 
         <div key={mainTab} className="af-view-enter">
         {mainTab === 'entrenar' && (

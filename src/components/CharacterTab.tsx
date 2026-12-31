@@ -1186,15 +1186,15 @@ export function CharacterTab({
           <VisualPreferencesPanel user={user} />
 
           {/* Respaldo y Restauración JSON */}
-          <div className="bg-[#0A0B0F] border border-[#1B1E26] rounded-2xl p-4 space-y-3">
+          <div className="af-card rounded-2xl p-4 space-y-3">
             <div>
-              <h3 className="text-sm font-bold text-[#F1F5F9]">
+              <h3 className="text-sm font-bold af-primary-text">
                 Respaldo y Restauración (JSON)
               </h3>
-              <p className="text-xs text-[#8A92A2] mt-0.5">
+              <p className="text-xs af-muted-text mt-0.5">
                 Exporta tu progreso completo (rutinas, historial, notas y metas) o restaura un archivo validado.
               </p>
-              <p className="text-[11px] text-[#94A3B8] mt-1 tabular-nums">
+              <p className="text-[11px] af-muted-text mt-1 tabular-nums">
                 Último respaldo:{' '}
                 {(() => {
                   const ts = getLastBackupAt(user.username);

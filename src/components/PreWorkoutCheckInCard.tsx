@@ -40,6 +40,10 @@ interface PreWorkoutCheckInCardProps {
   sleepFallback?: number;
   defaultOpen?: boolean;
   compact?: boolean;
+  suggestedLoadPct?: number | null;
+  onApplyLoadPct?: (loadPct: number) => void;
+  canUndoLoadPct?: boolean;
+  onUndoLoadPct?: () => void;
   onUpdate: (patch: PreWorkoutCheckInPatch) => void;
   onOpenWizard?: () => void;
 }
@@ -56,6 +60,10 @@ export function PreWorkoutCheckInCard({
   sleepFallback,
   defaultOpen = false,
   compact = false,
+  suggestedLoadPct = null,
+  onApplyLoadPct,
+  canUndoLoadPct = false,
+  onUndoLoadPct,
   onUpdate,
   onOpenWizard,
 }: PreWorkoutCheckInCardProps) {
@@ -113,6 +121,40 @@ export function PreWorkoutCheckInCard({
           </button>
         )}
       </div>
+
+      {((suggestedLoadPct !== null && suggestedLoadPct < 100 && onApplyLoadPct) ||
+        (canUndoLoadPct && onUndoLoadPct)) && (
+        <div className="mt-2 pt-2 border-t af-divider flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] af-muted-text">
+            {canUndoLoadPct
+              ? 'Carga ajustada en series pendientes (editable).'
+              : `Sugerencia: ${suggestedLoadPct}% de carga hoy en series pendientes.`}
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {suggestedLoadPct !== null &&
+              suggestedLoadPct < 100 &&
+              onApplyLoadPct &&
+              !canUndoLoadPct && (
+                <button
+                  type="button"
+                  onClick={() => onApplyLoadPct(suggestedLoadPct)}
+                  className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold text-amber-300 border-amber-500/40 whitespace-nowrap"
+                >
+                  Aplicar −{100 - suggestedLoadPct}%
+                </button>
+              )}
+            {canUndoLoadPct && onUndoLoadPct && (
+              <button
+                type="button"
+                onClick={onUndoLoadPct}
+                className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold whitespace-nowrap"
+              >
+                Deshacer
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="mt-3 pt-3 border-t af-divider space-y-3">

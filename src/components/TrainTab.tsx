@@ -31,6 +31,7 @@ import {
   MoreVertical,
   Pause,
   Pencil,
+  Percent,
   Play,
   PlayCircle,
   Plus,
@@ -109,21 +110,31 @@ import { RealLifeStrengthCard } from './RealLifeStrengthCard';
 import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
 import { SessionFeelingsCard } from './SessionFeelingsCard';
 import { SleepPerformanceTrendCard } from './SleepPerformanceTrendCard';
+import { DeloadBannerCard } from './DeloadBannerCard';
+import { DuplicateRoutineVariantModal } from './DuplicateRoutineVariantModal';
 import { EquipmentModeBar } from './EquipmentModeBar';
+import { ExerciseCompareCard } from './ExerciseCompareCard';
 import { MobilityWarmupModal } from './MobilityWarmupModal';
-import {
-  MondayWeeklyRecapModal,
-  MondayWeeklyRecapTrigger,
-} from './MondayWeeklyRecapModal';
+import { MondayWeeklyRecapTrigger } from './MondayWeeklyRecapModal';
+import { MonthlyShareCardModal } from './MonthlyShareCardModal';
+import { OneRmPercentModal } from './OneRmPercentModal';
 import { QuickBackupCard } from './QuickBackupCard';
+import { ReorderExercisesModal } from './ReorderExercisesModal';
+import { RoutineShareCardModal } from './RoutineShareCardModal';
 import { StreakShieldCard } from './StreakShieldCard';
 import { TempoMetronomeBar } from './TempoMetronomeBar';
 import { TodayRoutineShortcutCard } from './TodayRoutineShortcutCard';
 import { WarmupGeneratorModal } from './WarmupGeneratorModal';
 import { WarriorCardModal } from './WarriorCardModal';
+import { WeeklySundaySummaryModal } from './WeeklySundaySummary';
 import { WeeklyVolumeGoalCard } from './WeeklyVolumeGoalCard';
 import { WarmupPrepChecklist } from './WarmupPrepChecklist';
 import type { AnimeFitUserBackupPayload } from '../utils/backupJson';
+import {
+  loadDeloadMode,
+  saveDeloadMode,
+  type DeloadModeState,
+} from '../utils/deloadMode';
 import {
   getEquipmentModeLabel,
   isExerciseCompatibleWithMode,
@@ -133,10 +144,17 @@ import {
   type EquipmentMode,
 } from '../utils/equipmentMode';
 import {
-  buildMondayWeeklyRecap,
-  hasSeenMondayRecap,
-  markMondayRecapSeen,
-} from '../utils/weeklyRecap';
+  evaluateDoubleProgression,
+  isLikelyCompoundExercise,
+} from '../utils/doubleProgression';
+import {
+  EXERCISE_FEELING_META,
+  EXERCISE_FEELING_ORDER,
+  loadExerciseFeelings,
+  saveExerciseFeelings,
+  type ExerciseFeelingKey,
+  type ExerciseFeelingsStore,
+} from '../utils/exerciseFeelings';
 import { getExerciseTechniqueGuide } from '../utils/techniqueGuides';
 import {
   buildSleepHoursUpdate,
@@ -216,12 +234,14 @@ import {
   loadExerciseRestMap,
   loadJointAlerts,
   loadMesocycleState,
+  loadRestDefaultsByCategory,
   loadWeightUnit,
   MUSCLE_RELATED_JOINTS,
   normalizeAssignedDays,
   saveDailyEnergyMap,
   saveExerciseRestMap,
   saveJointAlerts,
+  saveRestDefaultsByCategory,
   saveWeightUnit,
   SET_TYPE_META,
   shareRoutineByCode,
@@ -230,6 +250,7 @@ import {
   type DailyEnergyMap,
   type JointAlertEntry,
   type JointId,
+  type RestCategoryDefaults,
   type WeightUnit,
 } from '../utils/trainingTools';
 import {
@@ -562,6 +583,66 @@ export function TrainTab({
       return next;
     });
   };
+  const [restCategoryDefaults, setRestCategoryDefaults] =
+    useState<RestCategoryDefaults>(() => loadRestDefaultsByCategory(user.username));
+  useEffect(() => {
+    setRestCategoryDefaults(loadRestDefaultsByCategory(user.username));
+  }, [user.username]);
+  const updateRestCategoryDefault = (kind: 'compound' | 'isolation', sec: number) => {
+    const clamped = Math.max(30, Math.min(420, Math.round(sec / 15) * 15));
+    setRestCategoryDefaults((prev) => {
+      const next: RestCategoryDefaults =
+        kind === 'compound'
+          ? { ...prev, compoundSec: clamped }
+          : { ...prev, isolationSec: clamped };
+      saveRestDefaultsByCategory(user.username, next);
+      return next;
+    });
+    onToast(
+      kind === 'compound'
+        ? `Descanso base para compuestos guardado: ${clamped}s`
+        : `Descanso base para aislamiento guardado: ${clamped}s`
+    );
+  };
+  const [percentModalState, setPercentModalState] = useState<{
+    exIdx: number;
+    exName: string;
+    initialOneRmKg: number;
+  } | null>(null);
+  const [monthlyShareOpen, setMonthlyShareOpen] = useState(false);
+  const [activeReorderOpen, setActiveReorderOpen] = useState(false);
+  const [variantRoutine, setVariantRoutine] = useState<Routine | null>(null);
+  const [exerciseFeelingsStore, setExerciseFeelingsStore] =
+    useState<ExerciseFeelingsStore>(() => loadExerciseFeelings(user.username));
+  useEffect(() => {
+    setExerciseFeelingsStore(loadExerciseFeelings(user.username));
+  }, [user.username]);
+  const handleToggleExerciseFeeling = (
+    sessionKey: string,
+    exId: string,
+    feeling: ExerciseFeelingKey
+  ) => {
+    setExerciseFeelingsStore((prev) => {
+      const current = prev.sessionByKey[sessionKey];
+      const nextSession = { ...prev.sessionByKey };
+      const nextLast = { ...prev.lastByExId };
+      if (current === feeling) {
+        delete nextSession[sessionKey];
+      } else {
+        nextSession[sessionKey] = feeling;
+        nextLast[exId] = {
+          feeling,
+          dateIso: new Date().toISOString(),
+        };
+      }
+      const next: ExerciseFeelingsStore = {
+        lastByExId: nextLast,
+        sessionByKey: nextSession,
+      };
+      saveExerciseFeelings(user.username, next);
+      return next;
+    });
+  };
   const [openTempoExKeys, setOpenTempoExKeys] = useState<Record<string, boolean>>({});
   const [swapTargetIdx, setSwapTargetIdx] = useState<number | null>(null);
   const [trendTarget, setTrendTarget] = useState<{ exId: string; exName: string } | null>(null);
@@ -603,6 +684,22 @@ export function TrainTab({
   const [mobilityModalOpen, setMobilityModalOpen] = useState(false);
   const [mondayRecapOpen, setMondayRecapOpen] = useState(false);
   const [equipmentStripOpen, setEquipmentStripOpen] = useState(false);
+  const [shareRoutinePng, setShareRoutinePng] = useState<Routine | null>(null);
+  const [hoySectionOpen, setHoySectionOpen] = useState(true);
+  const [progresoSectionOpen, setProgresoSectionOpen] = useState(false);
+  const [herramientasSectionOpen, setHerramientasSectionOpen] = useState(false);
+  const checkInUndoRef = useRef<ActiveWorkout['exercises'] | null>(null);
+  const [canUndoCheckInLoad, setCanUndoCheckInLoad] = useState(false);
+  const [deloadModeState, setDeloadModeState] = useState<DeloadModeState>(() =>
+    loadDeloadMode(user.username)
+  );
+  useEffect(() => {
+    setDeloadModeState(loadDeloadMode(user.username));
+  }, [user.username]);
+  useEffect(() => {
+    checkInUndoRef.current = null;
+    setCanUndoCheckInLoad(false);
+  }, [activeWorkout?.startedAt]);
   const [equipmentMode, setEquipmentMode] = useState<EquipmentMode>(() =>
     loadEquipmentMode(user.username)
   );
@@ -618,16 +715,28 @@ export function TrainTab({
         : `Equipo actualizado: ${getEquipmentModeLabel(next)}.`
     );
   };
-  useEffect(() => {
-    if (activeWorkout) return;
-    if (new Date().getDay() !== 1) return;
-    if ((user.history || []).length === 0) return;
-    const recap = buildMondayWeeklyRecap(user);
-    if (!hasSeenMondayRecap(user.username, recap.weekKey)) {
-      markMondayRecapSeen(user.username, recap.weekKey);
-      setMondayRecapOpen(true);
-    }
-  }, [activeWorkout, user]);
+  const handleActivateDeload = (loadPct: 85 | 90) => {
+    const next: DeloadModeState = {
+      active: true,
+      startedAt: Date.now(),
+      loadPct,
+      setReduction: 1,
+    };
+    setDeloadModeState(next);
+    saveDeloadMode(user.username, next);
+    onToast(`Semana de descarga activada (${loadPct}% carga sugerida).`);
+  };
+  const handleDeactivateDeload = () => {
+    const next: DeloadModeState = {
+      active: false,
+      startedAt: null,
+      loadPct: 90,
+      setReduction: 1,
+    };
+    setDeloadModeState(next);
+    saveDeloadMode(user.username, next);
+    onToast('Semana de descarga finalizada.');
+  };
   const [smartRestEnabled, setSmartRestEnabled] = useState<boolean>(() => {
     try {
       const raw = window.localStorage.getItem(
@@ -1442,6 +1551,37 @@ export function TrainTab({
       };
     })();
 
+    const remainingTimeInfo = (() => {
+      let undoneSec = 0;
+      let undoneCount = 0;
+      activeWorkout.exercises.forEach((exItem) => {
+        const def = getExerciseById(exItem.exId, user);
+        const baseRest =
+          exerciseRestMap[exItem.exId] ||
+          (def && isLikelyCompoundExercise(def)
+            ? restCategoryDefaults.compoundSec || 120
+            : restCategoryDefaults.isolationSec || 75);
+        exItem.sets.forEach((s) => {
+          if (s.done) return;
+          undoneCount += 1;
+          undoneSec += 35 + baseRest;
+        });
+      });
+      const estRemMin = undoneCount > 0 ? Math.max(1, Math.round(undoneSec / 60)) : 0;
+      const elapsedMin = Math.max(0, Math.floor((now - activeWorkout.startedAt) / 60000));
+      const budgetMin =
+        preCheckIn?.timeAvailable === '30'
+          ? 30
+          : preCheckIn?.timeAvailable === '45'
+          ? 45
+          : preCheckIn?.timeAvailable === '60+'
+          ? 60
+          : null;
+      const projectedTotalMin = elapsedMin + estRemMin;
+      const overByMin = budgetMin !== null ? projectedTotalMin - budgetMin : null;
+      return { estRemMin, budgetMin, overByMin, undoneCount };
+    })();
+
     return (
       <div
         className={`flex flex-col gap-3.5 min-w-0 w-full max-w-full ${
@@ -1459,6 +1599,27 @@ export function TrainTab({
             <div className="text-2xl font-black text-[#FACC15] tabular-nums font-[family-name:var(--font-mono)]">
               {formatDuration(now - activeWorkout.startedAt)}
             </div>
+            {remainingTimeInfo.undoneCount > 0 && (
+              <div className="text-[10.5px] font-semibold tabular-nums mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                <span className="text-[#CBD5E1]">
+                  ~{remainingTimeInfo.estRemMin} min restantes
+                </span>
+                {remainingTimeInfo.budgetMin !== null && remainingTimeInfo.overByMin !== null && (
+                  <span
+                    className={
+                      remainingTimeInfo.overByMin > 3
+                        ? 'text-orange-400 font-bold'
+                        : 'text-emerald-400 font-bold'
+                    }
+                  >
+                    ·{' '}
+                    {remainingTimeInfo.overByMin > 3
+                      ? `+${remainingTimeInfo.overByMin} min sobre ${remainingTimeInfo.budgetMin} min`
+                      : `En tus ${remainingTimeInfo.budgetMin} min`}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="text-right">
@@ -1588,6 +1749,35 @@ export function TrainTab({
                 <span className="text-[#C084FC]"> · Circuito ON</span>
               )}
             </div>
+            {sessionMuscleStats.byMuscle.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setMuscleStripOpen((prev) => !prev)}
+                className="mt-1 max-w-full flex items-center gap-x-2 overflow-x-auto no-scrollbar text-[10.5px] font-bold tabular-nums text-left"
+              >
+                {sessionMuscleStats.byMuscle.map((ms, idx) => {
+                  const allDone = ms.totalSets > 0 && ms.doneSets >= ms.totalSets;
+                  return (
+                    <span
+                      key={ms.muscle}
+                      className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                        allDone ? 'text-emerald-400' : 'text-[#CBD5E1]'
+                      }`}
+                    >
+                      {idx > 0 && (
+                        <span className="text-[#475569] mr-1" aria-hidden="true">
+                          ·
+                        </span>
+                      )}
+                      <span>{ms.muscle}</span>
+                      <span className={allDone ? 'text-emerald-300' : 'text-[#FCA5A5]'}>
+                        {ms.doneSets}/{ms.totalSets}
+                      </span>
+                    </span>
+                  );
+                })}
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -1724,16 +1914,14 @@ export function TrainTab({
           )}
         </div>
 
-        {/* Single compact horizontal tool strip (clean & scrollable on mobile) */}
+        {/* Compact active workout tool strip: 4 key actions; secondary tools live in Herramientas */}
         {!cleanWorkoutMode && (
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0 pb-0.5">
             <button
               type="button"
               onClick={() => setToolsDrawerOpen((prev) => !prev)}
-              className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-black inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                toolsDrawerOpen
-                  ? 'bg-[#E62129]/20 border-[#E62129]/65 text-[#FCA5A5]'
-                  : 'bg-[#101218] border-[#262B38] text-[#F1F5F9] hover:border-[#E62129]/50'
+              className={`min-h-[34px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                toolsDrawerOpen ? 'af-active-seg' : 'af-control-surface'
               }`}
             >
               <span>Herramientas</span>
@@ -1742,21 +1930,8 @@ export function TrainTab({
 
             <button
               type="button"
-              onClick={() => setWarmupStripOpen((prev) => !prev)}
-              className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                warmupStripOpen
-                  ? 'bg-[#1A0D0E] border-[#E62129]/55 text-[#FCA5A5]'
-                  : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-[#E62129]/45'
-              }`}
-            >
-              <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
-              <span>Calentamiento</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setMobilityModalOpen(true)}
-              className="min-h-[32px] px-2.5 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] text-[11px] font-extrabold text-[#CBD5E1] hover:border-amber-400/50 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[34px] px-2.5 rounded-xl af-control-surface text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
             >
               <Timer className="w-3 h-3 text-amber-400 shrink-0" />
               <span>Movilidad</span>
@@ -1765,10 +1940,10 @@ export function TrainTab({
             <button
               type="button"
               onClick={() => setEquipmentStripOpen((prev) => !prev)}
-              className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+              className={`min-h-[34px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
                 equipmentStripOpen || equipmentMode !== 'normal'
-                  ? 'bg-amber-500/15 border-amber-400/55 text-amber-200'
-                  : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-amber-400/45'
+                  ? 'af-active-seg'
+                  : 'af-control-surface'
               }`}
             >
               <ArrowLeftRight className="w-3 h-3 shrink-0" />
@@ -1779,82 +1954,103 @@ export function TrainTab({
               </span>
             </button>
 
-            {sessionMuscleStats.byMuscle.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setMuscleStripOpen((prev) => !prev)}
-                className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap shrink-0 transition-colors ${
-                  muscleStripOpen
-                    ? 'bg-[#0D1420] border-[#38BDF8]/55 text-[#BAE6FD]'
-                    : 'bg-[#0A0B0F] border-[#1B1E26] text-[#94A3B8] hover:border-[#38BDF8]/40'
-                }`}
-              >
-                <span>Músculos ({sessionMuscleStats.byMuscle.length})</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setHiitModalOpen(true)}
-              className="min-h-[32px] px-2.5 rounded-xl bg-amber-500/12 border border-amber-400/40 text-[11px] font-black text-amber-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:bg-amber-500/20 transition-colors"
-            >
-              <Timer className="w-3.5 h-3.5" />
-              <span>HIIT</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setBellModalOpen(true)}
-              className="min-h-[32px] px-2.5 rounded-xl bg-rose-500/12 border border-rose-400/40 text-[11px] font-black text-rose-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0 hover:bg-rose-500/20 transition-colors"
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span>Campana</span>
-            </button>
-
             <button
               type="button"
               onClick={() => {
                 setNotesInitialExId(null);
                 setNotesModalOpen(true);
               }}
-              className="min-h-[32px] px-2.5 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] text-[11px] font-extrabold text-[#CBD5E1] hover:border-white/25 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[34px] px-2.5 rounded-xl af-control-surface text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
             >
               <StickyNote className="w-3 h-3 shrink-0" />
               <span>Notas</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => setSleepStripOpen((prev) => !prev)}
-              className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap shrink-0 transition-colors ${
-                sleepStripOpen
-                  ? 'bg-[#17120A] border-[#FACC15]/55 text-[#FEF08A]'
-                  : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-[#FACC15]/40'
-              }`}
-            >
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: sleepReadiness.color }}
-              />
-              <Moon className="w-3 h-3 text-[#FACC15] shrink-0" />
-              <span>
-                {sleepReadiness.hoursLogged > 0 ? `${sleepReadiness.hoursLogged}h` : 'Sueño'} · RIR{' '}
-                {sleepReadiness.targetRirLabel}
-              </span>
-            </button>
           </div>
         )}
 
-        {!cleanWorkoutMode && (
-          <PreWorkoutCheckInCard
-            checkIn={preCheckIn}
-            energyFallback={energyMap[getLocalDateKey()] || 0}
-            sleepFallback={sleepReadiness.hoursLogged}
-            compact
-            onUpdate={handleUpdatePreCheckIn}
-            onOpenWizard={() => setCheckInModalOpen(true)}
-          />
-        )}
+        {!cleanWorkoutMode && (() => {
+          const suggestedPct = deloadModeState.active
+            ? deloadModeState.loadPct
+            : preCheckIn?.joints && preCheckIn.joints.length > 0
+              ? preCheckIn.jointSeverity === 'media'
+                ? 85
+                : 90
+              : (preCheckIn?.energy !== null &&
+                  preCheckIn?.energy !== undefined &&
+                  preCheckIn.energy <= 2) ||
+                preCheckIn?.intent === 'suave'
+                ? 90
+                : null;
+          return (
+            <PreWorkoutCheckInCard
+              checkIn={preCheckIn}
+              energyFallback={energyMap[getLocalDateKey()] || 0}
+              sleepFallback={sleepReadiness.hoursLogged}
+              compact
+              suggestedLoadPct={suggestedPct}
+              canUndoLoadPct={canUndoCheckInLoad}
+              onApplyLoadPct={(pct) => {
+                const factor = pct / 100;
+                checkInUndoRef.current = activeWorkout.exercises.map((ex) => ({
+                  ...ex,
+                  sets: ex.sets.map((s) => ({ ...s })),
+                }));
+                let adjustedSets = 0;
+                onUpdateActiveWorkout(
+                  (prevW) => ({
+                    ...prevW,
+                    exercises: prevW.exercises.map((ex) => ({
+                      ...ex,
+                      sets: ex.sets.map((s) => {
+                        if (s.done || s.weight === '' || Number(s.weight) <= 0) {
+                          return s;
+                        }
+                        adjustedSets += 1;
+                        const scaled = Math.max(
+                          0.5,
+                          Math.round(Number(s.weight) * factor * 2) / 2
+                        );
+                        return { ...s, weight: scaled };
+                      }),
+                    })),
+                  }),
+                  `Carga ajustada al ${pct}% en series pendientes (editable).`
+                );
+                if (adjustedSets > 0) {
+                  setCanUndoCheckInLoad(true);
+                } else {
+                  checkInUndoRef.current = null;
+                }
+              }}
+              onUndoLoadPct={() => {
+                const prevSnapshot = checkInUndoRef.current;
+                if (!prevSnapshot) return;
+                onUpdateActiveWorkout(
+                  (prevW) => ({
+                    ...prevW,
+                    exercises: prevSnapshot.map((ex, idx) => {
+                      const current = prevW.exercises[idx];
+                      if (!current) return ex;
+                      return {
+                        ...current,
+                        sets: current.sets.map((s, sIdx) =>
+                          s.done || !ex.sets[sIdx]
+                            ? s
+                            : { ...s, weight: ex.sets[sIdx].weight }
+                        ),
+                      };
+                    }),
+                  }),
+                  'Pesos originales restaurados.'
+                );
+                checkInUndoRef.current = null;
+                setCanUndoCheckInLoad(false);
+              }}
+              onUpdate={handleUpdatePreCheckIn}
+              onOpenWizard={() => setCheckInModalOpen(true)}
+            />
+          );
+        })()}
 
         {!cleanWorkoutMode && (equipmentStripOpen || equipmentMode !== 'normal') && (
           <EquipmentModeBar
@@ -2022,11 +2218,32 @@ export function TrainTab({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => setWarmupStripOpen((prev) => !prev)}
+                className={`min-h-[30px] px-2.5 rounded-lg border text-[10.5px] font-bold inline-flex items-center gap-1 transition-colors ${
+                  warmupStripOpen ? 'af-active-seg' : 'af-control-surface'
+                }`}
+              >
+                <Flame className="w-3 h-3 text-amber-400" />
+                <span>Checklist calentamiento</span>
+              </button>
+              {sessionMuscleStats.byMuscle.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setMuscleStripOpen((prev) => !prev)}
+                  className={`min-h-[30px] px-2.5 rounded-lg border text-[10.5px] font-bold tabular-nums transition-colors ${
+                    muscleStripOpen ? 'af-active-seg' : 'af-control-surface'
+                  }`}
+                >
+                  <span>Músculos ({sessionMuscleStats.byMuscle.length})</span>
+                </button>
+              )}
+              <button
+                type="button"
                 onClick={toggleSmartRest}
-                className={`min-h-[30px] px-2.5 rounded-lg border text-[10.5px] font-black transition-colors ${
+                className={`min-h-[30px] px-2.5 rounded-lg border text-[10.5px] font-bold transition-colors ${
                   smartRestEnabled
-                    ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200'
-                    : 'bg-[#0C1018] border-[#21283B] text-slate-400'
+                    ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300'
+                    : 'af-control-surface af-muted-text'
                 }`}
               >
                 Descanso auto: {smartRestEnabled ? energyRestInfo.label : 'OFF'}
@@ -2034,25 +2251,25 @@ export function TrainTab({
               <button
                 type="button"
                 onClick={() => setHiitModalOpen(true)}
-                className="min-h-[30px] px-2.5 rounded-lg bg-amber-500/15 border border-amber-400/45 text-[10.5px] font-black text-amber-200 inline-flex items-center gap-1"
+                className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold inline-flex items-center gap-1"
               >
-                <Timer className="w-3 h-3" />
+                <Timer className="w-3 h-3 text-amber-400" />
                 <span>HIIT / Tabata</span>
               </button>
               <button
                 type="button"
                 onClick={() => setBellModalOpen(true)}
-                className="min-h-[30px] px-2.5 rounded-lg bg-rose-500/15 border border-rose-400/45 text-[10.5px] font-black text-rose-200 inline-flex items-center gap-1"
+                className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold inline-flex items-center gap-1"
               >
-                <Bell className="w-3 h-3" />
+                <Bell className="w-3 h-3 text-rose-400" />
                 <span>Campana</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSleepStripOpen((prev) => !prev)}
-                className="min-h-[30px] px-2.5 rounded-lg bg-[#17120A] border border-[#FACC15]/45 text-[10.5px] font-black text-[#FEF08A] inline-flex items-center gap-1"
+                className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold inline-flex items-center gap-1"
               >
-                <Moon className="w-3 h-3" />
+                <Moon className="w-3 h-3 text-amber-400" />
                 <span>Sueño / RIR</span>
               </button>
             </div>
@@ -2287,6 +2504,7 @@ export function TrainTab({
               }}
               onAddClick={() => openSelector('active')}
               addLabel="Añadir"
+              onOpenReorderModal={() => setActiveReorderOpen(true)}
             />
             <div className="w-full min-w-0 flex flex-col gap-2.5">
             {(() => {
@@ -2833,6 +3051,45 @@ export function TrainTab({
                               </div>
                             </div>
 
+                            {!ex.isCardio && (
+                              <div className="px-2 pb-1.5 flex flex-col gap-1 border-b border-[#1B1E26] mb-0.5">
+                                <div className="flex items-center gap-1">
+                                  {[60, 90, 120, 180].map((presetSec) => {
+                                    const activeSec =
+                                      exerciseRestMap[ex.id] || activeWorkout.restDuration || 90;
+                                    return (
+                                      <button
+                                        key={presetSec}
+                                        type="button"
+                                        onClick={() => updateExerciseRest(ex.id, presetSec)}
+                                        className={`flex-1 min-h-[24px] rounded-md text-[10px] font-bold tabular-nums ${
+                                          activeSec === presetSec
+                                            ? 'bg-[#FACC15]/20 text-[#FACC15] border border-[#FACC15]/40'
+                                            : 'bg-[#07080B] text-[#94A3B8] border border-[#1B1E26]'
+                                        }`}
+                                      >
+                                        {presetSec}s
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const curSec =
+                                      exerciseRestMap[ex.id] || activeWorkout.restDuration || 90;
+                                    updateRestCategoryDefault(
+                                      isLikelyCompoundExercise(ex) ? 'compound' : 'isolation',
+                                      curSec
+                                    );
+                                  }}
+                                  className="w-full min-h-[24px] rounded-md text-[10px] font-semibold text-[#94A3B8] hover:text-[#FACC15] text-left px-1"
+                                >
+                                  Recordar como base ({isLikelyCompoundExercise(ex) ? 'compuestos' : 'aislamiento'})
+                                </button>
+                              </div>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => {
@@ -2937,6 +3194,37 @@ export function TrainTab({
                               <TrendingUp className="w-3.5 h-3.5 text-[#FACC15]" />
                               Tendencia 1RM
                             </button>
+
+                            {!ex.isCardio && !ex.isBodyweight && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const sessionTop1Rm = Math.max(
+                                    0,
+                                    ...item.sets.map((s) =>
+                                      Number(s.weight) > 0 && Number(s.reps) > 0
+                                        ? calculateEstimated1RM(Number(s.weight), Number(s.reps))
+                                        : 0
+                                    )
+                                  );
+                                  const base1Rm = Math.max(
+                                    bestOneRm,
+                                    prevBestSetOneRm,
+                                    sessionTop1Rm
+                                  );
+                                  setPercentModalState({
+                                    exIdx,
+                                    exName: ex.name,
+                                    initialOneRmKg: base1Rm > 0 ? base1Rm : rampBaseWeight || 60,
+                                  });
+                                  setOpenExMenuKey(null);
+                                }}
+                                className="w-full px-2.5 py-2 rounded-lg flex items-center gap-2 text-left text-[#E2E8F0] hover:bg-[#171B26] font-semibold"
+                              >
+                                <Percent className="w-3.5 h-3.5 text-[#7DD3FC]" />
+                                Calculadora % 1RM
+                              </button>
+                            )}
 
                             {!ex.isCardio && !ex.isBodyweight && (
                               <button
@@ -3121,6 +3409,37 @@ export function TrainTab({
                         }`}
                       >
                         L/R
+                      </button>
+                    )}
+
+                    {!ex.isCardio && !ex.isBodyweight && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sessionTop1Rm = Math.max(
+                            0,
+                            ...item.sets.map((s) =>
+                              Number(s.weight) > 0 && Number(s.reps) > 0
+                                ? calculateEstimated1RM(Number(s.weight), Number(s.reps))
+                                : 0
+                            )
+                          );
+                          const base1Rm = Math.max(
+                            bestOneRm,
+                            prevBestSetOneRm,
+                            sessionTop1Rm
+                          );
+                          setPercentModalState({
+                            exIdx,
+                            exName: ex.name,
+                            initialOneRmKg: base1Rm > 0 ? base1Rm : rampBaseWeight || 60,
+                          });
+                        }}
+                        title="Calculadora rápida de porcentajes sobre tu 1RM"
+                        className="min-h-[28px] px-2 rounded-lg border border-[#1B1E26] bg-[#07080B] hover:border-[#7DD3FC]/55 text-[10px] font-black text-[#CBD5E1] inline-flex items-center gap-1"
+                      >
+                        <Percent className="w-3 h-3 text-[#7DD3FC]" />
+                        <span>% 1RM</span>
                       </button>
                     )}
 
@@ -3340,6 +3659,109 @@ export function TrainTab({
                       </span>
                     </div>
                   )}
+
+                  {/* Sugerencia de doble progresión */}
+                  {!ex.isCardio && (() => {
+                    const dp = evaluateDoubleProgression({
+                      exercise: ex,
+                      targetReps: item.targetReps,
+                      prevSets: prevHist?.sets,
+                    });
+                    if (!dp) return null;
+                    return (
+                      <div className="mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-emerald-200 font-bold leading-snug flex-1 min-w-[180px]">
+                          Doble progresión lista · {dp.summaryText}
+                        </span>
+                        {hasUnconfirmedSets && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateActiveWorkout((prevW) => ({
+                                ...prevW,
+                                exercises: prevW.exercises.map((exItem, i) =>
+                                  i !== exIdx
+                                    ? exItem
+                                    : {
+                                        ...exItem,
+                                        sets: exItem.sets.map((s) =>
+                                          s.done ? s : { ...s, weight: dp.nextWeightKg }
+                                        ),
+                                      }
+                                ),
+                              }));
+                              onToast(`Carga actualizada a ${dp.nextWeightKg} kg en series pendientes.`);
+                            }}
+                            className="min-h-[28px] px-2.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 font-black shrink-0 whitespace-nowrap"
+                          >
+                            Subir a {Math.round(kgToDisplay(dp.nextWeightKg, weightUnit) * 2) / 2} {weightUnit}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Etiqueta rápida de sensación por ejercicio (escala de colores) */}
+                  {(() => {
+                    const feelingSessionKey = `${activeWorkout.startedAt}_${ex.id}_${exIdx}`;
+                    const hasPrInEx = item.sets.some(
+                      (s) => s.done && (s.isPR || s.isOneRmPR)
+                    );
+                    const manualFeeling =
+                      exerciseFeelingsStore.sessionByKey[feelingSessionKey];
+                    const activeFeeling: ExerciseFeelingKey | null =
+                      manualFeeling || (hasPrInEx ? 'pr' : null);
+                    const lastFeeling = exerciseFeelingsStore.lastByExId[ex.id];
+                    return (
+                      <div className="mt-2 flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                          <span className="font-bold text-[#8A92A2]">
+                            ¿Cómo se sintió?
+                          </span>
+                          {lastFeeling && (
+                            <span className="text-[#8A92A2] tabular-nums">
+                              Última vez:{' '}
+                              <strong
+                                className={
+                                  EXERCISE_FEELING_META[lastFeeling.feeling]
+                                    .badgeTextClass
+                                }
+                              >
+                                {EXERCISE_FEELING_META[lastFeeling.feeling].label}
+                              </strong>
+                            </span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {EXERCISE_FEELING_ORDER.map((fk) => {
+                            const meta = EXERCISE_FEELING_META[fk];
+                            const isActive = activeFeeling === fk;
+                            return (
+                              <button
+                                key={fk}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() =>
+                                  handleToggleExerciseFeeling(
+                                    feelingSessionKey,
+                                    ex.id,
+                                    fk
+                                  )
+                                }
+                                className={`min-h-[30px] px-1.5 rounded-lg border text-[10.5px] font-extrabold transition-colors whitespace-nowrap ${
+                                  isActive
+                                    ? meta.activeClass
+                                    : `bg-[#07080B] border-[#1B1E26] ${meta.idleTextClass} opacity-80 hover:opacity-100`
+                                }`}
+                              >
+                                {meta.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Aviso de estancamiento por ejercicio */}
                   {!ex.isCardio && (() => {
@@ -4669,6 +5091,8 @@ export function TrainTab({
                                 const adaptivePlan = computeAdaptiveRestPlan({
                                   exercise: ex,
                                   manualBaseSec: exerciseRestMap[ex.id],
+                                  preferredCompoundSec: restCategoryDefaults.compoundSec,
+                                  preferredIsolationSec: restCategoryDefaults.isolationSec,
                                   energyDeltaSec: smartRestEnabled ? energyRestInfo.deltaSec : 0,
                                   energyLabel: energyRestInfo.label,
                                   setType: targetSet.setType,
@@ -6519,11 +6943,89 @@ export function TrainTab({
           onComplete={() => onToast('Movilidad completada. ¡Buen entrenamiento!')}
         />
 
-        <MondayWeeklyRecapModal
+        <WeeklySundaySummaryModal
           open={mondayRecapOpen}
           user={user}
-          weightUnit={weightUnit}
           onClose={() => setMondayRecapOpen(false)}
+        />
+
+        <RoutineShareCardModal
+          routine={shareRoutinePng}
+          user={user}
+          onClose={() => setShareRoutinePng(null)}
+          onToast={onToast}
+        />
+
+        <DuplicateRoutineVariantModal
+          routine={variantRoutine}
+          author={user.username}
+          onDuplicate={(newRoutine) => {
+            onSaveRoutine(newRoutine);
+            onToast(`Variante creada: "${newRoutine.name}"`);
+          }}
+          onClose={() => setVariantRoutine(null)}
+        />
+
+        <MonthlyShareCardModal
+          open={monthlyShareOpen}
+          user={user}
+          weightUnit={weightUnit}
+          onClose={() => setMonthlyShareOpen(false)}
+          onToast={onToast}
+        />
+
+        <OneRmPercentModal
+          open={percentModalState !== null}
+          exerciseName={percentModalState?.exName || ''}
+          initialOneRmKg={percentModalState?.initialOneRmKg || 60}
+          weightUnit={weightUnit}
+          onClose={() => setPercentModalState(null)}
+          onApplyWeightKg={(kg) => {
+            if (!percentModalState) return;
+            const targetIdx = percentModalState.exIdx;
+            onUpdateActiveWorkout((prevW) => ({
+              ...prevW,
+              exercises: prevW.exercises.map((exItem, i) =>
+                i !== targetIdx
+                  ? exItem
+                  : {
+                      ...exItem,
+                      sets: exItem.sets.map((s) =>
+                        s.done ? s : { ...s, weight: kg }
+                      ),
+                    }
+              ),
+            }));
+            onToast(
+              `Aplicado ${Math.round(kgToDisplay(kg, weightUnit) * 2) / 2} ${weightUnit} en series pendientes.`
+            );
+          }}
+        />
+
+        <ReorderExercisesModal
+          open={activeReorderOpen && activeWorkout !== null}
+          title="Reordenar entreno"
+          items={(activeWorkout?.exercises || []).map((it) => ({
+            exId: it.exId,
+            exName: it.exName,
+            detail: `${it.sets.length} series${
+              it.sets.every((s) => s.done) ? ' · Completado' : ''
+            }`,
+          }))}
+          user={user}
+          onReorder={(fromIdx, toIdx) => {
+            onUpdateActiveWorkout((prevW) => ({
+              ...prevW,
+              exercises: reorderArrayItem(prevW.exercises, fromIdx, toIdx),
+            }));
+            setActiveSelectedIdx((prev) => {
+              if (prev === fromIdx) return toIdx;
+              if (fromIdx < prev && toIdx >= prev) return prev - 1;
+              if (fromIdx > prev && toIdx <= prev) return prev + 1;
+              return prev;
+            });
+          }}
+          onClose={() => setActiveReorderOpen(false)}
         />
 
         {/* Smart Substitution Modal (active workout) */}
@@ -6836,71 +7338,19 @@ export function TrainTab({
         onCreateRoutineForDay={(dayId) => openBuilder(undefined, undefined, dayId)}
       />
 
-      <WeeklyVolumeGoalCard user={user} onToast={onToast} />
+      <DeloadBannerCard
+        suggested={deloadInfo.needed}
+        reason={deloadInfo.reason}
+        recommendation={deloadInfo.recommendation}
+        state={deloadModeState}
+        onActivate={handleActivateDeload}
+        onDeactivate={handleDeactivateDeload}
+      />
 
       <MondayWeeklyRecapTrigger
         user={user}
         onOpen={() => setMondayRecapOpen(true)}
       />
-
-      <EquipmentModeBar
-        mode={equipmentMode}
-        onChangeMode={handleChangeEquipmentMode}
-      />
-
-      {user.history && user.history.length > 0 && (() => {
-        const lastSession = user.history[user.history.length - 1];
-        if (!lastSession || !lastSession.exercises || lastSession.exercises.length === 0) {
-          return null;
-        }
-        return (
-          <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#0C0F16] border border-[#1E2430] px-3.5 py-2.5">
-            <div className="min-w-0">
-              <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
-                Último entreno
-              </div>
-              <div className="text-xs font-extrabold text-white truncate">
-                {lastSession.name} · {lastSession.exercises.length} ej. · {Math.round(lastSession.volume || 0)} kg
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onStartFreeWorkout();
-                onUpdateActiveWorkout((prev) => ({
-                  ...prev,
-                  name: lastSession.name || 'Entrenamiento repetido',
-                  exercises: lastSession.exercises.map((ex) => ({
-                    exId: ex.exId,
-                    exName: ex.exName,
-                    targetReps: ex.targetReps || '8-12',
-                    notes: ex.notes,
-                    supersetGroup: ex.supersetGroup,
-                    unilateral: ex.unilateral,
-                    baselinePr: ex.baselinePr,
-                    baselineHasPrior: ex.baselineHasPrior,
-                    sets: (ex.sets || []).map((s) => ({
-                      weight: s.weight,
-                      reps: s.reps,
-                      rir: s.rir,
-                      setType: s.setType,
-                      repsLeft: s.repsLeft,
-                      repsRight: s.repsRight,
-                      done: false,
-                      isPR: false,
-                      isOneRmPR: false,
-                    })),
-                  })),
-                }));
-                onToast(`↻ Repitiendo "${lastSession.name}" con tus últimos pesos.`);
-              }}
-              className="min-h-[36px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/50 hover:border-sky-300 text-sky-200 text-xs font-black shrink-0"
-            >
-              Repetir último
-            </button>
-          </div>
-        );
-      })()}
 
       <section className="af-card-hero rounded-2xl p-3.5 sm:p-5 flex flex-col gap-3">
         {/* Top Row: Title + Streak Impulse Pill */}
@@ -7356,192 +7806,337 @@ export function TrainTab({
         </button>
       </section>
 
-      <PreWorkoutCheckInCard
-        checkIn={preCheckIn}
-        energyFallback={energyMap[getLocalDateKey()] || 0}
-        sleepFallback={sleepReadiness.hoursLogged}
-        onUpdate={handleUpdatePreCheckIn}
-        onOpenWizard={() => setCheckInModalOpen(true)}
-      />
-
-      <WellnessTrackerSection
-        user={user}
-        pedometerStatus={pedometerStatus}
-        hasMotionEvents={hasMotionEvents}
-        keepAliveEnabled={keepAliveEnabled}
-        wakeLockActive={wakeLockActive}
-        wakeLockSupported={wakeLockSupported}
-        onToggleKeepAlive={onToggleKeepAlive}
-        onRequestPedometerPermission={onRequestPedometerPermission}
-        reminderSupported={reminderSupported}
-        reminderPermission={reminderPermission}
-        reminderEnabled={reminderEnabled}
-        hoursSinceActivity={hoursSinceActivity}
-        onRequestReminderPermission={onRequestReminderPermission}
-        onRefreshReminderPermission={onRefreshReminderPermission}
-        onToggleReminder={onToggleReminder}
-        onTestReminder={onTestReminder}
-        onUpdateWellness={onUpdateWellness}
-        onToast={onToast}
-      />
-
-      <SleepPerformanceTrendCard
-        user={user}
-        energyMap={energyMap}
-        onSetTodayEnergy={handleSetTodayEnergy}
-      />
-
-      <StreakShieldCard user={user} onToast={onToast} />
-
-      {deloadInfo.needed && (
-        <div className="rounded-2xl bg-[#1A1308] border border-amber-500/45 px-3.5 py-2.5 flex flex-col gap-0.5">
-          <div className="text-xs font-black text-[#FCD34D]">
-            ⚠️ Sugerencia de semana de descarga (Deload)
-          </div>
-          <p className="text-[11px] text-[#FDE68A]/90">
-            {deloadInfo.reason} {deloadInfo.recommendation}
-          </p>
-        </div>
-      )}
-
-      {exercisePlateaus.length > 0 && (
-        <div className="rounded-2xl bg-[linear-gradient(180deg,rgba(32,20,10,0.92)_0%,rgba(16,12,10,0.96)_100%)] border border-orange-500/40 px-3.5 py-3 flex flex-col gap-2">
-          <button
-            type="button"
-            aria-expanded={plateausExpanded}
-            onClick={() => setPlateausExpanded((v) => !v)}
-            className="w-full flex items-center justify-between gap-2 text-left"
-          >
-            <div className="min-w-0">
-              <div className="text-xs font-black text-orange-300 flex items-center gap-1.5">
-                <span>🟠 Estancamientos detectados ({exercisePlateaus.length})</span>
-              </div>
-              <p className="text-[10.5px] text-amber-100/80 truncate">
-                {exercisePlateaus[0].exName}: {exercisePlateaus[0].stalledSessions} sesiones sin superar marca
-              </p>
-            </div>
-            <ChevronRight
-              className={`w-4 h-4 text-orange-300 shrink-0 transition-transform duration-200 ${
-                plateausExpanded ? 'rotate-90' : ''
-              }`}
-            />
-          </button>
-
-          {plateausExpanded && (
-            <div className="flex flex-col gap-2 pt-1.5 border-t border-orange-500/20">
-              {exercisePlateaus.map((pl) => (
-                <div
-                  key={`${pl.exId}-${pl.exName}`}
-                  className="rounded-xl bg-[#0D0A08] border border-orange-500/25 px-3 py-2 flex flex-col gap-1"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[11.5px] font-black text-white truncate">
-                        {pl.exName}
-                      </div>
-                      <div className="text-[10px] font-bold text-orange-300 tabular-nums">
-                        {pl.stalledSessions} sesiones sin subir · Pico:{' '}
-                        {pl.lastBestWeightKg > 0
-                          ? `${kgToDisplay(pl.lastBestWeightKg, weightUnit)} ${weightUnit} × ${pl.lastBestReps}`
-                          : `${pl.lastBestReps} reps`}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setTrendTarget({ exId: pl.exId, exName: pl.exName })
-                      }
-                      className="min-h-[26px] px-2 rounded-lg bg-orange-500/15 border border-orange-400/40 text-[10px] font-black text-orange-200 shrink-0"
-                    >
-                      Ver curva
-                    </button>
-                  </div>
-                  <p className="text-[10.5px] text-amber-100/85 leading-snug">
-                    {pl.recommendation}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <MuscleFatigueHeatmap user={user} />
-
-      <MuscleBalanceCard user={user} />
-
-      <div className="flex justify-end">
+      {/* Collapsible Section 1: Hoy */}
+      <div className="flex flex-col gap-3">
         <button
           type="button"
-          onClick={() => {
-            setNotesInitialExId(null);
-            setNotesModalOpen(true);
-          }}
-          className="min-h-[36px] px-3 rounded-xl af-control-surface bg-[#10141E] border border-white/[0.08] text-xs font-semibold text-[#E2E8F0] inline-flex items-center gap-1.5 transition-colors"
+          aria-expanded={hoySectionOpen}
+          onClick={() => setHoySectionOpen((v) => !v)}
+          className="w-full rounded-2xl af-card px-4 py-3 flex items-center justify-between gap-2 text-left"
         >
-          <StickyNote className="w-3.5 h-3.5" />
-          <span>Notas por ejercicio</span>
+          <div className="min-w-0">
+            <h3 className="text-sm font-extrabold af-primary-text">Hoy</h3>
+            <p className="text-[11px] af-muted-text truncate">
+              Check-in, volumen semanal, equipo, pasos, sueño y racha
+            </p>
+          </div>
+          {hoySectionOpen ? (
+            <ChevronUp className="w-4 h-4 af-muted-text shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 af-muted-text shrink-0" />
+          )}
         </button>
+
+        {hoySectionOpen && (
+          <div className="flex flex-col gap-4">
+            <PreWorkoutCheckInCard
+              checkIn={preCheckIn}
+              energyFallback={energyMap[getLocalDateKey()] || 0}
+              sleepFallback={sleepReadiness.hoursLogged}
+              onUpdate={handleUpdatePreCheckIn}
+              onOpenWizard={() => setCheckInModalOpen(true)}
+            />
+
+            <WeeklyVolumeGoalCard user={user} onToast={onToast} />
+
+            <EquipmentModeBar
+              mode={equipmentMode}
+              onChangeMode={handleChangeEquipmentMode}
+            />
+
+            {user.history && user.history.length > 0 && (() => {
+              const lastSession = user.history[user.history.length - 1];
+              if (!lastSession || !lastSession.exercises || lastSession.exercises.length === 0) {
+                return null;
+              }
+              return (
+                <div className="flex items-center justify-between gap-3 rounded-2xl af-card px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                      Último entreno
+                    </div>
+                    <div className="text-xs font-extrabold af-primary-text truncate">
+                      {lastSession.name} · {lastSession.exercises.length} ej. · {Math.round(lastSession.volume || 0)} kg
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onStartFreeWorkout();
+                      onUpdateActiveWorkout((prev) => ({
+                        ...prev,
+                        name: lastSession.name || 'Entrenamiento repetido',
+                        exercises: lastSession.exercises.map((ex) => ({
+                          exId: ex.exId,
+                          exName: ex.exName,
+                          targetReps: ex.targetReps || '8-12',
+                          notes: ex.notes,
+                          supersetGroup: ex.supersetGroup,
+                          unilateral: ex.unilateral,
+                          baselinePr: ex.baselinePr,
+                          baselineHasPrior: ex.baselineHasPrior,
+                          sets: (ex.sets || []).map((s) => ({
+                            weight: s.weight,
+                            reps: s.reps,
+                            rir: s.rir,
+                            setType: s.setType,
+                            repsLeft: s.repsLeft,
+                            repsRight: s.repsRight,
+                            done: false,
+                            isPR: false,
+                            isOneRmPR: false,
+                          })),
+                        })),
+                      }));
+                      onToast(`↻ Repitiendo "${lastSession.name}" con tus últimos pesos.`);
+                    }}
+                    className="min-h-[36px] px-3 rounded-xl af-control-surface text-xs font-bold shrink-0"
+                  >
+                    Repetir último
+                  </button>
+                </div>
+              );
+            })()}
+
+            <WellnessTrackerSection
+              user={user}
+              pedometerStatus={pedometerStatus}
+              hasMotionEvents={hasMotionEvents}
+              keepAliveEnabled={keepAliveEnabled}
+              wakeLockActive={wakeLockActive}
+              wakeLockSupported={wakeLockSupported}
+              onToggleKeepAlive={onToggleKeepAlive}
+              onRequestPedometerPermission={onRequestPedometerPermission}
+              reminderSupported={reminderSupported}
+              reminderPermission={reminderPermission}
+              reminderEnabled={reminderEnabled}
+              hoursSinceActivity={hoursSinceActivity}
+              onRequestReminderPermission={onRequestReminderPermission}
+              onRefreshReminderPermission={onRefreshReminderPermission}
+              onToggleReminder={onToggleReminder}
+              onTestReminder={onTestReminder}
+              onUpdateWellness={onUpdateWellness}
+              onToast={onToast}
+            />
+
+            <StreakShieldCard user={user} onToast={onToast} />
+          </div>
+        )}
       </div>
 
-      <HistoryFilterPanel
-        user={user}
-        weightUnit={weightUnit}
-        onShareHistoryEntry={(entry) => {
-          const mins = Math.max(1, Math.round((entry.durationMs || 0) / 60000));
-          const volVal = Math.round(kgToDisplay(entry.volume || 0, weightUnit));
-          let prs = 0;
-          for (const ex of entry.exercises || []) {
-            for (const s of ex.sets || []) {
-              if (s.done && (s.isPR || s.isOneRmPR)) prs += 1;
-            }
-          }
-          const dt = new Date(entry.date);
-          const dateLabel = Number.isNaN(dt.getTime())
-            ? entry.date
-            : dt.toLocaleDateString('es-ES', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              });
-          setShareSessionPayload({
-            title: entry.name || 'Entrenamiento',
-            dateLabel,
-            athleteName: user.username,
-            volumeLabel: `${volVal.toLocaleString('es-ES')} ${weightUnit}`,
-            setsCount: entry.sets,
-            durationLabel: `${mins} min`,
-            prCount: prs,
-            streakCount: idleStreak.currentStreak,
-          });
-        }}
-      />
+      {/* Collapsible Section 2: Progreso */}
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          aria-expanded={progresoSectionOpen}
+          onClick={() => setProgresoSectionOpen((v) => !v)}
+          className="w-full rounded-2xl af-card px-4 py-3 flex items-center justify-between gap-2 text-left"
+        >
+          <div className="min-w-0">
+            <h3 className="text-sm font-extrabold af-primary-text">Progreso</h3>
+            <p className="text-[11px] af-muted-text truncate">
+              Músculos, historial, comparador entre fechas, tendencia y logros
+            </p>
+          </div>
+          {progresoSectionOpen ? (
+            <ChevronUp className="w-4 h-4 af-muted-text shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 af-muted-text shrink-0" />
+          )}
+        </button>
 
-      <MesocyclePanel
-        user={user}
-        onMesocycleChange={() => setMesoVersion((v) => v + 1)}
-      />
+        {progresoSectionOpen && (
+          <div className="flex flex-col gap-4">
+            <button
+              type="button"
+              onClick={() => setMonthlyShareOpen(true)}
+              className="w-full min-h-[44px] px-3.5 rounded-2xl af-card text-xs font-bold af-primary-text flex items-center justify-between gap-2"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Download className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="truncate">Tarjeta mensual descargable (PNG)</span>
+              </span>
+              <span className="text-[10.5px] font-bold af-muted-text shrink-0">
+                Compartir
+              </span>
+            </button>
 
-      <ProgressComparisonCard user={user} weightUnit={weightUnit} />
+            {exercisePlateaus.length > 0 && (
+              <div className="rounded-2xl af-card border border-orange-500/40 px-3.5 py-3 flex flex-col gap-2">
+                <button
+                  type="button"
+                  aria-expanded={plateausExpanded}
+                  onClick={() => setPlateausExpanded((v) => !v)}
+                  className="w-full flex items-center justify-between gap-2 text-left"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-orange-400">
+                      Estancamientos detectados ({exercisePlateaus.length})
+                    </div>
+                    <p className="text-[10.5px] af-muted-text truncate">
+                      {exercisePlateaus[0].exName}: {exercisePlateaus[0].stalledSessions} sesiones sin superar marca
+                    </p>
+                  </div>
+                  <ChevronRight
+                    className={`w-4 h-4 text-orange-400 shrink-0 transition-transform duration-200 ${
+                      plateausExpanded ? 'rotate-90' : ''
+                    }`}
+                  />
+                </button>
 
-      <ConsistencyHeatmapCard user={user} weightUnit={weightUnit} />
+                {plateausExpanded && (
+                  <div className="flex flex-col gap-2 pt-1.5 border-t af-divider">
+                    {exercisePlateaus.map((pl) => (
+                      <div
+                        key={`${pl.exId}-${pl.exName}`}
+                        className="rounded-xl af-subsurface px-3 py-2 flex flex-col gap-1"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11.5px] font-bold af-primary-text truncate">
+                              {pl.exName}
+                            </div>
+                            <div className="text-[10px] text-orange-400 tabular-nums">
+                              {pl.stalledSessions} sesiones sin subir · Pico:{' '}
+                              {pl.lastBestWeightKg > 0
+                                ? `${kgToDisplay(pl.lastBestWeightKg, weightUnit)} ${weightUnit} × ${pl.lastBestReps}`
+                                : `${pl.lastBestReps} reps`}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTrendTarget({ exId: pl.exId, exName: pl.exName })
+                            }
+                            className="min-h-[26px] px-2 rounded-lg af-control-surface text-[10px] font-bold shrink-0"
+                          >
+                            Ver curva
+                          </button>
+                        </div>
+                        <p className="text-[10.5px] af-muted-text leading-snug">
+                          {pl.recommendation}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
-      <RealLifeStrengthCard user={user} weightUnit={weightUnit} />
+            <MuscleFatigueHeatmap user={user} />
 
-      <SessionFeelingsCard
-        username={user.username}
-        weightUnit={weightUnit}
-        refreshKey={feelingsVersion}
-      />
+            <MuscleBalanceCard user={user} />
 
-      <AchievementsPanel user={user} onToast={onToast} />
+            <ExerciseCompareCard user={user} weightUnit={weightUnit} />
 
-      <QuickBackupCard
-        user={user}
-        activeWorkout={activeWorkout}
-        onRestoreBackup={onRestoreBackup}
-        onToast={onToast}
-      />
+            <HistoryFilterPanel
+              user={user}
+              weightUnit={weightUnit}
+              onShareHistoryEntry={(entry) => {
+                const mins = Math.max(1, Math.round((entry.durationMs || 0) / 60000));
+                const volVal = Math.round(kgToDisplay(entry.volume || 0, weightUnit));
+                let prs = 0;
+                for (const ex of entry.exercises || []) {
+                  for (const s of ex.sets || []) {
+                    if (s.done && (s.isPR || s.isOneRmPR)) prs += 1;
+                  }
+                }
+                const dt = new Date(entry.date);
+                const dateLabel = Number.isNaN(dt.getTime())
+                  ? entry.date
+                  : dt.toLocaleDateString('es-ES', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    });
+                setShareSessionPayload({
+                  title: entry.name || 'Entrenamiento',
+                  dateLabel,
+                  athleteName: user.username,
+                  volumeLabel: `${volVal.toLocaleString('es-ES')} ${weightUnit}`,
+                  setsCount: entry.sets,
+                  durationLabel: `${mins} min`,
+                  prCount: prs,
+                  streakCount: idleStreak.currentStreak,
+                });
+              }}
+            />
+
+            <ProgressComparisonCard user={user} weightUnit={weightUnit} />
+
+            <ConsistencyHeatmapCard user={user} weightUnit={weightUnit} />
+
+            <SleepPerformanceTrendCard
+              user={user}
+              energyMap={energyMap}
+              onSetTodayEnergy={handleSetTodayEnergy}
+            />
+
+            <RealLifeStrengthCard user={user} weightUnit={weightUnit} />
+
+            <SessionFeelingsCard
+              username={user.username}
+              weightUnit={weightUnit}
+              refreshKey={feelingsVersion}
+            />
+
+            <AchievementsPanel user={user} onToast={onToast} />
+          </div>
+        )}
+      </div>
+
+      {/* Collapsible Section 3: Herramientas */}
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          aria-expanded={herramientasSectionOpen}
+          onClick={() => setHerramientasSectionOpen((v) => !v)}
+          className="w-full rounded-2xl af-card px-4 py-3 flex items-center justify-between gap-2 text-left"
+        >
+          <div className="min-w-0">
+            <h3 className="text-sm font-extrabold af-primary-text">Herramientas</h3>
+            <p className="text-[11px] af-muted-text truncate">
+              Notas por ejercicio, mesociclos y copia de seguridad rápida
+            </p>
+          </div>
+          {herramientasSectionOpen ? (
+            <ChevronUp className="w-4 h-4 af-muted-text shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 af-muted-text shrink-0" />
+          )}
+        </button>
+
+        {herramientasSectionOpen && (
+          <div className="flex flex-col gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setNotesInitialExId(null);
+                setNotesModalOpen(true);
+              }}
+              className="w-full min-h-[42px] px-3.5 rounded-2xl af-card text-xs font-bold af-primary-text flex items-center justify-between gap-2"
+            >
+              <span className="inline-flex items-center gap-2">
+                <StickyNote className="w-4 h-4 text-amber-400" />
+                Notas por ejercicio
+              </span>
+              <ChevronRight className="w-4 h-4 af-muted-text" />
+            </button>
+
+            <MesocyclePanel
+              user={user}
+              onMesocycleChange={() => setMesoVersion((v) => v + 1)}
+            />
+
+            <QuickBackupCard
+              user={user}
+              activeWorkout={activeWorkout}
+              onRestoreBackup={onRestoreBackup}
+              onToast={onToast}
+            />
+          </div>
+        )}
+      </div>
 
       <section id="my-routines-section" className="flex flex-col gap-3.5">
         {activeFolder ? (
@@ -7977,6 +8572,22 @@ export function TrainTab({
                       } min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold`}
                     >
                       <span>{r.published ? '🌐 Pública' : 'Publicar'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShareRoutinePng(r)}
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <Download className="w-3 h-3 text-amber-300" />
+                      <span>Ficha</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVariantRoutine(r)}
+                      className="af-chip-btn min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1"
+                    >
+                      <Copy className="w-3 h-3 text-emerald-300" />
+                      <span>Variante</span>
                     </button>
                     <button
                       type="button"

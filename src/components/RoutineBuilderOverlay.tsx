@@ -24,6 +24,7 @@ import {
   reorderArrayItem,
 } from '../utils/animefit';
 import { DraggableExerciseStrip } from './DraggableExerciseStrip';
+import { ReorderExercisesModal } from './ReorderExercisesModal';
 import {
   formatAssignedDaysLabel,
   normalizeAssignedDays,
@@ -72,10 +73,15 @@ export function RoutineBuilderOverlay({
   onToast,
 }: RoutineBuilderOverlayProps) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
 
   useEffect(() => {
     setNotesOpen(false);
   }, [selectedIdx, open]);
+
+  useEffect(() => {
+    if (!open) setReorderOpen(false);
+  }, [open]);
 
   if (!open || !draft) return null;
 
@@ -328,6 +334,7 @@ export function RoutineBuilderOverlay({
           onReorder={handleReorderExercise}
           onAddClick={onOpenAddExercise}
           addLabel="Añadir"
+          onOpenReorderModal={() => setReorderOpen(true)}
         />
 
         {draft.exercises.length > 0 && (() => {
@@ -609,6 +616,20 @@ export function RoutineBuilderOverlay({
           Publicar en la Comunidad para que otros guerreros puedan copiarla
         </label>
       </div>
+
+      <ReorderExercisesModal
+        open={reorderOpen}
+        title="Reordenar rutina"
+        items={draft.exercises.map((it) => ({
+          exId: it.exId,
+          detail: `${normalizePlannedSets(it).length} series${
+            it.targetReps ? ` · ${it.targetReps} reps` : ''
+          }`,
+        }))}
+        user={user}
+        onReorder={handleReorderExercise}
+        onClose={() => setReorderOpen(false)}
+      />
     </div>
   );
 

@@ -148,6 +148,49 @@ export function saveExerciseRestMap(username: string, map: ExerciseRestMap): voi
   }
 }
 
+// === Preferred Rest Defaults by Exercise Category ===
+export interface RestCategoryDefaults {
+  compoundSec?: number;
+  isolationSec?: number;
+}
+
+function getRestDefaultsStorageKey(username: string): string {
+  return `animefit_rest_defaults_v1_${(username || 'guest').toLowerCase()}`;
+}
+
+export function loadRestDefaultsByCategory(username: string): RestCategoryDefaults {
+  try {
+    const raw = window.localStorage.getItem(getRestDefaultsStorageKey(username));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: RestCategoryDefaults = {};
+    if (typeof parsed.compoundSec === 'number' && parsed.compoundSec >= 30 && parsed.compoundSec <= 420) {
+      out.compoundSec = Math.round(parsed.compoundSec / 15) * 15;
+    }
+    if (typeof parsed.isolationSec === 'number' && parsed.isolationSec >= 30 && parsed.isolationSec <= 420) {
+      out.isolationSec = Math.round(parsed.isolationSec / 15) * 15;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveRestDefaultsByCategory(
+  username: string,
+  defaults: RestCategoryDefaults
+): void {
+  try {
+    window.localStorage.setItem(
+      getRestDefaultsStorageKey(username),
+      JSON.stringify(defaults)
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // === Tempo presets ===
 export interface TempoPreset {
   id: string;

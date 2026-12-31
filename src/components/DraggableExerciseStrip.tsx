@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Dumbbell, MoveHorizontal, Plus } from 'lucide-react';
+import { ArrowUpDown, Check, Dumbbell, MoveHorizontal, Plus } from 'lucide-react';
 import { UserProfile } from '../types/animefit';
 import { getExerciseById, getMuscleBadge } from '../utils/animefit';
 
@@ -11,6 +11,7 @@ interface DraggableExerciseStripProps {
   onReorder: (fromIdx: number, toIdx: number) => void;
   onAddClick?: () => void;
   addLabel?: string;
+  onOpenReorderModal?: () => void;
 }
 
 const LONG_PRESS_MS = 280;
@@ -35,6 +36,7 @@ export function DraggableExerciseStrip({
   onReorder,
   onAddClick,
   addLabel = 'Añadir',
+  onOpenReorderModal,
 }: DraggableExerciseStripProps) {
   const stripRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -327,15 +329,27 @@ export function DraggableExerciseStrip({
       </div>
 
       {items.length > 1 && (
-        <p
-          className={`text-[11px] font-medium px-0.5 transition-colors ${
-            draggingIdx !== null ? 'text-[#FACC15]' : 'text-[#64748B]'
-          }`}
-        >
-          {draggingIdx !== null
-            ? 'Arrastra a izquierda o derecha para cambiar el orden'
-            : 'Mantén apretado un círculo y arrastra para reordenar'}
-        </p>
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <p
+            className={`text-[11px] font-medium transition-colors ${
+              draggingIdx !== null ? 'text-[#FACC15]' : 'text-[#64748B]'
+            }`}
+          >
+            {draggingIdx !== null
+              ? 'Arrastra a izquierda o derecha para cambiar el orden'
+              : 'Mantén apretado y arrastra para reordenar'}
+          </p>
+          {onOpenReorderModal && (
+            <button
+              type="button"
+              onClick={onOpenReorderModal}
+              className="min-h-[28px] px-2.5 rounded-lg bg-[#101218] border border-[#1B1E26] hover:border-[#FACC15]/60 text-[10.5px] font-bold text-[#CBD5E1] inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+            >
+              <ArrowUpDown className="w-3 h-3 text-[#FACC15]" />
+              Ordenar
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

@@ -321,6 +321,8 @@ export function evaluateCheckInAdjustmentForExercise(
 export function computeAdaptiveRestPlan(params: {
   exercise: ExerciseDef;
   manualBaseSec?: number;
+  preferredCompoundSec?: number;
+  preferredIsolationSec?: number;
   energyDeltaSec: number;
   energyLabel?: string;
   setType?: WorkoutSetType;
@@ -330,6 +332,8 @@ export function computeAdaptiveRestPlan(params: {
   const {
     exercise,
     manualBaseSec,
+    preferredCompoundSec,
+    preferredIsolationSec,
     energyDeltaSec,
     energyLabel,
     setType = 'effective',
@@ -338,26 +342,37 @@ export function computeAdaptiveRestPlan(params: {
   } = params;
 
   const profile = classifyExerciseLoadProfile(exercise);
+  const isCompoundProfile =
+    profile === 'lower_heavy_compound' || profile === 'upper_compound';
+  const isIsolationProfile = profile === 'accessory';
   const autoBase =
     profile === 'cardio'
       ? 60
       : profile === 'lower_heavy_compound'
-        ? 150
+        ? preferredCompoundSec || 150
         : profile === 'upper_compound'
-          ? 120
+          ? preferredCompoundSec || 120
           : profile === 'bodyweight'
             ? 90
-            : 75;
+            : preferredIsolationSec || 75;
   const profileName =
     profile === 'cardio'
       ? 'Cardio'
       : profile === 'lower_heavy_compound'
-        ? 'Compuesto pesado'
+        ? preferredCompoundSec
+          ? 'Base compuestos'
+          : 'Compuesto pesado'
         : profile === 'upper_compound'
-          ? 'Compuesto'
+          ? preferredCompoundSec
+            ? 'Base compuestos'
+            : 'Compuesto'
           : profile === 'bodyweight'
             ? 'Peso corporal'
-            : 'Accesorio';
+            : preferredIsolationSec
+              ? 'Base aislamiento'
+              : 'Accesorio';
+  void isCompoundProfile;
+  void isIsolationProfile;
 
   const baseSeconds = manualBaseSec && manualBaseSec > 0 ? manualBaseSec : autoBase;
 
