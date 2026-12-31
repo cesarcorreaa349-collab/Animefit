@@ -31,6 +31,10 @@ import {
   toggleDayInAssignedDays,
   WEEKDAY_OPTIONS,
 } from '../utils/trainingTools';
+import {
+  loadMachineSetupsByExercise,
+  saveMachineSetupForExercise,
+} from '../utils/gymPreferences';
 
 interface RoutineBuilderOverlayProps {
   open: boolean;
@@ -42,6 +46,7 @@ interface RoutineBuilderOverlayProps {
   onOpenAddExercise: () => void;
   onOpenReplaceExercise: (idx: number) => void;
   onOpenTutorial?: (exId: string) => void;
+  onMachineSetupChanged?: (next: Record<string, string>) => void;
   onClose: () => void;
   onSave: (routine: Routine) => void;
   onToast: (msg: string) => void;
@@ -68,20 +73,28 @@ export function RoutineBuilderOverlay({
   onOpenAddExercise,
   onOpenReplaceExercise,
   onOpenTutorial,
+  onMachineSetupChanged,
   onClose,
   onSave,
   onToast,
 }: RoutineBuilderOverlayProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const [reorderOpen, setReorderOpen] = useState(false);
+  const [machineSetups, setMachineSetups] = useState<Record<string, string>>(() =>
+    loadMachineSetupsByExercise(user.username)
+  );
 
   useEffect(() => {
     setNotesOpen(false);
   }, [selectedIdx, open]);
 
   useEffect(() => {
-    if (!open) setReorderOpen(false);
-  }, [open]);
+    if (open) {
+      setMachineSetups(loadMachineSetupsByExercise(user.username));
+    } else {
+      setReorderOpen(false);
+    }
+  }, [open, user.username]);
 
   if (!open || !draft) return null;
 
@@ -486,16 +499,40 @@ export function RoutineBuilderOverlay({
               })}
             </div>
 
-            {(notesOpen || activeItem.notes) && (
+            {(notesOpen || activeItem.notes || machineSetups[activeEx.id]) && (
               <div className="flex flex-col gap-1.5">
                 <input
                   value={activeItem.notes || ''}
                   onChange={(e) =>
                     updateActiveItem((it) => ({ ...it, notes: e.target.value }))
                   }
-                  placeholder="Nota opcional (ej: pausa 1s abajo, altura del banco 4...)"
+                  placeholder="Nota opcional (ej: pausa 1s abajo, tempo 3-1-1...)"
                   className="w-full min-h-[40px] bg-[#07080B] border border-[#1B1E26] rounded-xl px-3 text-xs text-[#F1F5F9] placeholder:text-[#64748B] focus:outline-none focus:border-[#E62129]"
                 />
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                    Ajuste de máquina fijo
+                  </label>
+                  <input
+                    value={machineSetups[activeEx.id] || ''}
+                    maxLength={90}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setMachineSetups((prev) => ({ ...prev, [activeEx.id]: val }));
+                    }}
+                    onBlur={(e) => {
+                      const updated = saveMachineSetupForExercise(
+                        user.username,
+                        activeEx.id,
+                        e.target.value
+                      );
+                      setMachineSetups(updated);
+                      onMachineSetupChanged?.(updated);
+                    }}
+                    placeholder="Ej: Asiento 4 · Polea 12 · Agarre neutro"
+                    className="w-full min-h-[38px] bg-[#07080B] border border-sky-400/35 rounded-xl px-3 text-xs text-[#E0F2FE] placeholder:text-[#64748B] focus:outline-none focus:border-sky-400"
+                  />
+                </div>
                 {user.exerciseNotes?.[activeEx.id] &&
                   user.exerciseNotes[activeEx.id] !== (activeItem.notes || '') && (
                     <button

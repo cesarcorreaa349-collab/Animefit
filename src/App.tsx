@@ -129,6 +129,12 @@ import {
   saveOneRmGoals,
 } from './utils/exerciseGoals';
 import {
+  replaceBarWeightsByExercise,
+  replaceFavoriteRoutineIds,
+  replaceMachineSetupsByExercise,
+} from './utils/gymPreferences';
+import { safeWarn } from './utils/safeLog';
+import {
   replaceEquipmentLoadouts,
   saveLastBackupAt,
   shouldShowBackupReminder,
@@ -3697,10 +3703,107 @@ export default function App() {
       saveLastBackupAt(currentUser.username);
       setBackupReminderTick((t) => t + 1);
       pushToast('Backup JSON descargado correctamente.');
-    } catch {
+    } catch (err) {
+      safeWarn('App.quickJsonBackup', err);
       pushToast('No se pudo generar el backup JSON.');
     }
   }, [currentUser, activeWorkout, pushToast]);
+
+  const handleRestoreBackup = useCallback(
+    (payload: AnimeFitUserBackupPayload): boolean => {
+      if (!currentUser) return false;
+      updateDb((prev) => {
+        const existing = prev.users[currentUser.username];
+        if (!existing) return prev;
+        const restoredProfile: UserProfile = {
+          ...payload.user,
+          username: existing.username,
+          pass: existing.pass ?? payload.user.pass,
+        };
+        const nextActiveWorkouts = { ...prev.activeWorkouts };
+        if (payload.activeWorkout) {
+          nextActiveWorkouts[existing.username] = {
+            ...payload.activeWorkout,
+          };
+        }
+        return sanitizeDB({
+          ...prev,
+          users: {
+            ...prev.users,
+            [existing.username]: restoredProfile,
+          },
+          activeWorkouts: nextActiveWorkouts,
+        });
+      }, true);
+      if (payload.bilbo) {
+        saveBilboState(currentUser.username, payload.bilbo);
+      }
+      if (payload.dailyMissions) {
+        saveDailyMissionsState(currentUser.username, payload.dailyMissions);
+      }
+      if (payload.visualPrefs) {
+        saveVisualPreferences(payload.visualPrefs);
+      }
+      if (payload.equipmentLoadouts) {
+        replaceEquipmentLoadouts(currentUser.username, payload.equipmentLoadouts);
+      }
+      if (payload.featuredBadgeId !== undefined) {
+        saveFeaturedBadgeId(currentUser.username, payload.featuredBadgeId);
+      }
+      if (payload.oneRmGoals && typeof payload.oneRmGoals === 'object') {
+        saveOneRmGoals(currentUser.username, payload.oneRmGoals);
+      }
+      if (payload.customExerciseGoals) {
+        saveCustomExerciseGoals(
+          currentUser.username,
+          sanitizeCustomExerciseGoals(payload.customExerciseGoals)
+        );
+      }
+      if (payload.barWeightsByEx && typeof payload.barWeightsByEx === 'object') {
+        replaceBarWeightsByExercise(currentUser.username, payload.barWeightsByEx);
+      }
+      if (payload.machineSetupsByEx && typeof payload.machineSetupsByEx === 'object') {
+        replaceMachineSetupsByExercise(currentUser.username, payload.machineSetupsByEx);
+      }
+      if (payload.favoriteRoutineIds) {
+        replaceFavoriteRoutineIds(currentUser.username, payload.favoriteRoutineIds);
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          if (Array.isArray(payload.rivalsList)) {
+            const cleanRivals = payload.rivalsList.filter((x): x is string => typeof x === 'string');
+            window.localStorage.setItem(
+              `animefit_rivals_v1_${currentUser.username}`,
+              JSON.stringify(cleanRivals)
+            );
+          }
+          if (payload.weeklyGoal && typeof payload.weeklyGoal === 'object') {
+            window.localStorage.setItem(
+              `animefit_weekly_goal_v1_${currentUser.username}`,
+              JSON.stringify(payload.weeklyGoal)
+            );
+          }
+          if (typeof payload.roomSkillSlot === 'string' && payload.roomSkillSlot.trim()) {
+            window.localStorage.setItem(
+              `animefit_room_skill_${currentUser.username}`,
+              payload.roomSkillSlot
+            );
+          }
+          if (payload.botDailyReward && typeof payload.botDailyReward === 'object') {
+            window.localStorage.setItem(
+              `animefit_bot_daily_reward_v1_${currentUser.username}`,
+              JSON.stringify(payload.botDailyReward)
+            );
+          }
+        } catch (err) {
+          safeWarn('App.restoreBackup.extra', err);
+        }
+      }
+      pushToast('✅ Respaldo JSON restaurado correctamente sin perder tu sesión.');
+      return true;
+    },
+    [currentUser, updateDb, pushToast]
+  );
 
   const handleStartStoryMissionWorkout = useCallback(
     (chapter: StoryChapter, routineId?: string) => {
@@ -4227,60 +4330,7 @@ export default function App() {
             onToast={pushToast}
             onNavigateToCharacter={() => setMainTab('personaje')}
             onOpenBodega={() => setMainTab('bodega')}
-            onRestoreBackup={(payload: AnimeFitUserBackupPayload) => {
-              updateDb((prev) => {
-                const existing = prev.users[currentUser.username];
-                if (!existing) return prev;
-                const restoredProfile: UserProfile = {
-                  ...payload.user,
-                  username: existing.username,
-                  pass: existing.pass ?? payload.user.pass,
-                };
-                const nextActiveWorkouts = { ...prev.activeWorkouts };
-                if (payload.activeWorkout) {
-                  nextActiveWorkouts[existing.username] = {
-                    ...payload.activeWorkout,
-                  };
-                }
-                return sanitizeDB({
-                  ...prev,
-                  users: {
-                    ...prev.users,
-                    [existing.username]: restoredProfile,
-                  },
-                  activeWorkouts: nextActiveWorkouts,
-                });
-              }, true);
-              if (payload.bilbo) {
-                saveBilboState(currentUser.username, payload.bilbo);
-              }
-              if (payload.dailyMissions) {
-                saveDailyMissionsState(currentUser.username, payload.dailyMissions);
-              }
-              if (payload.visualPrefs) {
-                saveVisualPreferences(payload.visualPrefs);
-              }
-              if (payload.equipmentLoadouts) {
-                replaceEquipmentLoadouts(
-                  currentUser.username,
-                  payload.equipmentLoadouts
-                );
-              }
-              if (payload.featuredBadgeId !== undefined) {
-                saveFeaturedBadgeId(currentUser.username, payload.featuredBadgeId);
-              }
-              if (payload.oneRmGoals && typeof payload.oneRmGoals === 'object') {
-                saveOneRmGoals(currentUser.username, payload.oneRmGoals);
-              }
-              if (payload.customExerciseGoals) {
-                saveCustomExerciseGoals(
-                  currentUser.username,
-                  sanitizeCustomExerciseGoals(payload.customExerciseGoals)
-                );
-              }
-              pushToast('✅ Respaldo JSON restaurado correctamente sin perder tu sesión.');
-              return true;
-            }}
+            onRestoreBackup={handleRestoreBackup}
           />
         )}
 
@@ -4437,60 +4487,7 @@ export default function App() {
             onEquipStreakCosmetic={handleEquipStreakCosmetic}
             onEquipPet={handleEquipPet}
             onToggleFavoritePet={handleToggleFavoritePet}
-            onRestoreBackup={(payload: AnimeFitUserBackupPayload) => {
-              updateDb((prev) => {
-                const existing = prev.users[currentUser.username];
-                if (!existing) return prev;
-                const restoredProfile: UserProfile = {
-                  ...payload.user,
-                  username: existing.username,
-                  pass: existing.pass ?? payload.user.pass,
-                };
-                const nextActiveWorkouts = { ...prev.activeWorkouts };
-                if (payload.activeWorkout) {
-                  nextActiveWorkouts[existing.username] = {
-                    ...payload.activeWorkout,
-                  };
-                }
-                return sanitizeDB({
-                  ...prev,
-                  users: {
-                    ...prev.users,
-                    [existing.username]: restoredProfile,
-                  },
-                  activeWorkouts: nextActiveWorkouts,
-                });
-              }, true);
-              if (payload.bilbo) {
-                saveBilboState(currentUser.username, payload.bilbo);
-              }
-              if (payload.dailyMissions) {
-                saveDailyMissionsState(currentUser.username, payload.dailyMissions);
-              }
-              if (payload.visualPrefs) {
-                saveVisualPreferences(payload.visualPrefs);
-              }
-              if (payload.equipmentLoadouts) {
-                replaceEquipmentLoadouts(
-                  currentUser.username,
-                  payload.equipmentLoadouts
-                );
-              }
-              if (payload.featuredBadgeId !== undefined) {
-                saveFeaturedBadgeId(currentUser.username, payload.featuredBadgeId);
-              }
-              if (payload.oneRmGoals && typeof payload.oneRmGoals === 'object') {
-                saveOneRmGoals(currentUser.username, payload.oneRmGoals);
-              }
-              if (payload.customExerciseGoals) {
-                saveCustomExerciseGoals(
-                  currentUser.username,
-                  sanitizeCustomExerciseGoals(payload.customExerciseGoals)
-                );
-              }
-              pushToast('✅ Respaldo JSON restaurado correctamente sin perder tu sesión.');
-              return true;
-            }}
+            onRestoreBackup={handleRestoreBackup}
           />
         )}
         </div>

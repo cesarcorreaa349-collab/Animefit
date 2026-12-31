@@ -45,6 +45,9 @@ interface PreWorkoutCheckInCardProps {
   onApplyLoadPct?: (loadPct: number) => void;
   canUndoLoadPct?: boolean;
   onUndoLoadPct?: () => void;
+  suggestedRestBonusSec?: number | null;
+  restBonusAppliedSec?: number | null;
+  onApplyRestBonus?: (bonusSec: number) => void;
   deloadActive?: boolean;
   onUpdate: (patch: PreWorkoutCheckInPatch) => void;
   onOpenWizard?: () => void;
@@ -66,6 +69,9 @@ export function PreWorkoutCheckInCard({
   onApplyLoadPct,
   canUndoLoadPct = false,
   onUndoLoadPct,
+  suggestedRestBonusSec = null,
+  restBonusAppliedSec = null,
+  onApplyRestBonus,
   deloadActive = false,
   onUpdate,
   onOpenWizard,
@@ -137,14 +143,20 @@ export function PreWorkoutCheckInCard({
       </div>
 
       {((suggestedLoadPct !== null && suggestedLoadPct < 100 && onApplyLoadPct) ||
-        (canUndoLoadPct && onUndoLoadPct)) && (
+        (canUndoLoadPct && onUndoLoadPct) ||
+        (suggestedRestBonusSec !== null && suggestedRestBonusSec > 0 && onApplyRestBonus) ||
+        restBonusAppliedSec !== null) && (
         <div className="mt-2 pt-2 border-t af-divider flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] af-muted-text">
             {canUndoLoadPct
               ? 'Carga ajustada en series pendientes (editable).'
-              : `Sugerencia: ${suggestedLoadPct}% de carga hoy en series pendientes.`}
+              : suggestedLoadPct !== null && suggestedLoadPct < 100
+                ? `Sugerencia: ${suggestedLoadPct}% de carga hoy.`
+                : restBonusAppliedSec
+                  ? `Descanso base extendido +${restBonusAppliedSec}s.`
+                  : `Sugerencia: +${suggestedRestBonusSec}s de descanso por fatiga.`}
           </span>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
             {suggestedLoadPct !== null &&
               suggestedLoadPct < 100 &&
               onApplyLoadPct &&
@@ -155,6 +167,18 @@ export function PreWorkoutCheckInCard({
                   className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold text-amber-300 border-amber-500/40 whitespace-nowrap"
                 >
                   Aplicar −{100 - suggestedLoadPct}%
+                </button>
+              )}
+            {suggestedRestBonusSec !== null &&
+              suggestedRestBonusSec > 0 &&
+              onApplyRestBonus &&
+              !restBonusAppliedSec && (
+                <button
+                  type="button"
+                  onClick={() => onApplyRestBonus(suggestedRestBonusSec)}
+                  className="min-h-[30px] px-2.5 rounded-lg af-control-surface text-[10.5px] font-bold text-sky-300 border-sky-400/45 whitespace-nowrap"
+                >
+                  +{suggestedRestBonusSec}s descanso
                 </button>
               )}
             {canUndoLoadPct && onUndoLoadPct && (

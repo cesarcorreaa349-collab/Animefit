@@ -1,7 +1,7 @@
 import type { ExerciseDef } from '../types/animefit';
 
 export const STANDARD_PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25] as const;
-export const BAR_WEIGHT_PRESETS_KG = [20, 15, 10, 0] as const;
+export const BAR_WEIGHT_PRESETS_KG = [20, 15, 10, 8, 0] as const;
 
 export interface PlateSideItem {
   weightKg: number;

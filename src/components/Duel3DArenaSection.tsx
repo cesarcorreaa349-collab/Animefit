@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { safeWarn } from '../utils/safeLog';
 import { createPortal } from 'react-dom';
 import {
   Bot,
@@ -85,7 +86,7 @@ import type {
   SyncTechImpactInput,
 } from '../three/arenaScene3D';
 
-import { AnimeVsBanner, MangaSpeedLinesOverlay } from './AnimeVsBanner';
+import { MangaSpeedLinesOverlay } from './AnimeVsBanner';
 import {
   ChibiArenaStage,
   type ArenaDomRegistry,
@@ -171,7 +172,8 @@ function loadBotDailyStats(username: string): { lastWinDate: string; streak: num
       lastWinDate: typeof p.lastWinDate === 'string' ? p.lastWinDate : '',
       streak: Math.max(0, Number(p.streak || 0)),
     };
-  } catch {
+  } catch (err) {
+    safeWarn('Duel3D.botDaily.read', err);
     return { lastWinDate: '', streak: 0 };
   }
 }
@@ -191,8 +193,8 @@ function recordBotDailyWin(username: string): { streak: number; isFirstToday: bo
       `animefit_bot_daily_reward_v1_${username}`,
       JSON.stringify({ lastWinDate: today, streak: nextStreak })
     );
-  } catch {
-    // ignore storage errors
+  } catch (err) {
+    safeWarn('Duel3D.botDaily.write', err);
   }
   return { streak: nextStreak, isFirstToday: true };
 }
@@ -595,6 +597,9 @@ export function Duel3DArenaSection({
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const fullscreenRootRef = useRef<HTMLElement | null>(null);
   const lastSyncedRoundKeyRef = useRef<string>('');
+  const faceOffSkippedMatchRef = useRef<string>('');
+  const faceOffShotRef = useRef<'none' | 'player' | 'rival' | 'both' | 'pull'>('none');
+  const [faceOffShot, setFaceOffShot] = useState<'none' | 'player' | 'rival' | 'both' | 'pull'>('none');
   const [roundOutcomeFlash, setRoundOutcomeFlash] = useState<'none' | 'win' | 'lose'>('none');
   const [rivalThreat, setRivalThreat] = useState<{
     active: boolean;
@@ -813,6 +818,8 @@ export function Duel3DArenaSection({
     playerHpFill: null,
     floatLayer: null,
     hurtVignette: null,
+    lowHpVignette: null,
+    lowHpSplatter: null,
     joystickWrap: null,
     joystickKnob: null,
     enemyBars: new Map(),
@@ -836,6 +843,7 @@ export function Duel3DArenaSection({
     meHitFlash: 0,
     meStaggerTimer: 0,
     meHitFromAngle: 0,
+    meGuardTimer: 0,
     meJustDodgeTimer: 0,
     stepDustTimer: 0,
     prevJoyDx: 0,
@@ -883,6 +891,7 @@ export function Duel3DArenaSection({
     oppHitFlash: 0,
     oppStaggerTimer: 0,
     oppHitFromAngle: 0,
+    oppGuardTimer: 0,
     oppAtkTimer: 0,
     oppAttackTier: 0 as 0 | 1 | 2 | 3,
     oppLastCastMaxAtk: 0.42,
@@ -1824,6 +1833,8 @@ export function Duel3DArenaSection({
       sim.meChargePulseCd = 0;
       sim.meStaggerTimer = 0;
       sim.oppStaggerTimer = 0;
+      sim.meGuardTimer = 0;
+      sim.oppGuardTimer = 0;
       sim.oppVx = 0;
       sim.oppVy = 0;
       sim.oppDashing = false;
@@ -2225,18 +2236,27 @@ export function Duel3DArenaSection({
           comboRef.current = { count: 0, expiresAt: 0 };
           setComboHud((prev) => (prev.count === 0 ? prev : { count: 0, pct: 0, key: prev.key }));
         }
-        sim.meHitFlash = isHeavyHit ? 0.28 : 0.2;
-        sim.meStaggerTimer = isHeavyHit ? 0.26 : ev.action === 'special' ? 0.2 : 0.14;
+        if (ev.blocked) {
+          sim.meGuardTimer = 0.28;
+          sim.meStaggerTimer = 0.08;
+        } else {
+          sim.meHitFlash = isHeavyHit ? 0.32 : 0.22;
+          sim.meStaggerTimer = isHeavyHit ? 0.34 : ev.action === 'special' ? 0.26 : 0.18;
+        }
         sim.meHitFromAngle = Math.atan2(sim.oppY - sim.meY, sim.oppX - sim.meX);
-        sim.shakeTimer = isHeavyHit ? 0.26 : 0.13;
-        if (ev.action === 'special' || isHeavyHit) {
+        sim.shakeTimer = isHeavyHit ? 0.28 : ev.blocked ? 0.08 : 0.15;
+        if (!ev.blocked && (ev.action === 'special' || isHeavyHit)) {
           if (isHeavyHit) {
-            sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.028);
+            sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.032);
           }
           const kbAng = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
-          const kbPow = isHeavyHit ? 105 : 68;
+          const kbPow = isHeavyHit ? 128 : 82;
           sim.meVx += Math.cos(kbAng) * kbPow;
           sim.meVy += Math.sin(kbAng) * kbPow;
+        } else if (!ev.blocked) {
+          const kbAng = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
+          sim.meVx += Math.cos(kbAng) * 44;
+          sim.meVy += Math.sin(kbAng) * 44;
         }
       } else {
         const nextCount =
@@ -2247,9 +2267,20 @@ export function Duel3DArenaSection({
         }
         oppComboRef.current = { count: 0, expiresAt: 0 };
         setComboHud({ count: nextCount, pct: 100, key: Date.now() });
-        sim.oppHitFlash = isHeavyHit ? 0.28 : 0.22;
-        sim.oppStaggerTimer = isHeavyHit ? 0.28 : ev.action === 'special' ? 0.22 : 0.14;
+        if (ev.blocked) {
+          sim.oppGuardTimer = 0.28;
+          sim.oppStaggerTimer = 0.08;
+        } else {
+          sim.oppHitFlash = isHeavyHit ? 0.32 : 0.24;
+          sim.oppStaggerTimer = isHeavyHit ? 0.36 : ev.action === 'special' ? 0.26 : 0.19;
+        }
         sim.oppHitFromAngle = Math.atan2(sim.meY - sim.oppY, sim.meX - sim.oppX);
+        if (!ev.blocked) {
+          const kbOppAng = Math.atan2(sim.oppY - sim.meY, sim.oppX - sim.meX);
+          const kbOppPow = isHeavyHit ? 115 : ev.action === 'special' ? 76 : 42;
+          sim.oppVx += Math.cos(kbOppAng) * kbOppPow;
+          sim.oppVy += Math.sin(kbOppAng) * kbOppPow;
+        }
         if (ev.action === 'special') {
           sim.shakeTimer = Math.max(sim.shakeTimer, 0.16);
           sim.hitstopTimer = Math.max(sim.hitstopTimer, 0.032);
@@ -2632,6 +2663,8 @@ export function Duel3DArenaSection({
       if (sim.oppHitFlash > 0) sim.oppHitFlash = Math.max(0, sim.oppHitFlash - rawDt);
       if (sim.meStaggerTimer > 0) sim.meStaggerTimer = Math.max(0, sim.meStaggerTimer - rawDt);
       if (sim.oppStaggerTimer > 0) sim.oppStaggerTimer = Math.max(0, sim.oppStaggerTimer - rawDt);
+      if (sim.meGuardTimer > 0) sim.meGuardTimer = Math.max(0, sim.meGuardTimer - rawDt);
+      if (sim.oppGuardTimer > 0) sim.oppGuardTimer = Math.max(0, sim.oppGuardTimer - rawDt);
       if (sim.meJustDodgeTimer > 0) sim.meJustDodgeTimer = Math.max(0, sim.meJustDodgeTimer - rawDt);
 
       // Crisp anime micro-hitstop + smooth K.O. / clash slow-motion zoom
@@ -2642,7 +2675,23 @@ export function Duel3DArenaSection({
       }
       const sm = slowMoRef.current;
       let cinemaFocus:
-        | { kind: 'ko' | 'clash'; x: number; y: number; strength: number }
+        | {
+            kind:
+              | 'ko'
+              | 'clash'
+              | 'faceoff_player'
+              | 'faceoff_rival'
+              | 'faceoff_both'
+              | 'faceoff_pull';
+            x: number;
+            y: number;
+            strength: number;
+            progress?: number;
+            oppX?: number;
+            oppY?: number;
+            pFacing?: number;
+            oFacing?: number;
+          }
         | undefined;
       if (sm.timer > 0) {
         sm.timer = Math.max(0, sm.timer - rawDt);
@@ -3437,10 +3486,15 @@ export function Duel3DArenaSection({
           invulnTimer: sim.meDashTimer > 0 ? 0.2 : 0,
           dashTimer: sim.meDashTimer,
           isJustDodging: sim.meJustDodgeTimer > 0.14,
+          isGuarding: sim.meGuardTimer > 0.02,
           hp: myF?.hp ?? 100,
           maxHp: myF?.maxHp ?? 100,
           shieldCharges: myF?.shieldCharges ?? 0,
-          isChargingKi: sim.meChargingKi,
+          isChargingKi:
+            sim.meChargingKi ||
+            (m.status === 'countdown' &&
+              m.roundNumber === 1 &&
+              (faceOffShotRef.current === 'player' || faceOffShotRef.current === 'both')),
           techPoseId: meCastPose,
           techCastPhase: meCastPhase,
           techCastProgress: meCastProgress,
@@ -3477,8 +3531,13 @@ export function Duel3DArenaSection({
                 attackAnimTimer: sim.oppAtkTimer,
                 hitFlashTimer: sim.oppHitFlash,
                 staggerTimer: sim.oppStaggerTimer,
+                isGuarding: sim.oppGuardTimer > 0.02,
                 isDashing: sim.oppDashing,
-                isChargingKi: fighting && now < sim.oppChargingKiUntil,
+                isChargingKi:
+                  (fighting && now < sim.oppChargingKiUntil) ||
+                  (m.status === 'countdown' &&
+                    m.roundNumber === 1 &&
+                    (faceOffShotRef.current === 'rival' || faceOffShotRef.current === 'both')),
                 attackTier: sim.oppAtkTimer > 0.02 ? sim.oppAttackTier : 0,
                 techPoseId: sim.oppAtkTimer > 0.03 ? sim.oppTechPoseId : undefined,
                 techCastPhase:
@@ -3547,13 +3606,69 @@ export function Duel3DArenaSection({
         floats: sim.floats,
         berries,
         lockTargetId: oppF ? 999 : null,
-        cinemaFocus,
+        cinemaFocus: (() => {
+          const isFaceOffActive =
+            m.status === 'countdown' &&
+            m.roundNumber === 1 &&
+            Boolean(oppF) &&
+            faceOffSkippedMatchRef.current !== m.matchId &&
+            !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          if (!isFaceOffActive || cinemaFocus) {
+            if (faceOffShotRef.current !== 'none') {
+              faceOffShotRef.current = 'none';
+              setFaceOffShot('none');
+            }
+            return cinemaFocus;
+          }
+          const totalMs = m.matchId.startsWith('bot_') ? BOT_COUNTDOWN_MS : 2400;
+          const elapsed = Math.max(0, totalMs - Math.max(0, (m.phaseEndsAt ?? now) - now));
+          const u = Math.max(0, Math.min(1, elapsed / Math.max(600, totalMs)));
+          let nextShot: 'player' | 'rival' | 'both' | 'pull' = 'player';
+          let shotProg = 0;
+          if (u < 0.32) {
+            nextShot = 'player';
+            shotProg = u / 0.32;
+          } else if (u < 0.64) {
+            nextShot = 'rival';
+            shotProg = (u - 0.32) / 0.32;
+          } else if (u < 0.86) {
+            nextShot = 'both';
+            shotProg = (u - 0.64) / 0.22;
+          } else {
+            nextShot = 'pull';
+            shotProg = (u - 0.86) / 0.14;
+          }
+          if (faceOffShotRef.current !== nextShot) {
+            faceOffShotRef.current = nextShot;
+            setFaceOffShot(nextShot);
+          }
+          return {
+            kind:
+              nextShot === 'player'
+                ? 'faceoff_player'
+                : nextShot === 'rival'
+                  ? 'faceoff_rival'
+                  : nextShot === 'both'
+                    ? 'faceoff_both'
+                    : 'faceoff_pull',
+            x: sim.meX,
+            y: sim.meY,
+            oppX: sim.oppX,
+            oppY: sim.oppY,
+            pFacing: sim.meFacing,
+            oFacing: sim.oppFacing,
+            progress: shotProg,
+            strength: 1,
+          };
+        })(),
         hudOverlay: {
           playerHpFill: domRegistryRef.current.playerHpFill,
           playerBarWrap: domRegistryRef.current.playerBarWrap,
           enemyBars: domRegistryRef.current.enemyBars,
           floatLayer: domRegistryRef.current.floatLayer,
           hurtVignette: domRegistryRef.current.hurtVignette,
+          lowHpVignette: domRegistryRef.current.lowHpVignette,
+          lowHpSplatter: domRegistryRef.current.lowHpSplatter,
         },
         });
         if (m.status === 'fighting' || m.status === 'round_end') {
@@ -4163,7 +4278,7 @@ export function Duel3DArenaSection({
                 bottom: 'max(18px, env(safe-area-inset-bottom))',
                 left: 'max(16px, env(safe-area-inset-left))',
               }}
-              className="pointer-events-none absolute z-20 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full border border-sky-300/35 bg-[#060913]/68 backdrop-blur-sm text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-200/90 shadow-[inset_0_0_20px_rgba(56,189,248,0.14),0_6px_18px_rgba(0,0,0,0.45)]"
+              className="pointer-events-none absolute z-20 flex h-20 w-20 sm:h-24 sm:w-24 items-center justify-center rounded-full border border-sky-300/35 bg-[rgba(6,9,19,0.78)] text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-slate-200/90 shadow-[inset_0_0_20px_rgba(56,189,248,0.14),0_6px_18px_rgba(0,0,0,0.45)]"
             >
               Mover
             </div>
@@ -4219,29 +4334,117 @@ export function Duel3DArenaSection({
             />
           )}
 
-          {/* VS Banner at Match Start */}
-          {duel3dState.status === 'countdown' && duel3dState.roundNumber === 1 && (
-            <AnimeVsBanner
-              triggerKey={`d3d_vs_${duel3dState.matchId}`}
-              label={activeArenaOpt.label}
-              left={{
-                charId: myChar.id,
-                name: currentUser.username,
-                subtitle: myStage.stageName,
-                stageName: myStage.stageName,
-                level: myStage.effectiveLevel,
-                auraColor: myChar.auraColor,
-              }}
-              right={{
-                charId: oppChar.id,
-                name: opp?.username || 'Rival',
-                subtitle: opp?.stageName || 'Base',
-                stageName: opp?.stageName || 'Base',
-                level: opp?.level || 1,
-                auraColor: oppChar.auraColor,
-              }}
-            />
-          )}
+          {/* Cinematic 3D Face-Off Mini Cutscene Overlay (Round 1 Countdown — shows real 3D faces up close) */}
+          {duel3dState.status === 'countdown' &&
+            duel3dState.roundNumber === 1 &&
+            faceOffShot !== 'none' && (
+              <div
+                role="presentation"
+                onClick={() => {
+                  faceOffSkippedMatchRef.current = duel3dState.matchId;
+                  faceOffShotRef.current = 'none';
+                  setFaceOffShot('none');
+                }}
+                className="absolute inset-0 z-30 flex flex-col justify-between overflow-hidden cursor-pointer select-none"
+              >
+                {/* Top cinema letterbox bar */}
+                <div className="af-letterbox-top h-9 sm:h-11 w-full bg-[#04060B]/95 border-b border-white/10 flex items-center justify-between px-3 sm:px-4">
+                  <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300 whitespace-nowrap">
+                    {activeArenaOpt.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      faceOffSkippedMatchRef.current = duel3dState.matchId;
+                      faceOffShotRef.current = 'none';
+                      setFaceOffShot('none');
+                    }}
+                    className="text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:text-white px-2 py-1 whitespace-nowrap"
+                  >
+                    Omitir
+                  </button>
+                </div>
+
+                {/* Middle shot-synced lower-third name card */}
+                <div className="flex-1 relative flex items-end justify-center pb-3 sm:pb-4 px-4 pointer-events-none">
+                  {faceOffShot === 'player' && (
+                    <div
+                      key="fo_player"
+                      className="af-modal-enter self-end mr-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060912]/88 border border-white/15 shadow-2xl"
+                      style={{ borderBottomColor: myChar.auraColor, borderBottomWidth: 2 }}
+                    >
+                      <div className="min-w-0">
+                        <div
+                          className="text-[10px] font-bold uppercase tracking-[0.18em]"
+                          style={{ color: myChar.auraColor }}
+                        >
+                          {myStage.stageName}
+                        </div>
+                        <div className="text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white leading-none truncate">
+                          {currentUser.username}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {faceOffShot === 'rival' && (
+                    <div
+                      key="fo_rival"
+                      className="af-modal-enter self-end ml-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060912]/88 border border-white/15 shadow-2xl text-right"
+                      style={{ borderBottomColor: oppChar.auraColor, borderBottomWidth: 2 }}
+                    >
+                      <div className="min-w-0">
+                        <div
+                          className="text-[10px] font-bold uppercase tracking-[0.18em]"
+                          style={{ color: oppChar.auraColor }}
+                        >
+                          {opp?.stageName || 'Base'}
+                        </div>
+                        <div className="text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white leading-none truncate">
+                          {opp?.username || 'Rival'}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {(faceOffShot === 'both' || faceOffShot === 'pull') && (
+                    <div
+                      key="fo_both"
+                      className="af-modal-enter flex items-center gap-3 px-4 py-1.5 rounded-xl bg-[#060912]/85 border border-amber-400/50 shadow-2xl"
+                    >
+                      <span
+                        className="text-xs sm:text-sm font-black uppercase tracking-tight truncate max-w-[110px]"
+                        style={{ color: myChar.auraColor }}
+                      >
+                        {currentUser.username}
+                      </span>
+                      <span
+                        className="text-xl sm:text-2xl font-black italic text-white leading-none"
+                        style={{
+                          textShadow: `0 0 18px #FACC15, -3px 0 12px ${myChar.auraColor}, 3px 0 12px ${oppChar.auraColor}`,
+                        }}
+                      >
+                        VS
+                      </span>
+                      <span
+                        className="text-xs sm:text-sm font-black uppercase tracking-tight truncate max-w-[110px]"
+                        style={{ color: oppChar.auraColor }}
+                      >
+                        {opp?.username || 'Rival'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Bottom cinema letterbox bar */}
+                <div className="af-letterbox-bottom h-9 sm:h-11 w-full bg-[#04060B]/95 border-t border-white/10 flex items-center justify-center px-4">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                    Face-Off · Toca para omitir
+                  </span>
+                </div>
+              </div>
+            )}
 
           {/* Round Outcome Edge Pulse (sharp feedback between rounds) */}
           {roundOutcomeFlash !== 'none' && (
@@ -4257,8 +4460,9 @@ export function Duel3DArenaSection({
             />
           )}
 
-          {/* Compact Countdown / Round End Overlay (leaves arena unobstructed) */}
-          {(duel3dState.status === 'countdown' || duel3dState.status === 'round_end') && (
+          {/* Compact Countdown / Round End Overlay (leaves arena unobstructed & stays clear during Face-Off) */}
+          {((duel3dState.status === 'countdown' && faceOffShot === 'none') ||
+            duel3dState.status === 'round_end') && (
             <div className="pointer-events-none absolute inset-x-0 z-20 flex justify-center" style={{ top: '20%' }}>
               <div
                 className={`rounded-xl border-2 px-5 py-2 text-center shadow-xl ${
@@ -4405,7 +4609,7 @@ export function Duel3DArenaSection({
                     onPointerLeave={(e) => handleKiChargeEnd(e.pointerId)}
                     onLostPointerCapture={(e) => handleKiChargeEnd(e.pointerId)}
                     title="Mantén para cargar Ki (Especial 35% · Definitiva 100%)"
-                    className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full border-2 backdrop-blur-md flex flex-col items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[54px] h-[54px] sm:w-[62px] sm:h-[62px] rounded-full border-2 flex flex-col items-center justify-center transition-transform select-none touch-none ${
                       isChargingKi
                         ? 'bg-[radial-gradient(circle_at_50%_35%,rgba(56,189,248,0.45),rgba(7,12,24,0.92)_78%)] border-sky-300 text-white shadow-[0_0_24px_rgba(56,189,248,0.85),inset_0_1px_0_rgba(255,255,255,0.3)] scale-95'
                         : myKi >= 100
@@ -4453,7 +4657,7 @@ export function Duel3DArenaSection({
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
                     title="Esquiva con invulnerabilidad"
-                    className={`relative w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full border-2 backdrop-blur-md flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[52px] h-[52px] sm:w-[58px] sm:h-[58px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
                       !dashBusy
                         ? 'bg-[radial-gradient(circle_at_50%_30%,rgba(45,212,191,0.28),rgba(6,13,20,0.86)_80%)] border-teal-300/80 text-teal-100 shadow-[0_0_16px_rgba(45,212,191,0.42),inset_0_1px_0_rgba(255,255,255,0.2)] active:scale-90'
                         : 'bg-[#070B14]/86 border-slate-700/80 text-slate-400'
@@ -4517,7 +4721,7 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full border-2 backdrop-blur-md border-sky-300/75 bg-[radial-gradient(circle_at_40%_30%,rgba(56,189,248,0.34),rgba(9,16,32,0.88)_74%)] text-white shadow-[0_0_16px_rgba(56,189,248,0.38),inset_0_1px_0_rgba(255,255,255,0.22)] flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[56px] h-[56px] sm:w-[64px] sm:h-[64px] rounded-full border-2 border-sky-300/75 bg-[radial-gradient(circle_at_40%_30%,rgba(56,189,248,0.34),rgba(9,16,32,0.92)_74%)] text-white shadow-[0_0_16px_rgba(56,189,248,0.38),inset_0_1px_0_rgba(255,255,255,0.22)] flex items-center justify-center transition-transform select-none touch-none ${
                       pressedAction === 'shot' || cds.casting === 'shot' ? 'scale-90' : ''
                     } ${shotBusy ? 'opacity-75' : 'active:scale-90'}`}
                   >
@@ -4574,7 +4778,7 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] rounded-full border-2 backdrop-blur-md flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[58px] h-[58px] sm:w-[66px] sm:h-[66px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
                       specReady
                         ? 'bg-[radial-gradient(circle_at_45%_32%,rgba(103,232,249,0.42),rgba(8,20,38,0.9)_76%)] border-amber-300/90 text-white shadow-[0_0_22px_rgba(56,189,248,0.62),inset_0_1px_0_rgba(255,255,255,0.26)] ring-2 ring-cyan-300/35 active:scale-90'
                         : 'bg-[#070D19]/86 border-sky-900/75 text-slate-400'
@@ -4635,7 +4839,7 @@ export function Duel3DArenaSection({
                       handleActionPressEnd(e.pointerId);
                     }}
                     onLostPointerCapture={(e) => handleActionPressEnd(e.pointerId)}
-                    className={`relative w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] rounded-full border-2 backdrop-blur-md flex items-center justify-center transition-transform select-none touch-none ${
+                    className={`relative w-[64px] h-[64px] sm:w-[72px] sm:h-[72px] rounded-full border-2 flex items-center justify-center transition-transform select-none touch-none ${
                       ultReady
                         ? 'bg-[radial-gradient(circle_at_50%_36%,rgba(250,204,21,0.42),rgba(56,189,248,0.24)_45%,rgba(10,12,24,0.92)_82%)] border-amber-300 text-amber-50 shadow-[0_0_26px_rgba(250,204,21,0.72),inset_0_1px_0_rgba(255,255,255,0.34)] active:scale-90'
                         : 'bg-[#0B0914]/88 border-amber-900/65 text-slate-400'

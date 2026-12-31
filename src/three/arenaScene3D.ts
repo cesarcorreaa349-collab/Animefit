@@ -43,6 +43,7 @@ import {
   type SemiChibiRig3D,
   type SemiChibiRoleKind,
 } from './semiChibiAnime3D';
+import { CombatAtmosphere3D } from './combatAtmosphere3D';
 import { setFaceAtlasMaxAnisotropy } from './characterFaceAtlas';
 import type { VictoryHoldArchetype } from './victoryStunts3D';
 import {
@@ -110,6 +111,7 @@ export interface SyncEnemyInput {
   isGoldenChest?: boolean;
   isBossClone?: boolean;
   bossShieldHits?: number;
+  isGuarding?: boolean;
 }
 
 export interface SyncTerrainContactInput {
@@ -271,12 +273,24 @@ export interface ArenaFrameSyncPayload {
     lookAngle?: number;
     roundPose?: 'none' | 'victory' | 'defeat';
     victoryPoseOverride?: VictoryHoldArchetype;
+    isGuarding?: boolean;
   };
   cinemaFocus?: {
-    kind: 'ko' | 'clash';
+    kind:
+      | 'ko'
+      | 'clash'
+      | 'faceoff_player'
+      | 'faceoff_rival'
+      | 'faceoff_both'
+      | 'faceoff_pull';
     x: number;
     y: number;
     strength: number;
+    progress?: number;
+    oppX?: number;
+    oppY?: number;
+    pFacing?: number;
+    oFacing?: number;
   };
   pet: {
     x: number;
@@ -359,6 +373,8 @@ export interface ArenaFrameSyncPayload {
     >;
     floatLayer: HTMLDivElement | null;
     hurtVignette?: HTMLDivElement | null;
+    lowHpVignette?: HTMLDivElement | null;
+    lowHpSplatter?: HTMLDivElement | null;
     flankIndicators?: [HTMLDivElement | null, HTMLDivElement | null];
   };
 }
@@ -1267,6 +1283,25 @@ export class ArenaScene3DController {
   private craterPool: THREE.Mesh[] = [];
   private craterCursor = 0;
   private stampedImpactKeys = new Set<string>();
+  private reducedMotion = false;
+  private reducedMotionMql: MediaQueryList | null = null;
+  private readonly handleReducedMotionChange = (ev: MediaQueryListEvent): void => {
+    this.reducedMotion = ev.matches;
+  };
+  private readonly handleContextLost = (ev: Event): void => {
+    ev.preventDefault();
+  };
+  private readonly handleContextRestored = (): void => {
+    if (this.disposed) return;
+    this.resize();
+    this.renderer.render(this.scene, this.camera);
+  };
+  private readonly tmpColorA = new THREE.Color();
+  private readonly tmpColorB = new THREE.Color();
+  private blendHexColor(baseHex: string, targetHex: string, t: number): THREE.Color {
+    return this.tmpColorA.set(baseHex).lerp(this.tmpColorB.set(targetHex), t).clone();
+  }
+  private combatAtmosphere: CombatAtmosphere3D | null = null;
   private transformGroup: THREE.Group | null = null;
   private transformPillar: THREE.Mesh | null = null;
   private transformPillarMat: THREE.MeshBasicMaterial | null = null;
@@ -1332,11 +1367,18 @@ export class ArenaScene3DController {
     renderer.domElement.style.height = '100%';
     this.mountEl.appendChild(renderer.domElement);
 
-    renderer.domElement.addEventListener('webglcontextlost', (ev) => {
-      ev.preventDefault();
-    });
+    renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.scene = new THREE.Scene();
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.reducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = this.reducedMotionMql.matches;
+      if (typeof this.reducedMotionMql.addEventListener === 'function') {
+        this.reducedMotionMql.addEventListener('change', this.handleReducedMotionChange);
+      }
+    }
+    this.combatAtmosphere = new CombatAtmosphere3D(this.scene);
 
     // Environment PBR reflections via RoomEnvironment
     try {
@@ -1353,14 +1395,14 @@ export class ArenaScene3DController {
     // 48 deg FOV + 49.5 deg overhead Archero angle showcases full arena, walls, obstacles & compact 3D chibis cleanly
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.5, 220);
 
-    // Calibrated rich anime 3D Chibi studio lighting: deep vibrant color + crisp rim separation (zero whiteout!)
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.18);
+    // Studio 3-point anime lighting: luminous faces, crisp hair highlights, vivid outfits & sharp rim separation
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.28);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x2a201b, 0.42);
+    this.hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x332822, 0.58);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff0d4, 1.48);
+    this.keyLight = new THREE.DirectionalLight(0xfff4e0, 1.65);
     this.keyLight.position.set(9, 21, 14);
     this.keyLight.target.position.set(0, 0, this.camCenterZ);
     this.scene.add(this.keyLight.target);
@@ -1378,11 +1420,12 @@ export class ArenaScene3DController {
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 1.05);
+    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 1.55);
     this.rimLight.position.set(-12, 11, -16);
     this.scene.add(this.rimLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xffe8cc, 0.26);
+    // Stronger camera-side fill light keeps faces & eyes crisp and brightly readable in all modes
+    this.fillLight = new THREE.DirectionalLight(0xfff0dc, 0.78);
     this.fillLight.position.set(-2, 10, 22);
     this.scene.add(this.fillLight);
 
@@ -3097,8 +3140,9 @@ export class ArenaScene3DController {
 
     const aspect = w / h;
     const landscapeMix = THREE.MathUtils.clamp((aspect - 1.05) / 0.7, 0, 1);
-    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 38 : 48, this.isPvpDuel ? 34 : 43, landscapeMix);
-    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 36.0 : 51.5, this.isPvpDuel ? 31.0 : 44.0, landscapeMix);
+    this.camera.fov = THREE.MathUtils.lerp(this.isPvpDuel ? 40 : 48, this.isPvpDuel ? 36 : 43, landscapeMix);
+    // Lower fighter-level elevation in PvP so faces, expressions & chests read clearly instead of top-down hair crowns
+    this.camElevDeg = THREE.MathUtils.lerp(this.isPvpDuel ? 27.5 : 51.5, this.isPvpDuel ? 23.5 : 44.0, landscapeMix);
     this.camPortraitBiasZ =
       aspect < 0.95
         ? (0.95 - Math.max(0.42, aspect)) * (this.isPvpDuel ? 0.55 : 1.15)
@@ -3108,21 +3152,19 @@ export class ArenaScene3DController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
 
-    // Orientation-aware framing:
-    // - Fullscreen 2.5D Miniature Diorama PvP Duel: pulled-back tilt-shift view framing full courtyard, pillars, Torii, sakura grove & ponds
-    // - Salas/Torre Portrait & Landscape: preserve established overhead framing
+    // Orientation-aware framing: closer heroic PvP fighting camera makes fighters ~45% larger and faces sharp
     const fovRad = THREE.MathUtils.degToRad(this.camera.fov * 0.5);
     const tanHalfY = Math.tan(fovRad);
     const neededHalfW = this.isPvpDuel
-      ? Math.max(10.8, this.arenaW * 0.5 * WORLD_SCALE + 1.85)
+      ? Math.max(9.2, this.arenaW * 0.44 * WORLD_SCALE + 1.2)
       : 9.05;
     const neededHalfH = this.isPvpDuel
-      ? THREE.MathUtils.lerp(12.2, 8.8, landscapeMix)
+      ? THREE.MathUtils.lerp(10.0, 7.2, landscapeMix)
       : THREE.MathUtils.lerp(11.35, 8.15, landscapeMix);
     const distW = neededHalfW / (tanHalfY * Math.max(0.38, aspect));
     const distH = neededHalfH / tanHalfY;
     this.camDist = this.isPvpDuel
-      ? THREE.MathUtils.clamp(Math.max(distW, distH), 28.0, 44.0)
+      ? THREE.MathUtils.clamp(Math.max(distW, distH), 21.0, 30.5)
       : Math.max(distW, distH);
     if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.near = this.isPvpDuel ? 58 : this.camDist + 22;
@@ -3131,13 +3173,13 @@ export class ArenaScene3DController {
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
     const targetZ = this.smoothCamTargetZ || this.camCenterZ + this.camPortraitBiasZ;
-    const lookY = this.isPvpDuel ? 1.15 : 0.35;
+    const lookY = this.isPvpDuel ? 1.55 : 0.48;
     this.camera.position.set(
       this.smoothCamTargetX,
       lookY + activeDist * Math.sin(elevRad),
       targetZ + activeDist * Math.cos(elevRad)
     );
-    this.camera.lookAt(this.smoothCamTargetX, lookY, targetZ - (this.isPvpDuel ? 0.85 : 0.5));
+    this.camera.lookAt(this.smoothCamTargetX, lookY, targetZ - (this.isPvpDuel ? 0.65 : 0.45));
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -3511,23 +3553,25 @@ export class ArenaScene3DController {
       isTorreMode ? this.camDist + 84 : this.isPvpDuel ? dojoPreset.fogFar : this.camDist + 92
     );
 
-    // Shift scene lighting temperature to match current saga/tier/altitude biome
+    // Shift scene lighting temperature to match biome while keeping strong face readability
     if (this.isPvpDuel) {
-      this.ambientLight.intensity = dojoPreset.ambientInt;
+      this.ambientLight.intensity = Math.max(0.28, dojoPreset.ambientInt);
       this.hemiLight.color.set(dojoPreset.hemiSky);
       this.hemiLight.groundColor.set(dojoPreset.hemiGround);
-      this.hemiLight.intensity = dojoPreset.hemiInt;
+      this.hemiLight.intensity = Math.max(0.56, dojoPreset.hemiInt);
       this.keyLight.color.set(dojoPreset.keyColor);
-      this.keyLight.intensity = dojoPreset.keyInt;
+      this.keyLight.intensity = Math.max(1.52, dojoPreset.keyInt);
       this.rimLight.color.set(dojoPreset.rimColor);
-      this.rimLight.intensity = dojoPreset.rimInt;
+      this.rimLight.intensity = Math.max(1.42, dojoPreset.rimInt);
+      this.fillLight.intensity = 0.82;
     } else {
       this.hemiLight.color.set(
         isTorreMode ? shiftHexColor(horizonHex, 130, 145, 165) : theme.ambientColor || '#E0F2FE'
       );
-      this.hemiLight.groundColor.set(horizonHex).lerp(new THREE.Color('#94A3B8'), 0.55);
+      this.hemiLight.groundColor.copy(this.blendHexColor(horizonHex, '#94A3B8', 0.55));
       this.keyLight.color.set(theme.keyLightColor || '#FFF3DE');
       this.rimLight.color.set(theme.rimLightColor || '#93C5FD');
+      this.fillLight.intensity = 0.72;
     }
 
     const innerW = (this.arenaW - this.wallPad * 2) * WORLD_SCALE;
@@ -5080,8 +5124,8 @@ export class ArenaScene3DController {
         const themeBaseHex = this.currentTheme?.wallSide || '#334155';
         const themeTopHex = this.currentTheme?.wallTop || '#64748B';
         const themeSealHex = this.currentTheme?.accentColor || '#F59E0B';
-        const baseColor = new THREE.Color('#334155').lerp(new THREE.Color(themeBaseHex), 0.42);
-        const stoneColor = new THREE.Color('#64748B').lerp(new THREE.Color(themeTopHex), 0.36);
+        const baseColor = this.blendHexColor('#334155', themeBaseHex, 0.42);
+        const stoneColor = this.blendHexColor('#64748B', themeTopHex, 0.36);
 
         const baseMat = new THREE.MeshStandardMaterial({
           color: baseColor,
@@ -5219,19 +5263,19 @@ export class ArenaScene3DController {
         const wallThemeBase = this.currentTheme?.wallSide || '#334155';
         const wallThemeTop = this.currentTheme?.wallTop || '#64748B';
         const plinthMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#334155').lerp(new THREE.Color(wallThemeBase), 0.45),
+          color: this.blendHexColor('#334155', wallThemeBase, 0.45),
           roughness: 0.72,
           metalness: 0.18,
           envMapIntensity: 0.34,
         });
         const masonryMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#64748B').lerp(new THREE.Color(wallThemeTop), 0.38),
+          color: this.blendHexColor('#64748B', wallThemeTop, 0.38),
           roughness: 0.56,
           metalness: 0.22,
           envMapIntensity: 0.38,
         });
         const capMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#94A3B8').lerp(new THREE.Color(wallThemeTop), 0.24),
+          color: this.blendHexColor('#94A3B8', wallThemeTop, 0.24),
           roughness: 0.4,
           metalness: 0.28,
           envMapIntensity: 0.44,
@@ -5344,13 +5388,13 @@ export class ArenaScene3DController {
         const pillarThemeBase = this.currentTheme?.wallSide || '#334155';
         const pillarThemeTop = this.currentTheme?.wallTop || '#64748B';
         const plinthMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#334155').lerp(new THREE.Color(pillarThemeBase), 0.45),
+          color: this.blendHexColor('#334155', pillarThemeBase, 0.45),
           roughness: 0.7,
           metalness: 0.2,
           envMapIntensity: 0.34,
         });
         const shaftMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#64748B').lerp(new THREE.Color(pillarThemeTop), 0.38),
+          color: this.blendHexColor('#64748B', pillarThemeTop, 0.38),
           roughness: 0.54,
           metalness: 0.24,
           envMapIntensity: 0.4,
@@ -6131,7 +6175,7 @@ export class ArenaScene3DController {
       equippedAccessories: playerMeta.equippedAccessories,
     });
     if (this.isPvpDuel) {
-      this.playerRig.baseScale = 1.28;
+      this.playerRig.baseScale = 1.46;
       this.playerRig.root.scale.setScalar(this.playerRig.baseScale);
       const allyRing = new THREE.Mesh(
         this.createAnnulusXYGeo(0.58, 0.72, 28),
@@ -6424,7 +6468,7 @@ export class ArenaScene3DController {
           roleKind: e.enemyRole || (e.isBoss ? 'boss' : wantElite ? 'elite' : 'normal'),
         });
         if (this.isPvpDuel) {
-          rig.baseScale = 1.28;
+          rig.baseScale = 1.46;
           rig.root.scale.setScalar(rig.baseScale);
           const rivalRing = new THREE.Mesh(
             this.createAnnulusXYGeo(0.58, 0.74, 28),
@@ -6773,6 +6817,25 @@ export class ArenaScene3DController {
           this.impactZoomStrength
         : 0;
     const cinemaZoomDrop = cinemaStr * (cinema?.kind === 'ko' ? 0.22 : 0.17);
+    const pHpEarly = Math.max(
+      0,
+      Math.min(1, payload.player.hp / Math.max(1, payload.player.maxHp))
+    );
+    const oppHpEarly =
+      hasOpp && payload.enemies[0]
+        ? Math.max(
+            0,
+            Math.min(1, payload.enemies[0].hp / Math.max(1, payload.enemies[0].maxHp))
+          )
+        : 1;
+    const finalBreathTension =
+      this.isPvpDuel &&
+      hasOpp &&
+      pHpEarly > 0 &&
+      oppHpEarly > 0 &&
+      pHpEarly <= 0.25 &&
+      oppHpEarly <= 0.25;
+    const tensionZoomDrop = finalBreathTension ? 0.075 : 0;
     const desiredZoom =
       (isTransforming
         ? 0.9 + Math.abs(0.5 - transformProg) * 0.06
@@ -6786,7 +6849,8 @@ export class ArenaScene3DController {
         ? 1.03 - (1 - this.roomEnterTimer / 0.62) * 0.03
         : pvpZoomBoost) -
       impactZoomEnv -
-      cinemaZoomDrop;
+      cinemaZoomDrop -
+      tensionZoomDrop;
     this.smoothCamZoom += (Math.max(0.76, desiredZoom) - this.smoothCamZoom) * (cinemaStr > 0.01 ? 0.22 : 0.14);
 
     const shakeAmt =
@@ -6798,11 +6862,11 @@ export class ArenaScene3DController {
 
     // Gentle 2.5D diorama parallax swing reveals volumetric 3D fighter depth & stepped scenery
     const orbitParallaxX = this.isPvpDuel
-      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.12, -1.2, 1.2)
+      ? THREE.MathUtils.clamp((pWX - oppWX) * 0.16, -1.6, 1.6)
       : 0;
     const elevRad = THREE.MathUtils.degToRad(this.camElevDeg);
     const activeDist = this.camDist * this.smoothCamZoom;
-    const lookY = this.isPvpDuel ? 1.15 : 0.35;
+    const lookY = this.isPvpDuel ? 1.55 : 0.48;
     const camY = lookY + activeDist * Math.sin(elevRad);
     const camZOffset = activeDist * Math.cos(elevRad);
     this.camera.position.set(
@@ -6813,8 +6877,100 @@ export class ArenaScene3DController {
     this.camera.lookAt(
       this.smoothCamTargetX,
       lookY,
-      this.smoothCamTargetZ - (this.isPvpDuel ? 0.85 : 0.5)
+      this.smoothCamTargetZ - (this.isPvpDuel ? 0.65 : 0.45)
     );
+
+    // Cinematic PvP Face-Off Mini Cutscene Camera Director
+    if (
+      this.isPvpDuel &&
+      cinema &&
+      cinema.strength > 0.01 &&
+      (cinema.kind === 'faceoff_player' ||
+        cinema.kind === 'faceoff_rival' ||
+        cinema.kind === 'faceoff_both' ||
+        cinema.kind === 'faceoff_pull')
+    ) {
+      const pT = THREE.MathUtils.clamp(cinema.progress ?? 0, 0, 1);
+      const ease = pT * pT * (3 - 2 * pT);
+      const fx = this.toWorldX(cinema.x);
+      const fz = this.toWorldZ(cinema.y);
+      const rx = cinema.oppX !== undefined ? this.toWorldX(cinema.oppX) : oppWX;
+      const rz = cinema.oppY !== undefined ? this.toWorldZ(cinema.oppY) : oppWZ;
+      const pFaceY = this.playerRig ? 2.02 * (this.playerRig.baseScale / 1.46) : 2.02;
+      const rFaceY = 2.02;
+      const pF = cinema.pFacing ?? payload.player.facingAngle;
+      const oF = cinema.oFacing ?? (hasOpp && payload.enemies[0] ? payload.enemies[0].facingAngle : Math.PI * 0.5);
+      const subtleHandShakeX = Math.sin(payload.animTime * 9.5) * 0.04;
+      const subtleHandShakeY = Math.cos(payload.animTime * 7.2) * 0.03;
+
+      let targetCamX = this.camera.position.x;
+      let targetCamY = this.camera.position.y;
+      let targetCamZ = this.camera.position.z;
+      let lookAtX = this.smoothCamTargetX;
+      let lookAtY = lookY;
+      let lookAtZ = this.smoothCamTargetZ - 0.65;
+
+      if (cinema.kind === 'faceoff_player') {
+        // Low heroic 3/4 close-up right in front of the player's face
+        const baseAng = pF + THREE.MathUtils.lerp(-0.42, 0.34, ease);
+        const dist = THREE.MathUtils.lerp(5.15, 4.35, ease);
+        targetCamX = fx + Math.cos(baseAng) * dist + subtleHandShakeX;
+        targetCamZ = fz + Math.sin(baseAng) * dist;
+        targetCamY = pFaceY - 0.14 + Math.sin(ease * Math.PI) * 0.18 + subtleHandShakeY;
+        lookAtX = fx;
+        lookAtY = pFaceY + 0.08;
+        lookAtZ = fz;
+      } else if (cinema.kind === 'faceoff_rival') {
+        // Whip-pan dramatic 3/4 close-up on the rival's face
+        const baseAng = oF + THREE.MathUtils.lerp(0.46, -0.34, ease);
+        const dist = THREE.MathUtils.lerp(5.15, 4.35, ease);
+        targetCamX = rx + Math.cos(baseAng) * dist + subtleHandShakeX;
+        targetCamZ = rz + Math.sin(baseAng) * dist;
+        targetCamY = rFaceY - 0.12 + Math.sin(ease * Math.PI) * 0.18 + subtleHandShakeY;
+        lookAtX = rx;
+        lookAtY = rFaceY + 0.08;
+        lookAtZ = rz;
+      } else if (cinema.kind === 'faceoff_both') {
+        // Low-angle dramatic two-shot standoff framing both fighters head-to-head
+        const midX = (fx + rx) * 0.5;
+        const midZ = (fz + rz) * 0.5;
+        const span = Math.max(4.5, Math.hypot(rx - fx, rz - fz));
+        const dx = rx - fx;
+        const dz = rz - fz;
+        const len = Math.hypot(dx, dz) || 1;
+        const sideX = -dz / len;
+        const sideZ = dx / len;
+        const sideSign = sideX >= 0 ? 1 : -1;
+        const dist = THREE.MathUtils.clamp(span * 1.12, 8.8, 12.6) * THREE.MathUtils.lerp(1.06, 0.9, ease);
+        targetCamX = midX + sideX * sideSign * dist + subtleHandShakeX * 0.8;
+        targetCamZ = midZ + sideZ * sideSign * dist + 1.4;
+        targetCamY = THREE.MathUtils.lerp(2.75, 2.15, ease) + subtleHandShakeY;
+        lookAtX = midX;
+        lookAtY = 1.72;
+        lookAtZ = midZ;
+      } else {
+        // Smooth sweep back out into the heroic combat camera
+        const combatX = this.camera.position.x;
+        const combatY = this.camera.position.y;
+        const combatZ = this.camera.position.z;
+        const midX = (fx + rx) * 0.5;
+        const midZ = (fz + rz) * 0.5;
+        targetCamX = THREE.MathUtils.lerp(midX + 9.2, combatX, ease);
+        targetCamY = THREE.MathUtils.lerp(2.4, combatY, ease);
+        targetCamZ = THREE.MathUtils.lerp(midZ + 3.2, combatZ, ease);
+        lookAtX = THREE.MathUtils.lerp(midX, this.smoothCamTargetX, ease);
+        lookAtY = THREE.MathUtils.lerp(1.72, lookY, ease);
+        lookAtZ = THREE.MathUtils.lerp(midZ, this.smoothCamTargetZ - 0.65, ease);
+      }
+
+      const easeStrength = THREE.MathUtils.clamp(cinema.strength, 0, 1);
+      this.camera.position.set(
+        THREE.MathUtils.lerp(this.camera.position.x, targetCamX, easeStrength),
+        THREE.MathUtils.lerp(this.camera.position.y, targetCamY, easeStrength),
+        THREE.MathUtils.lerp(this.camera.position.z, targetCamZ, easeStrength)
+      );
+      this.camera.lookAt(lookAtX, lookAtY, lookAtZ);
+    }
 
     // Animate portal & 3D crystal/ember pillar cores
     if (this.portalBannerRing && payload.portalOpen) {
@@ -7023,13 +7179,75 @@ export class ArenaScene3DController {
       }
     }
 
-    // 1. Player Rig + behind-body phase aura light + projected HP bar + crimson hurt vignette
+    // 1. Player Rig + behind-body phase aura light + projected HP bar + crimson hurt/low-HP blood vignettes
+    const playerHpRatio = Math.max(
+      0,
+      Math.min(1, payload.player.hp / Math.max(1, payload.player.maxHp))
+    );
+    this.combatAtmosphere?.beginFrame(dt);
+    const hurtFlashNorm =
+      payload.player.hitFlashTimer > 0
+        ? Math.min(1, payload.player.hitFlashTimer / 0.24)
+        : 0;
     if (payload.hudOverlay.hurtVignette) {
       const hurtOp =
-        payload.player.hitFlashTimer > 0
-          ? Math.min(0.75, (payload.player.hitFlashTimer / 0.22) * 0.72)
+        hurtFlashNorm > 0
+          ? Math.min(0.88, hurtFlashNorm * (playerHpRatio <= 0.35 ? 0.88 : 0.74))
           : 0;
       payload.hudOverlay.hurtVignette.style.opacity = hurtOp.toFixed(2);
+      if (hurtFlashNorm > 0 && typeof payload.player.hitFromAngle === 'number') {
+        const hitAng = payload.player.hitFromAngle;
+        const hx = Math.cos(hitAng);
+        const hy = Math.sin(hitAng);
+        const bias = 78;
+        const offsetX = Math.round(hx * bias);
+        const offsetY = Math.round(hy * bias);
+        const alphaEdge = Math.min(0.92, 0.52 + hurtFlashNorm * 0.36).toFixed(2);
+        payload.hudOverlay.hurtVignette.style.boxShadow = `inset ${-offsetX}px ${-offsetY}px 95px -16px rgba(220,38,38,${alphaEdge}), inset 0 0 64px rgba(153,27,27,0.42)`;
+      } else if (hurtFlashNorm <= 0) {
+        payload.hudOverlay.hurtVignette.style.boxShadow = '';
+      }
+    }
+    if (payload.hudOverlay.lowHpVignette || payload.hudOverlay.lowHpSplatter) {
+      const dangerBaseRaw =
+        playerHpRatio > 0 && playerHpRatio <= 0.38
+          ? Math.max(0, (0.38 - playerHpRatio) / 0.38)
+          : 0;
+      const dangerBase = finalBreathTension
+        ? Math.max(dangerBaseRaw, 0.52)
+        : dangerBaseRaw;
+      const beatRate = playerHpRatio <= 0.18 || finalBreathTension ? 6.2 : 3.8;
+      // Double-thump heartbeat envelope (lub-dub); static when prefers-reduced-motion is active
+      const beatPhase = (payload.animTime * beatRate) % (Math.PI * 2);
+      const beatPulse = this.reducedMotion
+        ? 0
+        : Math.pow(Math.max(0, Math.sin(beatPhase)), 6) * 0.65 +
+          Math.pow(Math.max(0, Math.sin(beatPhase - 0.55)), 8) * 0.45;
+      if (payload.hudOverlay.lowHpVignette) {
+        const vigOp =
+          dangerBase > 0
+            ? Math.min(
+                0.96,
+                dangerBase * (finalBreathTension ? 0.68 : 0.58) +
+                  dangerBase * beatPulse * 0.44 +
+                  hurtFlashNorm * 0.22
+              )
+            : 0;
+        payload.hudOverlay.lowHpVignette.style.opacity = vigOp.toFixed(2);
+      }
+      if (payload.hudOverlay.lowHpSplatter) {
+        const splatBase =
+          playerHpRatio > 0 && playerHpRatio <= 0.28
+            ? Math.max(0, (0.28 - playerHpRatio) / 0.28)
+            : 0;
+        const splatOp =
+          splatBase > 0
+            ? Math.min(0.92, splatBase * 0.62 + splatBase * beatPulse * 0.28 + hurtFlashNorm * 0.34)
+            : hurtFlashNorm > 0.35
+            ? hurtFlashNorm * 0.42
+            : 0;
+        payload.hudOverlay.lowHpSplatter.style.opacity = splatOp.toFixed(2);
+      }
     }
 
     const playerClimbY =
@@ -7170,6 +7388,21 @@ export class ArenaScene3DController {
         techCastProgress: payload.player.techCastProgress,
         techAccentColor: payload.player.techAccentColor,
         isArenaLocomotion: true,
+        hpRatio: playerHpRatio,
+        isGuarding: Boolean(payload.player.isGuarding),
+      });
+      this.combatAtmosphere?.emitFighterEffects({
+        key: 'player',
+        x: pWX,
+        y: playerClimbY,
+        z: pWZ,
+        facingAngle: payload.player.facingAngle,
+        hpRatio: playerHpRatio,
+        isChargingKi: Boolean(payload.player.isChargingKi),
+        isEnemyOrRival: false,
+        scale: this.playerRig.baseScale,
+        auraColor: this.playerRig.auraColor,
+        stageIndex: this.playerRig.stageIndex,
       });
 
       const bar = payload.hudOverlay.playerBarWrap;
@@ -7589,6 +7822,22 @@ export class ArenaScene3DController {
             roundPose: e.roundPose,
             dt,
             isArenaLocomotion: true,
+            hpRatio: Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp))),
+            isGuarding: Boolean(e.isGuarding),
+          });
+          this.combatAtmosphere?.emitFighterEffects({
+            key: `enemy_${e.id}`,
+            x: eWX,
+            y: 0,
+            z: eWZ,
+            facingAngle: e.facingAngle,
+            hpRatio: Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp))),
+            isChargingKi: Boolean(e.isChargingKi),
+            isEnemyOrRival: !e.isEnemyPet,
+            scale: rig.baseScale,
+            isBoss: Boolean(e.isBoss),
+            auraColor: rig.auraColor,
+            stageIndex: rig.stageIndex,
           });
           if (e.isDashing) {
             this.rivalDashTrailTimer -= dt;
@@ -7691,6 +7940,8 @@ export class ArenaScene3DController {
     } else {
       this.reticleMesh.visible = false;
     }
+
+    this.combatAtmosphere?.endFrame();
 
     // 5. Pooled Enemy Telegraphs, Sweeping Beams & 3D Falling Meteorites
     let telSlot = 0;
@@ -8777,6 +9028,9 @@ export class ArenaScene3DController {
 
     disposeSemiChibiGroup3D(this.scene);
 
+    this.combatAtmosphere?.dispose();
+    this.combatAtmosphere = null;
+
     if (this.playerRig) {
       disposeSemiChibiGroup3D(this.playerRig.root);
       this.playerRig = null;
@@ -8823,6 +9077,13 @@ export class ArenaScene3DController {
       this.envRT.dispose();
       this.envRT = null;
     }
+
+    if (this.reducedMotionMql && typeof this.reducedMotionMql.removeEventListener === 'function') {
+      this.reducedMotionMql.removeEventListener('change', this.handleReducedMotionChange);
+    }
+    this.reducedMotionMql = null;
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.mountEl) {

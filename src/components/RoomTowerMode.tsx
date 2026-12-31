@@ -9246,6 +9246,8 @@ export function RoomTowerMode({
             playerHpFill: reg.playerHpFill,
             playerBarWrap: reg.playerBarWrap,
             hurtVignette: reg.hurtVignette,
+            lowHpVignette: reg.lowHpVignette,
+            lowHpSplatter: reg.lowHpSplatter,
             enemyBars: reg.enemyBars,
             floatLayer: reg.floatLayer,
             flankIndicators: reg.flankIndicators,

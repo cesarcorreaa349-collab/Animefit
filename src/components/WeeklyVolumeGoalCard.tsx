@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Trophy, Target, CheckCircle2, Settings2 } from 'lucide-react';
 import type { UserProfile } from '../types/animefit';
+import { safeWarn } from '../utils/safeLog';
 
 interface WeeklyGoalState {
   targetSessions: number;
@@ -37,8 +38,8 @@ function loadGoal(username: string): WeeklyGoalState {
         claimedWeekKey: typeof p.claimedWeekKey === 'string' ? p.claimedWeekKey : '',
       };
     }
-  } catch {
-    // ignore storage read error
+  } catch (err) {
+    safeWarn('WeeklyVolumeGoal.read', err);
   }
   return { targetSessions: 4, targetVolumeKg: 10000, claimedWeekKey: '' };
 }
@@ -46,8 +47,8 @@ function loadGoal(username: string): WeeklyGoalState {
 function saveGoal(username: string, st: WeeklyGoalState): void {
   try {
     localStorage.setItem(getStorageKey(username), JSON.stringify(st));
-  } catch {
-    // ignore quota error
+  } catch (err) {
+    safeWarn('WeeklyVolumeGoal.write', err);
   }
 }
 
@@ -57,6 +58,14 @@ export function WeeklyVolumeGoalCard({ user, onToast }: WeeklyVolumeGoalCardProp
   const [editing, setEditing] = useState(false);
   const [sessInput, setSessInput] = useState(String(goal.targetSessions));
   const [volInput, setVolInput] = useState(String(goal.targetVolumeKg));
+
+  useEffect(() => {
+    const next = loadGoal(user.username);
+    setGoal(next);
+    setSessInput(String(next.targetSessions));
+    setVolInput(String(next.targetVolumeKg));
+    setEditing(false);
+  }, [user.username]);
 
   const stats = useMemo(() => {
     let sessions = 0;

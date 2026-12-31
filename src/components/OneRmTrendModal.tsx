@@ -97,15 +97,15 @@ export function OneRmTrendModal({
       title={`Progreso · ${exName || 'Ejercicio'}`}
       onClose={onClose}
     >
-      <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-2 gap-1.5 bg-[#07080B] border border-[#1B1E26] p-1 rounded-xl">
+      <div className="flex flex-col gap-5">
+        <div className="grid grid-cols-2 gap-1 bg-white/[0.03] border border-white/[0.08] p-1 rounded-xl">
           <button
             type="button"
             onClick={() => setViewMode('chart')}
-            className={`min-h-[34px] rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[38px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
               viewMode === 'chart'
-                ? 'bg-[#E62129] text-[#F1F5F9]'
-                : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                ? 'bg-[#171D2B] text-[#F8FAFC]'
+                : 'text-[#94A3B8] hover:text-[#F1F5F9]'
             }`}
           >
             <TrendingUp className="w-3.5 h-3.5" />
@@ -114,10 +114,10 @@ export function OneRmTrendModal({
           <button
             type="button"
             onClick={() => setViewMode('timeline')}
-            className={`min-h-[34px] rounded-lg text-[11px] font-black inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[38px] rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
               viewMode === 'timeline'
-                ? 'bg-[#E62129] text-[#F1F5F9]'
-                : 'text-[#8A92A2] hover:text-[#F1F5F9]'
+                ? 'bg-[#171D2B] text-[#F8FAFC]'
+                : 'text-[#94A3B8] hover:text-[#F1F5F9]'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -126,11 +126,11 @@ export function OneRmTrendModal({
         </div>
 
         {relStrength && (
-          <div className="rounded-xl bg-[#101218] border border-[#38BDF8]/35 px-3 py-2 flex items-center justify-between gap-2 text-xs tabular-nums">
-            <span className="text-[#CBD5E1] font-bold">
-              Fuerza relativa ({user.profileSetup?.weightKg} kg BW)
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06] text-xs tabular-nums">
+            <span className="text-[#94A3B8] font-medium">
+              Fuerza relativa · {user.profileSetup?.weightKg} kg BW
             </span>
-            <span className="font-black text-[#7DD3FC]">
+            <span className="font-bold text-[#7DD3FC]">
               {relStrength.label}
               {relStrength.tierLabel ? ` · ${relStrength.tierLabel}` : ''}
             </span>
@@ -139,41 +139,42 @@ export function OneRmTrendModal({
 
         {viewMode === 'chart' ? (
           !chart || points.length === 0 ? (
-            <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-5 text-center text-xs text-[#8A92A2]">
+            <div className="py-8 text-center text-xs text-[#94A3B8]">
               Aún no hay sesiones registradas en los últimos 90 días para graficar el 1RM estimado de este ejercicio.
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-3 gap-2 tabular-nums">
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5 text-center">
-                  <div className="text-[10px] font-bold text-[#8A92A2] uppercase">Actual</div>
-                  <div className="text-sm font-black text-[#F1F5F9] mt-0.5">
-                    {chart.last} {unit}
+            <div className="flex flex-col gap-5">
+              <div className="grid grid-cols-3 gap-4 tabular-nums">
+                <div className="flex flex-col gap-0.5">
+                  <div className="text-[11px] font-medium text-[#94A3B8]">Actual</div>
+                  <div className="text-xl font-extrabold text-[#F8FAFC] leading-tight">
+                    {chart.last} <span className="text-xs font-semibold text-[#94A3B8]">{unit}</span>
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5 text-center">
-                  <div className="text-[10px] font-bold text-[#8A92A2] uppercase">Mejor (90d)</div>
-                  <div className="text-sm font-black text-[#FACC15] mt-0.5">
-                    {chart.maxV} {unit}
+                <div className="flex flex-col gap-0.5">
+                  <div className="text-[11px] font-medium text-[#94A3B8]">Mejor (90d)</div>
+                  <div className="text-xl font-extrabold text-[#FACC15] leading-tight">
+                    {chart.maxV} <span className="text-xs font-semibold text-[#FACC15]/75">{unit}</span>
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-2.5 text-center">
-                  <div className="text-[10px] font-bold text-[#8A92A2] uppercase">Cambio</div>
+                <div className="flex flex-col gap-0.5">
+                  <div className="text-[11px] font-medium text-[#94A3B8]">Cambio</div>
                   <div
-                    className={`text-sm font-black mt-0.5 ${
+                    className={`text-xl font-extrabold leading-tight ${
                       chart.delta > 0
-                        ? 'text-[#4ADE80]'
+                        ? 'text-emerald-400'
                         : chart.delta < 0
-                        ? 'text-[#FCA5A5]'
+                        ? 'text-rose-400'
                         : 'text-[#CBD5E1]'
                     }`}
                   >
-                    {chart.delta > 0 ? `+${chart.delta}` : chart.delta} {unit}
+                    {chart.delta > 0 ? `+${chart.delta}` : chart.delta}{' '}
+                    <span className="text-xs font-semibold opacity-80">{unit}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-3">
+              <div className="py-2 border-y border-white/[0.06]">
                 <svg viewBox={`0 0 ${chart.W} ${chart.H}`} className="w-full h-36">
                   <defs>
                     <linearGradient id="oneRmLineGrad" x1="0" y1="0" x2="1" y2="0">
@@ -194,7 +195,7 @@ export function OneRmTrendModal({
                   )}
                   {chart.coords.map((c, idx) => (
                     <g key={c.point.dateIso + idx}>
-                      <circle cx={c.x} cy={c.y} r="3.6" fill="#07080B" stroke="#FACC15" strokeWidth="1.8" />
+                      <circle cx={c.x} cy={c.y} r="3.6" fill="#090C13" stroke="#FACC15" strokeWidth="1.8" />
                       {(idx === 0 || idx === chart.coords.length - 1 || chart.coords.length <= 5) && (
                         <text
                           x={c.x}
@@ -202,7 +203,7 @@ export function OneRmTrendModal({
                           textAnchor="middle"
                           fontSize="8.5"
                           fill="#94A3B8"
-                          fontWeight="700"
+                          fontWeight="600"
                         >
                           {c.point.label}
                         </text>
@@ -212,7 +213,7 @@ export function OneRmTrendModal({
                 </svg>
               </div>
 
-              <div className="flex flex-col gap-1 max-h-40 overflow-y-auto pr-1">
+              <div className="flex flex-col divide-y divide-white/[0.06] max-h-44 overflow-y-auto pr-1">
                 {points
                   .slice()
                   .reverse()
@@ -220,14 +221,13 @@ export function OneRmTrendModal({
                   .map((p, idx) => (
                     <div
                       key={`${p.dateIso}_${idx}`}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-[#07080B] border border-[#1B1E26] px-2.5 py-1.5 text-[11px] tabular-nums"
+                      className="flex items-center justify-between gap-2 py-2.5 text-xs tabular-nums"
                     >
-                      <span className="text-[#94A3B8] font-bold">{p.label}</span>
-                      <span className="text-[#CBD5E1] font-semibold">
+                      <span className="text-[#94A3B8] font-medium">{p.label}</span>
+                      <span className="text-[#CBD5E1]">
                         {kgToDisplay(p.weightKg, unit)} {unit} × {p.reps} reps
                       </span>
-                      <span className="font-black text-[#FACC15] inline-flex items-center gap-1">
-                        <TrendingUp className="w-3 h-3" />
+                      <span className="font-bold text-[#FACC15]">
                         {kgToDisplay(p.oneRmKg, unit)} {unit}
                       </span>
                     </div>
@@ -236,11 +236,11 @@ export function OneRmTrendModal({
             </div>
           )
         ) : timeline.length === 0 ? (
-          <div className="rounded-xl bg-[#07080B] border border-[#1B1E26] p-5 text-center text-xs text-[#8A92A2]">
+          <div className="py-8 text-center text-xs text-[#94A3B8]">
             Aún no hay hitos registrados en el historial para este ejercicio.
           </div>
         ) : (
-          <div className="relative flex flex-col gap-2 pl-4 max-h-72 overflow-y-auto pr-1 before:content-[''] before:absolute before:left-[6px] before:top-2 before:bottom-2 before:w-[2px] before:bg-[#1E2534]">
+          <div className="relative flex flex-col divide-y divide-white/[0.06] pl-4 max-h-72 overflow-y-auto pr-1 before:content-[''] before:absolute before:left-[6px] before:top-3 before:bottom-3 before:w-[1.5px] before:bg-white/[0.09]">
             {timeline.map((m, idx) => {
               const dotClass =
                 m.kind === 'one_rm_pr'
@@ -251,27 +251,27 @@ export function OneRmTrendModal({
               return (
                 <div
                   key={`${m.dateIso}_${m.kind}_${idx}`}
-                  className="relative rounded-xl bg-[#07080B] border border-[#1B1E26] px-3 py-2 flex flex-col gap-0.5 tabular-nums"
+                  className="relative py-2.5 flex flex-col gap-0.5 tabular-nums"
                 >
                   <span
-                    className={`w-2.5 h-2.5 rounded-full border absolute -left-[15px] top-3 ${dotClass}`}
+                    className={`w-2 h-2 rounded-full border absolute -left-[13px] top-4 ${dotClass}`}
                   />
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-black text-[#F1F5F9] inline-flex items-center gap-1">
+                    <span className="text-xs font-bold text-[#F8FAFC] inline-flex items-center gap-1">
                       {m.kind === 'one_rm_pr' && (
-                        <Award className="w-3 h-3 text-[#FACC15]" />
+                        <Award className="w-3.5 h-3.5 text-[#FACC15]" />
                       )}
                       {m.title}
                     </span>
-                    <span className="text-[10px] font-bold text-[#94A3B8]">
+                    <span className="text-[11px] font-medium text-[#94A3B8]">
                       {m.dateLabel}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="text-[#CBD5E1]">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#94A3B8]">
                       {kgToDisplay(m.weightKg, unit)} {unit} × {m.reps} reps
                     </span>
-                    <span className="font-black text-[#FACC15]">
+                    <span className="font-bold text-[#FACC15]">
                       {m.kind === 'volume_pr'
                         ? `${Math.round(kgToDisplay(m.volumeKg, unit))} ${unit} vol`
                         : `${kgToDisplay(m.oneRmKg, unit)} ${unit} 1RM`}

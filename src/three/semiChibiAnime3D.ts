@@ -84,6 +84,9 @@ export type SemiChibiExpression =
   | 'attack'
   | 'special'
   | 'hurt'
+  | 'low_hp'
+  | 'guard'
+  | 'smirk'
   | 'ko'
   | 'victory';
 
@@ -121,6 +124,8 @@ export interface SemiChibiRig3D {
   isElite: boolean;
   isPlayer: boolean;
   charId: string;
+  auraColor: string;
+  stageIndex: number;
   hover: boolean;
   bobSpeed: number;
   bobAmp: number;
@@ -172,6 +177,8 @@ export interface SemiChibiAnimParams {
   hitFromAngle?: number;
   roundPose?: 'none' | 'victory' | 'defeat';
   victoryPoseOverride?: VictoryHoldArchetype;
+  hpRatio?: number;
+  isGuarding?: boolean;
 }
 
 export interface SemiChibiPetRig3D {
@@ -912,18 +919,18 @@ function makeToonMat(
   const finish = opts?.finish ?? 'vinyl';
   const preset =
     finish === 'skin'
-      ? { roughness: 0.72, metalness: 0.0, envMapIntensity: 0.08 }
+      ? { roughness: 0.56, metalness: 0.0, envMapIntensity: 0.16 }
       : finish === 'hair'
-      ? { roughness: 0.64, metalness: 0.02, envMapIntensity: 0.1 }
+      ? { roughness: 0.38, metalness: 0.06, envMapIntensity: 0.32 }
       : finish === 'cloth'
-      ? { roughness: 0.86, metalness: 0.0, envMapIntensity: 0.06 }
+      ? { roughness: 0.70, metalness: 0.0, envMapIntensity: 0.14 }
       : finish === 'armor'
-      ? { roughness: 0.34, metalness: 0.34, envMapIntensity: 0.4 }
+      ? { roughness: 0.26, metalness: 0.46, envMapIntensity: 0.62 }
       : finish === 'metal'
-      ? { roughness: 0.24, metalness: 0.68, envMapIntensity: 0.66 }
+      ? { roughness: 0.18, metalness: 0.80, envMapIntensity: 0.92 }
       : finish === 'boot'
-      ? { roughness: 0.58, metalness: 0.04, envMapIntensity: 0.12 }
-      : { roughness: 0.62, metalness: 0.02, envMapIntensity: 0.12 };
+      ? { roughness: 0.44, metalness: 0.08, envMapIntensity: 0.22 }
+      : { roughness: 0.52, metalness: 0.03, envMapIntensity: 0.18 };
 
   const bumpTex =
     finish === 'hair'
@@ -934,17 +941,35 @@ function makeToonMat(
       ? getMaterialBumpTex('boot')
       : null;
   const bumpScale =
-    finish === 'hair' ? 0.013 : finish === 'cloth' ? 0.0085 : finish === 'boot' ? 0.007 : 0;
+    finish === 'hair' ? 0.019 : finish === 'cloth' ? 0.012 : finish === 'boot' ? 0.009 : 0;
+
+  // Gentle warm subsurface bounce keeps anime skin & outfits bright instead of muddy under ACES
+  const boostedCol = boostAnimeColor(colorHex, finish);
+  const autoEmissive = opts?.emissive
+    ? new THREE.Color(opts.emissive)
+    : finish === 'skin'
+      ? boostedCol.clone().multiplyScalar(0.11)
+      : finish === 'hair'
+        ? boostedCol.clone().multiplyScalar(0.06)
+        : new THREE.Color(0x000000);
+  const autoEmissiveInt =
+    opts?.emissiveIntensity !== undefined
+      ? opts.emissiveIntensity
+      : finish === 'skin'
+        ? 0.55
+        : finish === 'hair'
+          ? 0.45
+          : 0;
 
   const mat = new THREE.MeshStandardMaterial({
-    color: boostAnimeColor(colorHex, finish),
+    color: boostedCol,
     roughness: preset.roughness,
     metalness: preset.metalness,
     envMapIntensity: preset.envMapIntensity,
     bumpMap: bumpTex,
     bumpScale,
-    emissive: opts?.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
-    emissiveIntensity: opts?.emissiveIntensity ?? 0,
+    emissive: autoEmissive,
+    emissiveIntensity: autoEmissiveInt,
     transparent: opts?.transparent ?? false,
     opacity: opts?.opacity ?? 1,
     side: opts?.side ?? THREE.FrontSide,
@@ -962,7 +987,7 @@ let _sharedCelOutlineMat: THREE.MeshBasicMaterial | null = null;
 function getSharedCelOutlineMat(): THREE.MeshBasicMaterial {
   if (!_sharedCelOutlineMat) {
     _sharedCelOutlineMat = new THREE.MeshBasicMaterial({
-      color: '#140F1F',
+      color: '#0F0A1B',
       side: THREE.BackSide,
       depthWrite: true,
     });
@@ -1008,9 +1033,23 @@ function buildNormalOutlineGeo(srcGeo: THREE.BufferGeometry, offset: number): TH
   return geo;
 }
 
-function addCelOutline(mesh: THREE.Mesh, thickness = 1.05): void {
-  // Razor-clean anime ink contour (sleeker world-unit thickness without blobby seams)
-  const offset = THREE.MathUtils.clamp((thickness - 1) * 0.185, 0.0058, 0.0115);
+type CelOutlineZone = 'face' | 'hair' | 'body' | 'detail';
+
+function addCelOutline(
+  mesh: THREE.Mesh,
+  thickness = 1.05,
+  zone: CelOutlineZone = 'body'
+): void {
+  // Selective anime ink contour: thinner on head/face/eyes & trim, stronger on outer body silhouette
+  const base = THREE.MathUtils.clamp((thickness - 1) * 0.255, 0.0085, 0.0165);
+  const offset =
+    zone === 'face'
+      ? THREE.MathUtils.clamp(base * 0.58, 0.0056, 0.0078)
+      : zone === 'hair'
+        ? THREE.MathUtils.clamp(base * 0.78, 0.0076, 0.0112)
+        : zone === 'detail'
+          ? THREE.MathUtils.clamp(base * 0.68, 0.0066, 0.0095)
+          : THREE.MathUtils.clamp(base * 1.12, 0.0112, 0.0185);
   const outlineGeo = buildNormalOutlineGeo(mesh.geometry, offset);
   const outline = new THREE.Mesh(outlineGeo, getSharedCelOutlineMat());
   outline.castShadow = false;
@@ -1076,7 +1115,7 @@ function buildStylizedHairGroup(
     );
     spike.position.set(px, py, pz);
     spike.rotation.set(rx, ry, rz);
-    addCelOutline(spike, 1.058);
+    addCelOutline(spike, 1.058, 'hair');
     spike.castShadow = true;
     hairPivot.add(spike);
     if (sway) registerSway(spike);
@@ -1104,7 +1143,7 @@ function buildStylizedHairGroup(
     );
     blade.position.set(px, py, pz);
     blade.rotation.set(rx, ry, rz);
-    addCelOutline(blade, 1.052);
+    addCelOutline(blade, 1.052, 'hair');
     blade.castShadow = true;
     hairPivot.add(blade);
     if (sway) registerSway(blade);
@@ -1601,7 +1640,7 @@ function buildStylizedHairGroup(
       mainMat
     );
     innerCrown.castShadow = true;
-    addCelOutline(innerCrown, 1.04);
+    addCelOutline(innerCrown, 1.04, 'hair');
     hairPivot.add(innerCrown);
 
     // Tight sculpted rear/side skull shell so spikes carve crisp distinct silhouettes from behind
@@ -1610,7 +1649,7 @@ function buildStylizedHairGroup(
       shadeMat
     );
     napeCap.position.set(0, -0.032, -0.128);
-    addCelOutline(napeCap, 1.045);
+    addCelOutline(napeCap, 1.045, 'hair');
     hairPivot.add(napeCap);
 
     if (charId === 'goku' && style !== 'gohan_beast_hair') {
@@ -1874,7 +1913,7 @@ function buildStylizedHairGroup(
         );
         peak.position.set(0, 0.165, 0.218);
         peak.rotation.set(2.85, 0, 0);
-        addCelOutline(peak, 1.04);
+        addCelOutline(peak, 1.04, 'hair');
         hairPivot.add(peak);
         for (const s of [-1, 1] as const) {
           addSculptedBlade(s * 0.19, 0.16, 0.06, -0.18, 0, -s * 0.38, 0.095, 0.068, 0.28, 0.05, true, shadeMat);
@@ -1902,7 +1941,7 @@ function buildStylizedHairGroup(
         mainMat
       );
       crown.castShadow = true;
-      addCelOutline(crown, 1.052);
+      addCelOutline(crown, 1.052, 'hair');
       hairPivot.add(crown);
 
       // Melena dorada esculpida y compacta SSJ3 / Madara (sin espinas sueltas)
@@ -1993,7 +2032,7 @@ function buildStylizedHairGroup(
         );
         lock.rotation.x = Math.PI - 0.18;
         lock.rotation.z = frac * 0.25;
-        addCelOutline(lock, 1.055);
+        addCelOutline(lock, 1.055, 'hair');
         hairPivot.add(lock);
         registerSway(lock);
       }
@@ -2192,6 +2231,9 @@ function buildExpressiveFace(
     'attack',
     'special',
     'hurt',
+    'low_hp',
+    'guard',
+    'smirk',
     'ko',
     'victory',
   ];
@@ -2377,7 +2419,7 @@ function addHeadgear3D(
       clothBandMat
     );
     band.position.y = 0.095;
-    addCelOutline(band, 1.04);
+    addCelOutline(band, 1.04, 'detail');
     headGroup.add(band);
     // Shiny curved forehead metal plate with subtle engraved leaf emblem
     const plate = new THREE.Mesh(
@@ -2385,7 +2427,7 @@ function addHeadgear3D(
       metalMat
     );
     plate.position.set(0, 0.095, 0.264);
-    addCelOutline(plate, 1.05);
+    addCelOutline(plate, 1.05, 'detail');
     headGroup.add(plate);
     const leafRing = new THREE.Mesh(
       createSculptedRingGeo(0.019, 0.005, 14, 0.8),
@@ -3033,25 +3075,31 @@ export function buildSemiChibiRig3D(params: {
 
   // Dual-layer grounded contact shadow (deeper crisp boot grounding on bright dojo floor)
   const shadowMesh = new THREE.Mesh(
-    createSculptedDiscPlateGeo(0.64 * buildFactor, 0.64 * buildFactor, 0.008, 22),
+    createSculptedDiscPlateGeo(0.68 * buildFactor, 0.68 * buildFactor, 0.008, 22),
     new THREE.MeshBasicMaterial({
       map: getSoftShadowDataTexture(),
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.9,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
-  shadowMesh.position.y = 0.012;
+  shadowMesh.position.y = 0.014;
   const shadowCore = new THREE.Mesh(
-    createSculptedDiscPlateGeo(0.38 * buildFactor, 0.34 * buildFactor, 0.006, 18),
+    createSculptedDiscPlateGeo(0.41 * buildFactor, 0.36 * buildFactor, 0.006, 18),
     new THREE.MeshBasicMaterial({
       color: '#03050C',
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.72,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     })
   );
-  shadowCore.position.y = 0.004;
+  shadowCore.position.y = 0.005;
   shadowMesh.add(shadowCore);
   root.add(shadowMesh);
 
@@ -3397,7 +3445,7 @@ export function buildSemiChibiRig3D(params: {
     ),
     skinMat
   );
-  addCelOutline(neckMesh, 1.028);
+  addCelOutline(neckMesh, 1.028, 'face');
   torsoGroup.add(neckMesh);
 
   // Heroic stylized anime head (~1:3.6–4.0 proportion depending on build — sleeker, cleaner neck & shoulders!)
@@ -3415,7 +3463,7 @@ export function buildSemiChibiRig3D(params: {
     headMesh.scale.set(1.09, 0.96, 1.06);
   }
   headMesh.castShadow = true;
-  addCelOutline(headMesh, 1.042);
+  addCelOutline(headMesh, 1.042, 'face');
   headGroup.add(headMesh);
 
   // Character-accurate sculpted Ears (helix rim, natural backward tilt, recessed concha; pointed elf/demon/Namekian ears!)
@@ -3451,7 +3499,7 @@ export function buildSemiChibiRig3D(params: {
       );
       ear.position.set(s * 0.248, -0.008, -0.012);
       ear.rotation.set(-0.22, -s * 0.2, -s * 1.16);
-      addCelOutline(ear, 1.032);
+      addCelOutline(ear, 1.032, 'face');
       ear.userData.isAnimeFaceDetail = true;
       const concha = new THREE.Mesh(createSculptedOrbGeo(0.016, 0.03, 0.01, 10, 6), innerEarMat);
       concha.position.set(0, 0.038, 0.016);
@@ -3461,7 +3509,7 @@ export function buildSemiChibiRig3D(params: {
         const ant = new THREE.Mesh(createSculptedSpireGeo(0.016, 0.014, 0.22, 8, 0.04), skinMat);
         ant.position.set(s * 0.068, 0.135, 0.205);
         ant.rotation.set(0.82, 0, -s * 0.24);
-        addCelOutline(ant, 1.028);
+        addCelOutline(ant, 1.028, 'detail');
         ant.userData.isAnimeFaceDetail = true;
         headGroup.add(ant);
       }
@@ -3480,7 +3528,7 @@ export function buildSemiChibiRig3D(params: {
       ear.position.set(s * 0.248, -0.018, -0.014);
       ear.rotation.set(0.06, -s * 0.28, s * -0.18);
       ear.castShadow = true;
-      addCelOutline(ear, 1.034);
+      addCelOutline(ear, 1.034, 'face');
       ear.userData.isAnimeFaceDetail = true;
       // Sculpted outer helix rim for authentic anime profile ears
       const helix = new THREE.Mesh(
@@ -4126,7 +4174,7 @@ export function buildSemiChibiRig3D(params: {
     proceduralGroup.add(roleHalo);
   }
 
-  const baseScale = isBoss ? 1.38 : isElite ? 1.14 : isPlayer ? 1.0 : 0.96;
+  const baseScale = isBoss ? 1.46 : isElite ? 1.22 : isPlayer ? 1.08 : 1.04;
   root.scale.setScalar(baseScale);
 
   return {
@@ -4158,6 +4206,8 @@ export function buildSemiChibiRig3D(params: {
     isElite,
     isPlayer,
     charId,
+    auraColor,
+    stageIndex,
     hover: false,
     bobSpeed: profile.bobSpeed || 3.4,
     bobAmp: 0,
@@ -4323,21 +4373,26 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     rig.proceduralGroup.rotation.y = Math.PI * 0.5 - safeFacing;
   }
 
-  // 3D Dynamic 7-State Anime Face Expression Controller
+  // 3D Dynamic 10-State Anime Face Expression Controller
   const overheadActive = (p.overheadOrbTimer ?? 0) > 0.02;
+  const isLowHp = typeof p.hpRatio === 'number' && p.hpRatio > 0 && p.hpRatio <= 0.32;
   if (roundPose === 'defeat') {
     applySemiChibiExpression3D(rig, 'ko');
   } else if (roundPose === 'victory') {
     applySemiChibiExpression3D(rig, 'victory');
   } else if (p.hitFlashTimer > 0.02 || (p.staggerTimer ?? 0) > 0.02) {
     applySemiChibiExpression3D(rig, 'hurt');
+  } else if (p.isGuarding) {
+    applySemiChibiExpression3D(rig, 'guard');
+  } else if (p.isJustDodging || (p.justDodgeFlashTimer ?? 0) > 0.1) {
+    applySemiChibiExpression3D(rig, 'smirk');
   } else if (
     (p.ultimateBlastTimer ?? 0) > 0.02 ||
     p.techCastPhase === 'release' ||
     (p.attackAnimTimer > 0.02 && (p.attackTier ?? 0) >= 2)
   ) {
     applySemiChibiExpression3D(rig, 'special');
-  } else if (p.attackAnimTimer > 0.02 || p.isDashing || p.isJustDodging) {
+  } else if (p.attackAnimTimer > 0.02 || p.isDashing) {
     applySemiChibiExpression3D(rig, 'attack');
   } else if (
     p.isChargingKi ||
@@ -4348,6 +4403,8 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
     p.bossPhase2
   ) {
     applySemiChibiExpression3D(rig, 'charging');
+  } else if (isLowHp) {
+    applySemiChibiExpression3D(rig, 'low_hp');
   } else {
     applySemiChibiExpression3D(rig, 'idle');
   }
@@ -5104,29 +5161,63 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
         rig.auraShell.scale.setScalar(1.06 + f * 0.35);
         (rig.auraShell.material as THREE.MeshBasicMaterial).opacity = Math.min(0.26, f * 0.36);
       }
+    }
 
     if ((p.staggerTimer ?? 0) > 0) {
-      // Directional hit recoil (torso/arms/head jolt away from impact side without locking movement)
-      const wobble = Math.sin(p.time * 30) * 0.045;
-      const stagFade = Math.min(1, (p.staggerTimer ?? 0) / 0.18);
+      // Visceral directional hit recoil: ALWAYS triggers even if struck while charging Ki
+      const stagT = Math.min(1, (p.staggerTimer ?? 0) / 0.22);
+      const impactSnap = Math.sin(stagT * Math.PI * 0.5);
+      const wobble = Math.sin(p.time * 42) * 0.075 * stagT;
       let sideBias = 0.0;
       if (typeof p.hitFromAngle === 'number') {
         const rel = _shortestAngleDiff(p.facingAngle, p.hitFromAngle);
         sideBias = Math.max(-1, Math.min(1, Math.sin(rel)));
       }
-      bodyY -= 0.06 * stagFade;
-      torsoLeanX = -0.36 * stagFade;
-      rig.bodyGroup.position.set(wobble * 0.35 - sideBias * 0.05 * stagFade, bodyY, -0.04 * stagFade);
-      rig.torsoGroup.rotation.set(torsoLeanX, -sideBias * 0.34 * stagFade + wobble, sideBias * 0.16 * stagFade);
-      rig.headGroup.rotation.set(-0.32 * stagFade, sideBias * 0.24 * stagFade, wobble * 1.2);
-      rig.leftArmPivot.rotation.set(-0.24, 0, -0.82 * stagFade - 0.2);
-      rig.leftForearmPivot.rotation.set(-0.48, 0, 0);
-      rig.rightArmPivot.rotation.set(-0.18, 0, 0.82 * stagFade + 0.2);
-      rig.rightForearmPivot.rotation.set(-0.48, 0, 0);
-      rig.leftLegPivot.rotation.set(-0.24, 0, -0.14);
-      rig.leftShinPivot.rotation.set(0.38, 0, 0);
-      rig.rightLegPivot.rotation.set(0.22, 0, 0.14);
-      rig.rightShinPivot.rotation.set(0.32, 0, 0);
+      bodyY -= 0.095 * impactSnap;
+      torsoLeanX = -0.56 * impactSnap;
+      overrideScaleX = 1 + 0.14 * impactSnap;
+      overrideScaleY = 1 - 0.12 * impactSnap;
+      overrideScaleZ = 1 + 0.1 * impactSnap;
+      rig.bodyGroup.position.set(
+        wobble * 0.65 - sideBias * 0.09 * impactSnap,
+        bodyY,
+        -0.1 * impactSnap
+      );
+      rig.torsoGroup.rotation.set(
+        torsoLeanX,
+        -sideBias * 0.52 * impactSnap + wobble,
+        sideBias * 0.28 * impactSnap
+      );
+      rig.headGroup.rotation.set(
+        -0.46 * impactSnap,
+        sideBias * 0.36 * impactSnap,
+        wobble * 1.65 + sideBias * 0.14 * impactSnap
+      );
+      rig.leftArmPivot.rotation.set(-0.42 * impactSnap, 0, -1.18 * impactSnap - 0.22);
+      rig.leftForearmPivot.rotation.set(-0.34, 0, 0);
+      rig.rightArmPivot.rotation.set(-0.36 * impactSnap, 0, 1.18 * impactSnap + 0.22);
+      rig.rightForearmPivot.rotation.set(-0.34, 0, 0);
+      rig.leftLegPivot.rotation.set(-0.34 * impactSnap, 0, -0.18);
+      rig.leftShinPivot.rotation.set(0.54 * impactSnap + 0.16, 0, 0);
+      rig.rightLegPivot.rotation.set(0.32 * impactSnap, 0, 0.18);
+      rig.rightShinPivot.rotation.set(0.46 * impactSnap + 0.14, 0, 0);
+    } else if (p.isChargingKi || (p.transformTimer ?? 0) > 0) {
+      // Keep the Ki-charge / transform stance applied above when not staggered
+    } else if (p.isGuarding) {
+      // Crisp crossed-forearm bracing guard stance on blocked attacks
+      const brace = Math.sin(p.time * 22) * 0.025;
+      bodyY -= 0.08;
+      rig.bodyGroup.position.set(0, bodyY, -0.05);
+      rig.torsoGroup.rotation.set(0.24, 0, brace);
+      rig.headGroup.rotation.set(-0.18, 0, 0);
+      rig.leftArmPivot.rotation.set(-0.98, 0.55, -0.18);
+      rig.leftForearmPivot.rotation.set(-1.35, 0.35, 0);
+      rig.rightArmPivot.rotation.set(-0.98, -0.55, 0.18);
+      rig.rightForearmPivot.rotation.set(-1.35, -0.35, 0);
+      rig.leftLegPivot.rotation.set(-0.34, 0, -0.14);
+      rig.leftShinPivot.rotation.set(0.52, 0, 0);
+      rig.rightLegPivot.rotation.set(0.28, 0, 0.14);
+      rig.rightShinPivot.rotation.set(0.42, 0, 0);
     } else {
       // Combat run stride + idle martial guard + Esquiva Justa dodge + Attack 1/2/3 release
       const stride = Math.sin(p.walkPhase) * movingFactor;
@@ -5144,20 +5235,38 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       const lateralHipSway = arenaStrideBoost * strideCos * 0.042;
       const runBounce = Math.abs(stride) * 0.044 * (0.65 + arenaStrideBoost * 0.35);
 
-      // Grounded stride with visible energetic bounce & breathing rhythm
-      bodyY += runBounce - windup * 0.045 - dodgeFactor * 0.05 + idleBreath * 0.55;
+      const lowHpFatigue =
+        typeof p.hpRatio === 'number' && p.hpRatio > 0 && p.hpRatio <= 0.32
+          ? Math.max(0, 1 - p.hpRatio / 0.32)
+          : 0;
+      const fatigueBreath =
+        lowHpFatigue > 0 ? Math.sin(p.time * 7.5) * 0.055 * lowHpFatigue : 0;
+      const fatigueTremble =
+        lowHpFatigue > 0.35 ? Math.sin(p.time * 34) * 0.018 * lowHpFatigue : 0;
+
+      // Grounded stride with visible energetic bounce & breathing rhythm (plus low-HP exhaustion)
+      bodyY +=
+        runBounce -
+        windup * 0.045 -
+        dodgeFactor * 0.05 +
+        idleBreath * 0.55 -
+        lowHpFatigue * 0.055 +
+        fatigueBreath * 0.4;
       torsoLeanX =
         0.09 +
         movingFactor * (0.24 + rig.leanFactor) +
         dashFactor * 0.34 +
         dodgeFactor * 0.24 -
         windup * 0.18 +
-        atkT * (atkTier === 2 ? 0.32 : 0.24);
+        atkT * (atkTier === 2 ? 0.32 : 0.24) +
+        lowHpFatigue * 0.22 * (1 - movingFactor * 0.55) +
+        fatigueBreath;
       torsoTwistY =
         stride * (0.22 + arenaStrideBoost * 0.08) +
         windup * -0.45 +
         dodgeFactor * 0.44 +
-        (atkTier === 2 ? 0 : atkT * 0.58);
+        (atkTier === 2 ? 0 : atkT * 0.58) +
+        fatigueTremble;
       const bankRoll =
         dodgeFactor * -0.24 -
         arenaStrideBoost * stride * 0.065 -
@@ -5174,7 +5283,7 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
       rig.bodyGroup.position.set(lateralHipSway, bodyY, 0);
       rig.torsoGroup.rotation.set(torsoLeanX, torsoTwistY, bankRoll);
       rig.headGroup.rotation.set(
-        -torsoLeanX * 0.52 + headRunBob + idleBreath * 0.9 - dodgeFactor * 0.08,
+        -torsoLeanX * 0.56 - 0.08 + headRunBob + idleBreath * 0.9 - dodgeFactor * 0.08,
         -torsoTwistY * 0.42 + headLookYaw * (1 - atkT * 0.45),
         dodgeFactor * 0.14 - bankRoll * 0.35
       );
@@ -5240,7 +5349,6 @@ export function animateSemiChibiRig3D(rig: SemiChibiRig3D, p: SemiChibiAnimParam
         );
       }
     }
-  }
 
   // Micro squash-and-stretch on dash, dodge, hit recoil, and anime windup/release
   let targetScaleX = 1;

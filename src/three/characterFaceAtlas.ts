@@ -22,6 +22,9 @@ export type FaceAtlasExpression =
   | 'attack'
   | 'special'
   | 'hurt'
+  | 'low_hp'
+  | 'guard'
+  | 'smirk'
   | 'ko'
   | 'victory';
 
@@ -110,12 +113,12 @@ export function createConformingFaceShieldGeo(
     { y: 0.165, rx: 0.254, rz: 0.236, zOff: -0.008 },
   ];
 
-  const yMin = -0.22;
-  const yMax = 0.145;
-  const halfTheta = Math.PI * 0.295;
+  const yMin = -0.222;
+  const yMax = 0.148;
+  const halfTheta = Math.PI * 0.315;
   const segX = 24;
   const segY = 18;
-  const radialOffset = 0.014;
+  const radialOffset = 0.0185;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -2498,15 +2501,30 @@ function resolveExpressionDelta(
   }
   if (expr === 'hurt') {
     if (temp === 'wild_maniac') {
-      return { openY: 0.9, squint: 10, tiltBoost: 14, browY: 10, browAngle: 26, pupilFactor: 0.5, gazeX: -4, gazeY: 4, glowBoost: false };
+      return { openY: 0.86, squint: 14, tiltBoost: 14, browY: 12, browAngle: 28, pupilFactor: 0.44, gazeX: -5, gazeY: 5, glowBoost: false };
     }
     if (temp === 'deadpan') {
-      return { openY: 1.05, squint: -2, tiltBoost: 0, browY: -10, browAngle: -6, pupilFactor: 0.9, gazeX: 0, gazeY: 0, glowBoost: false };
+      return { openY: 1.08, squint: -4, tiltBoost: 0, browY: -12, browAngle: -8, pupilFactor: 0.82, gazeX: 0, gazeY: 0, glowBoost: false };
     }
     if (temp === 'stoic_cold' || temp === 'sage_calm' || temp === 'menacing_villain') {
-      return { openY: 0.62, squint: 18, tiltBoost: 10, browY: 8, browAngle: 20, pupilFactor: 0.58, gazeX: -3, gazeY: 4, glowBoost: false };
+      return { openY: 0.56, squint: 22, tiltBoost: 14, browY: 10, browAngle: 24, pupilFactor: 0.48, gazeX: -4, gazeY: 5, glowBoost: false };
     }
-    return { openY: 0.82, squint: 12, tiltBoost: -8, browY: -4, browAngle: -14, pupilFactor: 0.64, gazeX: 0, gazeY: 4, glowBoost: false };
+    return { openY: 0.78, squint: 16, tiltBoost: -10, browY: -6, browAngle: -18, pupilFactor: 0.54, gazeX: 0, gazeY: 5, glowBoost: false };
+  }
+  if (expr === 'low_hp') {
+    if (temp === 'deadpan') {
+      return { openY: 0.68, squint: 10, tiltBoost: 0, browY: 2, browAngle: -6, pupilFactor: 0.82, gazeX: 0, gazeY: 3, glowBoost: false };
+    }
+    if (temp === 'stoic_cold' || temp === 'sage_calm' || temp === 'menacing_villain') {
+      return { openY: 0.64, squint: 16, tiltBoost: 10, browY: 8, browAngle: 16, pupilFactor: 0.62, gazeX: 0, gazeY: 3, glowBoost: false };
+    }
+    return { openY: 0.7, squint: 14, tiltBoost: -4, browY: 2, browAngle: -12, pupilFactor: 0.64, gazeX: 0, gazeY: 4, glowBoost: false };
+  }
+  if (expr === 'guard') {
+    return { openY: 0.66, squint: 18, tiltBoost: 14, browY: 12, browAngle: 24, pupilFactor: 0.62, gazeX: 0, gazeY: 0, glowBoost: false };
+  }
+  if (expr === 'smirk') {
+    return { openY: 0.8, squint: 10, tiltBoost: 12, browY: 4, browAngle: 10, pupilFactor: 0.78, gazeX: 3, gazeY: 0, glowBoost: false };
   }
   if (expr === 'ko') {
     return { openY: 1, squint: 0, tiltBoost: 0, browY: 8, browAngle: -18, pupilFactor: 1, gazeX: 0, gazeY: 0, glowBoost: false };
@@ -2587,6 +2605,24 @@ function drawExpressionMouth(
     }
     return;
   }
+  if (expr === 'low_hp') {
+    if (t === 'deadpan') {
+      drawRestingMouth(ctx, 'tired_sigh', 34, mouthY + 4, -6);
+    } else if (t === 'stoic_cold' || t === 'sage_calm' || t === 'menacing_villain') {
+      drawRestingMouth(ctx, 'dbz_grit', Math.max(44, m.w * 0.94), mouthY + 2, -10);
+    } else {
+      drawShoutMouth(ctx, mouthY + 6, Math.max(36, m.w * 0.78), 28, 'top');
+    }
+    return;
+  }
+  if (expr === 'guard') {
+    drawRestingMouth(ctx, 'dbz_grit', Math.max(46, m.w * 0.98), mouthY, -6);
+    return;
+  }
+  if (expr === 'smirk') {
+    drawRestingMouth(ctx, 'sharp_smirk', Math.max(48, m.w * 1.05), mouthY, 14);
+    return;
+  }
   if (expr === 'ko') {
     // Preserve every character's distinctive defeated mouth!
     if (t === 'stoic_cold' || t === 'sage_calm' || t === 'menacing_villain') {
@@ -2642,7 +2678,7 @@ export function getFaceAtlasTexture512(
   facialMark: ChibiFacialMark,
   stageIndex: number
 ): THREE.Texture {
-  const key = `atlas1024_v10_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
+  const key = `atlas1024_v11_${profile.id}_s${stageIndex}_${facialMark}_${eyeColor}_${skinColor}_${hairColor}_${expression}`;
   const cached = getCachedAtlas(key);
   if (cached) return cached;
 
@@ -2867,13 +2903,40 @@ export function getFaceAtlasTexture512(
   drawExpressionMouth(ctx, spec, expression, mouthY);
 
   // 8) Anime comic accents (strictly temperament-appropriate!)
+  const drawCombatScuffs = (ox: number, oy: number, alpha: number) => {
+    ctx.save();
+    ctx.strokeStyle = `rgba(92, 24, 24, ${alpha})`;
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ox - 16, oy + 6);
+    ctx.lineTo(ox + 16, oy - 6);
+    ctx.moveTo(ox - 10, oy + 16);
+    ctx.lineTo(ox + 14, oy + 7);
+    ctx.stroke();
+    ctx.restore();
+  };
+
   if (
     expression === 'charging' &&
     spec.temperament === 'scared_nervous'
   ) {
     drawAnimeSweatDrop(ctx, rx + 72, ey - 58, 0.9);
-  } else if (expression === 'hurt' && spec.temperament !== 'deadpan' && spec.temperament !== 'stoic_cold') {
-    drawAnimeSweatDrop(ctx, lx - 72, ey - 48, 0.85);
+  } else if (expression === 'hurt') {
+    if (spec.temperament !== 'deadpan') {
+      drawCombatScuffs(lx - 26, ey + 72, 0.65);
+      drawCombatScuffs(rx + 28, ey + 66, 0.55);
+    }
+    if (spec.temperament !== 'deadpan' && spec.temperament !== 'stoic_cold') {
+      drawAnimeSweatDrop(ctx, lx - 72, ey - 48, 0.95);
+    }
+  } else if (expression === 'low_hp') {
+    drawCombatScuffs(lx - 28, ey + 74, 0.72);
+    drawCombatScuffs(rx + 30, ey + 64, 0.68);
+    drawAnimeSweatDrop(ctx, rx + 72, ey - 48, 0.95);
+    drawAnimeSweatDrop(ctx, lx - 66, ey - 32, 0.65);
+  } else if (expression === 'guard') {
+    drawAnimeSweatDrop(ctx, rx + 70, ey - 54, 0.7);
   } else if (
     expression === 'special' &&
     (spec.temperament === 'hero_fierce' || spec.temperament === 'wild_maniac' || spec.temperament === 'cocky_prince')

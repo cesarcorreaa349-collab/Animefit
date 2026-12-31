@@ -38,11 +38,14 @@ import {
   Repeat,
   RotateCcw,
   Share2,
+  SlidersHorizontal,
+  Star,
   StickyNote,
   Timer,
   Trash2,
   TrendingUp,
   Trophy,
+  Undo2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -199,6 +202,18 @@ import { PreWorkoutCheckInModal } from './PreWorkoutCheckInModal';
 import { RestFocusModal } from './RestFocusModal';
 import { ExerciseNotesModal } from './ExerciseNotesModal';
 import { HistoryFilterPanel } from './HistoryFilterPanel';
+import {
+  estimateRoutineMinutes,
+  evaluateLivePrCue,
+  loadBarWeightsByExercise,
+  loadFavoriteRoutineIds,
+  loadMachineSetupsByExercise,
+  saveBarWeightForExercise,
+  saveMachineSetupForExercise,
+  toggleFavoriteRoutineId,
+  type RoutineDurationFilter,
+} from '../utils/gymPreferences';
+import { safeWarn } from '../utils/safeLog';
 import {
   SessionShareCardModal,
   type ShareableSessionPayload,
@@ -459,14 +474,16 @@ export function TrainTab({
   const [restSoundEnabled, setRestSoundEnabled] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('animefit_rest_sound_v1') !== '0';
-    } catch {
+    } catch (err) {
+      safeWarn('TrainTab.restSound.read', err);
       return true;
     }
   });
   const [cleanWorkoutMode, setCleanWorkoutMode] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem('animefit_clean_train_view_v1') !== '0';
-    } catch {
+    } catch (err) {
+      safeWarn('TrainTab.cleanView.read', err);
       return true;
     }
   });
@@ -538,8 +555,55 @@ export function TrainTab({
     saveBilboState(user.username, next);
   };
 
-  // Plate Calculator bar preference (modal opens from compact Discos button)
-  const [plateCalcBarByKey] = useState<Record<string, number>>({});
+  // Plate Calculator bar preference (persisted per exercise in localStorage)
+  const [barWeightsByEx, setBarWeightsByEx] = useState<Record<string, number>>(() =>
+    loadBarWeightsByExercise(user.username)
+  );
+  const [machineSetupsByEx, setMachineSetupsByEx] = useState<Record<string, string>>(() =>
+    loadMachineSetupsByExercise(user.username)
+  );
+  const [openSetupExKeys, setOpenSetupExKeys] = useState<Record<string, boolean>>({});
+  const [favoriteRoutineIds, setFavoriteRoutineIds] = useState<string[]>(() =>
+    loadFavoriteRoutineIds(user.username)
+  );
+  const [routineDurationFilter, setRoutineDurationFilter] =
+    useState<RoutineDurationFilter>('all');
+  const [restBonusAppliedSec, setRestBonusAppliedSec] = useState<number | null>(null);
+  useEffect(() => {
+    setBarWeightsByEx(loadBarWeightsByExercise(user.username));
+    setMachineSetupsByEx(loadMachineSetupsByExercise(user.username));
+    setFavoriteRoutineIds(loadFavoriteRoutineIds(user.username));
+    setRestBonusAppliedSec(null);
+  }, [user.username]);
+  const [undoActionState, setUndoActionState] = useState<{
+    label: string;
+    snapshot: ActiveWorkout['exercises'];
+    key: number;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const pushWorkoutUndo = (label: string, snapshot: ActiveWorkout['exercises']) => {
+    const cloned = snapshot.map((exItem) => ({
+      ...exItem,
+      sets: exItem.sets.map((row) => ({ ...row })),
+    }));
+    setUndoActionState({ label, snapshot: cloned, key: Date.now() });
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoActionState(null);
+      undoTimerRef.current = null;
+    }, 5200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
 
   // Advanced training tools state (kg/lb, per-ex rest, tempo, swap, 1RM trend, share/import)
   const [weightUnit, setWeightUnit] = useState<WeightUnit>(() => loadWeightUnit());
@@ -626,6 +690,7 @@ export function TrainTab({
   }, [user.username, mesoVersion]);
   const [plateModalState, setPlateModalState] = useState<{
     title: string;
+    exId?: string;
     initialTotalKg: number;
     initialBarKg?: number;
     applyTarget?: { exIdx: number; sIdx: number };
@@ -700,7 +765,8 @@ export function TrainTab({
         `animefit_smart_rest_v1_${(user.username || 'guest').toLowerCase()}`
       );
       return raw === null ? true : raw === '1';
-    } catch {
+    } catch (err) {
+      safeWarn('TrainTab.smartRest.init', err);
       return true;
     }
   });
@@ -710,7 +776,8 @@ export function TrainTab({
         `animefit_smart_rest_v1_${(user.username || 'guest').toLowerCase()}`
       );
       setSmartRestEnabled(raw === null ? true : raw === '1');
-    } catch {
+    } catch (err) {
+      safeWarn('TrainTab.smartRest.sync', err);
       setSmartRestEnabled(true);
     }
   }, [user.username]);
@@ -722,8 +789,8 @@ export function TrainTab({
           `animefit_smart_rest_v1_${(user.username || 'guest').toLowerCase()}`,
           next ? '1' : '0'
         );
-      } catch {
-        // ignore storage errors
+      } catch (err) {
+        safeWarn('TrainTab.smartRest.write', err);
       }
       onToast(
         next
@@ -741,7 +808,8 @@ export function TrainTab({
         `animefit_superset_guide_v1_${(user.username || 'guest').toLowerCase()}`
       );
       return raw === null ? true : raw === '1';
-    } catch {
+    } catch (err) {
+      safeWarn('TrainTab.superset.init', err);
       return true;
     }
   });
@@ -751,7 +819,8 @@ export function TrainTab({
         `animefit_superset_guide_v1_${(user.username || 'guest').toLowerCase()}`
       );
       setGuidedSuperset(raw === null ? true : raw === '1');
-    } catch {
+    } catch (err) {
+      safeWarn('TrainTab.superset.sync', err);
       setGuidedSuperset(true);
     }
   }, [user.username]);
@@ -763,8 +832,8 @@ export function TrainTab({
           `animefit_superset_guide_v1_${(user.username || 'guest').toLowerCase()}`,
           next ? '1' : '0'
         );
-      } catch {
-        // ignore storage errors
+      } catch (err) {
+        safeWarn('TrainTab.superset.write', err);
       }
       onToast(next ? 'Modo Superserie guiado activado.' : 'Modo Superserie guiado en pausa.');
       return next;
@@ -1381,9 +1450,25 @@ export function TrainTab({
   const activeFolder = activeFolderId
     ? folders.find((f) => f.id === activeFolderId) || null
     : null;
-  const visibleRoutines = activeFolder
+  const baseVisibleRoutines = activeFolder
     ? routines.filter((r) => r.folderId === activeFolder.id)
     : routines.filter((r) => !r.folderId || !folderIdsSet.has(r.folderId));
+  const favoriteSet = new Set(favoriteRoutineIds);
+  const visibleRoutines = [...baseVisibleRoutines]
+    .filter((r) => {
+      if (routineDurationFilter === 'all') return true;
+      if (routineDurationFilter === 'fav') return favoriteSet.has(r.id);
+      const estMin = estimateRoutineMinutes(r, (id) => getExerciseById(id, user));
+      if (routineDurationFilter === '30') return estMin > 0 && estMin <= 35;
+      if (routineDurationFilter === '45') return estMin >= 36 && estMin <= 52;
+      if (routineDurationFilter === '60') return estMin >= 53;
+      return true;
+    })
+    .sort((a, b) => {
+      const aFav = favoriteSet.has(a.id) ? 1 : 0;
+      const bFav = favoriteSet.has(b.id) ? 1 : 0;
+      return bFav - aFav;
+    });
 
   const openCreateFolderModal = () => {
     setEditingFolderId(null);
@@ -1937,6 +2022,19 @@ export function TrainTab({
                 preCheckIn?.intent === 'suave'
                 ? 90
                 : null;
+          const effEnergy = preCheckIn?.energy ?? (energyMap[getLocalDateKey()] || 0);
+          const effSleep = preCheckIn?.sleepHours ?? sleepReadiness.hoursLogged;
+          const lowEnergy = effEnergy > 0 && effEnergy <= 2;
+          const lowSleep = effSleep > 0 && effSleep < 6.5;
+          const highStress = preCheckIn?.stress === 'saturado';
+          const suggestedRestBonusSec =
+            lowEnergy && lowSleep
+              ? 30
+              : highStress
+                ? 30
+                : lowEnergy || lowSleep
+                  ? 15
+                  : null;
           return (
             <PreWorkoutCheckInCard
               checkIn={preCheckIn}
@@ -1946,6 +2044,18 @@ export function TrainTab({
               deloadActive={deloadModeState.active}
               suggestedLoadPct={suggestedPct}
               canUndoLoadPct={canUndoCheckInLoad}
+              suggestedRestBonusSec={suggestedRestBonusSec}
+              restBonusAppliedSec={restBonusAppliedSec}
+              onApplyRestBonus={(bonusSec) => {
+                onUpdateActiveWorkout(
+                  (prevW) => ({
+                    ...prevW,
+                    restDuration: Math.min(300, (prevW.restDuration || 90) + bonusSec),
+                  }),
+                  `Descanso base ajustado +${bonusSec}s.`
+                );
+                setRestBonusAppliedSec(bonusSec);
+              }}
               onApplyLoadPct={(pct) => {
                 const factor = pct / 100;
                 checkInUndoRef.current = activeWorkout.exercises.map((ex) => ({
@@ -2847,6 +2957,25 @@ export function TrainTab({
                           </span>
                         )}
                         {(() => {
+                          const savedSetup = machineSetupsByEx[ex.id];
+                          if (!savedSetup) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenSetupExKeys((prev) => ({
+                                  ...prev,
+                                  [noteKey]: !prev[noteKey],
+                                }));
+                              }}
+                              className="block mt-0.5 text-[11px] font-semibold text-sky-300/90 hover:text-sky-200 text-left truncate max-w-full"
+                            >
+                              {savedSetup}
+                            </button>
+                          );
+                        })()}
+                        {(() => {
                           if (!prevHist || ex.isCardio) return null;
                           const validNow = item.sets.filter(
                             (r) => r.done && ((Number(r.weight) || 0) > 0 || (ex.isBodyweight && (Number(r.reps) || 0) > 0))
@@ -3131,6 +3260,26 @@ export function TrainTab({
                             <button
                               type="button"
                               onClick={() => {
+                                setOpenSetupExKeys((prev) => ({
+                                  ...prev,
+                                  [noteKey]: !prev[noteKey],
+                                }));
+                                setOpenExMenuKey(null);
+                              }}
+                              className="w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left text-[#E2E8F0] hover:bg-[#171B26] font-semibold"
+                            >
+                              <span className="inline-flex items-center gap-2">
+                                <SlidersHorizontal className="w-3.5 h-3.5 text-sky-300" />
+                                Ajuste de máquina
+                              </span>
+                              {machineSetupsByEx[ex.id] && (
+                                <span className="text-[10px] font-bold text-sky-300">Fijo</span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
                                 setSwapTargetIdx(exIdx);
                                 setOpenExMenuKey(null);
                               }}
@@ -3270,6 +3419,7 @@ export function TrainTab({
                               type="button"
                               onClick={() => {
                                 setOpenExMenuKey(null);
+                                pushWorkoutUndo(`Quitaste ${ex.name}`, activeWorkout.exercises);
                                 onUpdateActiveWorkout((prevW) => {
                                   const nextEx = [...prevW.exercises];
                                   nextEx.splice(exIdx, 1);
@@ -3287,6 +3437,57 @@ export function TrainTab({
                   </div>
 
                   {/* Controles secundarios ahora viven dentro del menú ⋯ para mantener la vista ligera */}
+
+                  {openSetupExKeys[noteKey] && (
+                    <div
+                      className="mt-2 rounded-xl bg-[#07080B] border border-sky-400/35 p-2.5 flex items-center gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="text"
+                        maxLength={90}
+                        placeholder="Ej: Asiento 4 · Polea baja · Agarre ancho"
+                        value={machineSetupsByEx[ex.id] || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setMachineSetupsByEx((prev) => ({
+                            ...prev,
+                            [ex.id]: val,
+                          }));
+                        }}
+                        onBlur={(e) => {
+                          const next = saveMachineSetupForExercise(
+                            user.username,
+                            ex.id,
+                            e.target.value
+                          );
+                          setMachineSetupsByEx(next);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.currentTarget.blur();
+                            setOpenSetupExKeys((prev) => ({
+                              ...prev,
+                              [noteKey]: false,
+                            }));
+                          }
+                        }}
+                        className="flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg bg-[#0E1118] border border-[#1E2534] text-xs font-semibold text-[#F1F5F9] focus:outline-none focus:border-sky-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenSetupExKeys((prev) => ({
+                            ...prev,
+                            [noteKey]: false,
+                          }))
+                        }
+                        className="min-h-[34px] px-2.5 rounded-lg bg-sky-500/20 text-sky-200 text-xs font-bold shrink-0"
+                      >
+                        Listo
+                      </button>
+                    </div>
+                  )}
 
                   {jointAlert && (
                     <div className="mt-2 rounded-xl bg-[#1A1308] border border-amber-500/45 px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
@@ -3803,8 +4004,9 @@ export function TrainTab({
                                 : Number(item.sets[0]?.weight) || 60;
                             setPlateModalState({
                               title: ex.name,
+                              exId: ex.id,
                               initialTotalKg: Math.max(0, defaultTarget),
-                              initialBarKg: plateCalcBarByKey[rampKey] ?? 20,
+                              initialBarKg: barWeightsByEx[ex.id] ?? 20,
                             });
                           }}
                           className="min-h-[36px] px-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#C084FC]/60 text-[11px] font-extrabold text-[#C084FC] flex items-center justify-between gap-1.5"
@@ -4392,6 +4594,17 @@ export function TrainTab({
                       const autoLoadMeta = autoLoad
                         ? EXERCISE_FEELING_META[autoLoad.key]
                         : null;
+                      const livePrCue = evaluateLivePrCue({
+                        weightKg: Number(s.weight) || 0,
+                        reps: Number(s.reps) || 0,
+                        isWarmup: s.setType === 'warmup',
+                        isCardio: ex.isCardio,
+                        isBodyweight: ex.isBodyweight,
+                        isDone: s.done,
+                        bestOneRm,
+                        prBest: priorPrBest,
+                        sessionHasPrior,
+                      });
 
                       return (
                         <div
@@ -4482,6 +4695,19 @@ export function TrainTab({
                               >
                                 {autoLoad.label}
                                 {autoLoad.pct !== null ? ` · ${autoLoad.pct}%` : ''}
+                              </div>
+                            )}
+                            {livePrCue && (
+                              <div
+                                className={`text-[9.5px] font-black truncate ${
+                                  livePrCue.kind === 'is_pr'
+                                    ? 'text-amber-300'
+                                    : livePrCue.kind === 'one_rep'
+                                    ? 'text-emerald-300'
+                                    : 'text-sky-300'
+                                }`}
+                              >
+                                {livePrCue.label}
                               </div>
                             )}
                           </div>
@@ -5025,8 +5251,9 @@ export function TrainTab({
                                       onClick={() =>
                                         setPlateModalState({
                                           title: `${ex.name} · Serie ${sIdx + 1}`,
+                                          exId: ex.id,
                                           initialTotalKg: Math.max(0, setTargetKg),
-                                          initialBarKg: plateCalcBarByKey[rampKey] ?? 20,
+                                          initialBarKg: barWeightsByEx[ex.id] ?? 20,
                                           applyTarget: { exIdx, sIdx },
                                         })
                                       }
@@ -5445,7 +5672,11 @@ export function TrainTab({
                     {item.sets.length > 1 && (
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          pushWorkoutUndo(
+                            `Quitaste serie ${item.sets.length} de ${ex.name}`,
+                            activeWorkout.exercises
+                          );
                           onUpdateActiveWorkout((prevW) => {
                             const nextEx = prevW.exercises.map((exItem, i) =>
                               i !== exIdx || exItem.sets.length <= 1
@@ -5456,8 +5687,8 @@ export function TrainTab({
                                   }
                             );
                             return { ...prevW, exercises: nextEx };
-                          })
-                        }
+                          });
+                        }}
                         className="min-h-[38px] px-3 rounded-lg bg-[#101218] border border-[#1B1E26] text-xs font-bold text-[#8A92A2] hover:text-[#F1F5F9]"
                       >
                         - Quitar
@@ -5867,7 +6098,7 @@ export function TrainTab({
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-[72px] md:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] sm:w-[calc(100%-1.5rem)] max-w-lg rounded-2xl bg-[#0A0B0F]/95 backdrop-blur-md border border-[#E62129]/60 shadow-[0_8px_28px_rgba(0,0,0,0.72)] overflow-hidden"
+            className="fixed bottom-[72px] md:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] sm:w-[calc(100%-1.5rem)] max-w-lg rounded-2xl bg-[rgba(10,11,15,0.97)] border border-[#E62129]/60 shadow-[0_8px_28px_rgba(0,0,0,0.72)] overflow-hidden"
           >
             <div className="px-2.5 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
               <button
@@ -6437,6 +6668,7 @@ export function TrainTab({
         {/* Non-invasive Post-Workout Toast Feedback */}
         <PostWorkoutToastCard
           summary={summaryInfo}
+          history={user.history}
           username={user.username}
           weightUnit={weightUnit}
           bodyWeightKg={user.profileSetup?.weightKg}
@@ -6635,6 +6867,20 @@ export function TrainTab({
           title={plateModalState?.title || 'Calculadora de Discos'}
           initialTotalKg={plateModalState?.initialTotalKg ?? 60}
           initialBarKg={plateModalState?.initialBarKg ?? 20}
+          unit={weightUnit}
+          onBarChangeKg={
+            plateModalState?.exId
+              ? (nextBarKg) => {
+                  const targetExId = plateModalState.exId!;
+                  const updated = saveBarWeightForExercise(
+                    user.username,
+                    targetExId,
+                    nextBarKg
+                  );
+                  setBarWeightsByEx(updated);
+                }
+              : undefined
+          }
           onApplyWeightKg={
             plateModalState?.applyTarget && activeWorkout
               ? (loadedKg) => {
@@ -6652,11 +6898,46 @@ export function TrainTab({
                           }
                     ),
                   }));
-                  onToast(`🏋️ Serie ${target.sIdx + 1} ajustada a ${loadedKg} kg`);
+                  const dispVal =
+                    Math.round(kgToDisplay(loadedKg, weightUnit) * 10) / 10;
+                  onToast(
+                    `🏋️ Serie ${target.sIdx + 1} ajustada a ${dispVal} ${weightUnit}`
+                  );
                 }
               : undefined
           }
         />
+
+        {undoActionState && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[80] max-w-[calc(100vw-24px)] rounded-xl bg-[#0F131D] border border-[#E62129]/60 shadow-[0_10px_28px_rgba(0,0,0,0.55)] px-3.5 py-2 flex items-center gap-3"
+          >
+            <span className="text-xs font-semibold text-[#F1F5F9] truncate max-w-[200px] sm:max-w-[280px]">
+              {undoActionState.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const snap = undoActionState.snapshot;
+                setUndoActionState(null);
+                if (undoTimerRef.current !== null) {
+                  window.clearTimeout(undoTimerRef.current);
+                  undoTimerRef.current = null;
+                }
+                onUpdateActiveWorkout((prevW) => ({
+                  ...prevW,
+                  exercises: snap,
+                }));
+              }}
+              className="min-h-[30px] px-2.5 rounded-lg bg-[#E62129] text-white text-xs font-extrabold inline-flex items-center gap-1 shrink-0"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              <span>Deshacer</span>
+            </button>
+          </div>
+        )}
 
         {/* Customizable Warm-up Generator Modal (3-4 steps + plates per side) */}
         <WarmupGeneratorModal
@@ -7996,6 +8277,37 @@ export function TrainTab({
                 {weightUnit.toUpperCase()}
               </button>
             </div>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              {(
+                [
+                  { id: 'all', label: 'Todas' },
+                  { id: 'fav', label: 'Favoritas' },
+                  { id: '30', label: '≤30 min' },
+                  { id: '45', label: '45 min' },
+                  { id: '60', label: '60+ min' },
+                ] as const
+              ).map((opt) => {
+                const active = routineDurationFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setRoutineDurationFilter(opt.id)}
+                    className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#E62129]/20 border-[#E62129]/65 text-[#FDE047]'
+                        : 'bg-[#0B0E15] border-[#1E2534] text-[#94A3B8] hover:text-[#F1F5F9]'
+                    }`}
+                  >
+                    {opt.id === 'fav' && (
+                      <Star className={`w-3 h-3 ${active ? 'fill-current' : ''}`} />
+                    )}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -8158,6 +8470,29 @@ export function TrainTab({
                           <h4 className="text-base font-extrabold text-[#F8FAFC] leading-snug break-words">
                             {r.name}
                           </h4>
+                          <button
+                            type="button"
+                            aria-label={
+                              favoriteSet.has(r.id)
+                                ? `Quitar ${r.name} de favoritas`
+                                : `Marcar ${r.name} como favorita`
+                            }
+                            onClick={() => {
+                              const next = toggleFavoriteRoutineId(user.username, r.id);
+                              setFavoriteRoutineIds(next);
+                            }}
+                            className={`min-h-[28px] min-w-[28px] rounded-md inline-flex items-center justify-center transition-colors ${
+                              favoriteSet.has(r.id)
+                                ? 'text-amber-300'
+                                : 'text-[#64748B] hover:text-amber-200'
+                            }`}
+                          >
+                            <Star
+                              className={`w-3.5 h-3.5 ${
+                                favoriteSet.has(r.id) ? 'fill-current' : ''
+                              }`}
+                            />
+                          </button>
                           {daysLabel && (
                             <span
                               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-black whitespace-nowrap ${
@@ -8176,6 +8511,10 @@ export function TrainTab({
                             {r.exercises.length}{' '}
                             {r.exercises.length === 1 ? 'ejercicio' : 'ejercicios'}
                             {totalRoutineSets > 0 ? ` · ${totalRoutineSets} series` : ''}
+                          </span>
+                          <span>·</span>
+                          <span className="text-slate-300 font-semibold">
+                            ~{estimateRoutineMinutes(r, (id) => getExerciseById(id, user))} min
                           </span>
                           <span>·</span>
                           <span
@@ -8393,6 +8732,7 @@ export function TrainTab({
         onOpenAddExercise={() => openSelector('builder')}
         onOpenReplaceExercise={(idx) => openSelector('replace', idx)}
         onOpenTutorial={(exId) => setTutorialExId(exId)}
+        onMachineSetupChanged={setMachineSetupsByEx}
         onClose={() => setBuilderOpen(false)}
         onSave={(savedRoutine) => {
           onSaveRoutine(savedRoutine);

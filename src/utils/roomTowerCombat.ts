@@ -471,6 +471,8 @@ export function resetPooledDomRegistry(reg: ArenaDomRegistry): void {
   }
   if (reg.playerBarWrap) reg.playerBarWrap.style.display = 'none';
   if (reg.hurtVignette) reg.hurtVignette.style.opacity = '0';
+  if (reg.lowHpVignette) reg.lowHpVignette.style.opacity = '0';
+  if (reg.lowHpSplatter) reg.lowHpSplatter.style.opacity = '0';
   if (reg.joystickWrap) reg.joystickWrap.style.display = 'none';
   if (reg.flankIndicators) {
     for (let i = 0; i < reg.flankIndicators.length; i += 1) {

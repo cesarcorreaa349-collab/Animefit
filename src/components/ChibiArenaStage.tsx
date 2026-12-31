@@ -64,6 +64,8 @@ export interface ArenaDomRegistry {
   playerHpFill: HTMLDivElement | null;
   floatLayer: HTMLDivElement | null;
   hurtVignette: HTMLDivElement | null;
+  lowHpVignette?: HTMLDivElement | null;
+  lowHpSplatter?: HTMLDivElement | null;
   joystickWrap: HTMLDivElement | null;
   joystickKnob: HTMLDivElement | null;
   flankIndicators?: [HTMLDivElement | null, HTMLDivElement | null];
@@ -362,6 +364,83 @@ export function ChibiArenaStage({
               'inset 0 0 64px 18px rgba(239, 68, 68, 0.72), inset 0 0 18px 4px rgba(248, 113, 113, 0.55)',
           }}
         />
+        {/* Low-HP Pulsing Crimson Danger Edge Vignette (shared across PvP 3D, Torre & Salas) */}
+        <div
+          ref={(el) => {
+            domRegistryRef.current.lowHpVignette = el;
+          }}
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: 0,
+            background:
+              'radial-gradient(ellipse 72% 68% at 50% 50%, rgba(127, 29, 29, 0) 48%, rgba(153, 27, 27, 0.42) 82%, rgba(69, 10, 10, 0.88) 100%)',
+            boxShadow:
+              'inset 0 0 92px 24px rgba(185, 28, 28, 0.78), inset 0 0 28px 6px rgba(220, 38, 38, 0.58)',
+          }}
+        />
+        {/* Low-HP Corner Crimson Splatter & Drips (pure inline SVG, no backdrop-blur) */}
+        <div
+          ref={(el) => {
+            domRegistryRef.current.lowHpSplatter = el;
+          }}
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          style={{ opacity: 0 }}
+        >
+          <svg
+            viewBox="0 0 1000 560"
+            preserveAspectRatio="none"
+            className="w-full h-full"
+            aria-hidden="true"
+          >
+            <defs>
+              <radialGradient id="af-blood-tl" cx="0%" cy="0%" r="100%">
+                <stop offset="0%" stopColor="#7F1D1D" stopOpacity="0.92" />
+                <stop offset="55%" stopColor="#991B1B" stopOpacity="0.58" />
+                <stop offset="100%" stopColor="#B91C1C" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="af-blood-tr" cx="100%" cy="0%" r="100%">
+                <stop offset="0%" stopColor="#7F1D1D" stopOpacity="0.9" />
+                <stop offset="55%" stopColor="#991B1B" stopOpacity="0.55" />
+                <stop offset="100%" stopColor="#B91C1C" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="af-blood-bl" cx="0%" cy="100%" r="100%">
+                <stop offset="0%" stopColor="#6B0F1A" stopOpacity="0.92" />
+                <stop offset="55%" stopColor="#991B1B" stopOpacity="0.58" />
+                <stop offset="100%" stopColor="#B91C1C" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id="af-blood-br" cx="100%" cy="100%" r="100%">
+                <stop offset="0%" stopColor="#6B0F1A" stopOpacity="0.9" />
+                <stop offset="55%" stopColor="#991B1B" stopOpacity="0.56" />
+                <stop offset="100%" stopColor="#B91C1C" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            {/* Corner blood blooms */}
+            <ellipse cx="0" cy="0" rx="260" ry="175" fill="url(#af-blood-tl)" />
+            <ellipse cx="1000" cy="0" rx="250" ry="165" fill="url(#af-blood-tr)" />
+            <ellipse cx="0" cy="560" rx="290" ry="190" fill="url(#af-blood-bl)" />
+            <ellipse cx="1000" cy="560" rx="285" ry="185" fill="url(#af-blood-br)" />
+            {/* Stylized crimson drips & droplets clinging to edges */}
+            <path
+              d="M28,0 L40,0 L39,58 C39,72 30,72 30,58 Z M94,0 L102,0 L101,34 C101,42 95,42 95,34 Z M156,0 L166,0 L165,24 C165,30 157,30 157,24 Z M842,0 L852,0 L851,38 C851,48 843,48 843,38 Z M922,0 L934,0 L933,74 C933,89 923,89 923,74 Z"
+              fill="#7F1D1D"
+              fillOpacity="0.72"
+            />
+            <g fill="#991B1B" fillOpacity="0.68">
+              <circle cx="58" cy="96" r="6" />
+              <circle cx="72" cy="118" r="3.2" />
+              <circle cx="118" cy="62" r="4" />
+              <circle cx="946" cy="112" r="5.5" />
+              <circle cx="908" cy="84" r="3.4" />
+              <circle cx="878" cy="58" r="4.2" />
+              <circle cx="64" cy="482" r="7" />
+              <circle cx="108" cy="512" r="4.8" />
+              <circle cx="42" cy="442" r="3.6" />
+              <circle cx="932" cy="472" r="6.8" />
+              <circle cx="888" cy="508" r="4.2" />
+              <circle cx="964" cy="436" r="3.4" />
+            </g>
+          </svg>
+        </div>
         {/* Player Floating HP & Level Bar */}
         <ChibiHudBadge
           name={playerMeta.name}

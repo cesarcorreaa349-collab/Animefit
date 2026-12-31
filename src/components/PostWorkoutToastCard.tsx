@@ -9,18 +9,21 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  WorkoutHistoryEntry,
   WorkoutSensationKey,
   WorkoutSummaryInfo,
 } from '../types/animefit';
 import { BODEGA_CHEST_META } from '../data/bodegaCatalog';
 import { SECONDARY_CURRENCY_ICON } from '../data/accessoriesCatalog';
 import { downloadWorkoutShareCardPng } from '../utils/appEnhancements';
-import { saveSessionFeeling } from '../utils/trainingTools';
+import { kgToDisplay, saveSessionFeeling } from '../utils/trainingTools';
 import { pickBestEquivalence } from '../utils/strengthEquivalences';
+import { compareSessionWithPrevious } from '../utils/workoutComparison';
 import { HydrationFuelTip } from './HydrationFuelTip';
 
 interface PostWorkoutToastCardProps {
   summary: WorkoutSummaryInfo | null;
+  history?: WorkoutHistoryEntry[];
   username?: string;
   weightUnit?: 'kg' | 'lb';
   bodyWeightKg?: number;
@@ -43,6 +46,7 @@ const AUTO_CLOSE_SECONDS = 16;
 
 export function PostWorkoutToastCard({
   summary,
+  history,
   username,
   weightUnit = 'kg',
   bodyWeightKg,
@@ -124,6 +128,7 @@ export function PostWorkoutToastCard({
       : feedback.practicalTip;
 
   const comparisons = feedback.exerciseComparisons || [];
+  const vsLast = compareSessionWithPrevious(summary, history);
   const streakGrew = summary.streakCount > summary.prevStreakCount;
 
   return (
@@ -133,7 +138,7 @@ export function PostWorkoutToastCard({
       onMouseEnter={() => setIsPaused(true)}
       onTouchStart={() => setIsPaused(true)}
       onClick={() => setIsPaused(true)}
-      className="fixed bottom-20 md:bottom-5 right-3 left-3 sm:left-auto sm:w-[410px] z-[65] rounded-2xl border border-[#E62129]/55 bg-[#090B10]/96 backdrop-blur-md shadow-[0_18px_42px_rgba(0,0,0,0.72),0_0_24px_rgba(230,33,41,0.18)] overflow-hidden post-workout-slide-in"
+      className="fixed bottom-20 md:bottom-5 right-3 left-3 sm:left-auto sm:w-[410px] z-[65] rounded-2xl border border-[#E62129]/55 bg-[rgba(9,11,16,0.98)] shadow-[0_18px_42px_rgba(0,0,0,0.72),0_0_24px_rgba(230,33,41,0.18)] overflow-hidden post-workout-slide-in"
     >
       {/* Top soft auto-dismiss progress bar */}
       <div className="h-1 w-full bg-[#151822]">
@@ -205,6 +210,49 @@ export function PostWorkoutToastCard({
             </span>
           )}
         </div>
+
+        {/* Hoy vs última vez (volumen, duración y PRs) */}
+        {vsLast && (
+          <div className="rounded-xl border border-sky-400/30 bg-[#07101A] px-2.5 py-2 space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider text-sky-300">
+              <span>Hoy vs última vez</span>
+              <span className="text-[9.5px] font-bold text-slate-400 normal-case truncate">
+                {vsLast.matchedByName ? `Misma rutina · ${vsLast.prevDateLabel}` : vsLast.prevDateLabel}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] font-extrabold tabular-nums">
+              <span
+                className={
+                  vsLast.volumeDeltaKg > 0
+                    ? 'text-emerald-300'
+                    : vsLast.volumeDeltaKg < 0
+                    ? 'text-amber-300'
+                    : 'text-slate-300'
+                }
+              >
+                Vol:{' '}
+                {vsLast.volumeDeltaKg >= 0 ? '+' : ''}
+                {Math.round(kgToDisplay(vsLast.volumeDeltaKg, weightUnit)).toLocaleString('es-ES')}{' '}
+                {weightUnit}
+                {vsLast.volumeDeltaPct !== null
+                  ? ` (${vsLast.volumeDeltaPct >= 0 ? '+' : ''}${vsLast.volumeDeltaPct}%)`
+                  : ''}
+              </span>
+              {vsLast.prevDurationMin > 0 && vsLast.currDurationMin > 0 && (
+                <span className="text-slate-200">
+                  Tiempo: {vsLast.currDurationMin}m (
+                  {vsLast.durationDeltaMin >= 0 ? '+' : ''}
+                  {vsLast.durationDeltaMin}m)
+                </span>
+              )}
+              {vsLast.prCount > 0 && (
+                <span className="text-[#FACC15]">
+                  PRs: {vsLast.prCount}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Quick Exercise Comparison vs Previous Session */}
         {comparisons.length > 0 && (

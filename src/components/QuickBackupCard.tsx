@@ -8,6 +8,7 @@ import {
 } from '../utils/backupJson';
 import { getLastBackupAt, saveLastBackupAt } from '../utils/appEnhancements';
 import { triggerHapticTap } from '../utils/haptics';
+import { safeWarn } from '../utils/safeLog';
 
 interface QuickBackupCardProps {
   user: UserProfile;
@@ -66,7 +67,8 @@ export function QuickBackupCard({
       setLastBackupTs(now);
       setFeedback('Respaldo exportado con rutinas, historial, notas y metas.');
       onToast?.('Respaldo JSON descargado correctamente.');
-    } catch {
+    } catch (err) {
+      safeWarn('QuickBackupCard.export', err);
       setFeedback('No se pudo crear el respaldo.');
       onToast?.('No se pudo crear el archivo de respaldo.');
     }
@@ -123,7 +125,8 @@ export function QuickBackupCard({
                     saveLastBackupAt(user.username, now);
                     setLastBackupTs(now);
                     setFeedback('Respaldo restaurado al instante.');
-                  } catch {
+                  } catch (err) {
+                    safeWarn('QuickBackupCard.restore', err);
                     setFeedback('No se pudo leer el archivo seleccionado.');
                     onToast?.('No se pudo leer el archivo seleccionado.');
                   }
