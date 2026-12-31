@@ -1604,7 +1604,7 @@ export interface ProgressPeriodSnapshot {
 }
 
 export interface ProgressPeriodComparison {
-  periodDays: 30 | 90;
+  periodDays: 7 | 30 | 90;
   current: ProgressPeriodSnapshot;
   previous: ProgressPeriodSnapshot;
   basicLifts: LiftComparisonItem[];
@@ -1625,7 +1625,7 @@ const COMPARISON_BASIC_LIFTS: Array<{
 
 export function computeProgressPeriodComparison(
   user: UserProfile,
-  periodDays: 30 | 90,
+  periodDays: 7 | 30 | 90,
   nowMs = Date.now()
 ): ProgressPeriodComparison {
   const dayMs = 24 * 3600 * 1000;

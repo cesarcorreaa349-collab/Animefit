@@ -5,8 +5,13 @@ import {
   type JointId,
 } from './trainingTools';
 import { classifyExerciseLoadProfile } from './trainingIntelligence';
+import { getEquipmentModeLabel, type EquipmentMode } from './equipmentMode';
 
 export type JointSeverity = 'leve' | 'media';
+export type CheckInTimeOption = '30' | '45' | '60+';
+export type CheckInStressOption = 'tranquilo' | 'normal' | 'saturado';
+export type CheckInFuelOption = 'bien' | 'ligero' | 'ayunas';
+export type CheckInIntentOption = 'marca' | 'tecnica' | 'suave';
 
 export interface DailyPreWorkoutCheckIn {
   dateKey: string;
@@ -14,6 +19,11 @@ export interface DailyPreWorkoutCheckIn {
   sleepHours: number | null;
   joints: JointId[];
   jointSeverity: JointSeverity;
+  timeAvailable?: CheckInTimeOption | null;
+  stress?: CheckInStressOption | null;
+  fuel?: CheckInFuelOption | null;
+  equipmentMode?: EquipmentMode | null;
+  intent?: CheckInIntentOption | null;
   updatedAt: number;
 }
 
@@ -32,6 +42,12 @@ export interface AdaptiveRestPlan {
   reasonLabel: string;
 }
 
+export interface PreWorkoutActionSummary {
+  headline: string;
+  tags: string[];
+  fuelTip: string | null;
+}
+
 export const CHECKIN_JOINT_OPTIONS: JointId[] = [
   'hombro',
   'codo',
@@ -40,6 +56,30 @@ export const CHECKIN_JOINT_OPTIONS: JointId[] = [
   'cadera',
   'rodilla',
 ];
+
+export const CHECKIN_TIME_LABELS: Record<CheckInTimeOption, string> = {
+  '30': '30 min',
+  '45': '45 min',
+  '60+': '60+ min',
+};
+
+export const CHECKIN_STRESS_LABELS: Record<CheckInStressOption, string> = {
+  tranquilo: 'Tranquilo',
+  normal: 'Normal',
+  saturado: 'Saturado',
+};
+
+export const CHECKIN_FUEL_LABELS: Record<CheckInFuelOption, string> = {
+  bien: 'Bien',
+  ligero: 'Ligero',
+  ayunas: 'En ayunas',
+};
+
+export const CHECKIN_INTENT_LABELS: Record<CheckInIntentOption, string> = {
+  marca: 'Subir marca',
+  tecnica: 'Mantener técnica',
+  suave: 'Ir suave',
+};
 
 function getTodayKey(d = new Date()): string {
   const y = d.getFullYear();
@@ -50,6 +90,28 @@ function getTodayKey(d = new Date()): string {
 
 function getStorageKey(username: string): string {
   return `animefit_pre_checkin_v1_${(username || 'guest').toLowerCase()}`;
+}
+
+function parseTimeOption(v: unknown): CheckInTimeOption | null {
+  return v === '30' || v === '45' || v === '60+' ? v : null;
+}
+
+function parseStressOption(v: unknown): CheckInStressOption | null {
+  return v === 'tranquilo' || v === 'normal' || v === 'saturado' ? v : null;
+}
+
+function parseFuelOption(v: unknown): CheckInFuelOption | null {
+  return v === 'bien' || v === 'ligero' || v === 'ayunas' ? v : null;
+}
+
+function parseEquipmentOption(v: unknown): EquipmentMode | null {
+  return v === 'normal' || v === 'casa' || v === 'gym_lleno' || v === 'viaje'
+    ? v
+    : null;
+}
+
+function parseIntentOption(v: unknown): CheckInIntentOption | null {
+  return v === 'marca' || v === 'tecnica' || v === 'suave' ? v : null;
 }
 
 export function loadTodayPreWorkoutCheckIn(
@@ -77,6 +139,11 @@ export function loadTodayPreWorkoutCheckIn(
           : null,
       joints: validJoints,
       jointSeverity: parsed.jointSeverity === 'media' ? 'media' : 'leve',
+      timeAvailable: parseTimeOption(parsed.timeAvailable),
+      stress: parseStressOption(parsed.stress),
+      fuel: parseFuelOption(parsed.fuel),
+      equipmentMode: parseEquipmentOption(parsed.equipmentMode),
+      intent: parseIntentOption(parsed.intent),
       updatedAt: Number(parsed.updatedAt) || Date.now(),
     };
   } catch {
@@ -96,6 +163,84 @@ export function saveTodayPreWorkoutCheckIn(
   }
 }
 
+export function buildPreWorkoutActionSummary(
+  checkIn: Partial<DailyPreWorkoutCheckIn> | null
+): PreWorkoutActionSummary {
+  const energy = checkIn?.energy ?? null;
+  const sleep = checkIn?.sleepHours ?? null;
+  const joints = checkIn?.joints || [];
+  const severity = checkIn?.jointSeverity || 'leve';
+  const time = checkIn?.timeAvailable || null;
+  const stress = checkIn?.stress || null;
+  const fuel = checkIn?.fuel || null;
+  const equipment = checkIn?.equipmentMode || null;
+  const intent = checkIn?.intent || null;
+
+  const isLowRecovery =
+    (energy !== null && energy <= 2) ||
+    (sleep !== null && sleep <= 5.5) ||
+    stress === 'saturado';
+
+  // Primary focus phrase
+  let focus = 'Día normal';
+  let rir = 'RIR 1–2';
+  const volumeHints: string[] = [];
+
+  if (intent === 'suave' || (isLowRecovery && intent !== 'marca')) {
+    focus = 'Día suave';
+    rir = 'RIR 3';
+    volumeHints.push('−1 serie en básicos');
+  } else if (intent === 'tecnica') {
+    focus = 'Día para técnica';
+    rir = 'RIR 2';
+    if (isLowRecovery) volumeHints.push('−1 serie en básicos');
+  } else if (intent === 'marca' && !isLowRecovery && joints.length === 0) {
+    focus = 'Día para buscar marca';
+    rir = 'RIR 0–1';
+  } else if (intent === 'marca') {
+    focus = 'Buscar marca con control';
+    rir = 'RIR 1–2';
+  } else if (joints.length > 0) {
+    focus = 'Día de cuidado articular';
+    rir = severity === 'media' ? 'RIR 3–4' : 'RIR 2–3';
+  }
+
+  if (time === '30') {
+    volumeHints.push('superseries / descansos cortos');
+  } else if (time === '45') {
+    volumeHints.push('prioriza tus 3–4 básicos');
+  }
+
+  if (joints.length > 0) {
+    const pct = severity === 'media' ? '85%' : '90%';
+    volumeHints.push(`carga ${pct} en zona sensible`);
+  }
+
+  const headlineParts = [focus, ...volumeHints, rir];
+  const tags: string[] = [];
+  if (time) tags.push(CHECKIN_TIME_LABELS[time]);
+  if (stress) tags.push(`Ánimo ${CHECKIN_STRESS_LABELS[stress].toLowerCase()}`);
+  if (equipment && equipment !== 'normal') {
+    tags.push(getEquipmentModeLabel(equipment));
+  }
+  if (fuel) tags.push(CHECKIN_FUEL_LABELS[fuel]);
+
+  let fuelTip: string | null = null;
+  if (fuel === 'ayunas') {
+    fuelTip = 'En ayunas: bebe un vaso de agua con una pizca de sal y evita llegar al fallo en las primeras series.';
+  } else if (fuel === 'ligero') {
+    fuelTip = 'Comida ligera: mantén hidratación constante entre series para sostener la energía.';
+  } else if (stress === 'saturado') {
+    fuelTip = 'Día cargado: usa las primeras series para soltar tensión; no te exijas un récord hoy.';
+  }
+
+  return {
+    headline: headlineParts.join(' · '),
+    tags,
+    fuelTip,
+  };
+}
+
 export function buildCheckInSummaryLine(
   checkIn: DailyPreWorkoutCheckIn | null,
   fallbackEnergy?: number,
@@ -109,15 +254,20 @@ export function buildCheckInSummaryLine(
 
   const parts: string[] = [];
   if (energy !== null) parts.push(`Energía ${energy}/5`);
-  if (sleep !== null) parts.push(`${sleep}h sueño`);
+  if (sleep !== null) parts.push(`${sleep}h`);
+  if (checkIn?.timeAvailable) parts.push(CHECKIN_TIME_LABELS[checkIn.timeAvailable]);
+  if (checkIn?.intent) parts.push(CHECKIN_INTENT_LABELS[checkIn.intent]);
+  if (checkIn?.equipmentMode && checkIn.equipmentMode !== 'normal') {
+    parts.push(getEquipmentModeLabel(checkIn.equipmentMode));
+  }
   if (joints.length > 0) {
     parts.push(
       `Cuidar ${joints.map((j) => JOINT_META[j]?.label || j).join(', ')}`
     );
-  } else if (checkIn) {
+  } else if (checkIn && !checkIn.intent) {
     parts.push('Sin molestias');
   }
-  return parts.length > 0 ? parts.join(' · ') : 'Toca para calibrar carga y descanso (10s)';
+  return parts.length > 0 ? parts.join(' · ') : 'Toca para calibrar tu sesión (10s)';
 }
 
 export function evaluateCheckInAdjustmentForExercise(
@@ -144,12 +294,24 @@ export function evaluateCheckInAdjustmentForExercise(
     };
   }
 
-  if (lowEnergy) {
+  if (lowEnergy || checkIn.intent === 'suave') {
     return {
       loadPct: 90,
       energyLevel: checkIn.energy,
       suggestedRirLabel: '3–4',
-      reason: `Energía baja hoy (${checkIn.energy}/5): sugerimos -10% de carga y evitar llegar al fallo.`,
+      reason:
+        checkIn.intent === 'suave' && !lowEnergy
+          ? 'Intención suave hoy: sugerimos -10% de carga y técnica controlada.'
+          : `Energía baja hoy (${checkIn.energy}/5): sugerimos -10% de carga y evitar llegar al fallo.`,
+    };
+  }
+
+  if (checkIn.stress === 'saturado') {
+    return {
+      loadPct: 95,
+      energyLevel: checkIn.energy,
+      suggestedRirLabel: '2–3',
+      reason: 'Día de estrés alto: prioriza control y deja 2–3 reps en recámara.',
     };
   }
 

@@ -76,6 +76,7 @@ import { BodyweightEvolutionCard } from './BodyweightEvolutionCard';
 import {
   computeAthleteBalanceSummary,
   downloadProfileShareCardPng,
+  getLastBackupAt,
   loadEquipmentLoadouts,
   saveEquipmentLoadout,
   saveLastBackupAt,
@@ -1191,7 +1192,21 @@ export function CharacterTab({
                 Respaldo y Restauración (JSON)
               </h3>
               <p className="text-xs text-[#8A92A2] mt-0.5">
-                Exporta tu progreso completo o restaura un archivo validado.
+                Exporta tu progreso completo (rutinas, historial, notas y metas) o restaura un archivo validado.
+              </p>
+              <p className="text-[11px] text-[#94A3B8] mt-1 tabular-nums">
+                Último respaldo:{' '}
+                {(() => {
+                  const ts = getLastBackupAt(user.username);
+                  if (!ts) return 'Aún sin respaldo local';
+                  return new Date(ts).toLocaleDateString('es-ES', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+                })()}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

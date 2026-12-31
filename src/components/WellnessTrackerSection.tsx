@@ -270,6 +270,8 @@ export function WellnessTrackerSection({
 
   // Modals & manual fallback state
   const [stepGoalModalOpen, setStepGoalModalOpen] = useState(false);
+  const [stepMenuOpen, setStepMenuOpen] = useState(false);
+  const stepMenuRef = useRef<HTMLDivElement | null>(null);
   const [stepGoalInput, setStepGoalInput] = useState('');
   const [manualStepsOpen, setManualStepsOpen] = useState(false);
   const [manualStepsInput, setManualStepsInput] = useState('');
@@ -291,14 +293,20 @@ export function WellnessTrackerSection({
   const [reminderModalOpen, setReminderModalOpen] = useState(false);
 
   useEffect(() => {
-    if (!sleepMenuOpen) return;
+    if (!sleepMenuOpen && !stepMenuOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
       if (sleepMenuRef.current && !sleepMenuRef.current.contains(e.target as Node)) {
         setSleepMenuOpen(false);
       }
+      if (stepMenuRef.current && !stepMenuRef.current.contains(e.target as Node)) {
+        setStepMenuOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSleepMenuOpen(false);
+      if (e.key === 'Escape') {
+        setSleepMenuOpen(false);
+        setStepMenuOpen(false);
+      }
     };
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
@@ -306,7 +314,7 @@ export function WellnessTrackerSection({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [sleepMenuOpen]);
+  }, [sleepMenuOpen, stepMenuOpen]);
 
   const sleepRirReadiness = useMemo(
     () => evaluateSleepRirReadiness(user),
@@ -579,45 +587,105 @@ export function WellnessTrackerSection({
                 CONTADOR DE PASOS
               </h4>
             </div>
-            <span
-              className={`text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full border ${
-                pedometerStatus === 'active'
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-400/45'
-                  : pedometerStatus === 'needs_permission'
-                  ? 'bg-amber-950/65 text-[#FDE68A] border-[#F59E0B]/55'
-                  : pedometerStatus === 'denied' ||
-                    pedometerStatus === 'iframe_blocked'
-                  ? 'bg-amber-950/60 text-[#FCD34D] border-[#F59E0B]/45'
-                  : 'bg-[#0C1522] text-[#CBD5E1] border-[#38BDF8]/30'
-              }`}
-            >
-              {pedometerStatus === 'unsupported' ? (
-                <>
-                  <Footprints className="w-3 h-3" />
-                  Modo manual
-                </>
-              ) : pedometerStatus === 'needs_permission' ? (
-                <>
-                  <Lock className="w-3 h-3 text-[#FACC15]" />
-                  Permiso pendiente
-                </>
-              ) : pedometerStatus === 'iframe_blocked' ? (
-                <>
-                  <Lock className="w-3 h-3" />
-                  Vista previa
-                </>
-              ) : pedometerStatus === 'denied' ? (
-                <>
-                  <Lock className="w-3 h-3" />
-                  Permiso denegado
-                </>
-              ) : (
-                <>
-                  <Activity className="w-3 h-3" />
-                  Sensor activo
-                </>
-              )}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full border ${
+                  pedometerStatus === 'active'
+                    ? 'bg-emerald-950/60 text-emerald-300 border-emerald-400/45'
+                    : pedometerStatus === 'needs_permission'
+                    ? 'bg-amber-950/65 text-[#FDE68A] border-[#F59E0B]/55'
+                    : pedometerStatus === 'denied' ||
+                      pedometerStatus === 'iframe_blocked'
+                    ? 'bg-amber-950/60 text-[#FCD34D] border-[#F59E0B]/45'
+                    : 'bg-[#0C1522] text-[#CBD5E1] border-[#38BDF8]/30'
+                }`}
+              >
+                {pedometerStatus === 'unsupported' ? (
+                  <>
+                    <Footprints className="w-3 h-3" />
+                    Modo manual
+                  </>
+                ) : pedometerStatus === 'needs_permission' ? (
+                  <>
+                    <Lock className="w-3 h-3 text-[#FACC15]" />
+                    Permiso pendiente
+                  </>
+                ) : pedometerStatus === 'iframe_blocked' ? (
+                  <>
+                    <Lock className="w-3 h-3" />
+                    Vista previa
+                  </>
+                ) : pedometerStatus === 'denied' ? (
+                  <>
+                    <Lock className="w-3 h-3" />
+                    Permiso denegado
+                  </>
+                ) : (
+                  <>
+                    <Activity className="w-3 h-3" />
+                    Sensor activo
+                  </>
+                )}
+              </span>
+
+              <div ref={stepMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="Opciones del contador de pasos"
+                  aria-haspopup="menu"
+                  aria-expanded={stepMenuOpen}
+                  onClick={() => setStepMenuOpen((v) => !v)}
+                  className="min-h-[30px] min-w-[30px] rounded-lg text-[#CBD5E1] hover:text-white hover:bg-white/[0.08] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8]"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+                {stepMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full mt-1.5 z-30 min-w-[205px] rounded-xl bg-[#10141E] border border-white/12 shadow-xl p-1 af-modal-enter"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setStepMenuOpen(false);
+                        openStepGoalModal();
+                      }}
+                      className="w-full min-h-[38px] px-3 rounded-lg text-left text-xs font-semibold text-[#F1F5F9] hover:bg-white/[0.08] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                      <span>Cambiar meta de pasos</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setStepMenuOpen(false);
+                        setManualStepsOpen((v) => !v);
+                      }}
+                      className="w-full min-h-[38px] px-3 rounded-lg text-left text-xs font-semibold text-[#F1F5F9] hover:bg-white/[0.08] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                      <span>
+                        {manualStepsOpen ? 'Ocultar suma manual' : 'Sumar pasos manuales'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setStepMenuOpen(false);
+                        setHistoryModalOpen(true);
+                      }}
+                      className="w-full min-h-[38px] px-3 rounded-lg text-left text-xs font-semibold text-[#F1F5F9] hover:bg-white/[0.08] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <BarChart3 className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                      <span>Ver historial (7 días)</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -672,83 +740,32 @@ export function WellnessTrackerSection({
             </div>
 
             {pedometerStatus === 'needs_permission' ? (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onRequestPedometerPermission}
-                  className="af-fire-btn-sm min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap"
-                >
-                  <span>Activar sensor</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
-                  <span>Meta</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onRequestPedometerPermission}
+                className="af-fire-btn-sm min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0"
+              >
+                <span>Activar sensor</span>
+              </button>
             ) : pedometerStatus === 'denied' ? (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onRequestPedometerPermission}
-                  className="af-fire-btn-sm min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap"
-                >
-                  <span>Reintentar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
-                  <span>Meta</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onRequestPedometerPermission}
+                className="af-fire-btn-sm min-h-[34px] px-2.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap shrink-0"
+              >
+                <span>Reintentar</span>
+              </button>
             ) : pedometerStatus === 'iframe_blocked' ? (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <a
-                  href={typeof window !== 'undefined' ? window.location.href : '/'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <ExternalLink className="w-3 h-3 text-[#7DD3FC]" />
-                  <span>Abrir</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
-                  <span>Meta</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 shrink-0">
-                {pedometerStatus === 'active' && hasMotionEvents && (
-                  <button
-                    type="button"
-                    data-active={manualStepsOpen ? 'true' : 'false'}
-                    onClick={() => setManualStepsOpen((v) => !v)}
-                    className="af-chip-btn min-h-[32px] px-2.5 rounded-xl text-[10.5px] font-bold whitespace-nowrap"
-                  >
-                    <span>+ Manual</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={openStepGoalModal}
-                  className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <SlidersHorizontal className="w-3 h-3 text-[#CBD5E1]" />
-                  <span>Meta</span>
-                </button>
-              </div>
-            )}
+              <a
+                href={typeof window !== 'undefined' ? window.location.href : '/'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="af-energy-btn min-h-[34px] px-2.5 rounded-xl text-[10.5px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <ExternalLink className="w-3 h-3 text-[#7DD3FC]" />
+                <span>Abrir</span>
+              </a>
+            ) : null}
           </div>
 
           {pedometerStatus === 'active' && (

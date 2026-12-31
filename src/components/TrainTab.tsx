@@ -109,6 +109,13 @@ import { RealLifeStrengthCard } from './RealLifeStrengthCard';
 import { RoutineBuilderOverlay } from './RoutineBuilderOverlay';
 import { SessionFeelingsCard } from './SessionFeelingsCard';
 import { SleepPerformanceTrendCard } from './SleepPerformanceTrendCard';
+import { EquipmentModeBar } from './EquipmentModeBar';
+import { MobilityWarmupModal } from './MobilityWarmupModal';
+import {
+  MondayWeeklyRecapModal,
+  MondayWeeklyRecapTrigger,
+} from './MondayWeeklyRecapModal';
+import { QuickBackupCard } from './QuickBackupCard';
 import { StreakShieldCard } from './StreakShieldCard';
 import { TempoMetronomeBar } from './TempoMetronomeBar';
 import { TodayRoutineShortcutCard } from './TodayRoutineShortcutCard';
@@ -116,6 +123,20 @@ import { WarmupGeneratorModal } from './WarmupGeneratorModal';
 import { WarriorCardModal } from './WarriorCardModal';
 import { WeeklyVolumeGoalCard } from './WeeklyVolumeGoalCard';
 import { WarmupPrepChecklist } from './WarmupPrepChecklist';
+import type { AnimeFitUserBackupPayload } from '../utils/backupJson';
+import {
+  getEquipmentModeLabel,
+  isExerciseCompatibleWithMode,
+  loadEquipmentMode,
+  saveEquipmentMode,
+  suggestEquipmentSubstitutes,
+  type EquipmentMode,
+} from '../utils/equipmentMode';
+import {
+  buildMondayWeeklyRecap,
+  hasSeenMondayRecap,
+  markMondayRecapSeen,
+} from '../utils/weeklyRecap';
 import { getExerciseTechniqueGuide } from '../utils/techniqueGuides';
 import {
   buildSleepHoursUpdate,
@@ -273,6 +294,7 @@ interface TrainTabProps {
   onToast: (msg: string) => void;
   onNavigateToCharacter: () => void;
   onOpenBodega?: () => void;
+  onRestoreBackup?: (payload: AnimeFitUserBackupPayload) => boolean | void;
 }
 
 const LOCATION_FILTERS: ('Todos' | ExerciseLocationType | 'Máquina Smith')[] = [
@@ -336,6 +358,7 @@ export function TrainTab({
   onToast,
   onNavigateToCharacter,
   onOpenBodega,
+  onRestoreBackup,
 }: TrainTabProps) {
   const [now, setNow] = useState(() => Date.now());
   const furyRemainingMs = getFuryRemainingMs(user, now);
@@ -577,6 +600,34 @@ export function TrainTab({
   const [warriorCardOpen, setWarriorCardOpen] = useState(false);
   const [hiitModalOpen, setHiitModalOpen] = useState(false);
   const [bellModalOpen, setBellModalOpen] = useState(false);
+  const [mobilityModalOpen, setMobilityModalOpen] = useState(false);
+  const [mondayRecapOpen, setMondayRecapOpen] = useState(false);
+  const [equipmentStripOpen, setEquipmentStripOpen] = useState(false);
+  const [equipmentMode, setEquipmentMode] = useState<EquipmentMode>(() =>
+    loadEquipmentMode(user.username)
+  );
+  useEffect(() => {
+    setEquipmentMode(loadEquipmentMode(user.username));
+  }, [user.username]);
+  const handleChangeEquipmentMode = (next: EquipmentMode) => {
+    setEquipmentMode(next);
+    saveEquipmentMode(user.username, next);
+    onToast(
+      next === 'normal'
+        ? 'Equipo: modo normal (todo disponible).'
+        : `Equipo actualizado: ${getEquipmentModeLabel(next)}.`
+    );
+  };
+  useEffect(() => {
+    if (activeWorkout) return;
+    if (new Date().getDay() !== 1) return;
+    if ((user.history || []).length === 0) return;
+    const recap = buildMondayWeeklyRecap(user);
+    if (!hasSeenMondayRecap(user.username, recap.weekKey)) {
+      markMondayRecapSeen(user.username, recap.weekKey);
+      setMondayRecapOpen(true);
+    }
+  }, [activeWorkout, user]);
   const [smartRestEnabled, setSmartRestEnabled] = useState<boolean>(() => {
     try {
       const raw = window.localStorage.getItem(
@@ -734,6 +785,9 @@ export function TrainTab({
   };
   useEffect(() => {
     if (!activeWorkout || activeWorkout.pausedForLater) {
+      if (!activeWorkout) {
+        checkInPromptedRef.current = null;
+      }
       setCheckInModalOpen(false);
       return;
     }
@@ -743,10 +797,6 @@ export function TrainTab({
     try {
       const seenKey = `animefit_checkin_seen_v1_${user.username}_${key}`;
       if (window.sessionStorage.getItem(seenKey) === '1') return;
-      const alreadyToday = loadTodayPreWorkoutCheckIn(user.username);
-      if (alreadyToday && alreadyToday.energy !== null && alreadyToday.sleepHours !== null) {
-        return;
-      }
       setCheckInModalOpen(true);
     } catch {
       setCheckInModalOpen(true);
@@ -778,6 +828,11 @@ export function TrainTab({
     sleepHours?: number | null;
     joints?: import('../utils/trainingTools').JointId[];
     jointSeverity?: JointSeverity;
+    timeAvailable?: import('../utils/preWorkoutCheckIn').CheckInTimeOption | null;
+    stress?: import('../utils/preWorkoutCheckIn').CheckInStressOption | null;
+    fuel?: import('../utils/preWorkoutCheckIn').CheckInFuelOption | null;
+    equipmentMode?: EquipmentMode | null;
+    intent?: import('../utils/preWorkoutCheckIn').CheckInIntentOption | null;
   }) => {
     const key = getLocalDateKey();
     setPreCheckIn((prev) => {
@@ -791,11 +846,26 @@ export function TrainTab({
           patch.jointSeverity !== undefined
             ? patch.jointSeverity
             : (prev?.jointSeverity ?? 'leve'),
+        timeAvailable:
+          patch.timeAvailable !== undefined
+            ? patch.timeAvailable
+            : (prev?.timeAvailable ?? null),
+        stress: patch.stress !== undefined ? patch.stress : (prev?.stress ?? null),
+        fuel: patch.fuel !== undefined ? patch.fuel : (prev?.fuel ?? null),
+        equipmentMode:
+          patch.equipmentMode !== undefined
+            ? patch.equipmentMode
+            : (prev?.equipmentMode ?? null),
+        intent: patch.intent !== undefined ? patch.intent : (prev?.intent ?? null),
         updatedAt: Date.now(),
       };
       saveTodayPreWorkoutCheckIn(user.username, next);
       return next;
     });
+    if (patch.equipmentMode !== undefined && patch.equipmentMode !== null) {
+      setEquipmentMode(patch.equipmentMode);
+      saveEquipmentMode(user.username, patch.equipmentMode);
+    }
     if (patch.energy !== undefined && patch.energy !== null) {
       setEnergyMap((prev) => {
         const next = { ...prev, [key]: patch.energy! };
@@ -1031,9 +1101,13 @@ export function TrainTab({
           ? ex.subTag.toLowerCase().includes('smith') ||
             ex.name.toLowerCase().includes('smith')
           : ex.type === exFilterType);
-      return mSearch && mType;
+      const mEquip =
+        equipmentMode === 'normal' ||
+        exFilterType !== 'Todos' ||
+        isExerciseCompatibleWithMode(ex, equipmentMode);
+      return mSearch && mType && mEquip;
     });
-  }, [allExercises, exSearch, exFilterType]);
+  }, [allExercises, exSearch, exFilterType, equipmentMode]);
 
   const muscleFilterCounts = useMemo(() => {
     const counts: Record<string, number> = {
@@ -1679,6 +1753,32 @@ export function TrainTab({
               <span>Calentamiento</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setMobilityModalOpen(true)}
+              className="min-h-[32px] px-2.5 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] text-[11px] font-extrabold text-[#CBD5E1] hover:border-amber-400/50 inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Timer className="w-3 h-3 text-amber-400 shrink-0" />
+              <span>Movilidad</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEquipmentStripOpen((prev) => !prev)}
+              className={`min-h-[32px] px-2.5 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                equipmentStripOpen || equipmentMode !== 'normal'
+                  ? 'bg-amber-500/15 border-amber-400/55 text-amber-200'
+                  : 'bg-[#0A0B0F] border-[#1B1E26] text-[#CBD5E1] hover:border-amber-400/45'
+              }`}
+            >
+              <ArrowLeftRight className="w-3 h-3 shrink-0" />
+              <span>
+                {equipmentMode === 'normal'
+                  ? 'Equipo'
+                  : getEquipmentModeLabel(equipmentMode)}
+              </span>
+            </button>
+
             {sessionMuscleStats.byMuscle.length > 0 && (
               <button
                 type="button"
@@ -1753,6 +1853,42 @@ export function TrainTab({
             compact
             onUpdate={handleUpdatePreCheckIn}
             onOpenWizard={() => setCheckInModalOpen(true)}
+          />
+        )}
+
+        {!cleanWorkoutMode && (equipmentStripOpen || equipmentMode !== 'normal') && (
+          <EquipmentModeBar
+            mode={equipmentMode}
+            onChangeMode={handleChangeEquipmentMode}
+            compact
+            activeWorkout={activeWorkout}
+            allExercises={allExercises}
+            onQuickSubstitute={(exIdx, alt) => {
+              const baseline = getGlobalExerciseBaseline(user, alt.id, {
+                exName: alt.name,
+                isCardio: alt.isCardio,
+                isBodyweight: alt.isBodyweight,
+              });
+              const savedNote = user.exerciseNotes?.[alt.id] || '';
+              onUpdateActiveWorkout(
+                (prevW) => ({
+                  ...prevW,
+                  exercises: prevW.exercises.map((it, idx) =>
+                    idx !== exIdx
+                      ? it
+                      : {
+                          ...it,
+                          exId: alt.id,
+                          exName: alt.name,
+                          notes: savedNote || undefined,
+                          baselinePr: baseline.bestPr,
+                          baselineHasPrior: baseline.hasPriorRecord,
+                        }
+                  ),
+                }),
+                `Cambiado a ${alt.name}`
+              );
+            }}
           />
         )}
 
@@ -2113,6 +2249,7 @@ export function TrainTab({
               <WarmupPrepChecklist
                 sessionKey={String(activeWorkout.startedAt)}
                 muscles={sessionMuscleStats.byMuscle.map((m) => m.muscle)}
+                onOpenGuided={() => setMobilityModalOpen(true)}
               />
             )}
             <DraggableExerciseStrip
@@ -5722,6 +5859,7 @@ export function TrainTab({
         <PreWorkoutCheckInModal
           open={checkInModalOpen}
           initialCheckIn={preCheckIn}
+          initialEquipmentMode={equipmentMode}
           energyFallback={energyMap[getLocalDateKey()] || 0}
           sleepFallback={sleepReadiness.hoursLogged}
           onComplete={(result) => {
@@ -5729,6 +5867,12 @@ export function TrainTab({
             handleUpdatePreCheckIn(result);
             setCheckInModalOpen(false);
             onToast('Check-in guardado · Carga y descansos adaptados.');
+          }}
+          onCompleteAndWarmup={(result) => {
+            markCheckInSeenForWorkout(activeWorkout?.startedAt);
+            handleUpdatePreCheckIn(result);
+            setCheckInModalOpen(false);
+            setMobilityModalOpen(true);
           }}
           onSkip={() => {
             markCheckInSeenForWorkout(activeWorkout?.startedAt);
@@ -5844,6 +5988,12 @@ export function TrainTab({
                 </button>
               ))}
             </div>
+
+            <EquipmentModeBar
+              mode={equipmentMode}
+              onChangeMode={handleChangeEquipmentMode}
+              compact
+            />
           </div>
 
           <div className="flex flex-col gap-2 max-h-[48vh] overflow-y-auto pr-1">
@@ -6351,6 +6501,31 @@ export function TrainTab({
           onClose={() => setBellModalOpen(false)}
         />
 
+        <MobilityWarmupModal
+          open={mobilityModalOpen}
+          muscles={
+            activeWorkout
+              ? Array.from(
+                  new Set(
+                    activeWorkout.exercises
+                      .map((it) => getExerciseById(it.exId, user)?.muscle)
+                      .filter((m): m is ExerciseMuscle => Boolean(m))
+                  )
+                )
+              : []
+          }
+          routineName={activeWorkout?.name}
+          onClose={() => setMobilityModalOpen(false)}
+          onComplete={() => onToast('Movilidad completada. ¡Buen entrenamiento!')}
+        />
+
+        <MondayWeeklyRecapModal
+          open={mondayRecapOpen}
+          user={user}
+          weightUnit={weightUnit}
+          onClose={() => setMondayRecapOpen(false)}
+        />
+
         {/* Smart Substitution Modal (active workout) */}
         <Modal
           open={swapTargetIdx !== null && activeWorkout !== null}
@@ -6364,7 +6539,9 @@ export function TrainTab({
                 : null;
             const targetDef = item ? getExerciseById(item.exId, user) : null;
             const subs = targetDef
-              ? getExerciseSubstitutions(targetDef, allExercises, 4)
+              ? equipmentMode !== 'normal'
+                ? suggestEquipmentSubstitutes(targetDef, allExercises, equipmentMode, 4)
+                : getExerciseSubstitutions(targetDef, allExercises, 4)
               : [];
             return (
               <div className="flex flex-col gap-2.5">
@@ -6660,6 +6837,16 @@ export function TrainTab({
       />
 
       <WeeklyVolumeGoalCard user={user} onToast={onToast} />
+
+      <MondayWeeklyRecapTrigger
+        user={user}
+        onOpen={() => setMondayRecapOpen(true)}
+      />
+
+      <EquipmentModeBar
+        mode={equipmentMode}
+        onChangeMode={handleChangeEquipmentMode}
+      />
 
       {user.history && user.history.length > 0 && (() => {
         const lastSession = user.history[user.history.length - 1];
@@ -7348,6 +7535,13 @@ export function TrainTab({
       />
 
       <AchievementsPanel user={user} onToast={onToast} />
+
+      <QuickBackupCard
+        user={user}
+        activeWorkout={activeWorkout}
+        onRestoreBackup={onRestoreBackup}
+        onToast={onToast}
+      />
 
       <section id="my-routines-section" className="flex flex-col gap-3.5">
         {activeFolder ? (

@@ -6,11 +6,13 @@ import { buildWarmupChecklistForMuscles } from '../utils/trainingTools';
 interface WarmupPrepChecklistProps {
   sessionKey: string;
   muscles: ExerciseMuscle[];
+  onOpenGuided?: () => void;
 }
 
 export function WarmupPrepChecklist({
   sessionKey,
   muscles,
+  onOpenGuided,
 }: WarmupPrepChecklistProps) {
   const [open, setOpen] = useState(false);
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
@@ -68,6 +70,16 @@ export function WarmupPrepChecklist({
 
       {open && (
         <div className="px-3 pb-3 pt-1 flex flex-col gap-1.5 border-t border-[#1B1E26]/70">
+          {onOpenGuided && (
+            <button
+              type="button"
+              onClick={onOpenGuided}
+              className="af-crimson-btn min-h-[36px] w-full rounded-lg text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 mb-0.5"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              Iniciar secuencia guiada (3–5 min)
+            </button>
+          )}
           {steps.map((step) => {
             const key = `${sessionKey}_${step.id}`;
             const checked = Boolean(checkedMap[key]);

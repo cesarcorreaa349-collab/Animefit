@@ -1,30 +1,52 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, History } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight } from 'lucide-react';
 import type { UserProfile } from '../types/animefit';
 import {
   computeProgressPeriodComparison,
   kgToDisplay,
   type WeightUnit,
 } from '../utils/trainingTools';
+import { triggerHapticTap } from '../utils/haptics';
 
 interface ProgressComparisonCardProps {
   user: UserProfile;
   weightUnit: WeightUnit;
 }
 
+const PERIOD_OPTIONS: Array<{ days: 7 | 30 | 90; label: string; title: string; subtitle: string }> = [
+  {
+    days: 7,
+    label: 'Semana',
+    title: 'Esta semana vs. la anterior',
+    subtitle: 'Últimos 7 días frente a los 7 anteriores',
+  },
+  {
+    days: 30,
+    label: 'Mes',
+    title: 'Este mes vs. el anterior',
+    subtitle: 'Últimos 30 días frente a los 30 anteriores',
+  },
+  {
+    days: 90,
+    label: '3 meses',
+    title: 'Últimos 90 días vs. anteriores',
+    subtitle: 'Trimestre actual frente al anterior',
+  },
+];
+
 function formatDeltaBadge(current: number, previous: number, suffix = '') {
   const diff = Math.round((current - previous) * 10) / 10;
   if (previous <= 0 && current <= 0) {
-    return { text: '—', cls: 'text-slate-400', Icon: ArrowRight };
+    return { text: '—', cls: 'text-[#94A3B8]', Icon: ArrowRight };
   }
   if (previous <= 0 && current > 0) {
-    return { text: `+${current}${suffix}`, cls: 'text-emerald-300', Icon: ArrowUpRight };
+    return { text: `+${current}${suffix}`, cls: 'text-emerald-400', Icon: ArrowUpRight };
   }
   if (diff > 0) {
     const pct = Math.round((diff / previous) * 100);
     return {
       text: `+${pct}%`,
-      cls: 'text-emerald-300',
+      cls: 'text-emerald-400',
       Icon: ArrowUpRight,
     };
   }
@@ -32,27 +54,35 @@ function formatDeltaBadge(current: number, previous: number, suffix = '') {
     const pct = Math.round((Math.abs(diff) / previous) * 100);
     return {
       text: `-${pct}%`,
-      cls: 'text-rose-300',
+      cls: 'text-rose-400',
       Icon: ArrowDownRight,
     };
   }
-  return { text: 'Igual', cls: 'text-slate-300', Icon: ArrowRight };
+  return { text: 'Igual', cls: 'text-[#94A3B8]', Icon: ArrowRight };
 }
 
 export function ProgressComparisonCard({
   user,
   weightUnit,
 }: ProgressComparisonCardProps) {
-  const [periodDays, setPeriodDays] = useState<30 | 90>(30);
+  const [periodDays, setPeriodDays] = useState<7 | 30 | 90>(7);
   const comp = useMemo(
     () => computeProgressPeriodComparison(user, periodDays),
     [user, periodDays]
   );
 
+  const activeMeta =
+    PERIOD_OPTIONS.find((p) => p.days === periodDays) || PERIOD_OPTIONS[0];
   const curVolDisplay = Math.round(kgToDisplay(comp.current.volumeKg, weightUnit));
   const prevVolDisplay = Math.round(kgToDisplay(comp.previous.volumeKg, weightUnit));
 
-  const tiles = [
+  const metrics = [
+    {
+      label: 'Volumen',
+      current: `${curVolDisplay.toLocaleString('es-ES')} ${weightUnit}`,
+      prev: `${prevVolDisplay.toLocaleString('es-ES')} ${weightUnit}`,
+      delta: formatDeltaBadge(comp.current.volumeKg, comp.previous.volumeKg),
+    },
     {
       label: 'Sesiones',
       current: `${comp.current.sessions}`,
@@ -60,10 +90,10 @@ export function ProgressComparisonCard({
       delta: formatDeltaBadge(comp.current.sessions, comp.previous.sessions),
     },
     {
-      label: `Volumen (${weightUnit})`,
-      current: curVolDisplay.toLocaleString('es-AR'),
-      prev: prevVolDisplay.toLocaleString('es-AR'),
-      delta: formatDeltaBadge(comp.current.volumeKg, comp.previous.volumeKg),
+      label: 'Récords (PR)',
+      current: `${comp.current.prsHit}`,
+      prev: `${comp.previous.prsHit}`,
+      delta: formatDeltaBadge(comp.current.prsHit, comp.previous.prsHit),
     },
     {
       label: 'Series efec.',
@@ -71,68 +101,60 @@ export function ProgressComparisonCard({
       prev: `${comp.previous.effectiveSets}`,
       delta: formatDeltaBadge(comp.current.effectiveSets, comp.previous.effectiveSets),
     },
-    {
-      label: 'PRs / 1RM',
-      current: `${comp.current.prsHit}`,
-      prev: `${comp.previous.prsHit}`,
-      delta: formatDeltaBadge(comp.current.prsHit, comp.previous.prsHit),
-    },
   ];
 
   return (
-    <div className="rounded-2xl bg-[linear-gradient(180deg,rgba(20,18,36,0.94)_0%,rgba(10,11,20,0.97)_100%)] border border-violet-500/35 px-3.5 py-3 flex flex-col gap-3 shadow-[inset_0_1px_0_rgba(196,181,253,0.08)]">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg bg-violet-500/20 border border-violet-400/50 text-violet-200 flex items-center justify-center shrink-0">
-            <History className="w-4 h-4" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[11.5px] font-black uppercase tracking-wider text-violet-200 truncate">
-              Vs. tu yo de hace {periodDays} días
-            </div>
-            <div className="text-[10px] text-slate-400 truncate">
-              Últimos {periodDays}d vs. {periodDays}d anteriores
-            </div>
-          </div>
+    <section className="af-card rounded-2xl px-4 py-3.5 flex flex-col gap-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-[#F8FAFC] leading-tight af-primary-text">
+            {activeMeta.title}
+          </h3>
+          <p className="text-xs text-[#94A3B8] mt-0.5 af-muted-text">
+            {activeMeta.subtitle}
+          </p>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#070912] border border-[#1E2534] p-0.5 rounded-lg shrink-0">
-          {([30, 90] as const).map((days) => (
+        <div className="inline-flex items-center p-0.5 rounded-lg bg-[#07090F] border border-white/[0.08] af-subsurface shrink-0">
+          {PERIOD_OPTIONS.map((opt) => (
             <button
-              key={days}
+              key={opt.days}
               type="button"
-              onClick={() => setPeriodDays(days)}
-              className={`min-h-[26px] px-2.5 rounded-md text-[10.5px] font-black tabular-nums transition-colors ${
-                periodDays === days
-                  ? 'bg-violet-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+              onClick={() => {
+                triggerHapticTap();
+                setPeriodDays(opt.days);
+              }}
+              className={`min-h-[30px] px-2.5 rounded-md text-xs font-semibold whitespace-nowrap transition-colors ${
+                periodDays === opt.days
+                  ? 'bg-[#171D2B] text-[#F8FAFC] af-active-seg'
+                  : 'text-[#94A3B8] hover:text-[#E2E8F0] af-muted-text'
               }`}
             >
-              {days}D
+              {opt.label}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
-        {tiles.map((t) => {
-          const Icon = t.delta.Icon;
+      {/* Single flat metrics grid separated by subtle hairline dividers */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-3 gap-x-4 pt-2 border-t border-white/[0.06] tabular-nums af-divider">
+        {metrics.map((m) => {
+          const Icon = m.delta.Icon;
           return (
-            <div
-              key={t.label}
-              className="rounded-xl bg-[#070912] border border-[#1E2434] px-2.5 py-2 flex flex-col gap-0.5"
-            >
-              <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 truncate">
-                {t.label}
+            <div key={m.label} className="flex flex-col gap-0.5 min-w-0">
+              <span className="text-[11px] font-medium text-[#94A3B8] truncate af-muted-text">
+                {m.label}
               </span>
-              <span className="text-base font-black text-white leading-tight">
-                {t.current}
+              <span className="text-lg font-bold text-[#F8FAFC] leading-tight truncate af-primary-text">
+                {m.current}
               </span>
-              <div className="flex items-center justify-between gap-1 text-[10px]">
-                <span className="text-slate-500 truncate">Ant: {t.prev}</span>
-                <span className={`font-black inline-flex items-center gap-0.5 shrink-0 ${t.delta.cls}`}>
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <span className="text-[#64748B] truncate af-muted-text">
+                  Ant. {m.prev}
+                </span>
+                <span className={`font-semibold inline-flex items-center gap-0.5 shrink-0 ${m.delta.cls}`}>
                   <Icon className="w-3 h-3" />
-                  {t.delta.text}
+                  {m.delta.text}
                 </span>
               </div>
             </div>
@@ -141,11 +163,11 @@ export function ProgressComparisonCard({
       </div>
 
       {comp.basicLifts.length > 0 && (
-        <div className="rounded-xl bg-[#070912] border border-[#1E2434] p-2.5 flex flex-col gap-1.5 tabular-nums">
-          <div className="text-[10px] font-black uppercase tracking-wider text-violet-200">
-            Fuerza estimada (1RM) en básicos
+        <div className="pt-3 border-t border-white/[0.06] space-y-2 tabular-nums af-divider">
+          <div className="text-xs font-semibold text-[#CBD5E1] af-primary-text">
+            1RM estimado en básicos
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1.5">
             {comp.basicLifts.map((lift) => {
               const curDisp = kgToDisplay(lift.currentOneRmKg, weightUnit);
               const prevDisp = kgToDisplay(lift.prevOneRmKg, weightUnit);
@@ -154,31 +176,33 @@ export function ProgressComparisonCard({
               return (
                 <div
                   key={lift.exId}
-                  className="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg bg-[#0B0E1A] border border-[#171E2E]"
+                  className="flex items-center justify-between gap-2 text-xs py-0.5"
                 >
-                  <span className="font-bold text-slate-200 truncate">{lift.label}</span>
-                  <span className="font-black text-white whitespace-nowrap shrink-0">
+                  <span className="text-[#94A3B8] truncate af-muted-text">
+                    {lift.label}
+                  </span>
+                  <span className="font-semibold text-[#F8FAFC] whitespace-nowrap shrink-0 af-primary-text">
                     {lift.currentOneRmKg > 0 ? `${curDisp} ${weightUnit}` : '—'}
                     {bothPresent && (
                       <span
-                        className={`ml-1.5 text-[10px] ${
+                        className={`ml-1.5 text-[11px] ${
                           lift.deltaKg > 0.2
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-400'
                             : lift.deltaKg < -0.2
-                            ? 'text-rose-300'
-                            : 'text-slate-400'
+                              ? 'text-rose-400'
+                              : 'text-[#94A3B8]'
                         }`}
                       >
                         {lift.deltaKg > 0.2
                           ? `+${deltaDisp}`
                           : lift.deltaKg < -0.2
-                          ? `-${deltaDisp}`
-                          : '='}
+                            ? `-${deltaDisp}`
+                            : '='}
                       </span>
                     )}
                     {!bothPresent && lift.prevOneRmKg > 0 && (
-                      <span className="ml-1.5 text-[10px] text-slate-500">
-                        (Ant: {prevDisp})
+                      <span className="ml-1.5 text-[11px] text-[#64748B] af-muted-text">
+                        (ant. {prevDisp})
                       </span>
                     )}
                   </span>
@@ -190,10 +214,10 @@ export function ProgressComparisonCard({
       )}
 
       {!comp.hasPreviousData && (
-        <p className="text-[10.5px] text-slate-400">
-          Todavía no hay sesiones en el periodo anterior de {periodDays} días. A medida que sumes entrenos, verás la comparativa completa de progreso.
+        <p className="text-xs text-[#94A3B8] af-muted-text">
+          Aún no hay sesiones en el período anterior de {periodDays} días; cuando sumes entrenamientos verás la comparativa completa.
         </p>
       )}
-    </div>
+    </section>
   );
 }

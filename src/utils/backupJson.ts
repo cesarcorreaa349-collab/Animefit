@@ -11,6 +11,11 @@ import {
 } from './dailyMissions';
 import { loadFeaturedBadgeId } from './trainingAchievements';
 import {
+  loadCustomExerciseGoals,
+  loadOneRmGoals,
+  type CustomExerciseGoal,
+} from './exerciseGoals';
+import {
   loadVisualPreferences,
   type VisualPreferences,
 } from './visualPreferences';
@@ -26,6 +31,8 @@ export interface AnimeFitUserBackupPayload {
   visualPrefs?: VisualPreferences | null;
   equipmentLoadouts?: Partial<Record<LoadoutSlotId, SavedEquipmentLoadout>> | null;
   featuredBadgeId?: string | null;
+  oneRmGoals?: Record<string, number> | null;
+  customExerciseGoals?: CustomExerciseGoal[] | null;
 }
 
 export function buildUserBackupJson(
@@ -38,6 +45,8 @@ export function buildUserBackupJson(
   let equipmentLoadouts: Partial<Record<LoadoutSlotId, SavedEquipmentLoadout>> | null =
     null;
   let featuredBadgeId: string | null = null;
+  let oneRmGoals: Record<string, number> | null = null;
+  let customExerciseGoals: CustomExerciseGoal[] | null = null;
 
   if (typeof window !== 'undefined') {
     try {
@@ -67,6 +76,16 @@ export function buildUserBackupJson(
     } catch {
       featuredBadgeId = null;
     }
+    try {
+      oneRmGoals = loadOneRmGoals(user.username);
+    } catch {
+      oneRmGoals = null;
+    }
+    try {
+      customExerciseGoals = loadCustomExerciseGoals(user.username);
+    } catch {
+      customExerciseGoals = null;
+    }
   }
 
   const payload: AnimeFitUserBackupPayload = {
@@ -80,6 +99,8 @@ export function buildUserBackupJson(
     visualPrefs,
     equipmentLoadouts,
     featuredBadgeId,
+    oneRmGoals,
+    customExerciseGoals,
   };
   return JSON.stringify(payload, null, 2);
 }

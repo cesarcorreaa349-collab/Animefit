@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import type { UserProfile } from '../types/animefit';
-import { computeWeeklyMuscleBalance } from '../utils/trainingTools';
+import {
+  TRACKED_MUSCLES,
+  computeMuscleFatigueMap,
+  computeWeeklyMuscleBalance,
+} from '../utils/trainingTools';
 import { computeWeeklyVolumeAlerts } from '../utils/weeklyVolumeAlerts';
 
 interface MuscleBalanceCardProps {
@@ -11,6 +15,23 @@ interface MuscleBalanceCardProps {
 export function MuscleBalanceCard({ user }: MuscleBalanceCardProps) {
   const balance = useMemo(() => computeWeeklyMuscleBalance(user), [user]);
   const alerts = useMemo(() => computeWeeklyVolumeAlerts(user), [user]);
+  const readySummary = useMemo(() => {
+    const fatigue = computeMuscleFatigueMap(user);
+    const rested: Array<{ muscle: string; hours: number | null }> = [];
+    let recoveringCount = 0;
+    for (const m of TRACKED_MUSCLES) {
+      const info = fatigue[m];
+      if (!info) continue;
+      if (info.hoursSinceLast === null || info.hoursSinceLast >= 48) {
+        rested.push({ muscle: m, hours: info.hoursSinceLast });
+      } else {
+        recoveringCount += 1;
+      }
+    }
+    const restedNames = rested.slice(0, 4).map((r) => r.muscle);
+    const extraCount = Math.max(0, rested.length - restedNames.length);
+    return { rested, restedNames, extraCount, recoveringCount };
+  }, [user]);
   const [showMuscles, setShowMuscles] = useState(false);
 
   const statusTone =
@@ -43,8 +64,18 @@ export function MuscleBalanceCard({ user }: MuscleBalanceCardProps) {
         </span>
       </div>
 
-      {/* Soft Volume Alert Line */}
+      {/* Discreet line: muscles rested 48–72h+ and ready to train */}
       <p className="text-xs text-[#CBD5E1] leading-snug af-muted-text">
+        <span className="font-semibold text-emerald-400">Listos (48–72h+): </span>
+        {readySummary.rested.length === 0
+          ? 'Ningún grupo lleva aún 48 h de descanso.'
+          : readySummary.rested.length === TRACKED_MUSCLES.length
+            ? 'Todos los grupos recuperados para entrenar fuerte.'
+            : `${readySummary.restedNames.join(' · ')}${readySummary.extraCount > 0 ? ` y ${readySummary.extraCount} más` : ''}`}
+      </p>
+
+      {/* Soft Volume Alert Line */}
+      <p className="text-xs text-[#94A3B8] leading-snug af-muted-text">
         {alerts.headline}
       </p>
 
