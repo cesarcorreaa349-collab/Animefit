@@ -424,3 +424,126 @@ export function computeAdaptiveRestPlan(params: {
     reasonLabel: parts.join(' · '),
   };
 }
+
+export type CheckInReadinessMode = 'push_pr' | 'maintain' | 'hold_back';
+
+export interface CheckInPrReadiness {
+  mode: CheckInReadinessMode;
+  badgeLabel: string;
+  reason: string;
+  textClass: string;
+  bannerClass: string;
+  canRaiseLoad: boolean;
+}
+
+/**
+ * Evaluates ALL pre-workout check-in answers (energy, sleep, stress, fuel, time, intent, joints)
+ * plus optional active deload status to decide whether to raise load / go for a PR today.
+ */
+export function evaluateCheckInPrReadiness(params: {
+  checkIn: DailyPreWorkoutCheckIn | null;
+  energyFallback?: number | null;
+  sleepFallback?: number | null;
+  deloadActive?: boolean;
+  exerciseJointAffected?: boolean;
+  affectedJointLabel?: string;
+}): CheckInPrReadiness {
+  const {
+    checkIn,
+    energyFallback,
+    sleepFallback,
+    deloadActive = false,
+    exerciseJointAffected = false,
+    affectedJointLabel,
+  } = params;
+
+  const energy =
+    checkIn?.energy ??
+    (energyFallback && energyFallback > 0 ? energyFallback : null);
+  const sleep =
+    checkIn?.sleepHours ??
+    (sleepFallback && sleepFallback > 0 ? sleepFallback : null);
+  const stress = checkIn?.stress ?? null;
+  const fuel = checkIn?.fuel ?? null;
+  const time = checkIn?.timeAvailable ?? null;
+  const intent = checkIn?.intent ?? null;
+  const joints = checkIn?.joints || [];
+  const severity = checkIn?.jointSeverity || 'leve';
+
+  const holdReasons: string[] = [];
+  const maintainReasons: string[] = [];
+
+  if (deloadActive) holdReasons.push('descarga guiada activa');
+  if (intent === 'suave') holdReasons.push('elegiste ir suave');
+  if (energy !== null && energy <= 2) holdReasons.push(`energía baja (${energy}/5)`);
+  if (sleep !== null && sleep < 5.5) holdReasons.push(`poco sueño (${sleep}h)`);
+  if (stress === 'saturado') holdReasons.push('estrés alto');
+  if (fuel === 'ayunas') holdReasons.push('en ayunas');
+  if (exerciseJointAffected && severity === 'media') {
+    holdReasons.push(`molestia media en ${affectedJointLabel || 'zona activa'}`);
+  } else if (!exerciseJointAffected && joints.length > 0 && severity === 'media') {
+    holdReasons.push('molestia articular media');
+  }
+
+  if (holdReasons.length > 0) {
+    return {
+      mode: 'hold_back',
+      badgeLabel: 'Mejor no subir hoy',
+      reason: `Por tu check-in (${holdReasons.slice(0, 2).join(', ')}), conviene mantener o bajar carga hoy.`,
+      textClass: 'text-orange-400',
+      bannerClass: 'bg-orange-500/12 border-orange-500/45 text-orange-100',
+      canRaiseLoad: false,
+    };
+  }
+
+  if (intent === 'tecnica') maintainReasons.push('enfoque en técnica');
+  if (energy === 3) maintainReasons.push('energía normal (3/5)');
+  if (sleep !== null && sleep < 6.5) maintainReasons.push(`sueño justo (${sleep}h)`);
+  if (fuel === 'ligero') maintainReasons.push('comida ligera');
+  if (time === '30') maintainReasons.push('sesión corta (30 min)');
+  if (exerciseJointAffected && severity === 'leve') {
+    maintainReasons.push(`cuidar ${affectedJointLabel || 'zona sensible'}`);
+  } else if (!exerciseJointAffected && joints.length > 0 && severity === 'leve') {
+    maintainReasons.push('molestia leve');
+  }
+
+  if (maintainReasons.length > 0) {
+    return {
+      mode: 'maintain',
+      badgeLabel: 'Mantener carga hoy',
+      reason: `Por tu check-in (${maintainReasons.slice(0, 2).join(', ')}), consolida peso y técnica antes de subir.`,
+      textClass: 'text-sky-400',
+      bannerClass: 'bg-sky-500/10 border-sky-400/40 text-sky-100',
+      canRaiseLoad: false,
+    };
+  }
+
+  // No hold/maintain signals — check if we have positive readiness evidence
+  const strongSignals: string[] = [];
+  if (energy !== null && energy >= 4) strongSignals.push(`energía ${energy}/5`);
+  if (sleep !== null && sleep >= 7) strongSignals.push(`${sleep}h sueño`);
+  if (intent === 'marca') strongSignals.push('meta subir marca');
+  if (fuel === 'bien') strongSignals.push('bien comido');
+  if (stress === 'tranquilo') strongSignals.push('tranquilo');
+
+  if (strongSignals.length >= 1) {
+    return {
+      mode: 'push_pr',
+      badgeLabel: 'Apto para PR / subir carga',
+      reason: `Buenas señales hoy (${strongSignals.slice(0, 2).join(', ')}) sin molestias: puedes buscar récord con buena técnica.`,
+      textClass: 'text-emerald-400',
+      bannerClass: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100',
+      canRaiseLoad: true,
+    };
+  }
+
+  return {
+    mode: 'maintain',
+    badgeLabel: 'Completa check-in para evaluar PR',
+    reason: 'Responde energía y sueño en el check-in para recomendarte si subir carga o consolidar.',
+    textClass: 'text-amber-300',
+    bannerClass: 'bg-amber-500/10 border-amber-400/35 text-amber-100',
+    canRaiseLoad: true,
+  };
+}
+

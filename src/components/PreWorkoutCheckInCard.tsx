@@ -10,6 +10,7 @@ import {
   CHECKIN_TIME_LABELS,
   buildCheckInSummaryLine,
   buildPreWorkoutActionSummary,
+  evaluateCheckInPrReadiness,
   type CheckInFuelOption,
   type CheckInIntentOption,
   type CheckInStressOption,
@@ -44,6 +45,7 @@ interface PreWorkoutCheckInCardProps {
   onApplyLoadPct?: (loadPct: number) => void;
   canUndoLoadPct?: boolean;
   onUndoLoadPct?: () => void;
+  deloadActive?: boolean;
   onUpdate: (patch: PreWorkoutCheckInPatch) => void;
   onOpenWizard?: () => void;
 }
@@ -64,6 +66,7 @@ export function PreWorkoutCheckInCard({
   onApplyLoadPct,
   canUndoLoadPct = false,
   onUndoLoadPct,
+  deloadActive = false,
   onUpdate,
   onOpenWizard,
 }: PreWorkoutCheckInCardProps) {
@@ -77,6 +80,12 @@ export function PreWorkoutCheckInCard({
   const severity: JointSeverity = checkIn?.jointSeverity || 'leve';
   const summaryLine = buildCheckInSummaryLine(checkIn, energyFallback, sleepFallback);
   const actionSummary = buildPreWorkoutActionSummary(checkIn);
+  const prReadiness = evaluateCheckInPrReadiness({
+    checkIn,
+    energyFallback,
+    sleepFallback,
+    deloadActive,
+  });
 
   const toggleJoint = (id: JointId) => {
     const next = activeJoints.includes(id)
@@ -105,6 +114,11 @@ export function PreWorkoutCheckInCard({
             <div className="text-[11px] af-muted-text truncate tabular-nums">
               {summaryLine}
             </div>
+            {(checkIn || deloadActive) && (
+              <div className={`text-[10.5px] font-bold truncate mt-0.5 ${prReadiness.textClass}`}>
+                {prReadiness.badgeLabel}
+              </div>
+            )}
           </div>
           <span className="shrink-0 af-muted-text inline-flex items-center gap-1 text-[11px] font-semibold">
             <span>{open ? 'Ocultar' : checkIn ? 'Editar' : 'Abrir'}</span>

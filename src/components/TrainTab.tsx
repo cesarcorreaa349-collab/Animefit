@@ -148,12 +148,9 @@ import {
   isLikelyCompoundExercise,
 } from '../utils/doubleProgression';
 import {
+  classifySetLoadZone,
   EXERCISE_FEELING_META,
   EXERCISE_FEELING_ORDER,
-  loadExerciseFeelings,
-  saveExerciseFeelings,
-  type ExerciseFeelingKey,
-  type ExerciseFeelingsStore,
 } from '../utils/exerciseFeelings';
 import { getExerciseTechniqueGuide } from '../utils/techniqueGuides';
 import {
@@ -195,6 +192,7 @@ import {
 import {
   computeAdaptiveRestPlan,
   evaluateCheckInAdjustmentForExercise,
+  evaluateCheckInPrReadiness,
   loadTodayPreWorkoutCheckIn,
   saveTodayPreWorkoutCheckIn,
   type DailyPreWorkoutCheckIn,
@@ -612,37 +610,6 @@ export function TrainTab({
   const [monthlyShareOpen, setMonthlyShareOpen] = useState(false);
   const [activeReorderOpen, setActiveReorderOpen] = useState(false);
   const [variantRoutine, setVariantRoutine] = useState<Routine | null>(null);
-  const [exerciseFeelingsStore, setExerciseFeelingsStore] =
-    useState<ExerciseFeelingsStore>(() => loadExerciseFeelings(user.username));
-  useEffect(() => {
-    setExerciseFeelingsStore(loadExerciseFeelings(user.username));
-  }, [user.username]);
-  const handleToggleExerciseFeeling = (
-    sessionKey: string,
-    exId: string,
-    feeling: ExerciseFeelingKey
-  ) => {
-    setExerciseFeelingsStore((prev) => {
-      const current = prev.sessionByKey[sessionKey];
-      const nextSession = { ...prev.sessionByKey };
-      const nextLast = { ...prev.lastByExId };
-      if (current === feeling) {
-        delete nextSession[sessionKey];
-      } else {
-        nextSession[sessionKey] = feeling;
-        nextLast[exId] = {
-          feeling,
-          dateIso: new Date().toISOString(),
-        };
-      }
-      const next: ExerciseFeelingsStore = {
-        lastByExId: nextLast,
-        sessionByKey: nextSession,
-      };
-      saveExerciseFeelings(user.username, next);
-      return next;
-    });
-  };
   const [openTempoExKeys, setOpenTempoExKeys] = useState<Record<string, boolean>>({});
   const [swapTargetIdx, setSwapTargetIdx] = useState<number | null>(null);
   const [trendTarget, setTrendTarget] = useState<{ exId: string; exName: string } | null>(null);
@@ -1569,17 +1536,16 @@ export function TrainTab({
       });
       const estRemMin = undoneCount > 0 ? Math.max(1, Math.round(undoneSec / 60)) : 0;
       const elapsedMin = Math.max(0, Math.floor((now - activeWorkout.startedAt) / 60000));
+      const isUnlimited = preCheckIn?.timeAvailable === '60+';
       const budgetMin =
         preCheckIn?.timeAvailable === '30'
           ? 30
           : preCheckIn?.timeAvailable === '45'
           ? 45
-          : preCheckIn?.timeAvailable === '60+'
-          ? 60
           : null;
       const projectedTotalMin = elapsedMin + estRemMin;
       const overByMin = budgetMin !== null ? projectedTotalMin - budgetMin : null;
-      return { estRemMin, budgetMin, overByMin, undoneCount };
+      return { estRemMin, budgetMin, overByMin, undoneCount, isUnlimited };
     })();
 
     return (
@@ -1599,7 +1565,7 @@ export function TrainTab({
             <div className="text-2xl font-black text-[#FACC15] tabular-nums font-[family-name:var(--font-mono)]">
               {formatDuration(now - activeWorkout.startedAt)}
             </div>
-            {remainingTimeInfo.undoneCount > 0 && (
+            {!remainingTimeInfo.isUnlimited && remainingTimeInfo.undoneCount > 0 && (
               <div className="text-[10.5px] font-semibold tabular-nums mt-0.5 flex flex-wrap items-center gap-x-1.5">
                 <span className="text-[#CBD5E1]">
                   ~{remainingTimeInfo.estRemMin} min restantes
@@ -1987,6 +1953,7 @@ export function TrainTab({
               energyFallback={energyMap[getLocalDateKey()] || 0}
               sleepFallback={sleepReadiness.hoursLogged}
               compact
+              deloadActive={deloadModeState.active}
               suggestedLoadPct={suggestedPct}
               canUndoLoadPct={canUndoCheckInLoad}
               onApplyLoadPct={(pct) => {
@@ -3660,7 +3627,7 @@ export function TrainTab({
                     </div>
                   )}
 
-                  {/* Sugerencia de doble progresión */}
+                  {/* Sugerencia de doble progresión adaptada al check-in */}
                   {!ex.isCardio && (() => {
                     const dp = evaluateDoubleProgression({
                       exercise: ex,
@@ -3668,12 +3635,30 @@ export function TrainTab({
                       prevSets: prevHist?.sets,
                     });
                     if (!dp) return null;
+                    const readiness = evaluateCheckInPrReadiness({
+                      checkIn: preCheckIn,
+                      energyFallback: energyMap[getLocalDateKey()] || 0,
+                      sleepFallback: sleepReadiness.hoursLogged,
+                      deloadActive: deloadModeState.active,
+                      exerciseJointAffected: Boolean(checkInAdjustment?.affectedJointLabel),
+                      affectedJointLabel: checkInAdjustment?.affectedJointLabel,
+                    });
+                    const showRaiseBtn = hasUnconfirmedSets && readiness.canRaiseLoad;
                     return (
-                      <div className="mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="text-emerald-200 font-bold leading-snug flex-1 min-w-[180px]">
-                          Doble progresión lista · {dp.summaryText}
-                        </span>
-                        {hasUnconfirmedSets && (
+                      <div
+                        className={`mt-2 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[11px] ${readiness.bannerClass}`}
+                      >
+                        <div className="flex-1 min-w-[180px] flex flex-col gap-0.5">
+                          <span className="font-extrabold leading-snug">
+                            {readiness.canRaiseLoad
+                              ? `Apto para subir carga · ${dp.summaryText}`
+                              : `${readiness.badgeLabel} · Ya cumpliste el tope en ${dp.topWeightKg} kg`}
+                          </span>
+                          <span className="text-[10.5px] opacity-85 leading-snug">
+                            {readiness.reason}
+                          </span>
+                        </div>
+                        {showRaiseBtn && (
                           <button
                             type="button"
                             onClick={() => {
@@ -3701,67 +3686,24 @@ export function TrainTab({
                     );
                   })()}
 
-                  {/* Etiqueta rápida de sensación por ejercicio (escala de colores) */}
-                  {(() => {
-                    const feelingSessionKey = `${activeWorkout.startedAt}_${ex.id}_${exIdx}`;
-                    const hasPrInEx = item.sets.some(
-                      (s) => s.done && (s.isPR || s.isOneRmPR)
-                    );
-                    const manualFeeling =
-                      exerciseFeelingsStore.sessionByKey[feelingSessionKey];
-                    const activeFeeling: ExerciseFeelingKey | null =
-                      manualFeeling || (hasPrInEx ? 'pr' : null);
-                    const lastFeeling = exerciseFeelingsStore.lastByExId[ex.id];
-                    return (
-                      <div className="mt-2 flex flex-col gap-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-                          <span className="font-bold text-[#8A92A2]">
-                            ¿Cómo se sintió?
+                  {/* Escala automática por serie según tus registros */}
+                  {!ex.isCardio && (bestOneRm > 0 || prBest > 0 || prevMaxWeight > 0) && (
+                    <div className="mt-2 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px]">
+                      <span className="font-bold text-[#8A92A2]">
+                        Carga auto en cada serie:
+                      </span>
+                      <div className="flex items-center gap-2 font-extrabold">
+                        {EXERCISE_FEELING_ORDER.map((fk) => (
+                          <span
+                            key={fk}
+                            className={EXERCISE_FEELING_META[fk].badgeTextClass}
+                          >
+                            {EXERCISE_FEELING_META[fk].shortLabel}
                           </span>
-                          {lastFeeling && (
-                            <span className="text-[#8A92A2] tabular-nums">
-                              Última vez:{' '}
-                              <strong
-                                className={
-                                  EXERCISE_FEELING_META[lastFeeling.feeling]
-                                    .badgeTextClass
-                                }
-                              >
-                                {EXERCISE_FEELING_META[lastFeeling.feeling].label}
-                              </strong>
-                            </span>
-                          )}
-                        </div>
-                        <div className="grid grid-cols-4 gap-1">
-                          {EXERCISE_FEELING_ORDER.map((fk) => {
-                            const meta = EXERCISE_FEELING_META[fk];
-                            const isActive = activeFeeling === fk;
-                            return (
-                              <button
-                                key={fk}
-                                type="button"
-                                aria-pressed={isActive}
-                                onClick={() =>
-                                  handleToggleExerciseFeeling(
-                                    feelingSessionKey,
-                                    ex.id,
-                                    fk
-                                  )
-                                }
-                                className={`min-h-[30px] px-1.5 rounded-lg border text-[10.5px] font-extrabold transition-colors whitespace-nowrap ${
-                                  isActive
-                                    ? meta.activeClass
-                                    : `bg-[#07080B] border-[#1B1E26] ${meta.idleTextClass} opacity-80 hover:opacity-100`
-                                }`}
-                              >
-                                {meta.label}
-                              </button>
-                            );
-                          })}
-                        </div>
+                        ))}
                       </div>
-                    );
-                  })()}
+                    </div>
+                  )}
 
                   {/* Aviso de estancamiento por ejercicio */}
                   {!ex.isCardio && (() => {
@@ -4673,6 +4615,22 @@ export function TrainTab({
 
                       const isNextPendingSet =
                         !s.done && item.sets.findIndex((st) => !st.done) === sIdx;
+                      const autoLoad = classifySetLoadZone({
+                        weightKg: Number(s.weight) || 0,
+                        reps: Number(s.reps) || 0,
+                        isWarmup: s.setType === 'warmup',
+                        isCardio: ex.isCardio,
+                        isDone: s.done,
+                        isPR: s.isPR,
+                        isOneRmPR: s.isOneRmPR,
+                        liveOneRm,
+                        bestOneRm,
+                        prBestKg: prBest,
+                        prevMaxWeightKg: prevMaxWeight,
+                      });
+                      const autoLoadMeta = autoLoad
+                        ? EXERCISE_FEELING_META[autoLoad.key]
+                        : null;
 
                       return (
                         <div
@@ -4681,7 +4639,11 @@ export function TrainTab({
                             s.done
                               ? s.setType === 'warmup'
                                 ? 'bg-[#38BDF8]/10 border-[#38BDF8]/35'
+                                : autoLoadMeta
+                                ? autoLoadMeta.rowDoneTintClass
                                 : 'bg-[#22C55E]/10 border-[#22C55E]/35'
+                              : autoLoadMeta
+                              ? autoLoadMeta.rowTintClass
                               : isNextPendingSet
                               ? 'bg-[#170E12]/90 border-[#E62129]/65 shadow-[0_0_0_1px_rgba(230,33,41,0.18)]'
                               : 'bg-[#030406]/60 border-transparent'
@@ -4746,13 +4708,21 @@ export function TrainTab({
                             )}
                           </div>
                           <div
-                            className={`min-w-0 text-center text-[11px] sm:text-xs truncate tabular-nums ${
+                            className={`min-w-0 text-center text-[11px] sm:text-xs tabular-nums leading-tight ${
                               prevSet
                                 ? 'text-[#F1F5F9] font-bold'
                                 : 'text-[#64748B]'
                             }`}
                           >
-                            {prevSetLabel}
+                            <div className="truncate">{prevSetLabel}</div>
+                            {autoLoad && autoLoadMeta && (
+                              <div
+                                className={`text-[9.5px] font-black truncate ${autoLoadMeta.badgeTextClass}`}
+                              >
+                                {autoLoad.label}
+                                {autoLoad.pct !== null ? ` · ${autoLoad.pct}%` : ''}
+                              </div>
+                            )}
                           </div>
                           <input
                             type="number"
