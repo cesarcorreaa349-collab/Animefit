@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import { triggerHapticTap } from '../utils/haptics';
 
@@ -85,12 +86,12 @@ export function RestFocusModal({
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference * (1 - progress);
 
-  return (
+  const overlay = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Descanso en enfoque"
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#090B10]/96 dark:bg-[#090B10]/96 backdrop-blur-md px-5 py-6 af-modal-backdrop af-rest-focus-surface"
+      className="fixed inset-0 z-[90] flex flex-col justify-between bg-[#090B10]/96 dark:bg-[#090B10]/96 backdrop-blur-md px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] af-modal-backdrop af-rest-focus-surface"
     >
       {/* Top Row */}
       <div className="flex items-center justify-between gap-3 max-w-md w-full mx-auto">
@@ -229,4 +230,9 @@ export function RestFocusModal({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(overlay, document.body);
+  }
+  return overlay;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Flame, X } from 'lucide-react';
 import { JOINT_META, type JointId } from '../utils/trainingTools';
 import {
@@ -173,14 +174,14 @@ export function PreWorkoutCheckInModal({
       ? 100
       : Math.round(((step + 1) / TOTAL_QUESTION_STEPS) * 100);
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#04060A]/80 backdrop-blur-sm p-3 sm:p-4 af-modal-backdrop"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-[#020305]/84 backdrop-blur-sm p-3 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] af-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="Check-in rápido antes de entrenar"
     >
-      <div className="w-full max-w-sm rounded-2xl af-card shadow-2xl p-5 space-y-5 af-modal-enter">
+      <div className="w-full max-w-sm max-h-[88dvh] overflow-y-auto overscroll-contain rounded-2xl af-card shadow-2xl p-4 sm:p-5 space-y-4 af-modal-enter">
         {/* Top bar */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -610,4 +611,9 @@ export function PreWorkoutCheckInModal({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 }
