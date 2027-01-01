@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Flame, X } from 'lucide-react';
 import { JOINT_META, type JointId } from '../utils/trainingTools';
 import {
+  CHECKIN_INTENT_LABELS,
   CHECKIN_JOINT_OPTIONS,
   buildPreWorkoutActionSummary,
+  deriveCheckInIntent,
   type CheckInFuelOption,
   type CheckInIntentOption,
   type CheckInStressOption,
@@ -41,8 +43,8 @@ interface PreWorkoutCheckInModalProps {
   onSkip: () => void;
 }
 
-const TOTAL_QUESTION_STEPS = 8;
-const SUMMARY_STEP = TOTAL_QUESTION_STEPS; // index 8
+const TOTAL_QUESTION_STEPS = 7;
+const SUMMARY_STEP = TOTAL_QUESTION_STEPS; // index 7
 
 const ENERGY_OPTIONS: Array<{ value: number; label: string; hint: string }> = [
   { value: 5, label: 'Al máximo', hint: '5 / 5' },
@@ -78,10 +80,10 @@ const FUEL_OPTIONS: Array<{ value: CheckInFuelOption; label: string; hint: strin
   { value: 'ayunas', label: 'En ayunas', hint: 'Cuida hidratación y ritmo' },
 ];
 
-const INTENT_OPTIONS: Array<{ value: CheckInIntentOption; label: string; hint: string }> = [
-  { value: 'marca', label: 'Subir marca', hint: 'Empujar progresión hoy' },
-  { value: 'tecnica', label: 'Mantener técnica', hint: 'Calidad y control' },
-  { value: 'suave', label: 'Ir suave', hint: 'Recuperar ritmo sin fatiga' },
+const INTENT_OVERRIDES: Array<{ value: CheckInIntentOption; shortLabel: string }> = [
+  { value: 'marca', shortLabel: 'Marca' },
+  { value: 'tecnica', shortLabel: 'Técnica' },
+  { value: 'suave', shortLabel: 'Suave' },
 ];
 
 export function PreWorkoutCheckInModal({
@@ -103,7 +105,7 @@ export function PreWorkoutCheckInModal({
   const [stress, setStress] = useState<CheckInStressOption | null>(null);
   const [fuel, setFuel] = useState<CheckInFuelOption | null>(null);
   const [equipmentMode, setEquipmentMode] = useState<EquipmentMode | null>('normal');
-  const [intent, setIntent] = useState<CheckInIntentOption | null>(null);
+  const [intentOverride, setIntentOverride] = useState<CheckInIntentOption | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -122,8 +124,25 @@ export function PreWorkoutCheckInModal({
     setStress(initialCheckIn?.stress ?? null);
     setFuel(initialCheckIn?.fuel ?? null);
     setEquipmentMode(initialCheckIn?.equipmentMode ?? initialEquipmentMode);
-    setIntent(initialCheckIn?.intent ?? null);
+    setIntentOverride(null);
   }, [open, initialCheckIn, initialEquipmentMode, energyFallback, sleepFallback]);
+
+  const derivedIntent = useMemo(
+    () =>
+      deriveCheckInIntent({
+        energy,
+        sleepHours,
+        joints,
+        jointSeverity,
+        timeAvailable,
+        stress,
+        fuel,
+        equipmentMode,
+      }),
+    [energy, sleepHours, joints, jointSeverity, timeAvailable, stress, fuel, equipmentMode]
+  );
+
+  const effectiveIntent = intentOverride ?? derivedIntent.intent;
 
   const currentResult: PreWorkoutCheckInResult = useMemo(
     () => ({
@@ -135,7 +154,7 @@ export function PreWorkoutCheckInModal({
       stress,
       fuel,
       equipmentMode,
-      intent,
+      intent: effectiveIntent,
     }),
     [
       energy,
@@ -146,7 +165,7 @@ export function PreWorkoutCheckInModal({
       stress,
       fuel,
       equipmentMode,
-      intent,
+      effectiveIntent,
     ]
   );
 
@@ -499,49 +518,34 @@ export function PreWorkoutCheckInModal({
             </>
           )}
 
-          {step === 7 && (
-            <>
-              <div className="space-y-1">
-                <h2 className="text-lg font-bold af-primary-text leading-tight">
-                  ¿Cuál es tu intención hoy?
-                </h2>
-                <p className="text-xs af-muted-text">
-                  Ajusta el consejo de RIR y esfuerzo de tu sesión.
-                </p>
-              </div>
-              <div className="flex flex-col gap-2">
-                {INTENT_OPTIONS.map((opt) => {
-                  const selected = intent === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => {
-                        setIntent(opt.value);
-                        advance(SUMMARY_STEP);
-                      }}
-                      className={`min-h-[50px] px-4 rounded-xl border text-left flex flex-col justify-center transition-colors ${
-                        selected ? 'af-active-seg font-bold' : 'af-control-surface'
-                      }`}
-                    >
-                      <span className="text-sm font-semibold">{opt.label}</span>
-                      <span className="text-[11px] af-muted-text">{opt.hint}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
           {step >= SUMMARY_STEP && (
             <div className="space-y-4">
-              <div className="rounded-2xl af-subsurface border border-emerald-500/35 p-4 space-y-2">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                  Plan sugerido para hoy
+              <div className="rounded-2xl af-subsurface border border-emerald-500/35 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                    Plan sugerido para hoy
+                  </span>
+                  <span
+                    className={`text-[11px] font-bold ${
+                      effectiveIntent === 'marca'
+                        ? 'text-emerald-300'
+                        : effectiveIntent === 'suave'
+                          ? 'text-orange-300'
+                          : 'text-sky-300'
+                    }`}
+                  >
+                    {CHECKIN_INTENT_LABELS[effectiveIntent]}
+                    {intentOverride === null ? ' · auto' : ''}
+                  </span>
                 </div>
                 <h2 className="text-base font-extrabold af-primary-text leading-snug">
                   {summary.headline}
                 </h2>
+                <p className="text-[11px] af-muted-text leading-snug">
+                  {intentOverride === null
+                    ? derivedIntent.reason
+                    : 'Ajustado manualmente sobre la recomendación automática.'}
+                </p>
                 {summary.tags.length > 0 && (
                   <p className="text-[11px] af-muted-text tabular-nums">
                     {summary.tags.join(' · ')}
@@ -552,6 +556,35 @@ export function PreWorkoutCheckInModal({
                     {summary.fuelTip}
                   </p>
                 )}
+                <div className="pt-2 border-t af-divider flex items-center justify-between gap-2">
+                  <span className="text-[10.5px] af-muted-text">
+                    Ajustar enfoque
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {INTENT_OVERRIDES.map((opt) => {
+                      const active = effectiveIntent === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            triggerHapticTap();
+                            setIntentOverride(
+                              opt.value === derivedIntent.intent ? null : opt.value
+                            );
+                          }}
+                          className={`min-h-[28px] px-2.5 rounded-lg border text-[10.5px] font-bold transition-colors ${
+                            active
+                              ? 'af-active-seg'
+                              : 'af-control-surface af-muted-text'
+                          }`}
+                        >
+                          {opt.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-col gap-2">

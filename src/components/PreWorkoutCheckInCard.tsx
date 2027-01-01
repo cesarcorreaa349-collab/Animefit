@@ -10,6 +10,7 @@ import {
   CHECKIN_TIME_LABELS,
   buildCheckInSummaryLine,
   buildPreWorkoutActionSummary,
+  deriveCheckInIntent,
   evaluateCheckInPrReadiness,
   type CheckInFuelOption,
   type CheckInIntentOption,
@@ -85,6 +86,12 @@ export function PreWorkoutCheckInCard({
   const activeJoints = checkIn?.joints || [];
   const severity: JointSeverity = checkIn?.jointSeverity || 'leve';
   const summaryLine = buildCheckInSummaryLine(checkIn, energyFallback, sleepFallback);
+  const derivedIntent = deriveCheckInIntent({
+    ...checkIn,
+    energy: activeEnergy,
+    sleepHours: activeSleep,
+  });
+  const effectiveIntent = checkIn?.intent ?? derivedIntent.intent;
   const actionSummary = buildPreWorkoutActionSummary(checkIn);
   const prReadiness = evaluateCheckInPrReadiness({
     checkIn,
@@ -332,17 +339,26 @@ export function PreWorkoutCheckInCard({
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-semibold af-primary-text">Intención</span>
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-semibold af-primary-text">
+                  Enfoque
+                </span>
+                <span className="text-[10px] af-muted-text">
+                  {checkIn?.intent ? 'manual' : 'auto'}
+                </span>
+              </div>
               <div className="grid grid-cols-3 gap-1">
                 {INTENT_KEYS.map((it) => (
                   <button
                     key={it}
                     type="button"
                     onClick={() =>
-                      onUpdate({ intent: checkIn?.intent === it ? null : it })
+                      onUpdate({
+                        intent: it === derivedIntent.intent ? null : it,
+                      })
                     }
                     className={`min-h-[34px] rounded-lg border text-[10px] font-bold transition-colors ${
-                      checkIn?.intent === it
+                      effectiveIntent === it
                         ? 'af-active-seg'
                         : 'af-control-surface af-muted-text'
                     }`}
@@ -429,19 +445,9 @@ export function PreWorkoutCheckInCard({
           </div>
 
           <p className="text-[11px] af-muted-text leading-snug">
-            {checkIn?.intent === 'marca'
-              ? `${CHECKIN_INTENT_LABELS.marca} · Empuja progresión respetando buena técnica.`
-              : checkIn?.intent === 'tecnica'
-                ? `${CHECKIN_INTENT_LABELS.tecnica} · Controla bajada y pausa en cada serie.`
-                : checkIn?.intent === 'suave'
-                  ? `${CHECKIN_INTENT_LABELS.suave} · Sugeriremos -10% de carga para recuperar ritmo.`
-                  : activeJoints.length > 0
-                    ? `Carga sugerida ajustada a ${severity === 'media' ? '85%' : '90%'} en ejercicios que involucran ${activeJoints
-                        .map((j) => JOINT_META[j].label)
-                        .join(', ')} y +15s de descanso.`
-                    : activeEnergy !== null && activeEnergy <= 2
-                      ? 'Energía baja: sugeriremos -10% de carga y +30s de descanso hoy.'
-                      : 'Sin ajustes defensivos: progresión y descansos adaptativos normales.'}
+            {CHECKIN_INTENT_LABELS[effectiveIntent]}
+            {checkIn?.intent ? ' (manual)' : ' (auto)'} ·{' '}
+            {checkIn?.intent ? 'Ajustado manualmente.' : derivedIntent.reason}
           </p>
         </div>
       )}

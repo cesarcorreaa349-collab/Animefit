@@ -1298,6 +1298,7 @@ export class ArenaScene3DController {
   };
   private readonly tmpColorA = new THREE.Color();
   private readonly tmpColorB = new THREE.Color();
+  private readonly tmpFacePos = new THREE.Vector3();
   private blendHexColor(baseHex: string, targetHex: string, t: number): THREE.Color {
     return this.tmpColorA.set(baseHex).lerp(this.tmpColorB.set(targetHex), t).clone();
   }
@@ -6880,28 +6881,61 @@ export class ArenaScene3DController {
       this.smoothCamTargetZ - (this.isPvpDuel ? 0.65 : 0.45)
     );
 
-    // Cinematic PvP Face-Off Mini Cutscene Camera Director
-    if (
+    // Cinematic PvP Face-Off Mini Cutscene Camera Director (portrait & landscape safe, locks onto real head world position)
+    const isFaceOff = Boolean(
       this.isPvpDuel &&
-      cinema &&
-      cinema.strength > 0.01 &&
-      (cinema.kind === 'faceoff_player' ||
-        cinema.kind === 'faceoff_rival' ||
-        cinema.kind === 'faceoff_both' ||
-        cinema.kind === 'faceoff_pull')
-    ) {
+        cinema &&
+        cinema.strength > 0.01 &&
+        (cinema.kind === 'faceoff_player' ||
+          cinema.kind === 'faceoff_rival' ||
+          cinema.kind === 'faceoff_both' ||
+          cinema.kind === 'faceoff_pull')
+    );
+    if (isFaceOff && cinema) {
       const pT = THREE.MathUtils.clamp(cinema.progress ?? 0, 0, 1);
       const ease = pT * pT * (3 - 2 * pT);
       const fx = this.toWorldX(cinema.x);
       const fz = this.toWorldZ(cinema.y);
       const rx = cinema.oppX !== undefined ? this.toWorldX(cinema.oppX) : oppWX;
       const rz = cinema.oppY !== undefined ? this.toWorldZ(cinema.oppY) : oppWZ;
-      const pFaceY = this.playerRig ? 2.02 * (this.playerRig.baseScale / 1.46) : 2.02;
-      const rFaceY = 2.02;
+
+      // Read TRUE world head center directly from rig hierarchy (handles every body build & scale accurately)
+      let pFaceY = 2.42;
+      if (this.playerRig) {
+        this.playerRig.root.position.set(fx, 0, fz);
+        this.playerRig.root.updateMatrixWorld(true);
+        this.playerRig.headGroup.getWorldPosition(this.tmpFacePos);
+        if (Number.isFinite(this.tmpFacePos.y) && this.tmpFacePos.y > 0.8) {
+          pFaceY = this.tmpFacePos.y;
+        }
+      }
+      let rFaceY = 2.42;
+      if (hasOpp && payload.enemies[0]) {
+        const oppRig = this.enemyRigs.get(payload.enemies[0].id);
+        if (oppRig) {
+          oppRig.root.position.set(rx, 0, rz);
+          oppRig.root.updateMatrixWorld(true);
+          oppRig.headGroup.getWorldPosition(this.tmpFacePos);
+          if (Number.isFinite(this.tmpFacePos.y) && this.tmpFacePos.y > 0.8) {
+            rFaceY = this.tmpFacePos.y;
+          }
+        }
+      }
+
       const pF = cinema.pFacing ?? payload.player.facingAngle;
-      const oF = cinema.oFacing ?? (hasOpp && payload.enemies[0] ? payload.enemies[0].facingAngle : Math.PI * 0.5);
-      const subtleHandShakeX = Math.sin(payload.animTime * 9.5) * 0.04;
-      const subtleHandShakeY = Math.cos(payload.animTime * 7.2) * 0.03;
+      const oF =
+        cinema.oFacing ??
+        (hasOpp && payload.enemies[0] ? payload.enemies[0].facingAngle : Math.PI * 0.5);
+
+      // Compensate vertical FOV narrowing on portrait phones so hair, face, and shoulders never clip
+      const aspect = Math.max(0.45, this.camera.aspect || 1);
+      const isPortrait = aspect < 1.0;
+      const portraitDistMul = isPortrait
+        ? THREE.MathUtils.clamp(1.06 / aspect, 1.28, 2.02)
+        : 1.0;
+
+      const subtleHandX = Math.sin(payload.animTime * 4.5) * 0.03;
+      const subtleHandY = Math.cos(payload.animTime * 3.4) * 0.02;
 
       let targetCamX = this.camera.position.x;
       let targetCamY = this.camera.position.y;
@@ -6911,56 +6945,62 @@ export class ArenaScene3DController {
       let lookAtZ = this.smoothCamTargetZ - 0.65;
 
       if (cinema.kind === 'faceoff_player') {
-        // Low heroic 3/4 close-up right in front of the player's face
-        const baseAng = pF + THREE.MathUtils.lerp(-0.42, 0.34, ease);
-        const dist = THREE.MathUtils.lerp(5.15, 4.35, ease);
-        targetCamX = fx + Math.cos(baseAng) * dist + subtleHandShakeX;
+        // Crisp heroic 3/4 bust close-up right in front of the player's actual face
+        const baseAng = pF + THREE.MathUtils.lerp(-0.34, 0.28, ease);
+        const dist = THREE.MathUtils.lerp(4.45, 3.85, ease) * portraitDistMul;
+        targetCamX = fx + Math.cos(baseAng) * dist + subtleHandX;
         targetCamZ = fz + Math.sin(baseAng) * dist;
-        targetCamY = pFaceY - 0.14 + Math.sin(ease * Math.PI) * 0.18 + subtleHandShakeY;
+        targetCamY = pFaceY + THREE.MathUtils.lerp(-0.18, 0.04, ease) + subtleHandY;
         lookAtX = fx;
-        lookAtY = pFaceY + 0.08;
+        lookAtY = pFaceY - (isPortrait ? 0.24 : 0.14);
         lookAtZ = fz;
       } else if (cinema.kind === 'faceoff_rival') {
-        // Whip-pan dramatic 3/4 close-up on the rival's face
-        const baseAng = oF + THREE.MathUtils.lerp(0.46, -0.34, ease);
-        const dist = THREE.MathUtils.lerp(5.15, 4.35, ease);
-        targetCamX = rx + Math.cos(baseAng) * dist + subtleHandShakeX;
+        // Whip-pan crisp heroic 3/4 bust close-up on the rival's actual face
+        const baseAng = oF + THREE.MathUtils.lerp(0.34, -0.28, ease);
+        const dist = THREE.MathUtils.lerp(4.45, 3.85, ease) * portraitDistMul;
+        targetCamX = rx + Math.cos(baseAng) * dist + subtleHandX;
         targetCamZ = rz + Math.sin(baseAng) * dist;
-        targetCamY = rFaceY - 0.12 + Math.sin(ease * Math.PI) * 0.18 + subtleHandShakeY;
+        targetCamY = rFaceY + THREE.MathUtils.lerp(-0.16, 0.06, ease) + subtleHandY;
         lookAtX = rx;
-        lookAtY = rFaceY + 0.08;
+        lookAtY = rFaceY - (isPortrait ? 0.24 : 0.14);
         lookAtZ = rz;
       } else if (cinema.kind === 'faceoff_both') {
-        // Low-angle dramatic two-shot standoff framing both fighters head-to-head
-        const midX = (fx + rx) * 0.5;
-        const midZ = (fz + rz) * 0.5;
-        const span = Math.max(4.5, Math.hypot(rx - fx, rz - fz));
+        // Dramatic diagonal over-the-shoulder standoff: BOTH fighters ALWAYS stay inside frame (portrait & desktop)
         const dx = rx - fx;
         const dz = rz - fz;
         const len = Math.hypot(dx, dz) || 1;
-        const sideX = -dz / len;
-        const sideZ = dx / len;
-        const sideSign = sideX >= 0 ? 1 : -1;
-        const dist = THREE.MathUtils.clamp(span * 1.12, 8.8, 12.6) * THREE.MathUtils.lerp(1.06, 0.9, ease);
-        targetCamX = midX + sideX * sideSign * dist + subtleHandShakeX * 0.8;
-        targetCamZ = midZ + sideZ * sideSign * dist + 1.4;
-        targetCamY = THREE.MathUtils.lerp(2.75, 2.15, ease) + subtleHandShakeY;
-        lookAtX = midX;
-        lookAtY = 1.72;
-        lookAtZ = midZ;
+        const fwdX = dx / len;
+        const fwdZ = dz / len;
+        const sideX = -fwdZ;
+        const sideZ = fwdX;
+        const backDist = (isPortrait ? 8.2 : 6.4) - ease * 0.9;
+        const sideDist = isPortrait ? 3.2 : 5.4;
+        targetCamX = fx - fwdX * backDist + sideX * sideDist + subtleHandX;
+        targetCamZ = fz - fwdZ * backDist + sideZ * sideDist;
+        targetCamY = THREE.MathUtils.lerp(3.2, 2.55, ease) + subtleHandY;
+        lookAtX = THREE.MathUtils.lerp(fx, rx, 0.56);
+        lookAtY = (pFaceY + rFaceY) * 0.42;
+        lookAtZ = THREE.MathUtils.lerp(fz, rz, 0.56);
       } else {
         // Smooth sweep back out into the heroic combat camera
         const combatX = this.camera.position.x;
         const combatY = this.camera.position.y;
         const combatZ = this.camera.position.z;
-        const midX = (fx + rx) * 0.5;
-        const midZ = (fz + rz) * 0.5;
-        targetCamX = THREE.MathUtils.lerp(midX + 9.2, combatX, ease);
-        targetCamY = THREE.MathUtils.lerp(2.4, combatY, ease);
-        targetCamZ = THREE.MathUtils.lerp(midZ + 3.2, combatZ, ease);
-        lookAtX = THREE.MathUtils.lerp(midX, this.smoothCamTargetX, ease);
-        lookAtY = THREE.MathUtils.lerp(1.72, lookY, ease);
-        lookAtZ = THREE.MathUtils.lerp(midZ, this.smoothCamTargetZ - 0.65, ease);
+        const dx = rx - fx;
+        const dz = rz - fz;
+        const len = Math.hypot(dx, dz) || 1;
+        const fwdX = dx / len;
+        const fwdZ = dz / len;
+        const sideX = -fwdZ;
+        const sideZ = fwdX;
+        const startX = fx - fwdX * (isPortrait ? 7.3 : 5.5) + sideX * (isPortrait ? 3.2 : 5.4);
+        const startZ = fz - fwdZ * (isPortrait ? 7.3 : 5.5) + sideZ * (isPortrait ? 3.2 : 5.4);
+        targetCamX = THREE.MathUtils.lerp(startX, combatX, ease);
+        targetCamY = THREE.MathUtils.lerp(2.55, combatY, ease);
+        targetCamZ = THREE.MathUtils.lerp(startZ, combatZ, ease);
+        lookAtX = THREE.MathUtils.lerp(THREE.MathUtils.lerp(fx, rx, 0.56), this.smoothCamTargetX, ease);
+        lookAtY = THREE.MathUtils.lerp((pFaceY + rFaceY) * 0.42, lookY, ease);
+        lookAtZ = THREE.MathUtils.lerp(THREE.MathUtils.lerp(fz, rz, 0.56), this.smoothCamTargetZ - 0.65, ease);
       }
 
       const easeStrength = THREE.MathUtils.clamp(cinema.strength, 0, 1);
@@ -7408,11 +7448,15 @@ export class ArenaScene3DController {
       const bar = payload.hudOverlay.playerBarWrap;
       const fill = payload.hudOverlay.playerHpFill;
       if (bar) {
-        const tallOffset = Math.max(0, (this.playerRig.baseScale - 0.96) * 0.42);
-        const headY = this.isPvpDuel ? 3.12 : 2.72 + tallOffset;
-        const scr = this.projectToScreen(pWX, headY + playerClimbY, pWZ);
-        bar.style.display = scr.visible ? 'flex' : 'none';
-        bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        if (isFaceOff) {
+          bar.style.display = 'none';
+        } else {
+          const tallOffset = Math.max(0, (this.playerRig.baseScale - 0.96) * 0.42);
+          const headY = this.isPvpDuel ? 3.12 : 2.72 + tallOffset;
+          const scr = this.projectToScreen(pWX, headY + playerClimbY, pWZ);
+          bar.style.display = scr.visible ? 'flex' : 'none';
+          bar.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        }
       }
       if (fill) {
         const wPct = `${Math.max(
@@ -7872,8 +7916,12 @@ export class ArenaScene3DController {
                   : 2.76;
         const scr = this.projectToScreen(eWX, headY, eWZ);
         if (barInfo.wrap) {
-          barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
-          barInfo.wrap.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          if (isFaceOff) {
+            barInfo.wrap.style.display = 'none';
+          } else {
+            barInfo.wrap.style.display = scr.visible ? 'flex' : 'none';
+            barInfo.wrap.style.transform = `translate3d(${scr.x.toFixed(1)}px, ${scr.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          }
         }
         if (barInfo.hpFill) {
           const wPct = `${Math.max(

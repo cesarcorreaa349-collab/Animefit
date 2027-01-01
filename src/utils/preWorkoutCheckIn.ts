@@ -48,6 +48,12 @@ export interface PreWorkoutActionSummary {
   fuelTip: string | null;
 }
 
+export interface DerivedCheckInIntent {
+  intent: CheckInIntentOption;
+  reason: string;
+  isAuto: boolean;
+}
+
 export const CHECKIN_JOINT_OPTIONS: JointId[] = [
   'hombro',
   'codo',
@@ -163,6 +169,68 @@ export function saveTodayPreWorkoutCheckIn(
   }
 }
 
+export function deriveCheckInIntent(
+  checkIn: Partial<DailyPreWorkoutCheckIn> | null
+): DerivedCheckInIntent {
+  const energy = checkIn?.energy ?? null;
+  const sleep = checkIn?.sleepHours ?? null;
+  const joints = checkIn?.joints || [];
+  const severity = checkIn?.jointSeverity || 'leve';
+  const time = checkIn?.timeAvailable || null;
+  const stress = checkIn?.stress || null;
+  const fuel = checkIn?.fuel || null;
+
+  const softReasons: string[] = [];
+  if (energy !== null && energy <= 2) softReasons.push(`energía baja (${energy}/5)`);
+  if (sleep !== null && sleep < 5.5) softReasons.push(`poco sueño (${sleep}h)`);
+  if (stress === 'saturado') softReasons.push('estrés alto');
+  if (fuel === 'ayunas') softReasons.push('en ayunas');
+  if (joints.length > 0 && severity === 'media') softReasons.push('molestia articular media');
+
+  if (softReasons.length > 0) {
+    return {
+      intent: 'suave',
+      reason: `Por ${softReasons.slice(0, 2).join(' y ')}.`,
+      isAuto: true,
+    };
+  }
+
+  const techReasons: string[] = [];
+  if (energy === 3) techReasons.push('energía normal (3/5)');
+  if (sleep !== null && sleep < 7) techReasons.push(`sueño justo (${sleep}h)`);
+  if (joints.length > 0) techReasons.push('molestia leve');
+  if (fuel === 'ligero') techReasons.push('comida ligera');
+  if (time === '30') techReasons.push('sesión corta (30 min)');
+
+  if (techReasons.length > 0) {
+    return {
+      intent: 'tecnica',
+      reason: `Por ${techReasons.slice(0, 2).join(' y ')}.`,
+      isAuto: true,
+    };
+  }
+
+  const pushReasons: string[] = [];
+  if (energy !== null && energy >= 4) pushReasons.push(`energía ${energy}/5`);
+  if (sleep !== null && sleep >= 7) pushReasons.push(`${sleep}h de sueño`);
+  if (fuel === 'bien') pushReasons.push('bien comido');
+  if (stress === 'tranquilo') pushReasons.push('mente despejada');
+
+  if (pushReasons.length > 0) {
+    return {
+      intent: 'marca',
+      reason: `Por ${pushReasons.slice(0, 2).join(' y ')} sin molestias.`,
+      isAuto: true,
+    };
+  }
+
+  return {
+    intent: 'tecnica',
+    reason: 'Punto de partida equilibrado según tus respuestas.',
+    isAuto: true,
+  };
+}
+
 export function buildPreWorkoutActionSummary(
   checkIn: Partial<DailyPreWorkoutCheckIn> | null
 ): PreWorkoutActionSummary {
@@ -174,7 +242,7 @@ export function buildPreWorkoutActionSummary(
   const stress = checkIn?.stress || null;
   const fuel = checkIn?.fuel || null;
   const equipment = checkIn?.equipmentMode || null;
-  const intent = checkIn?.intent || null;
+  const intent = checkIn?.intent ?? deriveCheckInIntent(checkIn).intent;
 
   const isLowRecovery =
     (energy !== null && energy <= 2) ||
@@ -251,12 +319,15 @@ export function buildCheckInSummaryLine(
     checkIn?.sleepHours ??
     (fallbackSleepHours && fallbackSleepHours > 0 ? fallbackSleepHours : null);
   const joints = checkIn?.joints || [];
+  const effectiveIntent = checkIn
+    ? checkIn.intent ?? deriveCheckInIntent(checkIn).intent
+    : null;
 
   const parts: string[] = [];
   if (energy !== null) parts.push(`Energía ${energy}/5`);
   if (sleep !== null) parts.push(`${sleep}h`);
   if (checkIn?.timeAvailable) parts.push(CHECKIN_TIME_LABELS[checkIn.timeAvailable]);
-  if (checkIn?.intent) parts.push(CHECKIN_INTENT_LABELS[checkIn.intent]);
+  if (effectiveIntent) parts.push(CHECKIN_INTENT_LABELS[effectiveIntent]);
   if (checkIn?.equipmentMode && checkIn.equipmentMode !== 'normal') {
     parts.push(getEquipmentModeLabel(checkIn.equipmentMode));
   }
@@ -264,8 +335,6 @@ export function buildCheckInSummaryLine(
     parts.push(
       `Cuidar ${joints.map((j) => JOINT_META[j]?.label || j).join(', ')}`
     );
-  } else if (checkIn && !checkIn.intent) {
-    parts.push('Sin molestias');
   }
   return parts.length > 0 ? parts.join(' · ') : 'Toca para calibrar tu sesión (10s)';
 }
@@ -294,14 +363,15 @@ export function evaluateCheckInAdjustmentForExercise(
     };
   }
 
-  if (lowEnergy || checkIn.intent === 'suave') {
+  const effectiveIntent = checkIn.intent ?? deriveCheckInIntent(checkIn).intent;
+  if (lowEnergy || effectiveIntent === 'suave') {
     return {
       loadPct: 90,
       energyLevel: checkIn.energy,
       suggestedRirLabel: '3–4',
       reason:
-        checkIn.intent === 'suave' && !lowEnergy
-          ? 'Intención suave hoy: sugerimos -10% de carga y técnica controlada.'
+        effectiveIntent === 'suave' && !lowEnergy
+          ? 'Enfoque suave hoy: sugerimos -10% de carga y técnica controlada.'
           : `Energía baja hoy (${checkIn.energy}/5): sugerimos -10% de carga y evitar llegar al fallo.`,
     };
   }
@@ -466,7 +536,15 @@ export function evaluateCheckInPrReadiness(params: {
   const stress = checkIn?.stress ?? null;
   const fuel = checkIn?.fuel ?? null;
   const time = checkIn?.timeAvailable ?? null;
-  const intent = checkIn?.intent ?? null;
+  const intent =
+    checkIn?.intent ??
+    (checkIn || energy !== null || sleep !== null
+      ? deriveCheckInIntent({
+          ...checkIn,
+          energy,
+          sleepHours: sleep,
+        }).intent
+      : null);
   const joints = checkIn?.joints || [];
   const severity = checkIn?.jointSeverity || 'leve';
 
@@ -474,7 +552,7 @@ export function evaluateCheckInPrReadiness(params: {
   const maintainReasons: string[] = [];
 
   if (deloadActive) holdReasons.push('descarga guiada activa');
-  if (intent === 'suave') holdReasons.push('elegiste ir suave');
+  if (intent === 'suave') holdReasons.push('enfoque suave hoy');
   if (energy !== null && energy <= 2) holdReasons.push(`energía baja (${energy}/5)`);
   if (sleep !== null && sleep < 5.5) holdReasons.push(`poco sueño (${sleep}h)`);
   if (stress === 'saturado') holdReasons.push('estrés alto');

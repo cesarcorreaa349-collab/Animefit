@@ -3490,11 +3490,7 @@ export function Duel3DArenaSection({
           hp: myF?.hp ?? 100,
           maxHp: myF?.maxHp ?? 100,
           shieldCharges: myF?.shieldCharges ?? 0,
-          isChargingKi:
-            sim.meChargingKi ||
-            (m.status === 'countdown' &&
-              m.roundNumber === 1 &&
-              (faceOffShotRef.current === 'player' || faceOffShotRef.current === 'both')),
+          isChargingKi: sim.meChargingKi,
           techPoseId: meCastPose,
           techCastPhase: meCastPhase,
           techCastProgress: meCastProgress,
@@ -3533,11 +3529,7 @@ export function Duel3DArenaSection({
                 staggerTimer: sim.oppStaggerTimer,
                 isGuarding: sim.oppGuardTimer > 0.02,
                 isDashing: sim.oppDashing,
-                isChargingKi:
-                  (fighting && now < sim.oppChargingKiUntil) ||
-                  (m.status === 'countdown' &&
-                    m.roundNumber === 1 &&
-                    (faceOffShotRef.current === 'rival' || faceOffShotRef.current === 'both')),
+                isChargingKi: fighting && now < sim.oppChargingKiUntil,
                 attackTier: sim.oppAtkTimer > 0.02 ? sim.oppAttackTier : 0,
                 techPoseId: sim.oppAtkTimer > 0.03 ? sim.oppTechPoseId : undefined,
                 techCastPhase:
@@ -4345,10 +4337,10 @@ export function Duel3DArenaSection({
                   faceOffShotRef.current = 'none';
                   setFaceOffShot('none');
                 }}
-                className="absolute inset-0 z-30 flex flex-col justify-between overflow-hidden cursor-pointer select-none"
+                className="absolute inset-0 z-[45] flex flex-col justify-between overflow-hidden cursor-pointer select-none"
               >
                 {/* Top cinema letterbox bar */}
-                <div className="af-letterbox-top h-9 sm:h-11 w-full bg-[#04060B]/95 border-b border-white/10 flex items-center justify-between px-3 sm:px-4">
+                <div className="af-letterbox-top h-10 sm:h-12 w-full bg-[#04060B]/95 border-b border-white/10 flex items-center justify-between px-3 sm:px-4">
                   <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.22em] text-amber-300 whitespace-nowrap">
                     {activeArenaOpt.label}
                   </span>
@@ -4360,18 +4352,18 @@ export function Duel3DArenaSection({
                       faceOffShotRef.current = 'none';
                       setFaceOffShot('none');
                     }}
-                    className="text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:text-white px-2 py-1 whitespace-nowrap"
+                    className="text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:text-white px-2.5 py-1 whitespace-nowrap"
                   >
                     Omitir
                   </button>
                 </div>
 
-                {/* Middle shot-synced lower-third name card */}
-                <div className="flex-1 relative flex items-end justify-center pb-3 sm:pb-4 px-4 pointer-events-none">
+                {/* Middle shot-synced lower-third name card with subtle bottom scrim for high legibility */}
+                <div className="flex-1 relative flex items-end justify-center pb-3 sm:pb-4 px-4 pointer-events-none bg-gradient-to-t from-[#04060B]/65 via-transparent to-[#04060B]/25">
                   {faceOffShot === 'player' && (
                     <div
                       key="fo_player"
-                      className="af-modal-enter self-end mr-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060912]/88 border border-white/15 shadow-2xl"
+                      className="af-modal-enter self-end mr-auto flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060912]/90 border border-white/15 shadow-2xl"
                       style={{ borderBottomColor: myChar.auraColor, borderBottomWidth: 2 }}
                     >
                       <div className="min-w-0">

@@ -153,7 +153,6 @@ import {
 import {
   classifySetLoadZone,
   EXERCISE_FEELING_META,
-  EXERCISE_FEELING_ORDER,
 } from '../utils/exerciseFeelings';
 import { getExerciseTechniqueGuide } from '../utils/techniqueGuides';
 import {
@@ -2945,36 +2944,15 @@ export function TrainTab({
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-[#8A92A2] mt-1 tabular-nums">
+                      <div className="text-[11.5px] text-[#8A92A2] mt-1 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                         <span className="text-[#FCA5A5] font-semibold">
                           {ex.muscle}
                         </span>
-                        {!cleanWorkoutMode && ` · ${ex.type}`}
                         {!isExerciseCompleted && totalPlannedSets > 0 && (
                           <span className="text-[#94A3B8] font-semibold">
-                            {' '}
-                            · {completedSetsCount}/{totalPlannedSets} series
+                            · {completedSetsCount}/{totalPlannedSets}
                           </span>
                         )}
-                        {(() => {
-                          const savedSetup = machineSetupsByEx[ex.id];
-                          if (!savedSetup) return null;
-                          return (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setOpenSetupExKeys((prev) => ({
-                                  ...prev,
-                                  [noteKey]: !prev[noteKey],
-                                }));
-                              }}
-                              className="block mt-0.5 text-[11px] font-semibold text-sky-300/90 hover:text-sky-200 text-left truncate max-w-full"
-                            >
-                              {savedSetup}
-                            </button>
-                          );
-                        })()}
                         {(() => {
                           if (!prevHist || ex.isCardio) return null;
                           const validNow = item.sets.filter(
@@ -3001,55 +2979,59 @@ export function TrainTab({
                           if (!deltaLabel) return null;
                           return (
                             <span
-                              className={`font-black ${
+                              className={`font-extrabold ${
                                 positive ? 'text-[#4ADE80]' : 'text-[#FCA5A5]'
                               }`}
                             >
-                              {' '}
-                              · vs ant. {deltaLabel}
+                              · {deltaLabel}
                             </span>
                           );
                         })()}
                         {prBest > 0 && (
                           <span className="text-[#FACC15] font-bold">
-                            {' '}
-                            · 🏆 PR {ex.isCardio ? prBest : kgToDisplay(prBest, weightUnit)}
+                            · PR {ex.isCardio ? prBest : kgToDisplay(prBest, weightUnit)}
                             {ex.isCardio ? ' min' : ` ${weightUnit}`}
                           </span>
                         )}
                         {!cleanWorkoutMode && !ex.isCardio && bestOneRm > 0 && (
-                          <span className="text-[#FCA5A5] font-bold">
-                            {' '}
-                            · 🏅 1RM {kgToDisplay(bestOneRm, weightUnit)} {weightUnit}
-                          </span>
-                        )}
-                        {!cleanWorkoutMode && relStrength && (
-                          <span
-                            title="Fuerza relativa respecto a tu peso corporal"
-                            className="text-[#7DD3FC] font-extrabold"
-                          >
-                            {' '}
-                            · {relStrength.label}
-                            {relStrength.tierLabel ? ` (${relStrength.tierLabel})` : ''}
+                          <span className="text-[#CBD5E1] font-semibold">
+                            · 1RM {kgToDisplay(bestOneRm, weightUnit)} {weightUnit}
                           </span>
                         )}
                       </div>
-                      {!cleanWorkoutMode && liveEffectiveStatus && (
-                        <div
-                          className={`mt-1.5 inline-flex items-center px-2 py-0.5 rounded-md border text-[10.5px] font-bold leading-snug ${
-                            liveEffectiveStatus.kind === 'beat_ctrl'
-                              ? 'bg-[#22C55E]/12 border-[#22C55E]/40 text-[#4ADE80]'
-                              : liveEffectiveStatus.kind === 'match_ctrl'
-                              ? 'bg-[#E62129]/14 border-[#E62129]/45 text-[#FCA5A5]'
-                              : liveEffectiveStatus.kind === 'near_ctrl' ||
-                                liveEffectiveStatus.kind === 'live_near'
-                              ? 'bg-[#FACC15]/10 border-[#FACC15]/35 text-[#FDE68A]'
-                              : 'bg-[#F59E0B]/10 border-[#F59E0B]/35 text-[#FCD34D]'
-                          }`}
-                        >
-                          {liveEffectiveStatus.text}
-                        </div>
-                      )}
+                      {(() => {
+                        const savedSetup = machineSetupsByEx[ex.id];
+                        if (!savedSetup) return null;
+                        return (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenSetupExKeys((prev) => ({
+                                ...prev,
+                                [noteKey]: !prev[noteKey],
+                              }));
+                            }}
+                            className="mt-0.5 text-[11px] font-semibold text-sky-300/85 hover:text-sky-200 text-left truncate max-w-full"
+                          >
+                            {savedSetup}
+                          </button>
+                        );
+                      })()}
+                      {!cleanWorkoutMode &&
+                        liveEffectiveStatus &&
+                        (liveEffectiveStatus.kind === 'beat_ctrl' ||
+                          liveEffectiveStatus.kind === 'match_ctrl') && (
+                          <p
+                            className={`mt-1 text-[10.5px] font-semibold leading-snug ${
+                              liveEffectiveStatus.kind === 'beat_ctrl'
+                                ? 'text-[#4ADE80]'
+                                : 'text-[#FCA5A5]'
+                            }`}
+                          >
+                            {liveEffectiveStatus.text}
+                          </p>
+                        )}
                     </div>
                     <div className="relative flex items-center gap-1.5 shrink-0">
                       <button
@@ -3615,67 +3597,7 @@ export function TrainTab({
                     </div>
                   )}
 
-                  {cleanWorkoutMode ? (
-                    prevHist && (
-                      <div className="mt-2 px-3 py-1.5 rounded-xl bg-[#07080B] border border-[#E62129]/35 flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="text-[#FCA5A5] font-bold">
-                          📈 Última vez:{' '}
-                          {prevBestMetric > 0
-                            ? `${prevBestMetric} ${metricUnit}`
-                            : `${prevHist.sets.length} series`}
-                        </span>
-                        {sessionHasPrior && priorPrBest > 0 && (
-                          <span className="text-[#FACC15] font-extrabold">
-                            Meta PR: &gt; {priorPrBest} {metricUnit}
-                          </span>
-                        )}
-                      </div>
-                    )
-                  ) : prevHist ? (
-                    <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#E62129]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-[#FCA5A5] font-bold tabular-nums">
-                        📈 Última vez:{' '}
-                        {prevBestMetric > 0
-                          ? `Máx ${prevBestMetric} ${metricUnit}`
-                          : `${prevHist.sets.length} series`}
-                      </span>
-                      <span className="text-[#FACC15] font-extrabold tabular-nums">
-                        {sessionHasPrior && priorPrBest > 0
-                          ? `⚡ Supera ${priorPrBest} ${metricUnit} (+15 XP y +6 ${SECONDARY_CURRENCY_ICON})`
-                          : `⚡ Supera tu récord (+15 XP y +6 ${SECONDARY_CURRENCY_ICON})`}
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span className="text-[#8A92A2] font-semibold">
-                        🏅 1.ª sesión: guardaremos tu marca base de PR y 1RM
-                      </span>
-                      <span className="text-[#FCA5A5] font-bold">
-                        Sin bono extra hoy
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Escala automática por serie según tus registros */}
-                  {!ex.isCardio && (bestOneRm > 0 || prBest > 0 || prevMaxWeight > 0) && (
-                    <div className="mt-2 px-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px]">
-                      <span className="font-bold text-[#8A92A2]">
-                        Carga auto en cada serie:
-                      </span>
-                      <div className="flex items-center gap-2 font-extrabold">
-                        {EXERCISE_FEELING_ORDER.map((fk) => (
-                          <span
-                            key={fk}
-                            className={EXERCISE_FEELING_META[fk].badgeTextClass}
-                          >
-                            {EXERCISE_FEELING_META[fk].shortLabel}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Guía de hoy plegable (doble progresión, estancamiento, últimas sesiones y consolidar carga) */}
+                  {/* Franja principal: recomendación clara de peso + detalles plegables */}
                   {(() => {
                     const isGuideOpen = Boolean(openGuideExKeys[noteKey]);
                     const dp = !ex.isCardio
@@ -3699,55 +3621,199 @@ export function TrainTab({
                       ? detectPlateauForExercise(user, item.exId, ex.name, 3)
                       : null;
 
-                    const summaryText = plateau
-                      ? `${plateau.severity === 'plateau' ? 'Estancamiento' : 'Atención'} (${plateau.stalledSessions} ses.) · ${overloadSuggestion.headline}`
-                      : dp && readiness
-                      ? readiness.canRaiseLoad
-                        ? `Apto subir a ${Math.round(kgToDisplay(dp.nextWeightKg, weightUnit) * 2) / 2} ${weightUnit}`
-                        : readiness.badgeLabel
-                      : overloadSuggestion.headline;
+                    const fmtW = (valKg: number) =>
+                      ex.isCardio
+                        ? valKg
+                        : Math.round(kgToDisplay(valKg, weightUnit) * 2) / 2;
+
+                    const displayPrevBest = prevBestMetric > 0 ? fmtW(prevBestMetric) : 0;
+                    const displayPriorPr = priorPrBest > 0 ? fmtW(priorPrBest) : 0;
+
+                    let eyebrow = 'Peso sugerido hoy';
+                    let heroValue = '';
+                    let accentBorder = 'border-l-[#E62129]';
+                    let eyebrowColor = 'text-[#94A3B8]';
+                    let heroColor = 'text-[#F8FAFC]';
+                    let applyKg: number | null = null;
+                    let applyToast = '';
+                    const subParts: string[] = [];
+
+                    if (plateau && plateau.suggestedDeloadWeightKg > 0 && !ex.isCardio) {
+                      eyebrow =
+                        plateau.severity === 'plateau'
+                          ? 'Descarga sugerida'
+                          : 'Ajuste sugerido';
+                      heroValue = `${fmtW(plateau.suggestedDeloadWeightKg)} ${weightUnit}`;
+                      accentBorder = 'border-l-amber-400';
+                      eyebrowColor = 'text-amber-300/90';
+                      heroColor = 'text-amber-200';
+                      applyKg = plateau.suggestedDeloadWeightKg;
+                      applyToast = `Descarga aplicada (${plateau.suggestedDeloadWeightKg} kg) en series pendientes.`;
+                      subParts.push(`Estancamiento (${plateau.stalledSessions} ses.)`);
+                      if (displayPrevBest > 0) subParts.push(`Última ${displayPrevBest} ${weightUnit}`);
+                    } else if (dp && readiness?.canRaiseLoad && !ex.isCardio) {
+                      eyebrow = 'Subir peso hoy';
+                      heroValue = `${fmtW(dp.nextWeightKg)} ${weightUnit}`;
+                      accentBorder = 'border-l-emerald-400';
+                      eyebrowColor = 'text-emerald-300/90';
+                      heroColor = 'text-emerald-200';
+                      applyKg = dp.nextWeightKg;
+                      applyToast = `Carga actualizada a ${dp.nextWeightKg} kg en series pendientes.`;
+                      if (displayPrevBest > 0) subParts.push(`Última ${displayPrevBest} ${weightUnit}`);
+                      subParts.push('Apto para progresar');
+                    } else if (dp && !readiness?.canRaiseLoad && !ex.isCardio) {
+                      eyebrow = 'Mantener peso hoy';
+                      heroValue = `${fmtW(dp.topWeightKg)} ${weightUnit}`;
+                      accentBorder = 'border-l-sky-400';
+                      eyebrowColor = 'text-sky-300/90';
+                      heroColor = 'text-sky-100';
+                      applyKg = dp.topWeightKg;
+                      applyToast = `Carga establecida en ${dp.topWeightKg} kg para consolidar.`;
+                      if (readiness) subParts.push(readiness.badgeLabel);
+                      else if (displayPrevBest > 0) subParts.push(`Última ${displayPrevBest} ${weightUnit}`);
+                    } else if (
+                      overloadSuggestion.suggestedWeight !== null &&
+                      (overloadSuggestion.suggestedWeight > 0 || ex.isBodyweight)
+                    ) {
+                      eyebrow = ex.isBodyweight ? 'Objetivo hoy' : 'Peso sugerido hoy';
+                      heroValue =
+                        ex.isBodyweight && overloadSuggestion.suggestedWeight === 0
+                          ? 'Peso corporal'
+                          : `${fmtW(overloadSuggestion.suggestedWeight)} ${metricUnit}`;
+                      accentBorder = 'border-l-[#E62129]';
+                      eyebrowColor = 'text-[#FCA5A5]/90';
+                      heroColor = 'text-[#F8FAFC]';
+                      applyKg = overloadSuggestion.suggestedWeight;
+                      applyToast = `Carga sugerida aplicada (${overloadSuggestion.suggestedWeight} ${ex.isCardio ? 'min' : 'kg'}).`;
+                      if (displayPrevBest > 0) subParts.push(`Última ${displayPrevBest} ${metricUnit}`);
+                      if (sessionHasPrior && displayPriorPr > 0) {
+                        subParts.push(`Meta PR > ${displayPriorPr} ${metricUnit}`);
+                      }
+                    } else if (prevHist) {
+                      eyebrow = 'Última sesión';
+                      heroValue =
+                        displayPrevBest > 0
+                          ? `${displayPrevBest} ${metricUnit}`
+                          : `${prevHist.sets.length} series`;
+                      accentBorder = 'border-l-[#475569]';
+                      eyebrowColor = 'text-[#94A3B8]';
+                      heroColor = 'text-[#F1F5F9]';
+                      if (sessionHasPrior && displayPriorPr > 0) {
+                        subParts.push(`Meta PR > ${displayPriorPr} ${metricUnit}`);
+                      }
+                    } else {
+                      eyebrow = '1.ª sesión';
+                      heroValue = 'Marca base';
+                      accentBorder = 'border-l-[#334155]';
+                      eyebrowColor = 'text-[#94A3B8]';
+                      heroColor = 'text-[#CBD5E1]';
+                      subParts.push('Guardaremos tu base de PR y 1RM');
+                    }
+
+                    const pendingWeightsMatch =
+                      applyKg !== null &&
+                      item.sets.some((s) => !s.done) &&
+                      item.sets
+                        .filter((s) => !s.done)
+                        .every((s) => Number(s.weight) === applyKg);
+
+                    const showApplyButton =
+                      applyKg !== null &&
+                      (applyKg > 0 || ex.isBodyweight) &&
+                      hasUnconfirmedSets &&
+                      !pendingWeightsMatch;
 
                     return (
-                      <div className="mt-2 rounded-xl bg-[#07080B] border border-[#1B1E26] overflow-hidden">
-                        <button
-                          type="button"
-                          aria-expanded={isGuideOpen}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenGuideExKeys((prev) => ({
-                              ...prev,
-                              [noteKey]: !prev[noteKey],
-                            }));
-                          }}
-                          className="w-full min-h-[38px] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:bg-[#101218]/70 transition-colors"
+                      <div className="mt-3 pt-2.5 border-t border-[#1B1E26]/80">
+                        <div
+                          className={`pl-3 border-l-2 ${accentBorder} flex items-center justify-between gap-3`}
                         >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <TrendingUp
-                              className="w-3.5 h-3.5 shrink-0"
-                              style={{
-                                color: plateau
-                                  ? '#FB923C'
-                                  : dp && readiness?.canRaiseLoad
-                                  ? '#34D399'
-                                  : overloadSuggestion.accentColor,
-                              }}
-                            />
-                            <span className="text-[11px] font-bold text-[#E2E8F0] truncate">
-                              Guía de hoy · {summaryText}
-                            </span>
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#94A3B8] shrink-0 whitespace-nowrap">
-                            {isGuideOpen ? 'Ocultar' : 'Ver'}
-                            {isGuideOpen ? (
-                              <ChevronUp className="w-3.5 h-3.5" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5" />
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`text-[10px] font-bold uppercase tracking-wider leading-none ${eyebrowColor}`}
+                            >
+                              {eyebrow}
+                            </div>
+                            <div
+                              className={`text-[22px] font-black tracking-tight tabular-nums leading-tight mt-0.5 ${heroColor}`}
+                            >
+                              {heroValue}
+                            </div>
+                            {subParts.length > 0 && (
+                              <div className="text-[11px] text-[#94A3B8] tabular-nums leading-snug mt-0.5">
+                                {subParts.join(' · ')}
+                              </div>
                             )}
-                          </span>
-                        </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {showApplyButton && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const targetW = applyKg!;
+                                  onUpdateActiveWorkout((prevW) => ({
+                                    ...prevW,
+                                    exercises: prevW.exercises.map((exItem, i) =>
+                                      i !== exIdx
+                                        ? exItem
+                                        : {
+                                            ...exItem,
+                                            sets: exItem.sets.map((s) =>
+                                              s.done ? s : { ...s, weight: targetW }
+                                            ),
+                                          }
+                                    ),
+                                  }));
+                                  onToast(applyToast);
+                                }}
+                                className="min-h-[34px] px-3 rounded-lg bg-[#E62129]/18 border border-[#E62129]/55 text-[#FEE2E2] hover:bg-[#E62129]/28 text-[11px] font-extrabold whitespace-nowrap transition-colors"
+                              >
+                                Aplicar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-expanded={isGuideOpen}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenGuideExKeys((prev) => ({
+                                  ...prev,
+                                  [noteKey]: !prev[noteKey],
+                                }));
+                              }}
+                              className="min-h-[34px] px-2 rounded-lg text-[11px] font-semibold text-[#94A3B8] hover:text-[#F1F5F9] inline-flex items-center gap-0.5 whitespace-nowrap transition-colors"
+                            >
+                              <span>{isGuideOpen ? 'Ocultar' : 'Detalles'}</span>
+                              {isGuideOpen ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
 
                         {isGuideOpen && (
-                          <div className="px-2.5 pb-2.5 pt-1 border-t border-[#1B1E26] flex flex-col gap-2">
+                          <div className="mt-2.5 px-2.5 pb-2.5 pt-2 rounded-xl bg-[#07080B] border border-[#1B1E26] flex flex-col gap-2">
+                            {(!ex.isCardio && (ex.type || relStrength)) && (
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#94A3B8] tabular-nums pb-1.5 border-b border-[#1B1E26]/80">
+                                <span>{ex.type}</span>
+                                {relStrength && (
+                                  <span className="text-[#7DD3FC] font-bold">
+                                    · {relStrength.label}
+                                    {relStrength.tierLabel ? ` (${relStrength.tierLabel})` : ''}
+                                  </span>
+                                )}
+                                {sessionHasPrior && displayPriorPr > 0 && !cleanWorkoutMode && (
+                                  <span className="text-[#FACC15] font-bold">
+                                    · Bono PR (+15 XP y +6 {SECONDARY_CURRENCY_ICON})
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
                             {dp && readiness && (
                               <div
                                 className={`px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[11px] ${readiness.bannerClass}`}
@@ -3756,7 +3822,7 @@ export function TrainTab({
                                   <span className="font-extrabold leading-snug">
                                     {readiness.canRaiseLoad
                                       ? `Apto para subir carga · ${dp.summaryText}`
-                                      : `${readiness.badgeLabel} · Ya cumpliste el tope en ${dp.topWeightKg} kg`}
+                                      : `${readiness.badgeLabel} · Tope actual ${fmtW(dp.topWeightKg)} ${weightUnit}`}
                                   </span>
                                   <span className="text-[10.5px] opacity-85 leading-snug">
                                     {readiness.reason}
@@ -3783,7 +3849,7 @@ export function TrainTab({
                                     }}
                                     className="min-h-[28px] px-2.5 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-100 font-black shrink-0 whitespace-nowrap"
                                   >
-                                    Subir a {Math.round(kgToDisplay(dp.nextWeightKg, weightUnit) * 2) / 2} {weightUnit}
+                                    Subir a {fmtW(dp.nextWeightKg)} {weightUnit}
                                   </button>
                                 )}
                               </div>
@@ -3827,7 +3893,7 @@ export function TrainTab({
                                       }}
                                       className="min-h-[28px] px-2.5 rounded-lg bg-amber-500/20 border border-amber-400/55 text-[10px] font-black text-amber-100 hover:bg-amber-500/30 tabular-nums shrink-0"
                                     >
-                                      Aplicar descarga {plateau.suggestedDeloadWeightKg} kg
+                                      Aplicar descarga {fmtW(plateau.suggestedDeloadWeightKg)} {weightUnit}
                                     </button>
                                   )}
                                 </div>
@@ -3889,6 +3955,10 @@ export function TrainTab({
                             <div className="px-2.5 py-2 rounded-xl bg-[#0A0B0F] border border-[#1B1E26] flex flex-col gap-1">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <div className="flex items-center gap-1.5 min-w-0">
+                                  <TrendingUp
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    style={{ color: overloadSuggestion.accentColor }}
+                                  />
                                   <span
                                     className="text-[11px] font-black uppercase tracking-wide"
                                     style={{ color: overloadSuggestion.accentColor }}
@@ -3934,8 +4004,8 @@ export function TrainTab({
                                       }}
                                       className="min-h-[26px] px-2.5 rounded-lg bg-[#101218] border border-[#E62129]/45 text-[11px] font-extrabold text-[#FCA5A5] hover:border-[#E62129] whitespace-nowrap"
                                     >
-                                      Aplicar {overloadSuggestion.suggestedWeight}{' '}
-                                      {ex.isCardio ? 'min' : 'kg'}
+                                      Aplicar {fmtW(overloadSuggestion.suggestedWeight)}{' '}
+                                      {metricUnit}
                                     </button>
                                   )}
                               </div>
@@ -3954,15 +4024,9 @@ export function TrainTab({
                     );
                   })()}
 
-                  {/* Fila compacta: Ramp up + Discos por lado */}
+                  {/* Utilidades compactas en línea: Ramp up + Discos */}
                   {(showRampUpSection || isBarbellExercise(ex)) && (
-                    <div
-                      className={`mt-2 grid gap-1.5 ${
-                        showRampUpSection && isBarbellExercise(ex)
-                          ? 'grid-cols-2'
-                          : 'grid-cols-1'
-                      }`}
-                    >
+                    <div className="mt-2 pt-2 border-t border-[#1B1E26]/60 flex items-center gap-3 flex-wrap">
                       {showRampUpSection && (
                         <button
                           type="button"
@@ -3974,20 +4038,18 @@ export function TrainTab({
                               [rampKey]: !prev[rampKey],
                             }));
                           }}
-                          className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-extrabold flex items-center justify-between gap-1.5 ${
+                          className={`min-h-[30px] px-2 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors ${
                             isRampUpOpen
-                              ? 'bg-[#F59E0B]/15 border-[#F59E0B]/55 text-[#FCD34D]'
-                              : 'bg-[#07080B] border-[#1B1E26] text-[#FCD34D]'
+                              ? 'bg-[#F59E0B]/15 text-[#FCD34D]'
+                              : 'text-[#FCD34D]/90 hover:bg-[#101218]'
                           }`}
                         >
-                          <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                            <Flame className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">
-                              Ramp up{rampUpSets.length > 0 ? ` (${rampUpSets.length})` : ''}
-                            </span>
+                          <Flame className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            Ramp up{rampUpSets.length > 0 ? ` (${rampUpSets.length})` : ''}
                           </span>
                           <ChevronRight
-                            className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                            className={`w-3 h-3 shrink-0 transition-transform duration-200 ${
                               isRampUpOpen ? 'rotate-90' : ''
                             }`}
                           />
@@ -4009,12 +4071,11 @@ export function TrainTab({
                               initialBarKg: barWeightsByEx[ex.id] ?? 20,
                             });
                           }}
-                          className="min-h-[36px] px-2.5 rounded-xl bg-[#07080B] border border-[#1B1E26] hover:border-[#C084FC]/60 text-[11px] font-extrabold text-[#C084FC] flex items-center justify-between gap-1.5"
+                          className="min-h-[30px] px-2 rounded-lg text-[11px] font-bold text-[#C084FC]/90 hover:bg-[#101218] inline-flex items-center gap-1 tabular-nums transition-colors"
                         >
-                          <span className="truncate tabular-nums">
+                          <span>
                             Discos · {Math.round(kgToDisplay(rampBaseWeight || Number(item.sets[0]?.weight) || 60, weightUnit) * 2) / 2}{weightUnit}
                           </span>
-                          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                         </button>
                       )}
                     </div>

@@ -26,8 +26,8 @@ export const EXERCISE_FEELING_META: Record<ExerciseFeelingKey, ExerciseFeelingMe
     activeClass: 'bg-sky-500/20 border-sky-400/70 text-sky-200',
     idleTextClass: 'text-sky-400',
     badgeTextClass: 'text-sky-400',
-    rowTintClass: 'bg-sky-500/8 border-sky-400/45',
-    rowDoneTintClass: 'bg-sky-500/12 border-sky-400/55',
+    rowTintClass: 'bg-sky-500/[0.04] border-sky-400/18',
+    rowDoneTintClass: 'bg-sky-500/[0.07] border-sky-400/24',
   },
   justa: {
     key: 'justa',
@@ -36,8 +36,8 @@ export const EXERCISE_FEELING_META: Record<ExerciseFeelingKey, ExerciseFeelingMe
     activeClass: 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200',
     idleTextClass: 'text-emerald-400',
     badgeTextClass: 'text-emerald-400',
-    rowTintClass: 'bg-emerald-500/8 border-emerald-400/45',
-    rowDoneTintClass: 'bg-emerald-500/12 border-emerald-400/55',
+    rowTintClass: 'bg-emerald-500/[0.04] border-emerald-500/18',
+    rowDoneTintClass: 'bg-emerald-500/[0.07] border-emerald-500/25',
   },
   pesada: {
     key: 'pesada',
@@ -46,8 +46,8 @@ export const EXERCISE_FEELING_META: Record<ExerciseFeelingKey, ExerciseFeelingMe
     activeClass: 'bg-orange-500/20 border-orange-400/70 text-orange-200',
     idleTextClass: 'text-orange-400',
     badgeTextClass: 'text-orange-400',
-    rowTintClass: 'bg-orange-500/10 border-orange-400/55',
-    rowDoneTintClass: 'bg-orange-500/14 border-orange-400/65',
+    rowTintClass: 'bg-orange-500/[0.04] border-orange-400/20',
+    rowDoneTintClass: 'bg-orange-500/[0.08] border-orange-400/28',
   },
   pr: {
     key: 'pr',
@@ -56,8 +56,8 @@ export const EXERCISE_FEELING_META: Record<ExerciseFeelingKey, ExerciseFeelingMe
     activeClass: 'bg-amber-400/25 border-amber-300/80 text-amber-100',
     idleTextClass: 'text-amber-400',
     badgeTextClass: 'text-amber-300',
-    rowTintClass: 'bg-amber-400/12 border-amber-300/70',
-    rowDoneTintClass: 'bg-amber-400/18 border-amber-300/80',
+    rowTintClass: 'bg-amber-400/[0.06] border-amber-300/28',
+    rowDoneTintClass: 'bg-amber-400/[0.1] border-amber-300/38',
   },
 };
 
